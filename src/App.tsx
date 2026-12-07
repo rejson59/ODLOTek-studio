@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Clapperboard, ExternalLink, FileText, Image as ImageIcon, Inbox, LogOut, Palette, RotateCcw, Users } from 'lucide-react';
+import { BarChart3, Clapperboard, ExternalLink, FileText, Image as ImageIcon, Inbox, LogOut, Palette, RotateCcw, Users } from 'lucide-react';
 import {
   DEFAULT_BRANDING,
   DEFAULT_CHARACTERS,
@@ -1059,6 +1059,14 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
             onLoadSnapshots={listWorkspaceSnapshots}
             onRestoreSnapshot={handleRestoreSnapshot}
           />
+          <a
+            href="/panel"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#00d8ff]/35 bg-[#00d8ff]/10 px-2 py-1 text-[10px] lg:text-[11px] font-bold text-[#7cecff] hover:bg-[#00d8ff]/20 hover:text-white transition"
+            title="Otwórz prywatny panel łącznych statystyk (YT + TikTok + IG)"
+          >
+            <BarChart3 className="h-3 w-3" />
+            <span className="hidden sm:inline">Panel</span>
+          </a>
           <a
             href="/"
             className="inline-flex items-center gap-1 rounded-lg border border-[#2a3040] px-2 py-1 text-[10px] lg:text-[11px] font-bold text-slate-300 hover:bg-[#1e2330] hover:text-[#ffe600] transition"
