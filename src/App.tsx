@@ -44,7 +44,7 @@ const STORAGE_KEYS = {
   polishRev: 'odlotek_v1_polish_rev',
 };
 
-const CURRENT_POLISH_REV = 14;
+const CURRENT_POLISH_REV = 15;
 
 /** One-time non-destructive Rev 14 upgrade: swap casual friendly 'laugh' (XD) smiles to new 'smile' (:D), keeping su50 mega-laugh XD and NEVER touching user recordings/pitch/text! */
 function applyRev14SmileMigration(eps: Episode[]): Episode[] {
@@ -89,6 +89,171 @@ function applyRev14SmileMigration(eps: Episode[]): Episode[] {
     }
     return ep;
   });
+}
+
+/** One-time non-destructive Rev 15 character polish: tighten Ziomek's lean V-taper waist (pairs with bigger jacked athletic arms!). */
+function applyRev15CharactersMigration(chars: CharacterConfig[]): CharacterConfig[] {
+  return chars.map((ch) => {
+    if (
+      ch.id === 'ziomek' &&
+      ch.bodyShape === 'athletic' &&
+      ch.widthScale >= 1.06 &&
+      ch.widthScale <= 1.12
+    ) {
+      return { ...ch, widthScale: 0.96, heightScale: 1.06 };
+    }
+    return ch;
+  });
+}
+
+/** One-time non-destructive Rev 15 episode polish: replace white backgrounds, fix prop continuity (giant-sushi, mini-sushi, mikrofon), enable dip-and-eat / stuff-mouth / hover-mouth animations — NEVER touches recordings, trims, dialogue text, or voice presets! */
+function applyRev15EpisodesMigration(eps: Episode[]): Episode[] {
+  return eps.map((ep) => {
+    if (ep.id === 'ep-sushi-main') {
+      return {
+        ...ep,
+        scenes: ep.scenes.map((sc) => {
+          const noProp = !sc.prop || sc.prop.id === 'none';
+          if (sc.id === 'su7' && sc.background === 'solid-white') {
+            return {
+              ...sc,
+              background: 'solid-purple',
+              voiceNote:
+                typeof sc.voiceNote === 'string'
+                  ? sc.voiceNote.replace(/czysta biała plansza/i, 'wyrazista fioletowa plansza')
+                  : sc.voiceNote,
+            };
+          }
+          if (sc.id === 'su25' && sc.background === 'solid-white') {
+            return { ...sc, background: 'solid-blue' };
+          }
+          if (sc.id === 'su26' && noProp) {
+            return {
+              ...sc,
+              armPose: 'hold',
+              prop: { id: 'mini-sushi', x: 0.46, y: 0.56, scale: 0.9, rotation: -12, stickerOutline: false, anchor: 'hand' },
+            };
+          }
+          if (sc.id === 'su27' && noProp) {
+            return {
+              ...sc,
+              armPose: 'hold',
+              prop: { id: 'mini-sushi', x: 0.64, y: 0.54, scale: 0.96, rotation: -8, stickerOutline: false, anchor: 'hand' },
+            };
+          }
+          if (sc.id === 'su30' && (!sc.prop?.action || sc.prop.action === 'none')) {
+            if (noProp || sc.prop?.id === 'soy-sauce' || sc.prop?.id === 'mini-sushi') {
+              return {
+                ...sc,
+                armPose: 'hold',
+                prop: {
+                  id: 'mini-sushi',
+                  x: sc.prop?.x ?? 0.56,
+                  y: sc.prop?.y ?? 0.64,
+                  scale: 0.94,
+                  rotation: -3,
+                  stickerOutline: false,
+                  anchor: 'hand',
+                  action: 'dip-and-eat',
+                },
+              };
+            }
+          }
+          if (sc.id === 'su43' && noProp) {
+            return {
+              ...sc,
+              armPose: 'hold',
+              prop: { id: 'giant-sushi', x: 0.46, y: 0.56, scale: 0.8, rotation: -6, stickerOutline: false, anchor: 'hand' },
+            };
+          }
+          if (sc.id === 'su45') {
+            let next = sc;
+            if (next.background === 'solid-white') {
+              next = {
+                ...next,
+                background: 'solid-cyan',
+                voiceNote:
+                  typeof next.voiceNote === 'string'
+                    ? next.voiceNote.replace(/\s*\(białe tło!\)/i, ' (nadal z wielką rolką w ręku!)')
+                    : next.voiceNote,
+              };
+            }
+            if (!next.prop || next.prop.id === 'none') {
+              next = {
+                ...next,
+                armPose: 'hold',
+                prop: { id: 'giant-sushi', x: 0.64, y: 0.56, scale: 0.84, rotation: 5, stickerOutline: false, anchor: 'hand' },
+              };
+            }
+            return next;
+          }
+          if (sc.id === 'su47' && sc.prop?.id === 'giant-sushi' && (!sc.prop.action || sc.prop.action === 'none')) {
+            return {
+              ...sc,
+              armPose: 'hold',
+              prop: { ...sc.prop, anchor: 'hand', action: 'stuff-mouth' },
+            };
+          }
+          if (sc.id === 'su48' && sc.prop?.id === 'giant-sushi' && (!sc.prop.action || sc.prop.action === 'none')) {
+            return {
+              ...sc,
+              armPose: 'hold',
+              prop: { ...sc.prop, anchor: 'hand', action: 'hover-mouth' },
+            };
+          }
+          return sc;
+        }),
+      };
+    }
+    if (ep.id === 'ep-pilot-mic') {
+      return {
+        ...ep,
+        scenes: ep.scenes.map((sc) => {
+          const noProp = !sc.prop || sc.prop.id === 'none';
+          if (sc.id === 'm3' && sc.background === 'room-studio' && noProp) {
+            return {
+              ...sc,
+              prop: { id: 'mikrofon', x: 0.74, y: 0.74, scale: 0.88, rotation: -4, stickerOutline: false, anchor: 'surface' },
+            };
+          }
+          if (sc.id === 'm5' && sc.background === 'room-studio' && noProp) {
+            return {
+              ...sc,
+              prop: { id: 'mikrofon', x: 0.74, y: 0.74, scale: 0.9, rotation: 3, stickerOutline: false, anchor: 'surface' },
+            };
+          }
+          return sc;
+        }),
+      };
+    }
+    return ep;
+  });
+}
+
+/** One-time non-destructive Rev 15 thumbnail boost: upgrade untouched flat purple Sushi default to high-CTR Burst + badge + focus circle (preserving user's custom tweaks/titleSize!). */
+function applyRev15ThumbnailMigration(thumb: ThumbnailConfig): ThumbnailConfig {
+  const isDefaultSushiFlat =
+    thumb.bgType === 'solid' &&
+    thumb.bgColor.toLowerCase() === '#8b3dff' &&
+    thumb.titleLine1.trim().toUpperCase() === 'ŚLISKIE' &&
+    thumb.sticker === 'none';
+  if (isDefaultSushiFlat) {
+    return {
+      ...thumb,
+      bgType: 'burst',
+      bgColor: '#6d28d9',
+      bgColor2: '#ff3d1f',
+      propScale: Math.max(thumb.propScale, 1.12),
+      sticker: 'circle-arrow',
+      badgeText: thumb.badgeText ?? 'WSTYD ROKU!',
+      ctrGlow: true,
+    };
+  }
+  const cleanBg = thumb.bgColor.trim().toLowerCase();
+  if (cleanBg === '#ffffff' || cleanBg === '#f7f8fa') {
+    return { ...thumb, bgColor: '#2b3a55', ctrGlow: thumb.ctrGlow ?? true };
+  }
+  return thumb.ctrGlow === undefined ? { ...thumb, ctrGlow: true } : thumb;
 }
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -172,6 +337,9 @@ function loadMergedInitialState() {
             if (next.id === 'policjant' && next.heightScale === 1.04 && next.widthScale === 1.08) {
               next = { ...next, widthScale: builtIn.widthScale, heightScale: builtIn.heightScale };
             }
+          }
+          if (prevPolishRev < 15) {
+            next = applyRev15CharactersMigration([next])[0];
           }
           return next;
         })
@@ -303,6 +471,9 @@ function loadMergedInitialState() {
             if (prevPolishRev < 14) {
               nextEp = applyRev14SmileMigration([nextEp])[0];
             }
+            if (prevPolishRev < 15) {
+              nextEp = applyRev15EpisodesMigration([nextEp])[0];
+            }
             return nextEp;
           }
           // Preserve user's chosen aspectRatio & subtitleStyle while applying polished framing/backgrounds/cues
@@ -344,7 +515,7 @@ function loadMergedInitialState() {
     localStorage.setItem(STORAGE_KEYS.polishRev, JSON.stringify(CURRENT_POLISH_REV));
   } catch {}
 
-  return { characters, episodes, activeEpisodeId };
+  return { characters, episodes, activeEpisodeId, wasMigratedTo15: prevPolishRev < 15 };
 }
 
 interface AppProps {
@@ -359,9 +530,10 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
   const [characters, setCharacters] = useState<CharacterConfig[]>(initial.characters);
   const [episodes, setEpisodes] = useState<Episode[]>(initial.episodes);
   const [activeEpisodeId, setActiveEpisodeId] = useState<string>(initial.activeEpisodeId);
-  const [thumbnail, setThumbnail] = useState<ThumbnailConfig>(() =>
-    readStorage(STORAGE_KEYS.thumbnail, DEFAULT_THUMBNAIL)
-  );
+  const [thumbnail, setThumbnail] = useState<ThumbnailConfig>(() => {
+    const raw = readStorage<ThumbnailConfig>(STORAGE_KEYS.thumbnail, DEFAULT_THUMBNAIL);
+    return initial.wasMigratedTo15 ? applyRev15ThumbnailMigration(raw) : raw;
+  });
   const [branding, setBranding] = useState<BrandingConfig>(() =>
     readStorage(STORAGE_KEYS.branding, DEFAULT_BRANDING)
   );
@@ -460,15 +632,28 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           const localRev = getLastSyncedRevision();
           const remoteRev = Number(remote.revision || 1);
           const remotePolishRev = Number(remote.polish_rev || 0);
-          const remoteEpisodes =
-            remotePolishRev < 14 ? applyRev14SmileMigration(remote.episodes) : remote.episodes;
-          // Pull remote whenever cloud has a newer revision (edited on another device OR by assistant!)
-          if (remoteRev > localRev) {
+          let remoteEpisodes = remote.episodes;
+          let remoteCharacters = remote.characters;
+          let remoteThumbnail = remote.thumbnail;
+          const needsPolishUpgrade = remotePolishRev < CURRENT_POLISH_REV;
+          if (remotePolishRev < 14) {
+            remoteEpisodes = applyRev14SmileMigration(remoteEpisodes);
+          }
+          if (remotePolishRev < 15) {
+            remoteCharacters = applyRev15CharactersMigration(remoteCharacters);
+            remoteEpisodes = applyRev15EpisodesMigration(remoteEpisodes);
+            if (remoteThumbnail) {
+              remoteThumbnail = applyRev15ThumbnailMigration(remoteThumbnail);
+            }
+          }
+          // Pull remote whenever cloud has a newer revision OR needs a one-time non-destructive polish upgrade
+          const shouldApplyRemote = remoteRev > localRev || (needsPolishUpgrade && remoteRev >= localRev);
+          if (shouldApplyRemote) {
             applyRemoteWorkspace({
-              characters: remote.characters,
+              characters: remoteCharacters,
               episodes: remoteEpisodes,
               activeEpisodeId: remote.active_episode_id,
-              thumbnail: remote.thumbnail,
+              thumbnail: remoteThumbnail,
               branding: remote.branding,
             });
           }
@@ -477,7 +662,32 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           setCloudRevision(remoteRev);
           setCloudSavedAt(remote.updated_at);
           setCloudError(null);
-          await runAudioSync(remoteRev > localRev ? remoteEpisodes : latestPayloadRef.current.episodes);
+          await runAudioSync(shouldApplyRemote ? remoteEpisodes : latestPayloadRef.current.episodes);
+
+          // Persist one silent non-destructive auto-migration snapshot so Supabase bumps cleanly to polish_rev 15!
+          if (!cancelled && needsPolishUpgrade) {
+            const payloadToSave = shouldApplyRemote
+              ? {
+                  characters: remoteCharacters,
+                  episodes: remoteEpisodes,
+                  activeEpisodeId: remote.active_episode_id || remoteEpisodes[0]?.id || latestPayloadRef.current.activeEpisodeId,
+                  thumbnail: remoteThumbnail ?? latestPayloadRef.current.thumbnail,
+                  branding: remote.branding ?? latestPayloadRef.current.branding,
+                  polishRev: CURRENT_POLISH_REV,
+                }
+              : { ...latestPayloadRef.current, polishRev: CURRENT_POLISH_REV };
+            const migratedPush = await pushCloudWorkspace(payloadToSave, {
+              expectedRevision: remoteRev,
+              label: `Auto-aktualizacja Rev ${CURRENT_POLISH_REV}`,
+              createSnapshot: true,
+            });
+            if (!cancelled && migratedPush.ok && migratedPush.revision) {
+              setLastSyncedRevision(migratedPush.revision);
+              cloudRevRef.current = migratedPush.revision;
+              setCloudRevision(migratedPush.revision);
+              setCloudSavedAt(migratedPush.updatedAt || new Date().toISOString());
+            }
+          }
           if (!cancelled) setCloudState('saved');
         } else {
           // Very first cloud save: seed Supabase with current local workspace

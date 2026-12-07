@@ -20,6 +20,10 @@ export interface DrawCharacterOptions {
   entranceProgress?: number; // 0..1 snappy scene-cut pop-in (default 1 = settled)
   depthBlurPx?: number;      // optional subtle DOF blur for background extras
   dimAmount?: number;        // 0..0.35 subtle atmospheric separation for bg listeners
+  /** Optional custom right-hand local target (in character local coords: origin at feet, top at -250*heightScale) for keyframed actions */
+  handTargetOverride?: { lx: number; ly: number; bringFront?: boolean };
+  /** 0..1 cute puffed cheeks for chewing / stuffing huge sushi! */
+  puffCheeks?: number;
 }
 
 /** Deterministic tiny jitter for 6 FPS hand-drawn boiling-line feel */
@@ -118,27 +122,35 @@ function traceBodyPath(
     ctx.bezierCurveTo(-hw * 0.88, topY - 4, hw * 0.88, topY - 4, hw * 0.88, topY + r);
     ctx.quadraticCurveTo(hw * 0.96, -H * 0.5, hw * 0.9 + j(boilSeed, 2, b), -footH * 0.2);
   } else if (char.bodyShape === 'athletic') {
-    // Confident, lightly muscular silhouette: sharp head + clean broad shoulders + trim waist!
-    const headHW = hw * 0.74;
-    const shoulderY = -H * 0.56;
+    // Lean V-taper gym-bro silhouette: proportional head + sharp broad upper chest + TRIM narrow waist (NO round belly!)
+    const headHW = hw * 0.66;
+    const shoulderY = -H * 0.57;
+    const waistW = hw * 0.56;
+    const chestW = hw * 0.92;
     const topY = -H;
-    ctx.moveTo(-hw * 0.82, -footH * 0.16);
-    ctx.bezierCurveTo(-hw * 1.06, -H * 0.25, -hw * 1.13, shoulderY - 6, -headHW, shoulderY);
-    ctx.lineTo(-headHW, topY + headHW * 0.78);
-    ctx.bezierCurveTo(-headHW, topY - 2, headHW, topY - 2, headHW, topY + headHW * 0.78);
-    ctx.lineTo(headHW, shoulderY);
-    ctx.bezierCurveTo(hw * 1.13, shoulderY - 6, hw * 1.06, -H * 0.25, hw * 0.82, -footH * 0.16);
+    ctx.moveTo(-waistW, -footH * 0.16);
+    ctx.bezierCurveTo(-waistW * 1.02, -H * 0.25, -chestW, shoulderY + 12, -chestW * 0.92, shoulderY + 2);
+    ctx.quadraticCurveTo(-chestW * 0.84, shoulderY - 7, -headHW, shoulderY - 2);
+    ctx.lineTo(-headHW, topY + headHW * 0.8);
+    ctx.bezierCurveTo(-headHW, topY - 2, headHW, topY - 2, headHW, topY + headHW * 0.8);
+    ctx.lineTo(headHW, shoulderY - 2);
+    ctx.quadraticCurveTo(chestW * 0.84, shoulderY - 7, chestW * 0.92, shoulderY + 2);
+    ctx.bezierCurveTo(chestW, shoulderY + 12, waistW * 1.02, -H * 0.25, waistW, -footH * 0.16);
   } else if (char.bodyShape === 'buff') {
-    // Wide muscular Seba / Dres: smaller calm head rising from huge rounded shoulders!
+    // Classic V-taper powerhouse (Seba / Dres): smaller calm head + broad traps + compact trim waist!
     const headHW = hw * 0.48;
     const shoulderY = -H * 0.62;
+    const waistW = hw * 0.55;
+    const chestW = hw * 1.04;
     const topY = -H;
-    ctx.moveTo(-hw * 0.72, -footH * 0.15);
-    ctx.bezierCurveTo(-hw * 1.15, -H * 0.22, -hw * 1.24, shoulderY - 12, -headHW, shoulderY);
+    ctx.moveTo(-waistW, -footH * 0.15);
+    ctx.bezierCurveTo(-waistW * 1.03, -H * 0.26, -chestW, shoulderY + 14, -chestW * 0.94, shoulderY + 2);
+    ctx.quadraticCurveTo(-chestW * 0.82, shoulderY - 11, -headHW, shoulderY - 2);
     ctx.lineTo(-headHW, topY + headHW * 0.85);
     ctx.bezierCurveTo(-headHW, topY - 4, headHW, topY - 4, headHW, topY + headHW * 0.85);
-    ctx.lineTo(headHW, shoulderY);
-    ctx.bezierCurveTo(hw * 1.24, shoulderY - 12, hw * 1.15, -H * 0.22, hw * 0.72, -footH * 0.15);
+    ctx.lineTo(headHW, shoulderY - 2);
+    ctx.quadraticCurveTo(chestW * 0.82, shoulderY - 11, chestW * 0.94, shoulderY + 2);
+    ctx.bezierCurveTo(chestW, shoulderY + 14, waistW * 1.03, -H * 0.26, waistW, -footH * 0.15);
   } else {
     // 'pill' — crisp C1-smooth iconic marshmallow/thumb capsule (default ODLOTek hero)
     const topY = -H;
@@ -160,12 +172,12 @@ function traceBodyPath(
 
   // Bottom stubby feet curve (super clean iconic notch!)
   if (hideFeet) {
-    const bw = char.bodyShape === 'buff' ? hw * 0.72 : char.bodyShape === 'athletic' ? hw * 0.82 : hw * 0.98;
+    const bw = char.bodyShape === 'buff' ? hw * 0.55 : char.bodyShape === 'athletic' ? hw * 0.56 : hw * 0.98;
     ctx.lineTo(bw, 52);
     ctx.lineTo(-bw, 52);
     ctx.closePath();
   } else {
-    const bw = char.bodyShape === 'buff' ? hw * 0.72 : char.bodyShape === 'athletic' ? hw * 0.82 : hw * 0.94;
+    const bw = char.bodyShape === 'buff' ? hw * 0.55 : char.bodyShape === 'athletic' ? hw * 0.56 : hw * 0.94;
     ctx.quadraticCurveTo(bw * 0.88, 12, bw * 0.46, 10);
     ctx.quadraticCurveTo(bw * 0.28, 9, notchW * 0.75, -footH * 0.85);
     ctx.quadraticCurveTo(0, -footH * 1.15, -notchW * 0.75, -footH * 0.85);
@@ -293,6 +305,31 @@ function drawOutfit(
     ctx.stroke();
   }
 
+  // Clean subtle cartoon chest / pec definition for athletic & buff gym-bro builds (reads "jacked", never chubby!)
+  if ((isAthletic || isBuff) && (char.outfit === 'tshirt' || char.outfit === 'tracksuit')) {
+    ctx.save();
+    ctx.strokeStyle = strokeColor;
+    ctx.globalAlpha = 0.34;
+    ctx.lineWidth = Math.max(3, strokeW * 0.28);
+    ctx.lineCap = 'round';
+    const pecY = collarY + (isBuff ? 46 : 42);
+    const pecW = W * (isBuff ? 0.32 : 0.27);
+    ctx.beginPath();
+    ctx.moveTo(-pecW, pecY - 3);
+    ctx.quadraticCurveTo(-pecW * 0.45, pecY + 10, -2, pecY + 2);
+    ctx.moveTo(2, pecY + 2);
+    ctx.quadraticCurveTo(pecW * 0.45, pecY + 10, pecW, pecY - 3);
+    ctx.stroke();
+    // Subtle vertical sternum + tapered abs hint
+    ctx.globalAlpha = 0.16;
+    ctx.lineWidth = Math.max(2.2, strokeW * 0.2);
+    ctx.beginPath();
+    ctx.moveTo(0, collarY + 28);
+    ctx.lineTo(0, pecY + 4);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Minimal chest badge (e.g., iconic tiny ODLOTek paper airplane!)
   if (char.badge !== 'none' && char.outfit !== 'suit') {
     const bx = W * 0.22;
@@ -348,7 +385,7 @@ function drawHeadgear(
   if (char.headgear === 'none') return;
   const isBuff = char.bodyShape === 'buff';
   const isAthletic = char.bodyShape === 'athletic';
-  const headW = isBuff ? W * 0.52 : isAthletic ? W * 0.76 : W;
+  const headW = isBuff ? W * 0.52 : isAthletic ? W * 0.68 : W;
   const hw = headW / 2;
   const topY = -H;
 
@@ -544,12 +581,13 @@ function drawFace(
   blink: boolean,
   strokeW: number,
   strokeColor: string,
-  time: number
+  time: number,
+  puffCheeks = 0
 ) {
   const isBuff = char.bodyShape === 'buff';
   const isAthletic = char.bodyShape === 'athletic';
   const isMask = char.bodyShape === 'cat-mask';
-  const faceW = isBuff ? W * 0.48 : isAthletic ? W * 0.68 : W * 0.84;
+  const faceW = isBuff ? W * 0.48 : isAthletic ? W * 0.62 : W * 0.84;
   // Slightly shifted right so character feels naturally oriented 3/4 (like BEczKA!)
   const fx = isMask ? 0 : faceW * 0.05;
   const fy = isBuff ? -H * 0.80 : isAthletic ? -H * 0.74 : isMask ? -H * 0.48 : -H * 0.68;
@@ -1500,10 +1538,36 @@ function drawFace(
     ctx.restore();
   }
 
+  // Cute puffed/stuffed cheeks for chewing dipped sushi or cramming giant roll!
+  if (puffCheeks > 0.05) {
+    const p = Math.min(1, puffCheeks);
+    ctx.save();
+    const chewPulse = 1 + Math.sin(time * 14) * 0.08 * p;
+    for (const side of [-1, 1] as const) {
+      const chX = side * (25 + p * 6);
+      const chY = my + 3;
+      const chR = (9 + p * 7.5) * chewPulse;
+      ctx.fillStyle = `rgba(255, 138, 154, ${(0.28 * p).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(chX, chY, chR * 1.12, chR * 0.84, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = Math.max(2.8, strokeW * 0.25);
+      ctx.beginPath();
+      if (side === -1) {
+        ctx.arc(chX - chR * 0.12, chY, chR * 0.82, Math.PI * 0.62, Math.PI * 1.38);
+      } else {
+        ctx.arc(chX + chR * 0.12, chY, chR * 0.82, -Math.PI * 0.38, Math.PI * 0.38);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   ctx.restore();
 }
 
-/** Draw clean minimal chunky cartoon stub-arms with lively talk gestures */
+/** Draw clean minimal chunky cartoon arms (extra-large pumped biceps & deltoids for athletic/buff builds!) */
 function drawArms(
   ctx: CanvasRenderingContext2D,
   char: CharacterConfig,
@@ -1514,12 +1578,19 @@ function drawArms(
   strokeColor: string,
   time: number,
   isSpeaking: boolean,
-  mouthOpen = 0
+  mouthOpen = 0,
+  handTargetOverride?: { lx: number; ly: number; bringFront?: boolean },
+  onlySide?: 'left' | 'right'
 ) {
   if (char.bodyShape === 'cat-mask') return;
   const hw = W / 2;
+  const isBuff = char.bodyShape === 'buff';
+  const isAthletic = char.bodyShape === 'athletic';
+  const isJacked = isBuff || isAthletic;
   const breathArm = Math.sin(time * 2.6) * 2.2;
-  const ay = (char.bodyShape === 'buff' ? -H * 0.44 : char.bodyShape === 'athletic' ? -H * 0.42 : -H * 0.36) + breathArm;
+  const ay = (isBuff ? -H * 0.48 : isAthletic ? -H * 0.46 : -H * 0.36) + breathArm;
+  // T-shirt on gym-bro shows bare white muscular forearms below short sleeves!
+  const isShortSleeveMuscle = isJacked && (char.outfit === 'tshirt' || char.outfit === 'tank' || char.outfit === 'none');
   const armFill = char.outfit === 'none' || char.outfit === 'tank' ? char.bodyColor : char.outfitColor;
   const talkWiggle = isSpeaking ? Math.sin(time * 10.5) * (2.6 + mouthOpen * 4.5) : Math.sin(time * 2.2) * 1.2;
   const jab = isSpeaking ? mouthOpen * 6 : 0;
@@ -1532,12 +1603,97 @@ function drawArms(
   ctx.lineJoin = 'round';
 
   const hasSleeves = char.outfit !== 'none' && char.outfit !== 'tank';
-  const drawStub = (x0: number, y0: number, x1: number, y1: number, cx: number, cy: number, handR = 11) => {
-    // Classic clean double-stroked cartoon noodle arm — smooth rounded caps at every angle, zero kinks or sharp triangles!
-    const sleeveW = 22;
+  const drawStub = (
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    cx: number,
+    cy: number,
+    handR = isBuff ? 17 : isAthletic ? 15 : 11
+  ) => {
+    const sleeveW = isBuff ? 38 : isAthletic ? 33 : 22;
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+
+    if (isJacked) {
+      // Big pumped deltoid shoulder cap + bulging upper-arm bicep curve + thick forearm!
+      const midX = (x0 + cx * 2 + x1) * 0.25;
+      const midY = (y0 + cy * 2 + y1) * 0.25;
+      const sideSign = x1 >= x0 ? 1 : -1;
+      const deltR = isBuff ? 24 : 20.5;
+      const bicR = isBuff ? 21 : 18.5;
+
+      // Full thick muscular silhouette outline
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.quadraticCurveTo(cx, cy, x1, y1);
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = sleeveW + strokeW * 1.65;
+      ctx.stroke();
+
+      // Pumped bicep bulge outline right along upper arm
+      const bicX = x0 + (midX - x0) * 0.65 + sideSign * 4;
+      const bicY = y0 + (midY - y0) * 0.65 - 3;
+      ctx.fillStyle = isShortSleeveMuscle ? char.bodyColor : armFill;
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = strokeW * 0.85;
+      ctx.beginPath();
+      ctx.arc(bicX, bicY, bicR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner arm fill (bare white muscular forearms under short t-shirt sleeve for instant gym-bro look!)
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.quadraticCurveTo(cx, cy, x1, y1);
+      ctx.strokeStyle = isShortSleeveMuscle ? char.bodyColor : armFill;
+      ctx.lineWidth = sleeveW;
+      ctx.stroke();
+
+      // Re-fill bicep interior seamlessly so no stray inner ring splits the muscle
+      ctx.fillStyle = isShortSleeveMuscle ? char.bodyColor : armFill;
+      ctx.beginPath();
+      ctx.arc(bicX, bicY, bicR - strokeW * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bold rounded deltoid / short-sleeve cap on shoulder!
+      if (char.outfit !== 'none' && char.outfit !== 'tank') {
+        const shX = x0 + sideSign * (isBuff ? 8 : 6);
+        const shY = y0 - 2;
+        ctx.fillStyle = char.outfitColor;
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = strokeW * 0.82;
+        ctx.beginPath();
+        ctx.arc(shX, shY, deltR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Subtle crisp sleeve hem stripe matching outfitAccent
+        if (isShortSleeveMuscle) {
+          ctx.strokeStyle = char.outfitAccent;
+          ctx.lineWidth = Math.max(2.5, strokeW * 0.24);
+          ctx.beginPath();
+          ctx.arc(shX, shY, deltR - strokeW * 0.42, sideSign > 0 ? -0.4 : Math.PI - 0.8, sideSign > 0 ? 0.8 : Math.PI + 0.4);
+          ctx.stroke();
+        }
+      }
+
+      // Chunky white fist!
+      if (handR > 0) {
+        ctx.fillStyle = char.bodyColor;
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = strokeW * 0.82;
+        ctx.beginPath();
+        ctx.arc(x1, y1, handR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+      return;
+    }
+
+    // Classic clean double-stroked cartoon noodle arm for regular characters
     ctx.beginPath();
     ctx.moveTo(x0, y0);
     ctx.quadraticCurveTo(cx, cy, x1, y1);
@@ -1561,7 +1717,73 @@ function drawArms(
     }
   };
 
+  // Keyframed custom right-hand animation target (e.g., dipping sushi into soy sauce or stuffing giant roll into mouth!)
+  if (handTargetOverride) {
+    const shX = isJacked ? hw * 0.78 : hw * 0.82;
+    const shY = ay + 2;
+    const tx = handTargetOverride.lx;
+    const ty = handTargetOverride.ly;
+    // Natural outward-and-down elbow bend so the arm arcs smoothly toward face or table!
+    const elbowX = Math.max(shX, tx) + hw * 0.34;
+    const elbowY = Math.max(shY, ty) + (ty < shY ? 18 : 6);
+    if (onlySide !== 'right') {
+      drawStub(-shX, ay + 8, -hw * (isJacked ? 1.18 : 1.08), ay + 36, -hw * (isJacked ? 1.26 : 1.08), ay + 12);
+    }
+    if (onlySide !== 'left') {
+      drawStub(shX, shY, tx, ty, elbowX, elbowY);
+    }
+    ctx.restore();
+    return;
+  }
+
   if (pose === 'crossed') {
+    if (isJacked) {
+      // Big broad gym-bro folded arms with massive rounded deltoids & bare pumped biceps protruding from BOTH sides!
+      const bulgeX = hw * (isBuff ? 1.14 : 1.04);
+      for (const side of [-1, 1] as const) {
+        // Huge outer bicep / forearm mass sticking out past the lean torso
+        ctx.fillStyle = isShortSleeveMuscle ? char.bodyColor : armFill;
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = strokeW * 0.86;
+        ctx.beginPath();
+        ctx.ellipse(side * bulgeX * 0.88, ay + 14, isBuff ? 26 : 23, isBuff ? 28 : 25, side * -0.18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Big rounded shoulder sleeve cap on top
+        if (char.outfit !== 'none' && char.outfit !== 'tank') {
+          ctx.fillStyle = char.outfitColor;
+          ctx.beginPath();
+          ctx.arc(side * hw * (isBuff ? 0.94 : 0.86), ay - 10, isBuff ? 25 : 22, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      const foreFill = isShortSleeveMuscle ? char.bodyColor : armFill;
+      ctx.fillStyle = foreFill;
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = strokeW * 0.86;
+      // Thick back folded forearm
+      ctx.beginPath();
+      ctx.moveTo(bulgeX * 0.92, ay + 2);
+      ctx.quadraticCurveTo(hw * 0.16, ay + 30, -bulgeX * 0.54, ay + 8);
+      ctx.quadraticCurveTo(-bulgeX * 0.68, ay + 24, -bulgeX * 0.44, ay + 40);
+      ctx.quadraticCurveTo(hw * 0.18, ay + 54, bulgeX * 0.86, ay + 30);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Thick front folded forearm crossing proudly over chest
+      ctx.beginPath();
+      ctx.moveTo(-bulgeX * 0.92, ay - 6);
+      ctx.quadraticCurveTo(-hw * 0.1, ay + 20, bulgeX * 0.56, ay - 6);
+      ctx.quadraticCurveTo(bulgeX * 0.72, ay + 10, bulgeX * 0.46, ay + 28);
+      ctx.quadraticCurveTo(-hw * 0.14, ay + 42, -bulgeX * 0.86, ay + 22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
     // Cool composed folded arms (total "ogarnięty" pose!)
     // Back forearm tuck
     ctx.beginPath();
@@ -1587,18 +1809,30 @@ function drawArms(
   }
 
   if (pose === 'flex' || (char.bodyShape === 'buff' && pose === 'rest')) {
-    // Classic muscular folded inward rounded biceps (like ROMANTYZM DRESÓW!)
+    // Classic huge pumped muscular rounded biceps!
     const drawBic = (side: -1 | 1) => {
+      const bicFill = isShortSleeveMuscle ? char.bodyColor : armFill;
+      ctx.fillStyle = bicFill;
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = strokeW * 0.88;
       ctx.beginPath();
-      ctx.moveTo(side * hw * 0.92, ay - 22);
-      ctx.bezierCurveTo(side * hw * 1.48, ay - 24, side * hw * 1.46, ay + 48, side * hw * 0.68, ay + 38);
-      ctx.quadraticCurveTo(side * hw * 0.52, ay + 18, side * hw * 0.72, ay + 2);
+      ctx.moveTo(side * hw * 0.82, ay - 22);
+      ctx.bezierCurveTo(side * hw * 1.62, ay - 26, side * hw * 1.60, ay + 54, side * hw * 0.66, ay + 42);
+      ctx.quadraticCurveTo(side * hw * 0.48, ay + 20, side * hw * 0.68, ay + 2);
       ctx.fill();
       ctx.stroke();
-      // White fist knob
+      // Rounded short-sleeve shoulder cap
+      if (isShortSleeveMuscle && char.outfit !== 'none' && char.outfit !== 'tank') {
+        ctx.fillStyle = char.outfitColor;
+        ctx.beginPath();
+        ctx.arc(side * hw * 0.88, ay - 14, isBuff ? 24 : 21, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      // Big chunky white fist knob
       ctx.fillStyle = char.bodyColor;
       ctx.beginPath();
-      ctx.arc(side * hw * 0.66, ay + 6, 15, 0, Math.PI * 2);
+      ctx.arc(side * hw * 0.64, ay + 4, isBuff ? 17 : 15, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = armFill;
@@ -1611,10 +1845,15 @@ function drawArms(
 
   if (pose === 'rest') {
     // Clean subtle resting curves with lively rhythmic talk gesture when speaking!
+    // Gym-bro athletic stance flares outward powerfully at the biceps so arms look BIG against the slim waist!
     const speakLiftR = isSpeaking ? -Math.abs(Math.sin(time * 7.2)) * (10 + mouthOpen * 14) : 0;
     const speakLiftL = isSpeaking ? -Math.abs(Math.cos(time * 6.4)) * (6 + mouthOpen * 8) : 0;
-    drawStub(-hw * 0.86, ay + 8, -hw * (1.12 + (isSpeaking ? 0.08 : 0)), ay + 36 + speakLiftL, -hw * 1.14, ay + 12 + speakLiftL * 0.4);
-    drawStub(hw * 0.86, ay + 8, hw * (1.12 + (isSpeaking ? 0.14 : 0)), ay + 36 + speakLiftR, hw * 1.16, ay + 12 + speakLiftR * 0.4);
+    const shOff = isAthletic ? 0.80 : 0.86;
+    const outX = isAthletic ? 1.32 : 1.12;
+    const curveX = isAthletic ? 1.46 : 1.15;
+    const dropY = isAthletic ? 46 : 36;
+    drawStub(-hw * shOff, ay + 4, -hw * (outX + (isSpeaking ? 0.08 : 0)), ay + dropY + speakLiftL, -hw * curveX, ay + 12 + speakLiftL * 0.4);
+    drawStub(hw * shOff, ay + 4, hw * (outX + (isSpeaking ? 0.14 : 0)), ay + dropY + speakLiftR, hw * curveX, ay + 12 + speakLiftR * 0.4);
   } else if (pose === 'point') {
     drawStub(-hw * 0.86, ay + 8, -hw * 1.08, ay + 34 - talkWiggle * 0.3, -hw * 1.08, ay + 14);
     drawStub(hw * 0.84, ay, hw * 1.56 + jab * 0.9, ay - 14 + talkWiggle * 0.75, hw * 1.24, ay - 12);
@@ -1696,6 +1935,8 @@ export function drawCharacter(
     entranceProgress = 1,
     depthBlurPx = 0,
     dimAmount = 0,
+    handTargetOverride,
+    puffCheeks = 0,
   } = opts;
 
   const baseW = 196 * char.widthScale;
@@ -1788,13 +2029,28 @@ export function drawCharacter(
   ctx.scale((flipX ? -1 : 1) * scale * squashX, scale * stretchY);
   if (bodyTilt) ctx.rotate(bodyTilt);
 
+  const hasFrontHandOverride = Boolean(handTargetOverride?.bringFront);
   const isFrontTorsoPose =
-    armPose === 'crossed' || armPose === 'flex' || (renderChar.bodyShape === 'buff' && armPose === 'rest');
-  const isFacepalmPose = armPose === 'facepalm';
+    !handTargetOverride &&
+    (armPose === 'crossed' || armPose === 'flex' || (renderChar.bodyShape === 'buff' && armPose === 'rest'));
+  const isFacepalmPose = !handTargetOverride && armPose === 'facepalm';
 
   // 0. Back/outward arms drawn behind body contour so shoulders join cleanly with zero black stub dots!
   if (!hideArms && !isFrontTorsoPose && !isFacepalmPose) {
-    drawArms(ctx, renderChar, baseW, baseH, armPose, strokeW, strokeColor, tPh, isSpeaking, mouthOpen);
+    drawArms(
+      ctx,
+      renderChar,
+      baseW,
+      baseH,
+      armPose,
+      strokeW,
+      strokeColor,
+      tPh,
+      isSpeaking,
+      mouthOpen,
+      handTargetOverride,
+      hasFrontHandOverride ? 'left' : undefined
+    );
   }
 
   // 1. Body fill
@@ -1835,11 +2091,26 @@ export function drawCharacter(
   drawHeadgear(ctx, char, baseW, baseH, strokeW, strokeColor, flipX);
 
   // 6. Iconic clean face + slanted ')' nose + real-time lip-sync
-  drawFace(ctx, char, baseW, baseH, emotion, mouthOpen, blink, strokeW, strokeColor, tPh);
+  drawFace(ctx, char, baseW, baseH, emotion, mouthOpen, blink, strokeW, strokeColor, tPh, puffCheeks);
 
-  // 7. Facepalm drawn in front of brow so nose/eyes never poke weirdly through the palm!
+  // 7. Facepalm or keyframed front eating/dipping arm drawn in front of torso/face!
   if (!hideArms && isFacepalmPose) {
     drawArms(ctx, renderChar, baseW, baseH, armPose, strokeW, strokeColor, tPh, isSpeaking, mouthOpen);
+  } else if (!hideArms && hasFrontHandOverride && handTargetOverride) {
+    drawArms(
+      ctx,
+      renderChar,
+      baseW,
+      baseH,
+      armPose,
+      strokeW,
+      strokeColor,
+      tPh,
+      isSpeaking,
+      mouthOpen,
+      handTargetOverride,
+      'right'
+    );
   }
 
   // Optional gentle atmospheric dim overlay for distant background listeners
@@ -1876,6 +2147,7 @@ export function getCharacterHandPosition(
     | 'overrideStrokeColor'
     | 'phaseOffset'
     | 'entranceProgress'
+    | 'handTargetOverride'
   >
 ): {
   x: number;
@@ -1953,14 +2225,17 @@ export function getCharacterHandPosition(
 
   const shockHopY = emotion === 'shock' && time < 0.22 ? -Math.sin((time / 0.22) * Math.PI) * 9 * scale : 0;
   const breathArm = Math.sin(tPh * 2.6) * 2.2;
-  const ay = (char.bodyShape === 'buff' ? -baseH * 0.44 : char.bodyShape === 'athletic' ? -baseH * 0.42 : -baseH * 0.36) + breathArm;
+  const ay = (char.bodyShape === 'buff' ? -baseH * 0.48 : char.bodyShape === 'athletic' ? -baseH * 0.46 : -baseH * 0.36) + breathArm;
   const talkWiggle = isSpeaking ? Math.sin(tPh * 10.5) * (2.6 + mouthOpen * 4.5) : Math.sin(tPh * 2.2) * 1.2;
   const jab = isSpeaking ? mouthOpen * 6 : 0;
 
-  // Match right/lead hand tip from drawArms for every pose
+  // Match right/lead hand tip from drawArms for every pose (including keyframed handTargetOverride!)
   let lx = hw * 1.38 + jab * 0.3;
   let ly = ay - 10 + talkWiggle * 0.55;
-  if (char.bodyShape === 'cat-mask') {
+  if (opts.handTargetOverride) {
+    lx = opts.handTargetOverride.lx;
+    ly = opts.handTargetOverride.ly;
+  } else if (char.bodyShape === 'cat-mask') {
     lx = hw * 1.05;
     ly = -baseH * 0.32;
   } else if (armPose === 'point') {
@@ -1986,8 +2261,9 @@ export function getCharacterHandPosition(
     ly = ay + 6;
   } else if (armPose === 'rest') {
     const speakLiftR = isSpeaking ? -Math.abs(Math.sin(tPh * 7.2)) * (10 + mouthOpen * 14) : 0;
-    lx = hw * (1.12 + (isSpeaking ? 0.14 : 0));
-    ly = ay + 36 + speakLiftR;
+    const isAth = char.bodyShape === 'athletic';
+    lx = hw * ((isAth ? 1.32 : 1.12) + (isSpeaking ? 0.14 : 0));
+    ly = ay + (isAth ? 46 : 36) + speakLiftR;
   }
 
   // Apply exact transform stack of drawCharacter: translate -> scale(flipX*scale*squashX, scale*stretchY) -> rotate(bodyTilt)
@@ -2003,11 +2279,26 @@ export function getCharacterHandPosition(
   return {
     x: wx,
     y: wy,
-    handR: 11 * scale,
+    handR: (char.bodyShape === 'buff' ? 17 : char.bodyShape === 'athletic' ? 15 : 11) * scale,
     flipX,
     bodyColor: emotion === 'sick' ? '#95e066' : char.bodyColor,
     strokeColor: overrideStrokeColor ?? char.strokeColor,
     strokeW: char.strokeWidth * 0.85 * scale,
     tilt: (flipX ? -1 : 1) * bodyTilt,
   };
+}
+
+/** Exact mouth position in both character-local and world canvas coordinates (for dipping/eating/rice-spray animations!) */
+export function getCharacterMouthLocal(char: CharacterConfig): { lx: number; ly: number; baseW: number; baseH: number } {
+  const baseW = 148 * char.widthScale;
+  const baseH = 250 * char.heightScale;
+  const isBuff = char.bodyShape === 'buff';
+  const isAthletic = char.bodyShape === 'athletic';
+  const isMask = char.bodyShape === 'cat-mask';
+  const faceW = isBuff ? baseW * 0.48 : isAthletic ? baseW * 0.62 : baseW * 0.84;
+  const fx = isMask ? 0 : faceW * 0.05;
+  const fy = isBuff ? -baseH * 0.8 : isAthletic ? -baseH * 0.74 : isMask ? -baseH * 0.48 : -baseH * 0.68;
+  const hasRealNose = char.noseStyle === 'curve' || char.noseStyle === 'angled';
+  const mouthY = (hasRealNose ? 25 : char.noseStyle === 'none' ? 16 : 22) + (char.facialHair === 'mustache' ? 9 : 0);
+  return { lx: fx, ly: fy + mouthY + 4, baseW, baseH };
 }

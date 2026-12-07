@@ -190,6 +190,7 @@ export type BuiltinPropId =
   | 'sushi-menu'
   | 'zegarek'
   | 'sushi-plate'
+  | 'mini-sushi'
   | 'soy-sauce'
   | 'giant-sushi';
 
@@ -231,6 +232,8 @@ export interface SceneCastMember {
 
 export type PropAnchor = 'surface' | 'hand' | 'badge' | 'free';
 
+export type PropAction = 'none' | 'dip-and-eat' | 'stuff-mouth' | 'hover-mouth';
+
 export interface SceneProp {
   id: BuiltinPropId | 'custom';
   customImageId?: string;
@@ -241,6 +244,7 @@ export interface SceneProp {
   rotation: number; // degrees
   stickerOutline: boolean;
   anchor?: PropAnchor; // 'surface' = table/desk/floor, 'hand' = locked to speaker hand, 'badge' = comic inset, 'free' = manual
+  action?: PropAction; // optional keyframed hand-to-mouth / dipping animation!
 }
 
 export interface Scene {
@@ -293,7 +297,7 @@ export interface Episode {
 }
 
 export interface ThumbnailConfig {
-  bgType: 'solid' | 'rays' | 'split' | 'dark';
+  bgType: 'solid' | 'rays' | 'split' | 'dark' | 'burst';
   bgColor: string;
   bgColor2: string;
   titleLine1: string;
@@ -323,8 +327,12 @@ export interface ThumbnailConfig {
   propY: number;
   propScale: number;
   propRotation: number;
-  sticker: 'none' | 'arrow' | 'excl' | 'question' | 'szok' | '100';
+  sticker: 'none' | 'arrow' | 'circle-arrow' | 'excl' | 'question' | 'szok' | '100';
   showLogo: boolean;
+  /** Optional high-CTR eyebrow pill ribbon above the title (e.g. "NIGDY WIĘCEJ!") */
+  badgeText?: string;
+  /** Rich CTR effects: spotlight glow, halftone dots, comic rim halo, 3D extruded letters (default true) */
+  ctrGlow?: boolean;
 }
 
 export interface BrandingConfig {

@@ -13,7 +13,7 @@ import type {
   ThumbnailConfig,
 } from '../types/studio';
 import { getCachedImage } from './audioStore';
-import { drawCharacter, getCharacterHandPosition } from './drawCharacter';
+import { drawCharacter, getCharacterHandPosition, getCharacterMouthLocal } from './drawCharacter';
 
 export const INTRO_DURATION_SEC = 1.25;
 export const OUTRO_DURATION_SEC = 1.9;
@@ -374,7 +374,8 @@ export function drawBackground(
   customBgImageId?: string
 ) {
   const solids: Partial<Record<BackgroundId, string>> = {
-    'solid-white': '#f7f8fa',
+    // Replaced harsh blinding white with sleek eye-friendly Studio Navy Slate so white ODLOTek & yellow subs POP!
+    'solid-white': '#2b3a55',
     'solid-blue': '#0b2bff',
     'solid-yellow': '#ffe600',
     'solid-pink': '#ff66a8',
@@ -401,20 +402,20 @@ export function drawBackground(
     ctx.fillStyle = baseHex;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle crisp studio spotlight + vignette so white ODLOTek pops cleanly off every narrator card (incl. solid-white!)
-    const isLightCard = bg === 'solid-white' || bg === 'solid-yellow' || bg === 'solid-cyan';
+    // Subtle crisp studio spotlight + vignette so white ODLOTek pops cleanly off every narrator card!
+    const isLightCard = bg === 'solid-yellow' || bg === 'solid-cyan';
     const g = ctx.createRadialGradient(
       w * 0.5,
       h * 0.42,
       Math.min(w, h) * 0.06,
       w * 0.5,
       h * 0.48,
-      Math.max(w, h) * 0.7
+      Math.max(w, h) * 0.72
     );
     if (bg === 'solid-white') {
-      g.addColorStop(0, 'rgba(255,255,255,0.65)');
-      g.addColorStop(0.62, 'rgba(218,226,238,0.18)');
-      g.addColorStop(1, 'rgba(148,163,184,0.34)');
+      g.addColorStop(0, 'rgba(110, 152, 224, 0.30)');
+      g.addColorStop(0.58, 'rgba(43, 58, 85, 0.06)');
+      g.addColorStop(1, 'rgba(10, 16, 28, 0.44)');
     } else if (bg === 'solid-dark') {
       g.addColorStop(0, 'rgba(255,255,255,0.09)');
       g.addColorStop(1, 'rgba(0,0,0,0.34)');
@@ -430,16 +431,16 @@ export function drawBackground(
     const swpY = h * 0.76;
     const swp = ctx.createLinearGradient(0, swpY, 0, h);
     swp.addColorStop(0, 'rgba(0,0,0,0)');
-    swp.addColorStop(1, bg === 'solid-dark' ? 'rgba(0,0,0,0.32)' : 'rgba(14,18,28,0.11)');
+    swp.addColorStop(1, bg === 'solid-dark' || bg === 'solid-white' ? 'rgba(0,0,0,0.32)' : 'rgba(14,18,28,0.11)');
     ctx.fillStyle = swp;
     ctx.fillRect(0, swpY, w, h - swpY);
 
-    // Whisper-faint minimalist diagonal comic lines on white Paint card for authentic sketchbook warmth
+    // Whisper-faint sleek blueprint studio grid on slate narrator card (easy on the eyes, zero white glare!)
     if (bg === 'solid-white') {
       ctx.save();
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.032)';
-      ctx.lineWidth = Math.max(1.5, Math.min(w, h) * 0.0025);
-      const step = Math.max(28, Math.round(Math.min(w, h) * 0.065));
+      ctx.strokeStyle = 'rgba(203, 222, 255, 0.055)';
+      ctx.lineWidth = Math.max(1.5, Math.min(w, h) * 0.0022);
+      const step = Math.max(28, Math.round(Math.min(w, h) * 0.068));
       for (let x = 0; x < w; x += step) {
         ctx.beginPath();
         ctx.moveTo(x, 0);
@@ -2302,8 +2303,8 @@ export function drawBackground(
       // Cozy 2.5D Japanese sushi restaurant: blurred adjacent tables & diners + warm shoji slats + PADDED BOOTH SEATS behind characters!
       const isVert = h > w;
       const rGrad = ctx.createLinearGradient(0, 0, 0, floorY);
-      rGrad.addColorStop(0, '#ead8c0');
-      rGrad.addColorStop(1, '#f8efe2');
+      rGrad.addColorStop(0, '#d8be9e');
+      rGrad.addColorStop(1, '#e7d2b4');
       ctx.fillStyle = rGrad;
       ctx.fillRect(0, 0, w, floorY);
 
@@ -2585,6 +2586,7 @@ export const PROP_METRICS: Record<BuiltinPropId | 'custom', PropMetric> = {
   'sushi-menu': { bottomY: 58, shadowRx: 78, gripX: -54, gripY: 16, badgeR: 92 },
   zegarek: { bottomY: 68, shadowRx: 30, gripX: 0, gripY: 0, badgeR: 80, hideThumb: true },
   'sushi-plate': { bottomY: 42, shadowRx: 88, gripX: 0, gripY: 30, badgeR: 98 },
+  'mini-sushi': { bottomY: 36, shadowRx: 34, gripX: 44, gripY: -12, badgeR: 68 },
   'soy-sauce': { bottomY: 48, shadowRx: 62, gripX: 0, gripY: 36, badgeR: 84 },
   'giant-sushi': { bottomY: 66, shadowRx: 60, gripX: -14, gripY: 34, badgeR: 84 },
   custom: { bottomY: 78, shadowRx: 60, gripX: 0, gripY: 42, badgeR: 94 },
@@ -2648,6 +2650,15 @@ export interface DrawPropOptions {
   drawBadge?: boolean;
   badgeFill?: string;
   showFlightTrail?: boolean;
+  /** 0..1 dark glossy soy-sauce soak along the bottom of mini-sushi (during dip-and-eat!) */
+  soyDipAmount?: number;
+  /** When true on mini-sushi, renders only the wooden chopsticks (after roll is eaten!) */
+  hideRoll?: boolean;
+  /** Hide resting chopsticks laid on soy-sauce bowl (when speaker is actively dipping!) */
+  hideBowlSticks?: boolean;
+  /** Optional elastic squish scale (for cramming giant-sushi against mouth!) */
+  squishX?: number;
+  squishY?: number;
 }
 
 export function drawProp(
@@ -2716,6 +2727,9 @@ export function drawProp(
   ctx.save();
   ctx.translate(px, py);
   ctx.rotate((prop.rotation * Math.PI) / 180);
+  if ((opts?.squishX && opts.squishX !== 1) || (opts?.squishY && opts.squishY !== 1)) {
+    ctx.scale(opts.squishX ?? 1, opts.squishY ?? 1);
+  }
 
   if (prop.id === 'custom' && prop.customImageId) {
     const img = getCachedImage(`custom:${prop.customImageId}`);
@@ -3397,17 +3411,104 @@ export function drawProp(
         ctx.beginPath();
         ctx.arc(-10, 3, 3.8, 0, Math.PI * 2);
         ctx.fill();
-        // Tiny pair of wooden chopsticks laid FLAT & STILL across the top ceramic rim (resting naturally, never floating!)
+        // Tiny pair of wooden chopsticks laid FLAT & STILL across the top ceramic rim (hidden while speaker dips!)
+        if (!opts?.hideBowlSticks) {
+          ctx.beginPath();
+          ctx.moveTo(-48, -10);
+          ctx.lineTo(54, -2);
+          ctx.moveTo(-44, -2);
+          ctx.lineTo(52, 6);
+          ctx.strokeStyle = '#0e1014';
+          ctx.lineWidth = 10;
+          ctx.stroke();
+          ctx.strokeStyle = '#d9a15b';
+          ctx.lineWidth = 5.2;
+          ctx.stroke();
+        }
+        break;
+      }
+
+      case 'mini-sushi': {
+        // Crisp single bite-sized salmon-cucumber maki roll gripped between two wooden chopsticks!
+        const dip = Math.max(0, Math.min(1, opts?.soyDipAmount ?? 0));
+        // Back wooden chopstick (extending up-right to hand grip at [44, -12])
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(-48, -10);
-        ctx.lineTo(54, -2);
-        ctx.moveTo(-44, -2);
-        ctx.lineTo(52, 6);
+        ctx.moveTo(-22, -6);
+        ctx.lineTo(68, -26);
         ctx.strokeStyle = '#0e1014';
         ctx.lineWidth = 10;
         ctx.stroke();
-        ctx.strokeStyle = '#d9a15b';
+        ctx.strokeStyle = '#c98d48';
         ctx.lineWidth = 5.2;
+        ctx.stroke();
+
+        if (!opts?.hideRoll) {
+          // Dark nori cylinder depth
+          ctx.fillStyle = '#142117';
+          ctx.beginPath();
+          ctx.ellipse(-18, 6, 26, 22, 0, 0, Math.PI * 2);
+          outline(6.5);
+          ctx.fill();
+          ctx.stroke();
+          // Nori rim face
+          ctx.fillStyle = '#1f3324';
+          ctx.beginPath();
+          ctx.ellipse(-18, -2, 26, 21, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // White plump sushi rice ring
+          ctx.fillStyle = '#fffdf7';
+          ctx.beginPath();
+          ctx.ellipse(-18, -2, 20, 15.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Salmon + avocado + cucumber core
+          ctx.fillStyle = '#ff734a';
+          ctx.beginPath();
+          ctx.ellipse(-22, -3, 7.5, 6.2, -0.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#70c94f';
+          ctx.beginPath();
+          ctx.ellipse(-12, -1, 5.8, 5, 0.25, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fff1b5';
+          ctx.beginPath();
+          ctx.ellipse(-17, 5, 5.2, 3.6, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Soy-sauce glossy dark soak on the bottom half once dipped!
+          if (dip > 0.04) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.ellipse(-18, 3, 25, 22, 0, 0, Math.PI * 2);
+            ctx.clip();
+            const sauceTop = 22 - dip * 24;
+            ctx.fillStyle = `rgba(34, 14, 5, ${(0.88 * Math.min(1, dip * 1.2)).toFixed(3)})`;
+            ctx.fillRect(-48, sauceTop, 62, 36);
+            // Wet glossy brown rim highlight
+            ctx.fillStyle = `rgba(176, 102, 42, ${(0.55 * dip).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.ellipse(-24, sauceTop + 5, 8, 2.6, 0.1, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+          // Subtle rice grain dimple dots
+          ctx.fillStyle = dip > 0.5 ? 'rgba(62,32,14,0.35)' : '#e6dfd1';
+          for (const [rx, ry] of [[-29, -8], [-8, -10], [-28, 4]]) {
+            ctx.beginPath();
+            ctx.arc(rx, ry, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Front wooden chopstick pinching the roll!
+        ctx.beginPath();
+        ctx.moveTo(-20, 9);
+        ctx.lineTo(72, -14);
+        ctx.strokeStyle = '#0e1014';
+        ctx.lineWidth = 10;
+        ctx.stroke();
+        ctx.strokeStyle = '#e2aa63';
+        ctx.lineWidth = 5.4;
         ctx.stroke();
         break;
       }
@@ -4886,17 +4987,173 @@ export function renderSceneFrame(
     });
   };
 
+  // Keyframed hand-to-mouth / soy-sauce dipping animation state (su30, su47, su48, or any scene with prop.action!)
+  const propAction = speaker && activeProp ? activeProp.action ?? 'none' : 'none';
+  const smoothstep = (a: number, b: number, v: number) => {
+    const t = Math.max(0, Math.min(1, (v - a) / Math.max(0.0001, b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+  let actionHandTarget: { lx: number; ly: number; bringFront?: boolean } | undefined;
+  let actionMouthOverride = mouthOpen;
+  let actionPuffCheeks = 0;
+  let actionSoyDip = 0;
+  let actionHideRoll = false;
+  let actionSquishX = 1;
+  let actionSquishY = 1;
+  let actionRotOffset = 0;
+  let actionShakeX = 0;
+  let actionShakeY = 0;
+  let actionStrainAlpha = 0;
+  let actionChompAlpha = 0;
+  let actionSplashPhase = 0; // 0..1 while dipping into soy bowl
+  let actionDripPhase = 0;   // 0..1 while lifting wet soy roll to mouth
+  let dipBowlWorld: { x: number; y: number; scale: number } | null = null;
+
+  if (speaker && activeProp && propAction !== 'none') {
+    const spkTr = adjustSlot(scene.speakerSlot, speaker.id);
+    const spkScale = spkTr.scale * scene.speakerScale;
+    const mouthLoc = getCharacterMouthLocal(speaker);
+    const hw = mouthLoc.baseW / 2;
+    const ay = speaker.bodyShape === 'buff' ? -mouthLoc.baseH * 0.48 : speaker.bodyShape === 'athletic' ? -mouthLoc.baseH * 0.46 : -mouthLoc.baseH * 0.36;
+    const isLive = isPlaying || sceneTime > 0.025;
+    const sign = scene.speakerFlipX ? -1 : 1;
+
+    if (propAction === 'dip-and-eat') {
+      // Paused at t=0 shows crisp iconic mid-dip hero frame so user instantly recognizes it in editor!
+      const p = isLive ? tNorm : 0.34;
+      // Place ceramic soy-sauce bowl solidly on table right in front of speaker
+      const surfY = hasFg ? getPropSurfaceY(scene, aspect, h) : Math.min(h * 0.84, spkTr.y - mouthLoc.baseH * 0.14 * spkScale);
+      const bowlX = Math.max(w * 0.14, Math.min(w * 0.86, spkTr.x + sign * Math.min(w * 0.17, hw * 2.15 * spkScale)));
+      const bowlY = surfY - 22 * (Math.min(w, h) / 720);
+      dipBowlWorld = { x: bowlX, y: bowlY, scale: Math.max(0.72, Math.min(1.05, activeProp.scale * 0.92)) };
+
+      // Convert bowl top center to speaker-local coordinates so chopsticks physically dunk straight INTO the black sauce!
+      const bowlLx = ((bowlX - spkTr.x) * sign) / Math.max(0.1, spkScale);
+      const bowlLy = (bowlY - spkTr.y) / Math.max(0.1, spkScale);
+      // Offset hand back along the chopsticks so the roll tip (at local -18, 0 vs grip 44, -12) lands inside the sauce!
+      const startLx = hw * 1.38;
+      const startLy = ay - 16;
+      const dipLx = bowlLx + 40;
+      const dipHoverLy = bowlLy - 80;
+      const dipDeepLy = bowlLy - 42;
+      const eatLx = mouthLoc.lx + 54;
+      const eatLy = mouthLoc.ly - 4;
+
+      if (p < 0.22) {
+        const k = smoothstep(0, 0.22, p);
+        actionHandTarget = { lx: lerp(startLx, dipLx, k), ly: lerp(startLy, dipHoverLy, k) - Math.sin(k * Math.PI) * 18, bringFront: true };
+        actionRotOffset = lerp(-6, -24, k);
+      } else if (p < 0.46) {
+        // Double jaunty dunk right into the soy bowl with ripple + tiny glossy splash drops!
+        const k = (p - 0.22) / 0.24;
+        const dunk = Math.sin(Math.min(1, k * 2) * Math.PI) * 0.92 + (k > 0.5 ? Math.sin((k - 0.5) * 2 * Math.PI) * 1.0 : 0);
+        actionHandTarget = { lx: dipLx, ly: lerp(dipHoverLy, dipDeepLy, Math.min(1, dunk)), bringFront: true };
+        actionRotOffset = lerp(-24, -36, Math.min(1, dunk));
+        actionSoyDip = smoothstep(0.24, 0.38, p);
+        actionSplashPhase = k;
+      } else if (p < 0.72) {
+        // Smooth dripping arc up to widening mouth!
+        const k = smoothstep(0.46, 0.72, p);
+        actionHandTarget = {
+          lx: lerp(dipLx, eatLx, k),
+          ly: lerp(dipHoverLy, eatLy, k) - Math.sin(k * Math.PI) * 34,
+          bringFront: true,
+        };
+        actionRotOffset = lerp(-26, 6, k);
+        actionSoyDip = 1;
+        actionDripPhase = k;
+        actionMouthOverride = Math.max(mouthOpen, 0.25 + smoothstep(0.48, 0.70, p) * 0.72);
+      } else if (p < 0.80) {
+        // Pop roll straight into mouth + comic CHOMP action ticks!
+        const k = smoothstep(0.72, 0.80, p);
+        actionHandTarget = { lx: lerp(eatLx, eatLx - 10, Math.sin(k * Math.PI)), ly: eatLy + k * 6, bringFront: true };
+        actionRotOffset = lerp(6, 14, k);
+        actionSoyDip = 1;
+        actionHideRoll = p >= 0.755;
+        actionMouthOverride = p < 0.755 ? 0.96 : 0.14;
+        actionChompAlpha = Math.sin(k * Math.PI);
+        actionPuffCheeks = smoothstep(0.75, 0.80, p) * 0.85;
+      } else {
+        // Lower empty chopsticks & chew happily with cute puffed cheeks!
+        const k = smoothstep(0.80, 0.96, p);
+        actionHandTarget = { lx: lerp(eatLx, startLx + 10, k), ly: lerp(eatLy, startLy + 22, k), bringFront: true };
+        actionRotOffset = lerp(14, -4, k);
+        actionHideRoll = true;
+        actionPuffCheeks = 0.88 * (1 - smoothstep(0.95, 1.0, p) * 0.25);
+        actionMouthOverride = Math.max(mouthOpen * 0.45, Math.abs(Math.sin(sceneTime * 10.5)) * 0.22);
+      }
+    } else if (propAction === 'stuff-mouth') {
+      // Cramming the HUGE fist-sized giant-sushi roll straight into ODLOTek's wide-stretched mouth!
+      const p = isLive ? tNorm : 0.56;
+      const readyLx = hw * 1.32;
+      const readyLy = ay - 20;
+      const jamLx = mouthLoc.lx + 18;
+      const jamLy = mouthLoc.ly + 24;
+      // Two comedic attempts: shove #1 (0.14..0.46), pull back slightly, shove #2 HARDER (0.50..0.94)!
+      let push = 0;
+      if (p < 0.16) {
+        push = smoothstep(0, 0.16, p) * 0.72;
+      } else if (p < 0.42) {
+        push = 0.72 + Math.sin(smoothstep(0.16, 0.42, p) * Math.PI) * 0.28;
+      } else if (p < 0.52) {
+        push = lerp(0.72, 0.56, Math.sin(((p - 0.42) / 0.10) * Math.PI));
+      } else if (p < 0.92) {
+        push = 0.72 + Math.sin(Math.min(1, (p - 0.52) / 0.24) * Math.PI * 0.5) * 0.34;
+      } else {
+        push = lerp(1.06, 0.82, smoothstep(0.92, 1.0, p));
+      }
+      const contact = Math.max(0, (push - 0.68) / 0.38);
+      const jitterT = isLive ? sceneTime * 42 : 4.2;
+      actionShakeX = Math.sin(jitterT) * contact * 5.2;
+      actionShakeY = Math.cos(jitterT * 1.3) * contact * 3.8;
+      actionHandTarget = {
+        lx: lerp(readyLx, jamLx, Math.min(1.06, push)) + actionShakeX * 0.45,
+        ly: lerp(readyLy, jamLy, Math.min(1.06, push)) + actionShakeY * 0.45,
+        bringFront: true,
+      };
+      actionSquishX = 1 - contact * 0.16;
+      actionSquishY = 1 + contact * 0.18;
+      actionRotOffset = contact * Math.sin(jitterT * 0.45) * 8;
+      actionMouthOverride = Math.max(mouthOpen, 0.62 + contact * 0.38);
+      actionPuffCheeks = 0.35 + contact * 0.62;
+      actionStrainAlpha = contact;
+    } else if (propAction === 'hover-mouth') {
+      // Suspenseful slow approach: giant sushi hovers & trembles inches from progressively widening mouth!
+      const p = isLive ? tNorm : 0.62;
+      const farLx = hw * 1.48;
+      const farLy = mouthLoc.ly + 24;
+      const nearLx = mouthLoc.lx + 68;
+      const nearLy = mouthLoc.ly + 10;
+      const k = smoothstep(0, 1, p);
+      const tremble = (0.25 + k * 0.75) * 3.8;
+      const jt = isLive ? sceneTime * 34 : 3.1;
+      actionShakeX = Math.sin(jt) * tremble;
+      actionShakeY = Math.cos(jt * 1.4) * tremble * 0.75;
+      actionHandTarget = {
+        lx: lerp(farLx, nearLx, k) + actionShakeX * 0.4,
+        ly: lerp(farLy, nearLy, k) + actionShakeY * 0.4,
+        bringFront: true,
+      };
+      actionRotOffset = Math.sin(jt * 0.5) * (2 + k * 5);
+      // Mouth stretches wider… wider… EVEN WIDER!
+      actionMouthOverride = Math.max(mouthOpen, 0.28 + k * 0.72);
+      actionStrainAlpha = k * 0.48;
+    }
+  }
+
   const drawSpeakerBody = (behindCounter: boolean) => {
     if (!speaker) return;
     const tr = adjustSlot(scene.speakerSlot, speaker.id);
     const spkScale = tr.scale * scene.speakerScale;
     drawCharacter(ctx, speaker, {
-      x: tr.x,
-      y: tr.y,
+      x: tr.x + actionShakeX * 0.35,
+      y: tr.y + actionShakeY * 0.25,
       scale: spkScale,
       emotion: scene.emotion,
       armPose: scene.armPose,
-      mouthOpen,
+      mouthOpen: actionMouthOverride,
       blink: isBlinkingAt(sceneTime, 0.4),
       flipX: scene.speakerFlipX,
       isSpeaking: activeSpeaking,
@@ -4906,6 +5163,8 @@ export function renderSceneFrame(
       hideShadow: hasFg || behindCounter,
       phaseOffset: 0,
       entranceProgress: entrance,
+      handTargetOverride: actionHandTarget,
+      puffCheeks: actionPuffCheeks,
     });
   };
 
@@ -4914,44 +5173,157 @@ export function renderSceneFrame(
     const tr = adjustSlot(scene.speakerSlot, speaker.id);
     const spkScale = tr.scale * scene.speakerScale;
     const hand = getCharacterHandPosition(speaker, {
-      x: tr.x,
-      y: tr.y,
+      x: tr.x + actionShakeX * 0.35,
+      y: tr.y + actionShakeY * 0.25,
       scale: spkScale,
       emotion: scene.emotion,
       armPose: scene.armPose,
-      mouthOpen,
+      mouthOpen: actionMouthOverride,
       flipX: scene.speakerFlipX,
       isSpeaking: activeSpeaking,
       time: sceneTime,
       phaseOffset: 0,
       entranceProgress: entrance,
+      handTargetOverride: actionHandTarget,
     });
-    const metric = PROP_METRICS[activeProp.id] ?? PROP_METRICS.custom;
-    const effScale = activeProp.scale * popScale;
+    const renderPropId = propAction === 'dip-and-eat' ? 'mini-sushi' : activeProp.id;
+    const metric = PROP_METRICS[renderPropId] ?? PROP_METRICS.custom;
+    const effScale = (propAction === 'dip-and-eat' ? Math.max(0.86, activeProp.scale * 0.96) : activeProp.scale) * popScale;
     const sPx = (Math.min(w, h) * 0.22 * effScale) / 120;
-    const rotDeg = activeProp.rotation + (hand.tilt * 180) / Math.PI;
+    const rotDeg = activeProp.rotation + (hand.tilt * 180) / Math.PI + (hand.flipX ? -actionRotOffset : actionRotOffset);
     const rad = (rotDeg * Math.PI) / 180;
     const gx = metric.gripX * (hand.flipX ? -1 : 1) * sPx;
     const gy = metric.gripY * sPx;
     // Rotate local grip offset so exact grip point lands on (hand.x, hand.y)
-    const cx = hand.x - (gx * Math.cos(rad) - gy * Math.sin(rad));
-    const cy = hand.y - (gx * Math.sin(rad) + gy * Math.cos(rad));
-    drawProp(
-      ctx,
-      {
-        ...activeProp,
-        x: cx / w,
-        y: cy / h,
-        scale: effScale,
-        rotation: rotDeg,
-        stickerOutline: false,
-      },
-      w,
-      h,
-      sceneTime,
-      fastMode,
-      { showFlightTrail: false }
-    );
+    const cx = hand.x - (gx * Math.cos(rad) - gy * Math.sin(rad)) + actionShakeX;
+    const cy = hand.y - (gx * Math.sin(rad) + gy * Math.cos(rad)) + actionShakeY;
+    // Mirror mini-sushi chopsticks cleanly when character faces left
+    if (renderPropId === 'mini-sushi' && hand.flipX) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(-1, 1);
+      ctx.translate(-cx, -cy);
+      drawProp(
+        ctx,
+        {
+          ...activeProp,
+          id: renderPropId,
+          x: cx / w,
+          y: cy / h,
+          scale: effScale,
+          rotation: -rotDeg,
+          stickerOutline: false,
+        },
+        w,
+        h,
+        sceneTime,
+        fastMode,
+        {
+          showFlightTrail: false,
+          soyDipAmount: actionSoyDip,
+          hideRoll: actionHideRoll,
+          squishX: actionSquishX,
+          squishY: actionSquishY,
+        }
+      );
+      ctx.restore();
+    } else {
+      drawProp(
+        ctx,
+        {
+          ...activeProp,
+          id: renderPropId,
+          x: cx / w,
+          y: cy / h,
+          scale: effScale,
+          rotation: rotDeg,
+          stickerOutline: false,
+        },
+        w,
+        h,
+        sceneTime,
+        fastMode,
+        {
+          showFlightTrail: false,
+          soyDipAmount: actionSoyDip,
+          hideRoll: actionHideRoll,
+          squishX: actionSquishX,
+          squishY: actionSquishY,
+        }
+      );
+    }
+
+    // Falling glossy dark soy droplet while lifting the freshly dipped roll!
+    if (propAction === 'dip-and-eat' && actionDripPhase > 0.05 && actionDripPhase < 0.88 && !actionHideRoll) {
+      const dropLoop = (actionDripPhase * 2.2) % 1;
+      const rollTipX = cx + (hand.flipX ? 18 : -18) * sPx;
+      const rollTipY = cy + 16 * sPx + dropLoop * dropLoop * 56 * (Math.min(w, h) / 720);
+      const dropAlpha = 1 - Math.max(0, (dropLoop - 0.65) / 0.35);
+      ctx.save();
+      ctx.globalAlpha = dropAlpha;
+      ctx.fillStyle = '#240f05';
+      ctx.strokeStyle = '#0e1014';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(rollTipX, rollTipY - 9 * sPx);
+      ctx.quadraticCurveTo(rollTipX + 6 * sPx, rollTipY + 2 * sPx, rollTipX, rollTipY + 6 * sPx);
+      ctx.quadraticCurveTo(rollTipX - 6 * sPx, rollTipY + 2 * sPx, rollTipX, rollTipY - 9 * sPx);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Crisp comic CHOMP burst rays when roll pops into mouth!
+    if (propAction === 'dip-and-eat' && actionChompAlpha > 0.08) {
+      const mLoc = getCharacterMouthLocal(speaker);
+      const mx = tr.x + (scene.speakerFlipX ? -1 : 1) * mLoc.lx * spkScale;
+      const my = tr.y + mLoc.ly * spkScale;
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.globalAlpha = actionChompAlpha;
+      ctx.strokeStyle = '#ffe600';
+      ctx.lineWidth = Math.max(4, 5.5 * spkScale);
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 6; i++) {
+        const ang = (i * Math.PI) / 3 + 0.3;
+        const r0 = 26 * spkScale;
+        const r1 = (44 + actionChompAlpha * 16) * spkScale;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ang) * r0, Math.sin(ang) * r0);
+        ctx.lineTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Comic strain / effort burst ticks around mouth while stuffing/hovering the giant roll!
+    if ((propAction === 'stuff-mouth' || propAction === 'hover-mouth') && actionStrainAlpha > 0.12) {
+      const mLoc = getCharacterMouthLocal(speaker);
+      const mx = tr.x + (scene.speakerFlipX ? -1 : 1) * mLoc.lx * spkScale;
+      const my = tr.y + mLoc.ly * spkScale;
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.globalAlpha = Math.min(1, actionStrainAlpha * 0.95);
+      ctx.lineCap = 'round';
+      const rays = propAction === 'stuff-mouth' ? 8 : 4;
+      for (let i = 0; i < rays; i++) {
+        const ang = (i * Math.PI * 2) / rays + (propAction === 'stuff-mouth' ? 0.2 : Math.PI * 0.25);
+        const r0 = (propAction === 'stuff-mouth' ? 48 : 38) * spkScale;
+        const r1 = r0 + (16 + actionStrainAlpha * 14) * spkScale;
+        ctx.strokeStyle = '#0e1014';
+        ctx.lineWidth = Math.max(5, 6.5 * spkScale);
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ang) * r0, Math.sin(ang) * r0);
+        ctx.lineTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
+        ctx.stroke();
+        ctx.strokeStyle = propAction === 'stuff-mouth' ? '#ff3d1f' : '#ffe600';
+        ctx.lineWidth = Math.max(2.6, 3.6 * spkScale);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // Draw crisp cartoon gripping thumb/fingers over the grip point so the prop sits naturally IN the hand!
     if (!metric.hideThumb && speaker.bodyShape !== 'cat-mask') {
       ctx.save();
@@ -5087,7 +5459,10 @@ export function renderSceneFrame(
     orderedExtras.forEach((ex, idx) => drawOneExtra(ex, idx, false));
     if (speaker) {
       drawSpeakerBody(false);
-      drawSpeakerHandProp();
+      // During dip-and-eat, draw the dipping chopsticks OVER the grounded soy bowl inside step 3c!
+      if (propAction !== 'dip-and-eat') {
+        drawSpeakerHandProp();
+      }
     } else if (scene.bannerText) {
       // Center bold narrator card text like SpongeBob/BEczKA intertitle (high-contrast even on yellow bg!)
       const fs = Math.round(Math.min(w, h) * 0.095);
@@ -5127,6 +5502,107 @@ export function renderSceneFrame(
     ctx.restore();
   }
 
+  // 3c. Grounded soy-sauce dipping bowl + dynamic splash droplets + dipping chopsticks overlay for 'dip-and-eat'!
+  if (propAction === 'dip-and-eat' && dipBowlWorld) {
+    ctx.save();
+    applyCamera(1.0);
+    const rsBowl = Math.min(w, h) / 720;
+    const surfY = hasFg ? getPropSurfaceY(scene, aspect, h) : dipBowlWorld.y + 34 * rsBowl;
+    drawProp(
+      ctx,
+      {
+        id: 'soy-sauce',
+        x: dipBowlWorld.x / w,
+        y: dipBowlWorld.y / h,
+        scale: dipBowlWorld.scale,
+        rotation: 0,
+        stickerOutline: false,
+      },
+      w,
+      h,
+      sceneTime,
+      fastMode,
+      { contactShadow: true, surfaceBottomPx: surfY + 12 * rsBowl, hideBowlSticks: true }
+    );
+    // Dynamic soy-sauce ripples + glossy dark splash droplets while roll dunks in!
+    if (actionSplashPhase > 0.04 && actionSplashPhase < 0.96) {
+      const ring = (actionSplashPhase * 2) % 1;
+      ctx.save();
+      ctx.translate(dipBowlWorld.x, dipBowlWorld.y - 6 * rsBowl);
+      ctx.strokeStyle = `rgba(255, 224, 178, ${((1 - ring) * 0.72).toFixed(3)})`;
+      ctx.lineWidth = Math.max(2, 3.2 * rsBowl);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, (12 + ring * 34) * rsBowl, (4 + ring * 11) * rsBowl, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const side = i % 2 === 0 ? 1 : -1;
+        const spread = 14 + (i % 3) * 14;
+        const dt = Math.min(1, ring * 1.15);
+        const dx = side * spread * dt * rsBowl * 1.45;
+        const dy = (-26 * dt + 34 * dt * dt) * rsBowl;
+        ctx.fillStyle = '#240f05';
+        ctx.globalAlpha = Math.max(0, 1 - dt * 0.95);
+        ctx.beginPath();
+        ctx.arc(dx, dy, (3.2 + (i % 2) * 1.6) * rsBowl, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    drawSpeakerHandProp();
+    ctx.restore();
+  }
+
+  // 3d. Lively foreground rice-confetti spray erupting straight from ODLOTek's laughing mouth in room-rice-chaos!
+  if (scene.background === 'room-rice-chaos' && speaker) {
+    ctx.save();
+    applyCamera(1.0);
+    const spkTr = adjustSlot(scene.speakerSlot, speaker.id);
+    const spkScale = spkTr.scale * scene.speakerScale;
+    const mLoc = getCharacterMouthLocal(speaker);
+    const sign = scene.speakerFlipX ? -1 : 1;
+    const mx = spkTr.x + sign * (mLoc.lx + 10) * spkScale;
+    const my = spkTr.y + mLoc.ly * spkScale;
+    const baseT = isPlaying || sceneTime > 0.025 ? sceneTime : 0.42;
+    const rsR = Math.min(w, h) / 720;
+    for (let i = 0; i < 24; i++) {
+      const cycle = (baseT * (1.25 + (i % 4) * 0.22) + i * 0.13) % 1;
+      const spreadAng = ((i / 23) - 0.5) * 1.65 + (scene.speakerFlipX ? Math.PI : 0);
+      const speed = (220 + (i % 5) * 95) * rsR;
+      const rx = mx + Math.cos(spreadAng) * speed * cycle;
+      const ry = my + Math.sin(spreadAng) * speed * cycle * 0.78 + cycle * cycle * 195 * rsR - 22 * cycle * rsR;
+      const alpha = cycle < 0.08 ? cycle / 0.08 : cycle > 0.82 ? (1 - cycle) / 0.18 : 1;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      ctx.translate(rx, ry);
+      ctx.rotate(i * 1.7 + cycle * (i % 2 === 0 ? 7 : -6));
+      if (i % 7 === 0) {
+        ctx.fillStyle = '#18241b';
+        ctx.strokeStyle = '#0e1014';
+        ctx.lineWidth = 2.2 * rsR;
+        ctx.fillRect(-9 * rsR, -4.5 * rsR, 18 * rsR, 9 * rsR);
+        ctx.strokeRect(-9 * rsR, -4.5 * rsR, 18 * rsR, 9 * rsR);
+      } else if (i % 11 === 0) {
+        ctx.fillStyle = '#ff7248';
+        ctx.strokeStyle = '#0e1014';
+        ctx.lineWidth = 2.2 * rsR;
+        ctx.beginPath();
+        ctx.roundRect(-6 * rsR, -5 * rsR, 12 * rsR, 10 * rsR, 3 * rsR);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#0e1014';
+        ctx.lineWidth = 2.6 * rsR;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 10.5 * rsR, 5.2 * rsR, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
   // 4. Narrator cutaway sticker / comic presentation badge / manual prop
   //    On solid-* narrator backdrops, cutaway stickers gently float in the air beside the host;
   //    inside physical room-* scenes, ONLY the paper airplane 'samolocik' glides!
@@ -5149,10 +5625,8 @@ export function renderSceneFrame(
         ? Math.sin(sceneTime * 1.8 + 0.4) * 1.4
         : 0
       : 0;
-    const badgeFill =
-      scene.background === 'solid-white'
-        ? '#fef9c3'
-        : scene.background === 'solid-yellow'
+  const badgeFill =
+      scene.background === 'solid-yellow'
         ? '#ffffff'
         : '#fffef5';
     drawProp(
@@ -5383,17 +5857,69 @@ export function renderThumbnail(
 ) {
   const w = ctx.canvas.width;
   const h = ctx.canvas.height;
+  const rs = w / 1280;
+  const ctr = cfg.ctrGlow !== false; // default ON for punchy high-CTR look!
+
+  // Guard against blinding pure-white backgrounds (keeps eyes happy & white ODLOTek legible!)
+  const sanitizeBg = (hex: string, fallback: string) => {
+    const clean = (hex || '').trim().toLowerCase();
+    if (clean === '#ffffff' || clean === '#fff' || clean === '#f7f8fa' || clean === '#f8fafc') {
+      return fallback;
+    }
+    return hex || fallback;
+  };
+  const bg1 = sanitizeBg(cfg.bgColor, '#2b3a55');
+  const bg2 = sanitizeBg(cfg.bgColor2, '#0b2bff');
+
+  // Helper: rough luminance so yellow-on-yellow never washes out!
+  const hexLuma = (hex: string) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+    if (!m) return 0.3;
+    const n = parseInt(m[1], 16);
+    const r = ((n >> 16) & 255) / 255;
+    const g = ((n >> 8) & 255) / 255;
+    const b = (n & 255) / 255;
+    return 0.299 * r + 0.587 * g + 0.114 * b;
+  };
+  const isBrightYellowBg =
+    bg1.toLowerCase() === '#ffe600' || (hexLuma(bg1) > 0.78 && (cfg.bgType === 'solid' || cfg.bgType === 'rays'));
+
   ctx.save();
 
-  if (cfg.bgType === 'rays') {
-    ctx.fillStyle = cfg.bgColor;
+  // 1. Dynamic high-contrast background
+  if (cfg.bgType === 'burst') {
+    const grad = ctx.createRadialGradient(w * cfg.mainX, h * 0.52, w * 0.04, w * 0.55, h * 0.5, Math.max(w, h) * 0.88);
+    grad.addColorStop(0, bg2);
+    grad.addColorStop(0.45, bg1);
+    grad.addColorStop(1, '#0c0f19');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Bold translucent sunburst beams radiating behind the hero!
+    ctx.save();
+    ctx.translate(w * Math.min(0.84, Math.max(0.25, cfg.mainX - 0.04)), h * 0.54);
+    const rays = 18;
+    const rad = Math.hypot(w, h);
+    for (let i = 0; i < rays; i++) {
+      if (i % 2 === 0) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, rad, (i * Math.PI * 2) / rays, ((i + 0.58) * Math.PI * 2) / rays);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  } else if (cfg.bgType === 'rays') {
+    ctx.fillStyle = bg1;
     ctx.fillRect(0, 0, w, h);
     ctx.save();
-    ctx.translate(w * 0.65, h * 0.55);
+    ctx.translate(w * 0.66, h * 0.54);
     const rays = 16;
     const rad = Math.hypot(w, h);
     for (let i = 0; i < rays; i++) {
-      ctx.fillStyle = i % 2 === 0 ? cfg.bgColor : cfg.bgColor2;
+      ctx.fillStyle = i % 2 === 0 ? bg1 : bg2;
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.arc(0, 0, rad, (i * Math.PI * 2) / rays, ((i + 1) * Math.PI * 2) / rays);
@@ -5402,50 +5928,174 @@ export function renderThumbnail(
     }
     ctx.restore();
   } else if (cfg.bgType === 'split') {
-    ctx.fillStyle = cfg.bgColor;
+    ctx.fillStyle = bg1;
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = cfg.bgColor2;
+    ctx.fillStyle = bg2;
     ctx.beginPath();
-    ctx.moveTo(w * 0.52, 0);
+    ctx.moveTo(w * 0.54, 0);
     ctx.lineTo(w, 0);
     ctx.lineTo(w, h);
-    ctx.lineTo(w * 0.42, h);
+    ctx.lineTo(w * 0.41, h);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = '#0e1014';
-    ctx.lineWidth = 14;
+    // Crisp jagged lightning-free diagonal comic stripe accent + thick marker divider
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 22 * rs;
     ctx.beginPath();
-    ctx.moveTo(w * 0.52, 0);
-    ctx.lineTo(w * 0.42, h);
+    ctx.moveTo(w * 0.54, 0);
+    ctx.lineTo(w * 0.41, h);
+    ctx.stroke();
+    ctx.strokeStyle = '#0e1014';
+    ctx.lineWidth = 12 * rs;
     ctx.stroke();
   } else if (cfg.bgType === 'dark') {
-    ctx.fillStyle = '#11141b';
+    const dg = ctx.createRadialGradient(w * 0.72, h * 0.54, w * 0.05, w * 0.5, h * 0.5, Math.max(w, h) * 0.85);
+    dg.addColorStop(0, '#2a2248');
+    dg.addColorStop(0.5, '#151824');
+    dg.addColorStop(1, '#090b10');
+    ctx.fillStyle = dg;
     ctx.fillRect(0, 0, w, h);
   } else {
-    ctx.fillStyle = cfg.bgColor;
+    const sg = ctx.createLinearGradient(0, 0, w, h);
+    sg.addColorStop(0, bg1);
+    sg.addColorStop(1, bg1);
+    ctx.fillStyle = sg;
     ctx.fillRect(0, 0, w, h);
   }
 
-  // Secondary character (behind)
+  // 2. CTR depth polish: hero spotlight glow + subtle comic halftone dots + border speed-lines + dark vignette!
+  if (ctr) {
+    // Crisp luminous spotlight right behind the main character & prop so they POP at 168px YouTube mobile size!
+    const spotX = w * cfg.mainX;
+    const spotY = h * Math.min(0.68, cfg.mainY - 0.38);
+    const spot = ctx.createRadialGradient(spotX, spotY, w * 0.03, spotX, spotY, w * 0.44);
+    spot.addColorStop(0, isBrightYellowBg ? 'rgba(255,255,255,0.62)' : 'rgba(255, 240, 145, 0.42)');
+    spot.addColorStop(0.45, isBrightYellowBg ? 'rgba(255,255,255,0.16)' : 'rgba(255, 255, 255, 0.14)');
+    spot.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = spot;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle graphic-novel halftone dot texture near top-left & bottom corners
+    ctx.save();
+    ctx.fillStyle = isBrightYellowBg ? 'rgba(14, 16, 20, 0.09)' : 'rgba(255, 255, 255, 0.085)';
+    const step = 28 * rs;
+    for (let gy = step * 0.5; gy < h; gy += step) {
+      for (let gx = step * 0.5; gx < w; gx += step) {
+        const edgeDist = Math.hypot((gx / w - 0.56) * 1.15, (gy / h - 0.52) * 1.25);
+        if (edgeDist > 0.36) {
+          const r = Math.min(6.2 * rs, (edgeDist - 0.36) * 9.5 * rs);
+          ctx.beginPath();
+          ctx.arc(gx, gy, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+
+    // Subtle left-side text contrast scrim (ensures huge white/yellow headline is razor-readable even over busy rays!)
+    if (cfg.titleAlign === 'left') {
+      const scrim = ctx.createLinearGradient(0, 0, w * 0.58, 0);
+      scrim.addColorStop(0, isBrightYellowBg ? 'rgba(12,14,20,0.22)' : 'rgba(8, 10, 18, 0.48)');
+      scrim.addColorStop(0.65, isBrightYellowBg ? 'rgba(12,14,20,0.06)' : 'rgba(8, 10, 18, 0.16)');
+      scrim.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = scrim;
+      ctx.fillRect(0, 0, w * 0.6, h);
+    } else if (cfg.titleAlign === 'right') {
+      const scrim = ctx.createLinearGradient(w, 0, w * 0.42, 0);
+      scrim.addColorStop(0, isBrightYellowBg ? 'rgba(12,14,20,0.22)' : 'rgba(8, 10, 18, 0.48)');
+      scrim.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = scrim;
+      ctx.fillRect(w * 0.4, 0, w * 0.6, h);
+    }
+
+    // Dynamic anime/comic edge speed lines pointing toward focal action
+    ctx.save();
+    ctx.translate(w * 0.62, h * 0.52);
+    const outerR = Math.hypot(w, h) * 0.78;
+    for (let i = 0; i < 36; i++) {
+      const ang = (i / 36) * Math.PI * 2 + (i % 3) * 0.025;
+      const innerR = (i % 2 === 0 ? 0.46 : 0.53) * Math.max(w, h);
+      const halfSpread = (i % 3 === 0 ? 0.015 : 0.0085);
+      ctx.fillStyle = i % 4 === 0 ? 'rgba(255, 230, 0, 0.14)' : 'rgba(255, 255, 255, 0.11)';
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(ang) * innerR, Math.sin(ang) * innerR);
+      ctx.lineTo(Math.cos(ang - halfSpread) * outerR, Math.sin(ang - halfSpread) * outerR);
+      ctx.lineTo(Math.cos(ang + halfSpread) * outerR, Math.sin(ang + halfSpread) * outerR);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Cinematic dark edge vignette framing the shot
+    const vig = ctx.createRadialGradient(w * 0.52, h * 0.5, w * 0.24, w * 0.5, h * 0.5, Math.hypot(w, h) * 0.62);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(0.68, 'rgba(0,0,0,0.08)');
+    vig.addColorStop(1, 'rgba(6, 8, 14, 0.54)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  // 3. Secondary character (behind hero, with subtle dark ground separation)
   if (cfg.secondCharId && cfg.secondCharId !== 'none') {
     const sc = characters.find((c) => c.id === cfg.secondCharId);
     if (sc) {
+      ctx.save();
+      if (ctr) {
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+        ctx.shadowBlur = 22 * rs;
+        ctx.shadowOffsetY = 8 * rs;
+      }
       drawCharacter(ctx, sc, {
         x: cfg.secondX * w,
         y: cfg.secondY * h,
         scale: cfg.secondScale * (h / 520),
         emotion: cfg.secondEmotion,
-        armPose: 'rest',
+        armPose: sc.bodyShape === 'athletic' || sc.bodyShape === 'buff' ? 'crossed' : 'rest',
         flipX: cfg.secondFlipX,
         time: 0,
         hideFeet: cfg.secondY >= 0.94,
       });
+      ctx.restore();
     }
   }
 
-  // Main character close-up
+  // 4. Main hero character close-up with glowing crisp YouTube sticker rim-halo!
   const mc = characters.find((c) => c.id === cfg.mainCharId);
   if (mc) {
+    if (ctr) {
+      // Soft yellow/white outer neon rim glow behind hero silhouette
+      ctx.save();
+      ctx.shadowColor = isBrightYellowBg ? 'rgba(14, 16, 20, 0.55)' : 'rgba(255, 238, 120, 0.85)';
+      ctx.shadowBlur = 34 * rs;
+      drawCharacter(ctx, mc, {
+        x: cfg.mainX * w,
+        y: cfg.mainY * h,
+        scale: cfg.mainScale * (h / 520),
+        emotion: cfg.mainEmotion,
+        armPose: cfg.mainArmPose,
+        flipX: cfg.mainFlipX,
+        time: 0,
+        hideFeet: cfg.mainY >= 0.94,
+        overrideStrokeColor: isBrightYellowBg ? '#0e1014' : '#ffffff',
+      });
+      ctx.restore();
+
+      // Subtle bold crisp white offset sticker halo rim
+      ctx.save();
+      ctx.translate(-5 * rs, -4 * rs);
+      drawCharacter(ctx, mc, {
+        x: cfg.mainX * w,
+        y: cfg.mainY * h,
+        scale: cfg.mainScale * (h / 520) * 1.018,
+        emotion: cfg.mainEmotion,
+        armPose: cfg.mainArmPose,
+        flipX: cfg.mainFlipX,
+        time: 0,
+        hideFeet: cfg.mainY >= 0.94,
+        overrideStrokeColor: '#ffffff',
+      });
+      ctx.restore();
+    }
     drawCharacter(ctx, mc, {
       x: cfg.mainX * w,
       y: cfg.mainY * h,
@@ -5458,8 +6108,27 @@ export function renderThumbnail(
     });
   }
 
-  // Prop sticker
+  // 5. Prop sticker (with glowing pop backdrop!)
   if (cfg.propId !== 'none') {
+    if (ctr) {
+      const px = cfg.propX * w;
+      const py = cfg.propY * h;
+      const pg = ctx.createRadialGradient(px, py, 8 * rs, px, py, 165 * rs * cfg.propScale);
+      pg.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
+      pg.addColorStop(0.5, 'rgba(255, 230, 0, 0.22)');
+      pg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = pg;
+      ctx.beginPath();
+      ctx.arc(px, py, 165 * rs * cfg.propScale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.save();
+    if (ctr) {
+      ctx.shadowColor = 'rgba(0,0,0,0.48)';
+      ctx.shadowBlur = 18 * rs;
+      ctx.shadowOffsetX = 6 * rs;
+      ctx.shadowOffsetY = 10 * rs;
+    }
     drawProp(
       ctx,
       {
@@ -5467,7 +6136,7 @@ export function renderThumbnail(
         customImageId: cfg.customPropImageId,
         x: cfg.propX,
         y: cfg.propY,
-        scale: cfg.propScale * 1.25,
+        scale: cfg.propScale * 1.28,
         rotation: cfg.propRotation,
         stickerOutline: true,
       },
@@ -5475,90 +6144,247 @@ export function renderThumbnail(
       h,
       0
     );
+    ctx.restore();
   }
 
-  // Huge bold Polish BEczKA-style title!
+  // 6. Optional punchy eyebrow ribbon pill + Huge 3D extruded Polish YouTube headline!
+  const badge = (cfg.badgeText ?? '').trim().toUpperCase();
   const lines = [cfg.titleLine1, cfg.titleLine2, cfg.titleLine3].filter((s) => s.trim().length > 0);
-  if (lines.length > 0) {
+  if (lines.length > 0 || badge) {
     ctx.save();
-    const tx = cfg.titleAlign === 'left' ? w * 0.055 : cfg.titleAlign === 'right' ? w * 0.945 : w * 0.5;
-    const ty = h * 0.14;
+    const tx = cfg.titleAlign === 'left' ? w * 0.052 : cfg.titleAlign === 'right' ? w * 0.948 : w * 0.5;
+    const ty = badge ? h * 0.165 : h * 0.125;
     ctx.translate(tx, ty);
     ctx.rotate((cfg.titleTilt * Math.PI) / 180);
-    const fs = cfg.titleSize * (w / 1280);
+
+    // Slanted high-CTR ribbon badge directly above title
+    if (badge) {
+      ctx.save();
+      const bfs = Math.round(31 * rs);
+      ctx.font = `900 ${bfs}px "Fredoka", "Shantell Sans", sans-serif`;
+      const tw = ctx.measureText(badge).width;
+      const padX = 24 * rs;
+      const pillW = Math.min(w * 0.48, tw + padX * 2);
+      const pillH = 52 * rs;
+      const pillX = cfg.titleAlign === 'left' ? 0 : cfg.titleAlign === 'right' ? -pillW : -pillW / 2;
+      const pillY = -pillH - 18 * rs;
+      // Hard black comic offset shadow
+      ctx.fillStyle = '#0e1014';
+      ctx.beginPath();
+      ctx.roundRect(pillX + 6 * rs, pillY + 7 * rs, pillW, pillH, 13 * rs);
+      ctx.fill();
+      // Punchy red pill fill
+      ctx.fillStyle = '#ff2e1f';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 4.5 * rs;
+      ctx.beginPath();
+      ctx.roundRect(pillX, pillY, pillW, pillH, 13 * rs);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#0e1014';
+      ctx.lineWidth = 2.2 * rs;
+      ctx.stroke();
+      ctx.fillStyle = '#fff9c4';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badge, pillX + pillW / 2, pillY + pillH / 2 + 1.5 * rs, pillW - padX * 0.9);
+      ctx.restore();
+    }
+
+    const fs = cfg.titleSize * rs;
     ctx.font = `800 ${Math.round(fs)}px "Shantell Sans", "Fredoka", sans-serif`;
     ctx.textAlign = cfg.titleAlign;
     ctx.textBaseline = 'top';
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
 
-    const maxTitleW = cfg.titleAlign === 'center' ? w * 0.88 : w * 0.56;
+    const maxTitleW = cfg.titleAlign === 'center' ? w * 0.88 : w * 0.55;
     lines.forEach((line, i) => {
-      const y = i * fs * 1.1;
+      const y = i * fs * 1.07;
       const upper = line.toUpperCase();
-      // Drop shadow for extra YT mobile legibility
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.fillText(upper, 8, y + 10, maxTitleW);
+      const isAccentLine = i === lines.length - 1 && lines.length >= 2 && cfg.titleColor.toLowerCase() === '#ffffff';
+      const fillTop = isAccentLine ? (isBrightYellowBg ? '#ff4f2e' : '#fff566') : cfg.titleColor;
+      const fillBot = isAccentLine ? (isBrightYellowBg ? '#ff1f1f' : '#ffbf00') : cfg.titleColor.toLowerCase() === '#ffffff' ? '#e7edf8' : cfg.titleColor;
+
+      // Soft ambient drop shadow
+      if (ctr) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(0,0,0,0.48)';
+        ctx.shadowColor = 'rgba(0,0,0,0.65)';
+        ctx.shadowBlur = 18 * rs;
+        ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+        ctx.lineWidth = Math.max(18 * rs, fs * 0.28);
+        ctx.strokeText(upper, 10 * rs, y + 14 * rs, maxTitleW);
+        ctx.restore();
+
+        // Crisp 3D stacked hard-edge black comic extrusion!
+        const steps = 6;
+        ctx.strokeStyle = cfg.titleStroke;
+        ctx.fillStyle = cfg.titleStroke;
+        ctx.lineWidth = Math.max(16 * rs, fs * 0.25);
+        for (let s = steps; s >= 1; s--) {
+          const ox = s * 1.75 * rs;
+          const oy = s * 2.25 * rs;
+          ctx.strokeText(upper, ox, y + oy, maxTitleW);
+        }
+      } else {
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fillText(upper, 8 * rs, y + 10 * rs, maxTitleW);
+      }
+
+      // Main thick outer marker outline
       ctx.strokeStyle = cfg.titleStroke;
-      ctx.lineWidth = Math.max(16, fs * 0.24);
+      ctx.lineWidth = Math.max(16 * rs, fs * 0.25);
       ctx.strokeText(upper, 0, y, maxTitleW);
-      ctx.fillStyle = i === lines.length - 1 && lines.length >= 2 && cfg.titleColor === '#ffffff' ? '#ffe600' : cfg.titleColor;
+
+      // Subtle glossy vertical gradient letter fill!
+      const tg = ctx.createLinearGradient(0, y, 0, y + fs * 0.96);
+      tg.addColorStop(0, fillTop);
+      tg.addColorStop(1, fillBot);
+      ctx.fillStyle = tg;
       ctx.fillText(upper, 0, y, maxTitleW);
     });
     ctx.restore();
   }
 
-  // Optional stickers
+  // 7. High-CTR Stickers (outlined curved red arrow, dashed focus circle + arrow, jagged starburst badges!)
   if (cfg.sticker !== 'none') {
     ctx.save();
     ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
     if (cfg.sticker === 'excl' || cfg.sticker === 'question' || cfg.sticker === 'szok' || cfg.sticker === '100') {
       const text = cfg.sticker === 'excl' ? '?!' : cfg.sticker === 'question' ? '???' : cfg.sticker === 'szok' ? 'SZOK!' : '100% REAL';
-      ctx.translate(w * 0.18, h * 0.78);
-      ctx.rotate(-0.14);
-      ctx.fillStyle = '#ff3d1f';
+      ctx.translate(w * 0.19, h * 0.785);
+      ctx.rotate(-0.13);
+
+      // Jagged comic starburst backing!
+      const spikes = text.length > 3 ? 16 : 12;
+      const rxO = (text.length > 5 ? 166 : text.length > 3 ? 132 : 98) * rs;
+      const ryO = (text.length > 3 ? 78 : 74) * rs;
+      const traceStar = (ox = 0, oy = 0, mult = 1) => {
+        ctx.beginPath();
+        for (let i = 0; i < spikes * 2; i++) {
+          const ang = (i * Math.PI) / spikes;
+          const k = i % 2 === 0 ? 1 : 0.78;
+          const sx = ox + Math.cos(ang) * rxO * k * mult;
+          const sy = oy + Math.sin(ang) * ryO * k * mult;
+          if (i === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.closePath();
+      };
+      ctx.fillStyle = '#0e1014';
+      traceStar(7 * rs, 9 * rs, 1.03);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      traceStar(0, 0, 1.05);
+      ctx.fill();
+      const bgStar = ctx.createLinearGradient(0, -ryO, 0, ryO);
+      bgStar.addColorStop(0, '#ff4d2e');
+      bgStar.addColorStop(1, '#d91616');
+      ctx.fillStyle = bgStar;
       ctx.strokeStyle = '#0e1014';
-      ctx.lineWidth = 10;
-      const bw = text.length > 3 ? 270 : 150;
-      ctx.beginPath();
-      ctx.roundRect(-bw / 2, -48, bw, 96, 18);
+      ctx.lineWidth = 8 * rs;
+      traceStar(0, 0, 0.98);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#ffe600';
-      ctx.font = '800 52px "Shantell Sans", sans-serif';
+
+      ctx.font = `900 ${Math.round((text.length > 5 ? 40 : 50) * rs)}px "Shantell Sans", "Fredoka", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(text, 0, 4);
-    } else if (cfg.sticker === 'arrow') {
+      ctx.strokeStyle = '#0e1014';
+      ctx.lineWidth = 10 * rs;
+      ctx.strokeText(text, 0, 3 * rs);
+      ctx.fillStyle = '#ffe600';
+      ctx.fillText(text, 0, 3 * rs);
+    } else if (cfg.sticker === 'arrow' || cfg.sticker === 'circle-arrow') {
+      // Target directly toward the prop (or right-center if no prop)!
+      const tgtX = (cfg.propId !== 'none' ? cfg.propX : 0.62) * w;
+      const tgtY = (cfg.propId !== 'none' ? cfg.propY : 0.56) * h;
+
+      if (cfg.sticker === 'circle-arrow' && cfg.propId !== 'none') {
+        const ringR = Math.max(76, 108 * cfg.propScale) * rs;
+        ctx.save();
+        ctx.setLineDash([22 * rs, 14 * rs]);
+        ctx.strokeStyle = '#0e1014';
+        ctx.lineWidth = 17 * rs;
+        ctx.beginPath();
+        ctx.arc(tgtX, tgtY, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#ff2626';
+        ctx.lineWidth = 10 * rs;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Bold black-and-white outlined curved clickbait arrow pointing to target!
+      const sx = Math.max(w * 0.14, tgtX - w * 0.28);
+      const sy = Math.min(h * 0.86, tgtY + h * 0.24);
+      const ex = tgtX - (cfg.sticker === 'circle-arrow' ? 112 * cfg.propScale * rs : 72 * rs);
+      const ey = tgtY + 24 * rs;
+      const cx = (sx + ex) * 0.5 - 12 * rs;
+      const cy = Math.min(sy, ey) - 42 * rs;
+      const ang = Math.atan2(ey - cy, ex - cx);
+      const headLen = 40 * rs;
+
+      const traceArrow = () => {
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(cx, cy, ex, ey);
+        ctx.moveTo(ex - Math.cos(ang - 0.58) * headLen, ey - Math.sin(ang - 0.58) * headLen);
+        ctx.lineTo(ex, ey);
+        ctx.lineTo(ex - Math.cos(ang + 0.58) * headLen, ey - Math.sin(ang + 0.58) * headLen);
+      };
+      ctx.strokeStyle = '#0e1014';
+      ctx.lineWidth = 34 * rs;
+      traceArrow();
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 24 * rs;
+      traceArrow();
+      ctx.stroke();
       ctx.strokeStyle = '#ff2424';
-      ctx.lineWidth = 22;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(w * 0.22, h * 0.72);
-      ctx.quadraticCurveTo(w * 0.36, h * 0.62, w * 0.45, h * 0.54);
-      ctx.lineTo(w * 0.39, h * 0.52);
-      ctx.moveTo(w * 0.45, h * 0.54);
-      ctx.lineTo(w * 0.44, h * 0.61);
+      ctx.lineWidth = 15 * rs;
+      traceArrow();
       ctx.stroke();
     }
     ctx.restore();
   }
 
-  // Optional tiny ODLOTek brand pill
+  // 8. Sleek angled ODLOTek studio brand pill with iconic paper plane icon!
   if (cfg.showLogo) {
     ctx.save();
+    ctx.translate(w - 118 * rs, 48 * rs);
+    ctx.rotate(0.035);
+    const bw = 196 * rs;
+    const bh = 52 * rs;
+    // Offset black comic shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.beginPath();
+    ctx.roundRect(-bw / 2 + 4 * rs, -bh / 2 + 5 * rs, bw, bh, 14 * rs);
+    ctx.fill();
     ctx.fillStyle = '#11141b';
     ctx.strokeStyle = '#ffe600';
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 4.5 * rs;
     ctx.beginPath();
-    ctx.roundRect(w - 210, 22, 184, 52, 12);
+    ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 14 * rs);
     ctx.fill();
     ctx.stroke();
+    // Tiny cyan/yellow paper airplane
+    ctx.fillStyle = '#00d8ff';
+    ctx.beginPath();
+    ctx.moveTo(-bw / 2 + 16 * rs, 4 * rs);
+    ctx.lineTo(-bw / 2 + 37 * rs, -9 * rs);
+    ctx.lineTo(-bw / 2 + 29 * rs, 10 * rs);
+    ctx.lineTo(-bw / 2 + 23 * rs, 3 * rs);
+    ctx.closePath();
+    ctx.fill();
+    // Crisp wordmark
     ctx.fillStyle = '#ffe600';
-    ctx.font = '800 28px "Shantell Sans", sans-serif';
+    ctx.font = `800 ${Math.round(26 * rs)}px "Shantell Sans", "Fredoka", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('ODLOTek', w - 118, 49);
+    ctx.fillText('ODLOTek', 15 * rs, 2 * rs);
     ctx.restore();
   }
 

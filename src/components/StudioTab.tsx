@@ -1680,11 +1680,11 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       'solid-yellow',
       'solid-blue',
       'solid-cyan',
-      'solid-white',
       'solid-orange',
       'solid-pink',
       'solid-green',
       'solid-purple',
+      'solid-dark',
     ];
     const lastBg = selectedScene?.background;
     const picked =
@@ -3751,6 +3751,41 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                               </button>
                             ))}
                           </div>
+                          {curAnchor === 'hand' && (
+                            <div className="mb-2 flex flex-wrap items-center gap-1">
+                              <span className="text-[10px] font-semibold text-slate-400 mr-1">Akcja:</span>
+                              {([
+                                { id: 'none', label: 'Zwykłe trzymanie' },
+                                { id: 'dip-and-eat', label: '🥢 Maczaj + zjedz' },
+                                { id: 'stuff-mouth', label: '🍣 Wpychaj w usta!' },
+                                { id: 'hover-mouth', label: '😬 Drży przy ustach' },
+                              ] as const).map((act) => {
+                                const curAct = selectedScene.prop?.action ?? 'none';
+                                return (
+                                  <button
+                                    key={act.id}
+                                    type="button"
+                                    onClick={() =>
+                                      updateScene(selectedScene.id, {
+                                        armPose: 'hold',
+                                        prop: {
+                                          ...selectedScene.prop!,
+                                          action: act.id === 'none' ? undefined : act.id,
+                                        },
+                                      })
+                                    }
+                                    className={`rounded-md border px-2 py-0.5 text-[10px] font-bold transition cursor-pointer ${
+                                      curAct === act.id
+                                        ? 'border-[#ffe600] bg-[#ffe600]/20 text-[#ffe600]'
+                                        : 'border-[#252b3b] bg-[#101319] text-slate-400 hover:text-white'
+                                    }`}
+                                  >
+                                    {act.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] text-slate-400">
                             <div className={curAnchor === 'hand' ? 'opacity-40' : ''}>
                               <span>{curAnchor === 'surface' ? 'Pozycja X' : 'X'}</span>

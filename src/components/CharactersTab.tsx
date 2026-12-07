@@ -281,7 +281,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
             </div>
 
             <div className="mt-3 flex flex-wrap items-center justify-center gap-2.5">
-              {['#0b2bff', '#ffe600', '#00d8ff', '#ff66a8', '#8b3dff', '#f7f8fa', '#12151c'].map((col) => (
+              {['#0b2bff', '#ffe600', '#00d8ff', '#ff66a8', '#8b3dff', '#2b3a55', '#12151c'].map((col) => (
                 <button
                   key={col}
                   onClick={() => setPreviewBg(col)}

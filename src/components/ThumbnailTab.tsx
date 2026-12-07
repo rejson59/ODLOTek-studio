@@ -13,97 +13,157 @@ interface ThumbnailTabProps {
 
 const THUMB_PRESETS: Array<{ label: string; cfg: Partial<ThumbnailConfig> }> = [
   {
-    label: '🍣 Śliskie sushi (hit!)',
+    label: '🔥 Sushi HIT! (Burst + Kółko)',
     cfg: {
-      bgType: 'solid',
-      bgColor: '#8b3dff',
+      bgType: 'burst',
+      bgColor: '#6d28d9',
+      bgColor2: '#ff3d1f',
+      badgeText: 'WSTYD ROKU!',
       titleLine1: 'ŚLISKIE',
       titleLine2: 'WYJŚCIE',
       titleLine3: 'NA SUSHI',
       titleAlign: 'left',
       titleColor: '#ffffff',
+      titleSize: 108,
+      titleTilt: -3,
       mainCharId: 'odlotek',
       mainEmotion: 'sick',
       mainArmPose: 'both-up',
-      mainX: 0.78,
-      mainY: 1.05,
-      mainScale: 1.62,
+      mainX: 0.80,
+      mainY: 1.06,
+      mainScale: 1.66,
       mainFlipX: true,
       secondCharId: 'ziomek',
       secondEmotion: 'troll',
       secondX: 0.46,
-      secondY: 0.9,
-      secondScale: 0.88,
+      secondY: 0.94,
+      secondScale: 0.92,
+      secondFlipX: false,
       propId: 'giant-sushi',
-      propX: 0.58,
-      propY: 0.56,
-      propScale: 1.08,
+      propX: 0.59,
+      propY: 0.57,
+      propScale: 1.15,
       propRotation: -12,
-      sticker: 'none',
+      sticker: 'circle-arrow',
+      ctrGlow: true,
     },
   },
   {
-    label: '😅 Sushi: Eksplozja smaków',
+    label: '🍣 Sushi VS Kebab (Podział)',
     cfg: {
-      bgType: 'solid',
+      bgType: 'split',
+      bgColor: '#0b2bff',
+      bgColor2: '#ff3d1f',
+      badgeText: 'NIGDY WIĘCEJ!',
+      titleLine1: 'CAŁA ROLKA',
+      titleLine2: 'NA RAZ?!',
+      titleLine3: '',
+      titleAlign: 'left',
+      titleColor: '#ffffff',
+      titleSize: 118,
+      titleTilt: -4,
+      mainCharId: 'odlotek',
+      mainEmotion: 'shock',
+      mainArmPose: 'both-up',
+      mainX: 0.79,
+      mainY: 1.06,
+      mainScale: 1.72,
+      mainFlipX: true,
+      secondCharId: 'ziomek',
+      secondEmotion: 'troll',
+      secondX: 0.42,
+      secondY: 0.96,
+      secondScale: 0.88,
+      secondFlipX: false,
+      propId: 'giant-sushi',
+      propX: 0.57,
+      propY: 0.62,
+      propScale: 1.24,
+      propRotation: 10,
+      sticker: 'arrow',
+      ctrGlow: true,
+    },
+  },
+  {
+    label: '😅 Sos sojowy (MAGA ×10)',
+    cfg: {
+      bgType: 'rays',
       bgColor: '#ffe600',
+      bgColor2: '#ff8a00',
+      badgeText: '100% PRAWDA',
       titleLine1: 'MAGA ×10',
       titleLine2: 'W MOJEJ',
       titleLine3: 'BUZI!',
       titleAlign: 'left',
       titleColor: '#ffffff',
+      titleSize: 110,
+      titleTilt: -3,
       mainCharId: 'odlotek',
       mainEmotion: 'fake-smile',
       mainArmPose: 'hold',
-      mainX: 0.76,
+      mainX: 0.78,
       mainY: 1.06,
-      mainScale: 1.72,
+      mainScale: 1.74,
       mainFlipX: true,
       secondCharId: 'none',
       propId: 'soy-sauce',
       propX: 0.51,
       propY: 0.62,
-      propScale: 1.08,
+      propScale: 1.14,
       propRotation: 8,
-      sticker: 'none',
+      sticker: 'excl',
+      ctrGlow: true,
     },
   },
   {
-    label: 'Nowy mikrofon (niebieski)',
+    label: '🎙️ Nowy mikrofon (23:14)',
     cfg: {
-      bgType: 'solid',
+      bgType: 'burst',
       bgColor: '#0b2bff',
-      titleLine1: 'MÓJ',
-      titleLine2: 'NOWY',
-      titleLine3: 'MIKROFON',
+      bgColor2: '#00d8ff',
+      badgeText: '23:14 • POLICJA?!',
+      titleLine1: 'MÓJ NOWY',
+      titleLine2: 'MIKROFON',
+      titleLine3: '',
+      titleAlign: 'left',
       titleColor: '#ffffff',
+      titleSize: 114,
+      titleTilt: -2,
       mainCharId: 'odlotek',
-      mainEmotion: 'deadpan',
-      mainArmPose: 'crossed',
-      mainX: 0.76,
-      mainY: 1.04,
-      mainScale: 1.62,
+      mainEmotion: 'panic',
+      mainArmPose: 'both-up',
+      mainX: 0.78,
+      mainY: 1.05,
+      mainScale: 1.66,
       mainFlipX: true,
       secondCharId: 'policjant',
       secondEmotion: 'suspicious',
       secondX: 0.45,
-      secondY: 0.88,
-      secondScale: 0.78,
+      secondY: 0.90,
+      secondScale: 0.84,
+      secondFlipX: false,
       propId: 'mikrofon',
-      propX: 0.53,
-      propY: 0.52,
-      sticker: 'none',
+      propX: 0.55,
+      propY: 0.56,
+      propScale: 1.05,
+      propRotation: -10,
+      sticker: 'szok',
+      ctrGlow: true,
     },
   },
   {
-    label: 'Żabka o 22:58 (różowy)',
+    label: '🌭 Żabka o 22:58 (Róż)',
     cfg: {
-      bgType: 'solid',
-      bgColor: '#ff66a8',
+      bgType: 'split',
+      bgColor: '#ff3d8a',
+      bgColor2: '#10b95a',
+      badgeText: '2 MIN DO ZAMKNIĘCIA',
       titleLine1: 'ŻABKA',
       titleLine2: 'O 22:58',
       titleLine3: '',
       titleColor: '#ffffff',
+      titleSize: 122,
+      titleTilt: 2,
       mainCharId: 'szef',
       mainEmotion: 'sad',
       mainArmPose: 'facepalm',
@@ -115,69 +175,53 @@ const THUMB_PRESETS: Array<{ label: string; cfg: Partial<ThumbnailConfig> }> = [
       secondCharId: 'seba',
       secondEmotion: 'chill',
       secondX: 0.78,
-      secondY: 0.90,
+      secondY: 0.92,
       secondScale: 0.92,
       propId: 'hotdog',
-      propX: 0.54,
+      propX: 0.53,
       propY: 0.66,
-      sticker: 'none',
+      propScale: 1.15,
+      propRotation: -14,
+      sticker: 'circle-arrow',
+      ctrGlow: true,
     },
   },
   {
-    label: 'Czajnik o 3 w nocy (fiolet)',
-    cfg: {
-      bgType: 'solid',
-      bgColor: '#8b3dff',
-      titleLine1: 'NOCNY',
-      titleLine2: 'CZAJNIK',
-      titleLine3: '',
-      titleAlign: 'left',
-      titleColor: '#ffffff',
-      mainCharId: 'odlotek',
-      mainEmotion: 'deadpan',
-      mainArmPose: 'hold',
-      mainX: 0.80,
-      mainY: 1.18,
-      mainScale: 2.15,
-      mainFlipX: true,
-      secondCharId: '',
-      propId: 'czajnik',
-      propX: 0.34,
-      propY: 0.70,
-      propScale: 1.32,
-      propRotation: -12,
-      sticker: 'none',
-    },
-  },
-  {
-    label: 'Totalny chaos (promienie)',
+    label: '💥 Totalny chaos (Promienie)',
     cfg: {
       bgType: 'rays',
-      bgColor: '#ffe600',
-      bgColor2: '#ff3d1f',
-      titleLine1: 'NIE RÓB',
-      titleLine2: 'TEGO W NOCY',
+      bgColor: '#ff3d1f',
+      bgColor2: '#ffe600',
+      badgeText: 'NIE RÓB TEGO!',
+      titleLine1: 'TO BYŁ',
+      titleLine2: 'BŁĄD ŻYCIA',
       titleLine3: '',
       titleAlign: 'left',
       titleColor: '#ffffff',
+      titleSize: 112,
+      titleTilt: -5,
       mainCharId: 'odlotek',
       mainEmotion: 'panic',
       mainArmPose: 'both-up',
-      mainX: 0.76,
-      mainY: 1.04,
-      mainScale: 1.56,
+      mainX: 0.78,
+      mainY: 1.05,
+      mainScale: 1.62,
       mainFlipX: true,
       secondCharId: '',
       propId: 'paragon',
-      propX: 0.48,
-      propY: 0.66,
-      sticker: 'szok',
+      propX: 0.49,
+      propY: 0.64,
+      propScale: 1.12,
+      propRotation: 12,
+      sticker: '100',
+      ctrGlow: true,
     },
   },
 ];
 
 export const ThumbnailTab: React.FC<ThumbnailTabProps> = ({ config, onChange, characters }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const miniCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const patch = (p: Partial<ThumbnailConfig>) => onChange({ ...config, ...p });
@@ -192,6 +236,13 @@ export const ThumbnailTab: React.FC<ThumbnailTabProps> = ({ config, onChange, ch
       const ctx = canvasRef.current.getContext('2d');
       if (!ctx) return;
       renderThumbnail(ctx, config, characters);
+      if (miniCanvasRef.current) {
+        const mctx = miniCanvasRef.current.getContext('2d');
+        if (mctx) {
+          mctx.clearRect(0, 0, miniCanvasRef.current.width, miniCanvasRef.current.height);
+          mctx.drawImage(canvasRef.current, 0, 0, miniCanvasRef.current.width, miniCanvasRef.current.height);
+        }
+      }
     };
     draw();
     return () => { active = false; };
@@ -263,13 +314,35 @@ export const ThumbnailTab: React.FC<ThumbnailTabProps> = ({ config, onChange, ch
             />
           </div>
 
-          <div className="hidden lg:block rounded-xl border border-[#252a38] bg-[#14171e] p-3.5">
-            <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Wskazówka CTR (czytelność na telefonie)
+          <div className="hidden lg:grid lg:grid-cols-12 gap-3 rounded-xl border border-[#252a38] bg-[#14171e] p-3.5 items-center">
+            {/* Live tiny YouTube feed legibility check (shows exact mobile scale + timestamp corner!) */}
+            <div className="col-span-5">
+              <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Podgląd na YouTube (mała karta)
+              </div>
+              <div className="flex gap-2 rounded-lg bg-[#0f0f0f] p-2 border border-white/10">
+                <div className="relative w-[132px] shrink-0 overflow-hidden rounded-md bg-black aspect-video">
+                  <canvas ref={miniCanvasRef} width={320} height={180} className="block w-full h-full object-cover" />
+                  <span className="absolute bottom-1 right-1 rounded bg-black/85 px-1 py-0.5 text-[9px] font-bold text-white leading-none">
+                    3:05
+                  </span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="line-clamp-2 text-[10.5px] font-bold leading-snug text-white">
+                    {[config.titleLine1, config.titleLine2, config.titleLine3].filter(Boolean).join(' ') || 'Mój odcinek'} | Animacja
+                  </div>
+                  <div className="mt-0.5 text-[9px] text-slate-400">ODLOTek • 42 tys.</div>
+                </div>
+              </div>
             </div>
-            <p className="text-xs text-slate-300">
-              Trzymaj <strong>maksymalnie 3–4 słowa</strong> w dużym rozmiarze — resztę dopowie tytuł pod filmem. Najlepiej klikają się czyste, mocne kolory tła (<span className="text-[#4c6fff] font-bold">niebieski</span>, <span className="text-[#ffe600] font-bold">żółty</span>, <span className="text-[#ff66a8] font-bold">różowy</span>, <span className="text-[#00d8ff] font-bold">cyjan</span>) + jedna realna fotka PNG wrzucona przyciskiem „Wgraj własną fotkę”.
-            </p>
+            <div className="col-span-7">
+              <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-[#ffe600]">
+                Test CTR (czytelność w 0.5 sek.)
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Jeśli napis i emocja są wyraźne na małej karcie po lewej — <strong>miniatura klika!</strong> Trzymaj 2–4 mocne słowa + efekt <strong>CTR Glow</strong> (poświata, obrys 3D, raster, winieta). Pamiętaj, że prawy dolny róg przykrywa czas filmu (<code className="text-slate-200">3:05</code>).
+              </p>
+            </div>
           </div>
         </div>
 
@@ -299,6 +372,23 @@ export const ThumbnailTab: React.FC<ThumbnailTabProps> = ({ config, onChange, ch
                 placeholder="Linia 3"
                 className="rounded-lg border border-[#2d3446] bg-[#101319] px-2.5 py-1.5 text-xs font-bold text-white"
               />
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                value={config.badgeText ?? ''}
+                onChange={(e) => patch({ badgeText: e.target.value })}
+                placeholder="Czerwona wstążka nad tytułem (np. WSTYD ROKU!)"
+                className="flex-1 rounded-lg border border-[#2d3446] bg-[#101319] px-2.5 py-1 text-[11px] font-bold text-[#ffdf70] placeholder:text-slate-500"
+              />
+              {config.badgeText && (
+                <button
+                  type="button"
+                  onClick={() => patch({ badgeText: '' })}
+                  className="rounded-lg border border-[#2d3446] bg-[#101319] px-2 py-1 text-[10px] text-slate-400 hover:text-white cursor-pointer"
+                >
+                  Usuń
+                </button>
+              )}
             </div>
             <div className="grid grid-cols-3 gap-2">
               <div>
@@ -355,14 +445,23 @@ export const ThumbnailTab: React.FC<ThumbnailTabProps> = ({ config, onChange, ch
                   className="h-6 w-7 cursor-pointer rounded bg-transparent"
                 />
               </label>
-              <label className="ml-auto flex items-center gap-1.5 cursor-pointer">
+              <label className="ml-auto flex items-center gap-1.5 cursor-pointer" title="Poświata za postacią, obrys 3D napisu, raster komiksowy i winieta">
+                <input
+                  type="checkbox"
+                  checked={config.ctrGlow !== false}
+                  onChange={(e) => patch({ ctrGlow: e.target.checked })}
+                  className="accent-[#00d8ff]"
+                />
+                CTR Glow
+              </label>
+              <label className="flex items-center gap-1.5 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={config.showLogo}
                   onChange={(e) => patch({ showLogo: e.target.checked })}
                   className="accent-[#ffe600]"
                 />
-                Logo ODLOTek
+                Logo
               </label>
             </div>
           </div>
@@ -372,17 +471,18 @@ export const ThumbnailTab: React.FC<ThumbnailTabProps> = ({ config, onChange, ch
             <span className="block text-[11px] font-bold uppercase tracking-wider text-[#00d8ff]">
               Tło
             </span>
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-5 gap-1">
               {([
-                ['solid', 'Płaskie'],
+                ['burst', '⚡ Burst'],
                 ['rays', 'Promienie'],
                 ['split', 'Podział'],
+                ['solid', 'Płaskie'],
                 ['dark', 'Ciemne'],
               ] as const).map(([id, label]) => (
                 <button
                   key={id}
                   onClick={() => patch({ bgType: id })}
-                  className={`rounded-lg py-1.5 text-[11px] font-bold cursor-pointer ${
+                  className={`rounded-lg py-1.5 text-[10.5px] font-bold cursor-pointer ${
                     config.bgType === id
                       ? 'bg-[#00d8ff] text-[#0e1014]'
                       : 'bg-[#101319] text-slate-300 hover:bg-[#232838]'
@@ -393,7 +493,7 @@ export const ThumbnailTab: React.FC<ThumbnailTabProps> = ({ config, onChange, ch
               ))}
             </div>
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              {['#0b2bff', '#ffe600', '#ff66a8', '#00d8ff', '#8b3dff', '#ff3d1f', '#10b95a', '#f7c948', '#12151c'].map(
+              {['#6d28d9', '#0b2bff', '#ffe600', '#ff66a8', '#00d8ff', '#8b3dff', '#ff3d1f', '#10b95a', '#2b3a55', '#12151c'].map(
                 (col) => (
                   <button
                     key={col}
@@ -405,7 +505,7 @@ export const ThumbnailTab: React.FC<ThumbnailTabProps> = ({ config, onChange, ch
                   />
                 )
               )}
-              {(config.bgType === 'rays' || config.bgType === 'split') && (
+              {(config.bgType === 'burst' || config.bgType === 'rays' || config.bgType === 'split') && (
                 <input
                   type="color"
                   value={config.bgColor2}
@@ -553,11 +653,12 @@ export const ThumbnailTab: React.FC<ThumbnailTabProps> = ({ config, onChange, ch
                 className="rounded-lg border border-[#2d3446] bg-[#101319] px-2 py-1.5 text-xs text-white"
               >
                 <option value="none">Naklejka: brak</option>
-                <option value="arrow">Czerwona strzałka</option>
-                <option value="excl">Badge ?!</option>
-                <option value="question">Badge ???</option>
-                <option value="szok">Badge SZOK!</option>
-                <option value="100">Badge 100% REAL</option>
+                <option value="circle-arrow">🎯 Kółko + strzałka (CTR!)</option>
+                <option value="arrow">➡️ Czerwona strzałka</option>
+                <option value="szok">💥 Gwiazda SZOK!</option>
+                <option value="excl">💥 Gwiazda ?!</option>
+                <option value="question">💥 Gwiazda ???</option>
+                <option value="100">💥 Gwiazda 100% REAL</option>
               </select>
             </div>
             {config.propId !== 'none' && (
