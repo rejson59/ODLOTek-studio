@@ -1,0 +1,3183 @@
+import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Camera,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Download,
+  Film,
+  Gauge,
+  ImagePlus,
+  ListVideo,
+  Maximize2,
+  Mic,
+  Minimize2,
+  Music,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  Settings2,
+  SkipBack,
+  SkipForward,
+  Sliders,
+  Smartphone,
+  Sparkles,
+  Square,
+  Trash2,
+  Upload,
+  UserPlus,
+  Users,
+  Volume2,
+  X,
+} from 'lucide-react';
+import {
+  ARM_POSES,
+  BACKGROUNDS,
+  BGM_LIST,
+  BUILTIN_PROPS,
+  CAMERA_MOVES,
+  cloneVoicePreset,
+  EMOTIONS,
+  estimatePolishDuration,
+  OVERLAY_EFFECTS,
+  SFX_LIST,
+  VOICE_PRESETS,
+} from '../data/presets';
+import {
+  audioBufferToWavBlob,
+  computeTextLipSync,
+  computeWaveformBars,
+  decodeBlobToAudioBuffer,
+  getAudioContext,
+  mixFullEpisodeAudio,
+  previewSfx,
+  processVoiceBuffer,
+  resolveSceneAudio,
+  type ResolvedSceneAudio,
+} from '../lib/audioEngine';
+import {
+  loadAudioBlob,
+  preloadCustomImage,
+  preloadStaticImage,
+  removeAudioBlob,
+  saveAudioBlob,
+  saveImageBlob,
+} from '../lib/audioStore';
+import {
+  clearBackgroundCache,
+  getCanvasSize,
+  getDefaultPropAnchor,
+  INTRO_DURATION_SEC,
+  OUTRO_DURATION_SEC,
+  renderIntroCard,
+  renderOutroCard,
+  renderSceneFrame,
+  type CanvasResolutionPreset,
+} from '../lib/drawScene';
+import type {
+  ArmPose,
+  BackgroundId,
+  BgmId,
+  BuiltinPropId,
+  CameraMove,
+  CharacterConfig,
+  Emotion,
+  Episode,
+  OverlayEffect,
+  PropAnchor,
+  Scene,
+  SfxId,
+  StageSlot,
+  SubtitleStyle,
+  VoiceEffectSettings,
+  VoiceFilterMode,
+  VoicePresetId,
+} from '../types/studio';
+import { CharacterPreview } from './CharacterPreview';
+import { ExportModal } from './ExportModal';
+
+interface StudioTabProps {
+  episodes: Episode[];
+  episode: Episode;
+  characters: CharacterConfig[];
+  onSelectEpisode: (id: string) => void;
+  onUpdateEpisode: (ep: Episode) => void;
+}
+
+type InspectorTab = 'voice' | 'scene' | 'fx';
+type MobileSheetTab = 'scenes' | 'voice' | 'scene' | 'fx';
+
+const SLOT_OPTIONS: Array<{ id: StageSlot; label: string }> = [
+  { id: 'left', label: 'Lewo' },
+  { id: 'center', label: 'Środek' },
+  { id: 'right', label: 'Prawo' },
+  { id: 'closeup-left', label: 'Zbliżenie L' },
+  { id: 'closeup-center', label: 'Zbliżenie Ś' },
+  { id: 'closeup-right', label: 'Zbliżenie P' },
+  { id: 'peek-left', label: 'Wychyla się L' },
+  { id: 'peek-right', label: 'Wychyla się P' },
+];
+
+function formatTime(sec: number): string {
+  const s = Math.max(0, sec);
+  const mins = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${String(mins).padStart(2, '0')}:${rem.toFixed(1).padStart(4, '0')}`;
+}
+
+interface ResolvedSceneMeta {
+  totalDurationSec: number;
+  speakDurationSec: number;
+  isRealMic: boolean;
+  lipEnvelope: Float32Array | null;
+}
+
+const LITE_MODE_STORAGE_KEY = 'odlotek_v1_lite_mode';
+
+function detectLowRamDevice(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 4) return true;
+  if (typeof nav.hardwareConcurrency === 'number' && nav.hardwareConcurrency <= 4) return true;
+  const isTouch =
+    typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+  return window.innerWidth < 1024 || isTouch || isMobileUa;
+}
+
+function getVeryLowRamFlag(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  return (
+    (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 4) ||
+    (typeof nav.hardwareConcurrency === 'number' && nav.hardwareConcurrency <= 4)
+  );
+}
+
+function readInitialLiteMode(): boolean {
+  try {
+    const saved = localStorage.getItem(LITE_MODE_STORAGE_KEY);
+    if (saved === '1') return true;
+    if (saved === '0') return false;
+  } catch {}
+  return detectLowRamDevice();
+}
+
+function buildEpisodeAudioKey(ep: Episode, characters: CharacterConfig[], sampleRate: number): string {
+  const voiceDefaults = characters.map((c) => `${c.id}:${c.defaultVoicePreset}`).join(',');
+  const sceneKey = ep.scenes
+    .map((s) => {
+      const fx = s.voiceEffects;
+      const sfxKey = s.sfx.map((c) => `${c.sfxId}@${c.at}:${c.volume}`).join(';');
+      return [
+        s.id,
+        s.speakerId,
+        s.audioId ?? '',
+        s.audioDurationSec ?? '',
+        s.audioTrimStart ?? 0,
+        s.audioTrimEnd ?? 0,
+        s.durationSec,
+        s.pauseAfterSec,
+        s.muteBgm ? 1 : 0,
+        s.text.length,
+        s.text,
+        fx.pitchSemitones,
+        fx.speed,
+        fx.filterMode,
+        fx.gain,
+        fx.noiseGate ? 1 : 0,
+        fx.compressor ? 1 : 0,
+        fx.normalize ? 1 : 0,
+        fx.echoAmount,
+        fx.reverbAmount,
+        fx.subLayer ? 1 : 0,
+        sfxKey,
+      ].join('|');
+    })
+    .join('##');
+  return `${sampleRate}|${ep.id}|${ep.bgmId}|${ep.bgmVolume}|${ep.bgmDucking ? 1 : 0}|${ep.demoVoiceMode}|${ep.includeIntro ? 1 : 0}|${ep.includeOutro ? 1 : 0}|${voiceDefaults}||${sceneKey}`;
+}
+
+export const StudioTab: React.FC<StudioTabProps> = ({
+  episodes,
+  episode,
+  characters,
+  onSelectEpisode,
+  onUpdateEpisode,
+}) => {
+  const [selectedSceneId, setSelectedSceneId] = useState<string>(episode.scenes[0]?.id ?? '');
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('voice');
+  const [mobileSheetTab, setMobileSheetTab] = useState<MobileSheetTab>('scenes');
+  const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+
+  // Playback state (playhead updates via DOM refs during RAF so React doesn't re-render 60x/sec!)
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [playMode, setPlayMode] = useState<'episode' | 'scene'>('episode');
+  const [totalPlayDur, setTotalPlayDur] = useState(0);
+  const [loadingAudio, setLoadingAudio] = useState(false);
+  const [activePlaySceneId, setActivePlaySceneId] = useState<string | null>(null);
+
+  // Fullscreen player & low-RAM ("Lekki" / "HD") performance mode state
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fsHudVisible, setFsHudVisible] = useState(true);
+  const [isPortraitViewport, setIsPortraitViewport] = useState(false);
+  const [liteMode, setLiteMode] = useState<boolean>(readInitialLiteMode);
+  const liteModeRef = useRef(liteMode);
+  const fsContainerRef = useRef<HTMLDivElement | null>(null);
+  const fsHudTimerRef = useRef<number | null>(null);
+  const isFullscreenRef = useRef(false);
+  const playheadRef = useRef(0);
+  const totalPlayDurRef = useRef(0);
+  const playbackEpochRef = useRef(0);
+  const playheadLineRef = useRef<HTMLDivElement | null>(null);
+  const inlineTimeRef = useRef<HTMLSpanElement | null>(null);
+  const fsProgressFillRef = useRef<HTMLDivElement | null>(null);
+  const fsTimeRef = useRef<HTMLSpanElement | null>(null);
+  const audioMixCacheRef = useRef<{
+    key: string;
+    meta: ResolvedSceneMeta[];
+    mixed: AudioBuffer;
+    iDur: number;
+    oDur: number;
+  } | null>(null);
+
+  const toggleLiteMode = useCallback(() => {
+    setLiteMode((prev) => {
+      const next = !prev;
+      liteModeRef.current = next;
+      try {
+        localStorage.setItem(LITE_MODE_STORAGE_KEY, next ? '1' : '0');
+      } catch {}
+      clearBackgroundCache();
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    liteModeRef.current = liteMode;
+  }, [liteMode]);
+
+  // Free previous episode's large AudioBuffer & GPU background bitmaps on episode switch (crucial on 3 GB RAM devices!)
+  useEffect(() => {
+    audioMixCacheRef.current = null;
+    clearBackgroundCache();
+  }, [episode.id]);
+
+  // Mic recorder state
+  const [isRecording, setIsRecording] = useState(false);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [useCountdown, setUseCountdown] = useState(false);
+  const [recSeconds, setRecSeconds] = useState(0);
+  const [micLevel, setMicLevel] = useState(0);
+  const [micError, setMicError] = useState<string | null>(null);
+  const [testingVoice, setTestingVoice] = useState(false);
+
+  // Live canvas & audio refs
+  const stageCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const audioSrcRef = useRef<AudioBufferSourceNode | null>(null);
+  const rafRef = useRef<number>(0);
+  const recRef = useRef<{
+    recorder: MediaRecorder;
+    stream: MediaStream;
+    analyser: AnalyserNode;
+    timerId: number;
+    meterRaf: number;
+    chunks: Blob[];
+    startMs: number;
+    targetSceneId: string;
+  } | null>(null);
+  const countdownRef = useRef<number | null>(null);
+
+  const audioUploadRef = useRef<HTMLInputElement | null>(null);
+  const bgUploadRef = useRef<HTMLInputElement | null>(null);
+  const propUploadRef = useRef<HTMLInputElement | null>(null);
+
+  // Keep selectedSceneId synced when switching episode
+  useEffect(() => {
+    if (!episode.scenes.some((s) => s.id === selectedSceneId)) {
+      setSelectedSceneId(episode.scenes[0]?.id ?? '');
+    }
+  }, [episode.id, episode.scenes, selectedSceneId]);
+
+  // Preload channel logo & any custom images
+  useEffect(() => {
+    preloadStaticImage('logo', '/branding/odlotek-logo.png');
+    episode.scenes.forEach((sc) => {
+      if (sc.customBgImageId) preloadCustomImage(sc.customBgImageId);
+      if (sc.prop?.customImageId) preloadCustomImage(sc.prop.customImageId);
+    });
+  }, [episode]);
+
+  const selectedScene = useMemo(
+    () => episode.scenes.find((s) => s.id === selectedSceneId) ?? episode.scenes[0],
+    [episode.scenes, selectedSceneId]
+  );
+
+  const selectedSceneIndex = useMemo(
+    () => episode.scenes.findIndex((s) => s.id === selectedScene?.id),
+    [episode.scenes, selectedScene]
+  );
+
+  const introDur = episode.includeIntro ? INTRO_DURATION_SEC : 0;
+  const outroDur = episode.includeOutro ? OUTRO_DURATION_SEC : 0;
+
+  const estTimeline = useMemo(() => {
+    let cursor = introDur;
+    const segments = episode.scenes.map((sc) => {
+      const speak = sc.audioId && sc.audioDurationSec ? sc.audioDurationSec : sc.durationSec;
+      const dur = Math.max(0.4, speak) + Math.max(0, sc.pauseAfterSec);
+      const seg = { id: sc.id, start: cursor, dur, speak };
+      cursor += dur;
+      return seg;
+    });
+    return { segments, total: cursor + outroDur };
+  }, [episode.scenes, introDur, outroDur]);
+
+  const patchEpisode = useCallback(
+    (patch: Partial<Episode>) => {
+      onUpdateEpisode({ ...episode, ...patch, updatedAt: Date.now() });
+    },
+    [episode, onUpdateEpisode]
+  );
+
+  const updateScene = useCallback(
+    (sceneId: string, patch: Partial<Scene>) => {
+      onUpdateEpisode({
+        ...episode,
+        updatedAt: Date.now(),
+        scenes: episode.scenes.map((s) => (s.id === sceneId ? { ...s, ...patch } : s)),
+      });
+    },
+    [episode, onUpdateEpisode]
+  );
+
+  const updateVoiceFx = (patch: Partial<VoiceEffectSettings>) => {
+    if (!selectedScene) return;
+    updateScene(selectedScene.id, {
+      voiceEffects: { ...selectedScene.voiceEffects, ...patch },
+    });
+  };
+
+  // Direct DOM updater for playhead & timer labels (zero React re-renders inside 30/60fps RAF loop!)
+  const syncPlayheadDom = useCallback((sec: number, total: number, updateText = true) => {
+    playheadRef.current = sec;
+    const pct = total > 0 ? Math.max(0, Math.min(100, (sec / total) * 100)) : 0;
+    if (playheadLineRef.current) {
+      playheadLineRef.current.style.left = `${pct.toFixed(3)}%`;
+    }
+    if (fsProgressFillRef.current) {
+      fsProgressFillRef.current.style.width = `${pct.toFixed(3)}%`;
+    }
+    if (updateText) {
+      const formatted = formatTime(sec);
+      if (inlineTimeRef.current) inlineTimeRef.current.textContent = formatted;
+      if (fsTimeRef.current) fsTimeRef.current.textContent = formatted;
+    }
+  }, []);
+
+  // Auto-hide fullscreen HUD cleanly while video plays
+  const bumpFsHud = useCallback(
+    (autoHideWhenPlaying = true) => {
+      setFsHudVisible(true);
+      if (fsHudTimerRef.current) {
+        window.clearTimeout(fsHudTimerRef.current);
+        fsHudTimerRef.current = null;
+      }
+      if (autoHideWhenPlaying && isPlaying && isFullscreenRef.current) {
+        fsHudTimerRef.current = window.setTimeout(() => {
+          setFsHudVisible(false);
+        }, 2800);
+      }
+    },
+    [isPlaying]
+  );
+
+  // Sync fullscreen ref, body scroll lock, portrait hint & native fullscreen exit (Android/Desktop)
+  useEffect(() => {
+    isFullscreenRef.current = isFullscreen;
+    if (typeof document === 'undefined') return;
+    if (isFullscreen) {
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      const checkOrient = () => setIsPortraitViewport(window.innerHeight > window.innerWidth);
+      checkOrient();
+      window.addEventListener('resize', checkOrient);
+      window.addEventListener('orientationchange', checkOrient);
+      bumpFsHud(true);
+      return () => {
+        document.body.style.overflow = prevOverflow;
+        window.removeEventListener('resize', checkOrient);
+        window.removeEventListener('orientationchange', checkOrient);
+        if (fsHudTimerRef.current) {
+          window.clearTimeout(fsHudTimerRef.current);
+          fsHudTimerRef.current = null;
+        }
+      };
+    } else {
+      setFsHudVisible(true);
+    }
+  }, [isFullscreen, bumpFsHud]);
+
+  useEffect(() => {
+    const onNativeFsChange = () => {
+      const fsEl =
+        document.fullscreenElement ||
+        (document as Document & { webkitFullscreenElement?: Element | null }).webkitFullscreenElement;
+      if (!fsEl && isFullscreenRef.current) {
+        setIsFullscreen(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onNativeFsChange);
+    document.addEventListener('webkitfullscreenchange', onNativeFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onNativeFsChange);
+      document.removeEventListener('webkitfullscreenchange', onNativeFsChange);
+    };
+  }, []);
+
+  const enterFullscreen = useCallback(() => {
+    setIsFullscreen(true);
+    setFsHudVisible(true);
+    const el = fsContainerRef.current as
+      | (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> | void })
+      | null;
+    if (el) {
+      try {
+        if (typeof el.requestFullscreen === 'function') {
+          const p = el.requestFullscreen();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } else if (typeof el.webkitRequestFullscreen === 'function') {
+          el.webkitRequestFullscreen();
+        }
+      } catch {
+        // iOS Safari gracefully uses our fixed inset-0 theater fullscreen!
+      }
+    }
+  }, []);
+
+  const exitFullscreen = useCallback(() => {
+    setIsFullscreen(false);
+    try {
+      const doc = document as Document & {
+        webkitFullscreenElement?: Element | null;
+        webkitExitFullscreen?: () => Promise<void> | void;
+      };
+      if (doc.fullscreenElement && typeof doc.exitFullscreen === 'function') {
+        const p = doc.exitFullscreen();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } else if (doc.webkitFullscreenElement && typeof doc.webkitExitFullscreen === 'function') {
+        doc.webkitExitFullscreen();
+      }
+    } catch {}
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    if (isFullscreenRef.current) exitFullscreen();
+    else enterFullscreen();
+  }, [enterFullscreen, exitFullscreen]);
+
+  // ---- STOP PLAYBACK CLEANLY ----
+  const stopPlayback = useCallback((resetHead = false) => {
+    playbackEpochRef.current += 1;
+    cancelAnimationFrame(rafRef.current);
+    if (audioSrcRef.current) {
+      try {
+        audioSrcRef.current.stop();
+        audioSrcRef.current.disconnect();
+      } catch {}
+      audioSrcRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
+    }
+    if (resetHead) {
+      syncPlayheadDom(0, totalPlayDurRef.current || estTimeline.total, true);
+    }
+    setIsPlaying(false);
+    setActivePlaySceneId(null);
+    if (isFullscreenRef.current) setFsHudVisible(true);
+  }, [syncPlayheadDom, estTimeline.total]);
+
+  // Stop recording & playback + release offscreen GPU & audio RAM caches on unmount
+  useEffect(() => {
+    return () => {
+      stopPlayback();
+      audioMixCacheRef.current = null;
+      clearBackgroundCache();
+      if (countdownRef.current) clearInterval(countdownRef.current);
+      if (fsHudTimerRef.current) clearTimeout(fsHudTimerRef.current);
+      if (recRef.current) {
+        clearInterval(recRef.current.timerId);
+        cancelAnimationFrame(recRef.current.meterRaf);
+        recRef.current.stream.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, [stopPlayback]);
+
+  // Draw static / idle preview frame when not playing (Lekki mode: 360p inline / 540p fullscreen; HD: 720p)
+  useEffect(() => {
+    if (isPlaying) return;
+    const canvas = stageCanvasRef.current;
+    if (!canvas || !selectedScene) return;
+    const isLite = liteMode;
+    const resPreset: CanvasResolutionPreset = isLite ? (isFullscreen ? '540p' : '360p') : '720p';
+    const { w, h } = getCanvasSize(episode.aspectRatio, resPreset);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const segStart = estTimeline.segments[selectedSceneIndex]?.start ?? 0;
+    syncPlayheadDom(segStart, estTimeline.total, true);
+
+    let alive = true;
+    const draw = async () => {
+      if (selectedScene.customBgImageId) await preloadCustomImage(selectedScene.customBgImageId);
+      if (selectedScene.prop?.customImageId) await preloadCustomImage(selectedScene.prop.customImageId);
+      if (!alive) return;
+      const speakDur =
+        selectedScene.audioId && selectedScene.audioDurationSec
+          ? selectedScene.audioDurationSec
+          : selectedScene.durationSec;
+      renderSceneFrame(
+        ctx,
+        selectedScene,
+        characters,
+        episode.aspectRatio,
+        episode.subtitleStyle,
+        false,
+        0.25,
+        speakDur,
+        0,
+        false,
+        { previewCache: true, fastMode: isLite }
+      );
+    };
+    draw();
+    return () => { alive = false; };
+  }, [isPlaying, isFullscreen, liteMode, selectedScene, selectedSceneIndex, characters, episode.aspectRatio, episode.subtitleStyle, estTimeline, syncPlayheadDom]);
+
+  // ---- PLAY FULL EPISODE OR CURRENT SCENE (low-RAM 22kHz mono preview in Lekki mode, instant cache, zero per-frame React renders!) ----
+  const startPlayback = useCallback(
+    async (mode: 'episode' | 'scene', startAtSceneId?: string, startAtSec?: number) => {
+      stopPlayback(false);
+      if (episode.scenes.length === 0) return;
+      const epoch = playbackEpochRef.current;
+
+      setPlayMode(mode);
+      const targetEpisode: Episode =
+        mode === 'scene' && selectedScene
+          ? { ...episode, includeIntro: false, includeOutro: false, scenes: [selectedScene] }
+          : episode;
+
+      try {
+        const ctx = getAudioContext();
+        if (ctx.state === 'suspended') {
+          await ctx.resume().catch(() => {});
+        }
+        const iDur = mode === 'episode' && episode.includeIntro ? INTRO_DURATION_SEC : 0;
+        const oDur = mode === 'episode' && episode.includeOutro ? OUTRO_DURATION_SEC : 0;
+
+        // On 3 GB RAM / mobile "Lekki" mode, mix preview audio at 22050 Hz mono (~4.4x less RAM than 48kHz stereo!)
+        const useLightAudio = liteModeRef.current;
+        const mixSampleRate = useLightAudio ? Math.min(22050, ctx.sampleRate) : ctx.sampleRate;
+        const mixChannels: 1 | 2 = useLightAudio ? 1 : 2;
+        const cacheKey = `${mixChannels}ch|${buildEpisodeAudioKey(targetEpisode, characters, mixSampleRate)}`;
+
+        let meta: ResolvedSceneMeta[];
+        let mixed: AudioBuffer;
+
+        if (audioMixCacheRef.current && audioMixCacheRef.current.key === cacheKey) {
+          meta = audioMixCacheRef.current.meta;
+          mixed = audioMixCacheRef.current.mixed;
+        } else {
+          setLoadingAudio(true);
+          // Release previous big buffer BEFORE allocating new one so peak RAM never doubles!
+          if (mode === 'episode') audioMixCacheRef.current = null;
+          await preloadStaticImage('logo', '/branding/odlotek-logo.png');
+          const useBabble = targetEpisode.demoVoiceMode === 'babble' ? 'babble' : 'silent';
+          // Decode & resolve in fast parallel batches (babble runs in pure PCM ~0.4ms/scene!)
+          const BATCH = useLightAudio ? 4 : 8;
+          const resolved: ResolvedSceneAudio[] = new Array(targetEpisode.scenes.length);
+          for (let i = 0; i < targetEpisode.scenes.length; i += BATCH) {
+            if (playbackEpochRef.current !== epoch) {
+              setLoadingAudio(false);
+              return;
+            }
+            const slice = targetEpisode.scenes.slice(i, i + BATCH);
+            const batchRes = await Promise.all(
+              slice.map((sc) => resolveSceneAudio(sc, characters, useBabble, mixSampleRate))
+            );
+            for (let j = 0; j < batchRes.length; j++) resolved[i + j] = batchRes[j];
+            if (slice.some((sc) => Boolean(sc.audioId))) {
+              await new Promise<void>((r) => window.setTimeout(r, 0));
+            }
+          }
+          mixed = await mixFullEpisodeAudio(targetEpisode, resolved, iDur, oDur, mixSampleRate, mixChannels);
+          // Immediately strip per-scene PCM AudioBuffers — keep ONLY tiny lip-sync metadata (~40 KB instead of ~65 MB!)
+          meta = resolved.map((r) => ({
+            totalDurationSec: r.totalDurationSec,
+            speakDurationSec: r.speakDurationSec,
+            isRealMic: r.isRealMic,
+            lipEnvelope: r.lipEnvelope,
+          }));
+          resolved.length = 0;
+
+          if (playbackEpochRef.current !== epoch) {
+            setLoadingAudio(false);
+            return;
+          }
+          if (mode === 'episode') {
+            audioMixCacheRef.current = { key: cacheKey, meta, mixed, iDur, oDur };
+          }
+        }
+
+        if (playbackEpochRef.current !== epoch) {
+          setLoadingAudio(false);
+          return;
+        }
+
+        const totalDur = mixed.duration;
+        totalPlayDurRef.current = totalDur;
+
+        // Compute optional start offset (exact timestamp or specific scene)
+        let offsetSec = 0;
+        if (mode === 'episode' && typeof startAtSec === 'number' && Number.isFinite(startAtSec)) {
+          offsetSec = Math.max(0, Math.min(Math.max(0, totalDur - 0.05), startAtSec));
+        } else if (mode === 'episode' && startAtSceneId) {
+          let cur = iDur;
+          for (let i = 0; i < targetEpisode.scenes.length; i++) {
+            if (targetEpisode.scenes[i].id === startAtSceneId) {
+              offsetSec = cur;
+              break;
+            }
+            cur += meta[i].totalDurationSec;
+          }
+        }
+
+        // Re-ensure AudioContext is unlocked right before starting buffer (mobile Chrome can re-suspend after async work!)
+        if (ctx.state === 'suspended') {
+          await ctx.resume().catch(() => {});
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = mixed;
+        src.connect(ctx.destination);
+        audioSrcRef.current = src;
+
+        setTotalPlayDur(totalDur);
+        setIsPlaying(true);
+        setLoadingAudio(false);
+        syncPlayheadDom(offsetSec, totalDur, true);
+
+        const startedAtCtx = ctx.currentTime - offsetSec;
+        const startedAtWallMs = performance.now() - offsetSec * 1000;
+        let lastCtxTime = ctx.currentTime;
+        let lastCtxMovedMs = performance.now();
+        let lastResumeAttemptMs = 0;
+        src.start(0, offsetSec);
+
+        // Optional Polish browser Web Speech preview for unrecorded lines
+        let lastTtsScene = '';
+        const triggerTtsIfNeeded = (sc: Scene, res: ResolvedSceneMeta) => {
+          if (targetEpisode.demoVoiceMode !== 'tts' || res.isRealMic || lastTtsScene === sc.id) return;
+          lastTtsScene = sc.id;
+          if ('speechSynthesis' in window && sc.text.trim() && !/^\.+$/.test(sc.text.trim())) {
+            try {
+              window.speechSynthesis.cancel();
+              const u = new SpeechSynthesisUtterance(sc.text);
+              u.lang = 'pl-PL';
+              const sem = sc.voiceEffects.pitchSemitones;
+              u.pitch = Math.max(0.5, Math.min(1.8, 1 + sem * 0.06));
+              u.rate = Math.max(0.85, Math.min(1.4, sc.voiceEffects.speed * 1.05));
+              window.speechSynthesis.speak(u);
+            } catch {}
+          }
+        };
+
+        const veryLowRam = getVeryLowRamFlag();
+        let lastDrawMs = -999;
+        let lastTextMs = -999;
+        let lastReportedSceneId = '';
+
+        const mainChar = characters.find((c) => c.id === 'odlotek') ?? characters[0];
+
+        const tick = (nowMs: number) => {
+          if (playbackEpochRef.current !== epoch) return;
+
+          // Hybrid AudioContext + monotonic wall-clock timer: prevents random freezes between scenes if mobile Chrome stalls AudioContext!
+          const curCtx = ctx.currentTime;
+          if (Math.abs(curCtx - lastCtxTime) > 0.0005) {
+            lastCtxTime = curCtx;
+            lastCtxMovedMs = nowMs;
+          } else if (nowMs - lastCtxMovedMs > 260 && nowMs - lastResumeAttemptMs > 800) {
+            lastResumeAttemptMs = nowMs;
+            if (ctx.state !== 'running') ctx.resume().catch(() => {});
+          }
+          const ctxElapsed = curCtx - startedAtCtx;
+          const wallElapsed = (nowMs - startedAtWallMs) / 1000;
+          const t = nowMs - lastCtxMovedMs > 300 ? wallElapsed : ctxElapsed;
+
+          if (t >= totalDur) {
+            if (lastReportedSceneId && !lastReportedSceneId.startsWith('__')) {
+              setSelectedSceneId(lastReportedSceneId);
+            }
+            stopPlayback(true);
+            return;
+          }
+
+          const shouldUpdateText = nowMs - lastTextMs >= 100;
+          if (shouldUpdateText) lastTextMs = nowMs;
+          if (!isScrubbingRef.current) {
+            syncPlayheadDom(t, totalDur, shouldUpdateText);
+          }
+
+          const isLiteNow = liteModeRef.current;
+          // 24 fps cartoon cadence on <=4GB RAM devices, 30 fps in Lekki mode, uncapped in HD desktop!
+          const minFrameIntervalMs = isLiteNow ? (veryLowRam ? 40 : 31) : 0;
+
+          if (nowMs - lastDrawMs >= minFrameIntervalMs) {
+            lastDrawMs = nowMs;
+            const canvas = stageCanvasRef.current;
+            if (canvas) {
+              const resPreset: CanvasResolutionPreset = isLiteNow
+                ? isFullscreenRef.current
+                  ? '540p'
+                  : '360p'
+                : '720p';
+              const { w, h } = getCanvasSize(episode.aspectRatio, resPreset);
+              if (canvas.width !== w || canvas.height !== h) {
+                canvas.width = w;
+                canvas.height = h;
+              }
+              const c2d = canvas.getContext('2d');
+              if (c2d) {
+                try {
+                  if (iDur > 0 && t < iDur) {
+                    if (lastReportedSceneId !== '__intro__') {
+                      lastReportedSceneId = '__intro__';
+                      startTransition(() => setActivePlaySceneId('__intro__'));
+                    }
+                    renderIntroCard(c2d, targetEpisode, t);
+                  } else {
+                    let cursor = iDur;
+                    let drewScene = false;
+                    for (let i = 0; i < targetEpisode.scenes.length; i++) {
+                      const sc = targetEpisode.scenes[i];
+                      const res = meta[i];
+                      if (t < cursor + res.totalDurationSec || (i === targetEpisode.scenes.length - 1 && oDur <= 0)) {
+                        const localT = Math.max(0, t - cursor);
+                        if (lastReportedSceneId !== sc.id) {
+                          lastReportedSceneId = sc.id;
+                          const nextId = sc.id;
+                          // Non-blocking React transition prevents inspector re-renders from stalling scene cuts!
+                          startTransition(() => {
+                            setActivePlaySceneId(nextId);
+                            if (mode === 'episode' && !isFullscreenRef.current) {
+                              setSelectedSceneId(nextId);
+                            }
+                          });
+                        }
+                        triggerTtsIfNeeded(sc, res);
+
+                        let mouthOpen = 0;
+                        if (localT <= res.speakDurationSec) {
+                          if (res.lipEnvelope) {
+                            const idx = Math.min(res.lipEnvelope.length - 1, Math.floor(localT * 60));
+                            mouthOpen = res.lipEnvelope[idx] ?? 0;
+                          } else {
+                            mouthOpen = computeTextLipSync(sc.text, localT, res.speakDurationSec);
+                          }
+                        }
+                        renderSceneFrame(
+                          c2d,
+                          sc,
+                          characters,
+                          episode.aspectRatio,
+                          episode.subtitleStyle,
+                          episode.boilEnabled,
+                          localT,
+                          res.speakDurationSec,
+                          mouthOpen,
+                          true,
+                          { previewCache: true, fastMode: isLiteNow }
+                        );
+                        drewScene = true;
+                        break;
+                      }
+                      cursor += res.totalDurationSec;
+                    }
+                    if (!drewScene) {
+                      if (lastReportedSceneId !== '__outro__') {
+                        lastReportedSceneId = '__outro__';
+                        startTransition(() => setActivePlaySceneId('__outro__'));
+                      }
+                      renderOutroCard(c2d, targetEpisode, mainChar, Math.max(0, t - cursor));
+                    }
+                  }
+                } catch (frameErr) {
+                  console.warn('Frame render skip:', frameErr);
+                }
+              }
+            }
+          }
+          rafRef.current = requestAnimationFrame(tick);
+        };
+        rafRef.current = requestAnimationFrame(tick);
+      } catch (err) {
+        console.error(err);
+        setLoadingAudio(false);
+        setIsPlaying(false);
+      }
+    },
+    [episode, characters, selectedScene, stopPlayback, syncPlayheadDom]
+  );
+
+  // Seek / scrub helper used in Fullscreen player bar (previewOnly=true during active drag!)
+  const isScrubbingRef = useRef(false);
+  const handleFullscreenSeek = useCallback(
+    (clientX: number, barEl: HTMLElement, commit: boolean) => {
+      const rect = barEl.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const refDur = isPlaying && totalPlayDurRef.current > 0 ? totalPlayDurRef.current : estTimeline.total;
+      const targetSec = ratio * refDur;
+      syncPlayheadDom(targetSec, refDur, true);
+      bumpFsHud(true);
+
+      if (!commit) return;
+      if (isPlaying) {
+        startPlayback('episode', undefined, targetSec);
+      } else {
+        const hit =
+          estTimeline.segments.find((seg) => targetSec >= seg.start && targetSec < seg.start + seg.dur) ??
+          (targetSec < introDur ? episode.scenes[0] : episode.scenes[episode.scenes.length - 1]);
+        if (hit) setSelectedSceneId(hit.id);
+      }
+    },
+    [isPlaying, estTimeline, introDur, episode.scenes, syncPlayheadDom, bumpFsHud, startPlayback]
+  );
+
+  // Keyboard shortcuts: Space (play/pause), F (fullscreen), Esc (exit fullscreen), Arrows (prev/next in fullscreen)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || exportOpen) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (isPlaying) stopPlayback(false);
+        else startPlayback('episode', selectedScene?.id);
+      } else if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        toggleFullscreen();
+      } else if (e.code === 'Escape' && isFullscreenRef.current) {
+        e.preventDefault();
+        exitFullscreen();
+      } else if (e.code === 'ArrowLeft' && isFullscreenRef.current && selectedSceneIndex > 0) {
+        e.preventDefault();
+        const prev = episode.scenes[selectedSceneIndex - 1].id;
+        setSelectedSceneId(prev);
+        if (isPlaying) startPlayback('episode', prev);
+        bumpFsHud(true);
+      } else if (
+        e.code === 'ArrowRight' &&
+        isFullscreenRef.current &&
+        selectedSceneIndex >= 0 &&
+        selectedSceneIndex < episode.scenes.length - 1
+      ) {
+        e.preventDefault();
+        const next = episode.scenes[selectedSceneIndex + 1].id;
+        setSelectedSceneId(next);
+        if (isPlaying) startPlayback('episode', next);
+        bumpFsHud(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [
+    isPlaying,
+    stopPlayback,
+    startPlayback,
+    exportOpen,
+    toggleFullscreen,
+    exitFullscreen,
+    selectedScene,
+    selectedSceneIndex,
+    episode.scenes,
+    bumpFsHud,
+  ]);
+
+  // ---- MICROPHONE RECORDING ----
+  const beginMicCapture = async (sceneId: string) => {
+    setMicError(null);
+    stopPlayback();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: false,
+        },
+      });
+      const ctx = getAudioContext();
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+
+      const mime =
+        ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((m) =>
+          MediaRecorder.isTypeSupported(m)
+        ) || '';
+      const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunks.push(ev.data);
+      };
+
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunks, { type: mime || 'audio/webm' });
+        if (blob.size < 200) return;
+        try {
+          const decoded = await decodeBlobToAudioBuffer(blob);
+          const audioId = `rec-${sceneId}-${Date.now()}`;
+          await saveAudioBlob(audioId, blob);
+          const bars = computeWaveformBars(decoded, 44);
+          updateScene(sceneId, {
+            audioId,
+            audioDurationSec: Number(decoded.duration.toFixed(2)),
+            audioTrimStart: 0,
+            audioTrimEnd: 0,
+            audioWaveform: bars,
+          });
+        } catch (err) {
+          console.error(err);
+          setMicError('Nie udało się odczytać nagrania. Spróbuj nagrać ponownie.');
+        }
+      };
+
+      const startMs = performance.now();
+      recorder.start(100);
+      setIsRecording(true);
+      setRecSeconds(0);
+
+      const timerId = window.setInterval(() => {
+        setRecSeconds((performance.now() - startMs) / 1000);
+      }, 100);
+
+      const freqData = new Uint8Array(analyser.frequencyBinCount);
+      let meterRaf = 0;
+      const updateMeter = () => {
+        analyser.getByteTimeDomainData(freqData);
+        let peak = 0;
+        for (let i = 0; i < freqData.length; i++) {
+          const v = Math.abs(freqData[i] - 128) / 128;
+          if (v > peak) peak = v;
+        }
+        setMicLevel(Math.min(1, peak * 1.9));
+        meterRaf = requestAnimationFrame(updateMeter);
+        if (recRef.current) recRef.current.meterRaf = meterRaf;
+      };
+      meterRaf = requestAnimationFrame(updateMeter);
+
+      recRef.current = { recorder, stream, analyser, timerId, meterRaf, chunks, startMs, targetSceneId: sceneId };
+    } catch (err: any) {
+      setMicError(
+        err?.name === 'NotAllowedError'
+          ? 'Brak dostępu do mikrofonu — zezwól przeglądarce na mikrofon w pasku adresu.'
+          : 'Nie wykryto mikrofonu lub przeglądarka blokuje nagrywanie.'
+      );
+    }
+  };
+
+  const handleToggleRecord = () => {
+    if (!selectedScene) return;
+    if (isRecording && recRef.current) {
+      clearInterval(recRef.current.timerId);
+      cancelAnimationFrame(recRef.current.meterRaf);
+      if (recRef.current.recorder.state !== 'inactive') recRef.current.recorder.stop();
+      recRef.current = null;
+      setIsRecording(false);
+      setMicLevel(0);
+      return;
+    }
+    if (countdown !== null) {
+      if (countdownRef.current) clearInterval(countdownRef.current);
+      setCountdown(null);
+      return;
+    }
+    if (useCountdown) {
+      let c = 3;
+      setCountdown(c);
+      countdownRef.current = window.setInterval(() => {
+        c -= 1;
+        if (c <= 0) {
+          if (countdownRef.current) clearInterval(countdownRef.current);
+          setCountdown(null);
+          beginMicCapture(selectedScene.id);
+        } else {
+          setCountdown(c);
+        }
+      }, 650);
+    } else {
+      beginMicCapture(selectedScene.id);
+    }
+  };
+
+  const handleUploadAudio = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedScene) return;
+    setMicError(null);
+    try {
+      const decoded = await decodeBlobToAudioBuffer(file);
+      const audioId = `upl-${selectedScene.id}-${Date.now()}`;
+      await saveAudioBlob(audioId, file);
+      const bars = computeWaveformBars(decoded, 44);
+      updateScene(selectedScene.id, {
+        audioId,
+        audioDurationSec: Number(decoded.duration.toFixed(2)),
+        audioTrimStart: 0,
+        audioTrimEnd: 0,
+        audioWaveform: bars,
+      });
+    } catch {
+      setMicError('Nieobsługiwany plik audio. Użyj WAV, MP3, OGG lub M4A.');
+    }
+    e.target.value = '';
+  };
+
+  const handleDeleteAudio = async () => {
+    if (!selectedScene?.audioId) return;
+    await removeAudioBlob(selectedScene.audioId).catch(() => {});
+    updateScene(selectedScene.id, {
+      audioId: undefined,
+      audioDurationSec: undefined,
+      audioTrimStart: 0,
+      audioTrimEnd: 0,
+      audioWaveform: undefined,
+    });
+  };
+
+  const handlePreviewProcessedVoice = async () => {
+    if (!selectedScene?.audioId) return;
+    stopPlayback();
+    setTestingVoice(true);
+    try {
+      const blob = await loadAudioBlob(selectedScene.audioId);
+      if (!blob) return;
+      const raw = await decodeBlobToAudioBuffer(blob);
+      const processed = await processVoiceBuffer(
+        raw,
+        selectedScene.voiceEffects,
+        selectedScene.audioTrimStart ?? 0,
+        selectedScene.audioTrimEnd ?? 0
+      );
+      const ctx = getAudioContext();
+      const src = ctx.createBufferSource();
+      src.buffer = processed;
+      src.connect(ctx.destination);
+      audioSrcRef.current = src;
+      src.onended = () => setTestingVoice(false);
+      src.start();
+    } catch {
+      setTestingVoice(false);
+    }
+  };
+
+  const handleDownloadProcessedWav = async () => {
+    if (!selectedScene?.audioId) return;
+    const blob = await loadAudioBlob(selectedScene.audioId);
+    if (!blob) return;
+    const raw = await decodeBlobToAudioBuffer(blob);
+    const processed = await processVoiceBuffer(
+      raw,
+      selectedScene.voiceEffects,
+      selectedScene.audioTrimStart ?? 0,
+      selectedScene.audioTrimEnd ?? 0
+    );
+    const wav = audioBufferToWavBlob(processed);
+    const url = URL.createObjectURL(wav);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `scena-${selectedSceneIndex + 1}-odlotek.wav`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // ---- SCENE LIST ACTIONS ----
+  const addSceneAfter = () => {
+    const base = selectedScene;
+    const id = `sc-${Date.now()}`;
+    const newSc: Scene = {
+      id,
+      speakerId: base?.speakerId ?? 'odlotek',
+      text: 'Nowa kwestia — kliknij i wpisz puentę!',
+      emotion: 'chill',
+      armPose: 'rest',
+      speakerSlot: 'center',
+      speakerFlipX: false,
+      speakerScale: 1,
+      extras: [],
+      background: base?.background ?? 'solid-blue',
+      camera: 'static',
+      overlay: 'none',
+      sfx: [],
+      durationSec: 2.6,
+      pauseAfterSec: 0.25,
+      voiceEffects: cloneVoicePreset(
+        characters.find((c) => c.id === (base?.speakerId ?? 'odlotek'))?.defaultVoicePreset ?? 'clean'
+      ),
+    };
+    const idx = selectedSceneIndex >= 0 ? selectedSceneIndex + 1 : episode.scenes.length;
+    const next = [...episode.scenes];
+    next.splice(idx, 0, newSc);
+    patchEpisode({ scenes: next });
+    setSelectedSceneId(id);
+  };
+
+  // Quick 1-click single-color narrator/commentary card talking directly to viewers!
+  const addNarratorCardAfter = () => {
+    const palette: BackgroundId[] = [
+      'solid-yellow',
+      'solid-blue',
+      'solid-cyan',
+      'solid-white',
+      'solid-orange',
+      'solid-pink',
+      'solid-green',
+      'solid-purple',
+    ];
+    const lastBg = selectedScene?.background;
+    const picked =
+      palette[(episode.scenes.length + (palette.indexOf(lastBg as BackgroundId) + 1)) % palette.length];
+    const id = `sc-${Date.now()}`;
+    const mainId = characters.find((c) => c.id === 'odlotek')?.id ?? characters[0]?.id ?? 'odlotek';
+    const newSc: Scene = {
+      id,
+      speakerId: mainId,
+      text: 'Komentarz prosto do Was, załoga — wpisz opis albo puentę!',
+      voiceNote: 'Prosto do widza na czystym jednokolorowym tle',
+      emotion: 'ironic',
+      armPose: 'point',
+      speakerSlot: 'closeup-center',
+      speakerFlipX: false,
+      speakerScale: 1.04,
+      extras: [],
+      background: picked,
+      camera: 'slow-zoom',
+      overlay: 'none',
+      sfx: [{ id: `sfx-${Date.now()}`, sfxId: 'pop', at: 'start', volume: 0.55 }],
+      durationSec: 2.8,
+      pauseAfterSec: 0.2,
+      voiceEffects: cloneVoicePreset(
+        characters.find((c) => c.id === mainId)?.defaultVoicePreset ?? 'clean'
+      ),
+    };
+    const idx = selectedSceneIndex >= 0 ? selectedSceneIndex + 1 : episode.scenes.length;
+    const next = [...episode.scenes];
+    next.splice(idx, 0, newSc);
+    patchEpisode({ scenes: next });
+    setSelectedSceneId(id);
+  };
+
+  const duplicateScene = (sc: Scene) => {
+    const id = `sc-${Date.now()}`;
+    const copy: Scene = {
+      ...sc,
+      id,
+      audioId: undefined,
+      audioDurationSec: undefined,
+      audioWaveform: undefined,
+      sfx: sc.sfx.map((q, i) => ({ ...q, id: `sfx-${Date.now()}-${i}` })),
+      extras: sc.extras.map((e) => ({ ...e })),
+      voiceEffects: { ...sc.voiceEffects },
+    };
+    const idx = episode.scenes.findIndex((x) => x.id === sc.id);
+    const next = [...episode.scenes];
+    next.splice(idx + 1, 0, copy);
+    patchEpisode({ scenes: next });
+    setSelectedSceneId(id);
+  };
+
+  const moveScene = (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (target < 0 || target >= episode.scenes.length) return;
+    const next = [...episode.scenes];
+    [next[idx], next[target]] = [next[target], next[idx]];
+    patchEpisode({ scenes: next });
+  };
+
+  const deleteScene = (sc: Scene) => {
+    if (episode.scenes.length <= 1) return;
+    if (sc.audioId) removeAudioBlob(sc.audioId).catch(() => {});
+    const next = episode.scenes.filter((s) => s.id !== sc.id);
+    patchEpisode({ scenes: next });
+    if (selectedSceneId === sc.id) setSelectedSceneId(next[0].id);
+  };
+
+  const handleUploadCustomBg = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedScene) return;
+    const id = `bg-${Date.now()}`;
+    await saveImageBlob(id, file);
+    await preloadCustomImage(id);
+    updateScene(selectedScene.id, { background: 'custom', customBgImageId: id });
+    e.target.value = '';
+  };
+
+  const handleUploadCustomProp = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedScene) return;
+    const id = `prop-${Date.now()}`;
+    await saveImageBlob(id, file);
+    await preloadCustomImage(id);
+    const defaultAnchor = getDefaultPropAnchor('custom', selectedScene.background, selectedScene.armPose);
+    updateScene(selectedScene.id, {
+      prop: {
+        id: 'custom',
+        customImageId: id,
+        customLabel: file.name,
+        x: defaultAnchor === 'surface' ? 0.5 : 0.72,
+        y: defaultAnchor === 'surface' ? 0.72 : 0.44,
+        scale: 0.9,
+        rotation: 0,
+        stickerOutline: defaultAnchor === 'badge' || defaultAnchor === 'free',
+        anchor: defaultAnchor,
+      },
+    });
+    e.target.value = '';
+  };
+
+  const addSfxCue = (sfxId: SfxId, at: 'start' | 'mid' | 'end') => {
+    if (!selectedScene) return;
+    const cue = { id: `cue-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, sfxId, at, volume: 0.8 };
+    updateScene(selectedScene.id, { sfx: [...selectedScene.sfx, cue] });
+    previewSfx(sfxId, 0.55);
+  };
+
+  const recordedCount = episode.scenes.filter((s) => Boolean(s.audioId)).length;
+
+  const goPrevScene = () => {
+    if (selectedSceneIndex > 0) {
+      const target = episode.scenes[selectedSceneIndex - 1].id;
+      setSelectedSceneId(target);
+      if (isPlaying) startPlayback('episode', target);
+    }
+  };
+
+  const goNextScene = () => {
+    if (selectedSceneIndex >= 0 && selectedSceneIndex < episode.scenes.length - 1) {
+      const target = episode.scenes[selectedSceneIndex + 1].id;
+      setSelectedSceneId(target);
+      if (isPlaying) startPlayback('episode', target);
+    }
+  };
+
+  return (
+    <div className="flex flex-1 min-h-0 flex-col overflow-hidden bg-[#0d0f13] pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
+      {/* MOBILE COMPACT 1-ROW TOOLBAR */}
+      <div className="flex lg:hidden items-center gap-1.5 border-b border-[#242936] bg-[#13161d] px-2.5 py-1.5 shrink-0">
+        <select
+          value={episode.id}
+          onChange={(e) => {
+            stopPlayback();
+            onSelectEpisode(e.target.value);
+          }}
+          className="compact-select min-w-0 flex-1 truncate rounded-lg border border-[#2d3446] bg-[#1b1f29] px-2 py-1.5 text-xs font-bold text-white focus:border-[#ffe600] focus:outline-none"
+        >
+          {episodes.map((ep) => (
+            <option key={ep.id} value={ep.id}>
+              [{ep.aspectRatio}] {ep.title}
+            </option>
+          ))}
+        </select>
+
+        <button
+          onClick={() => {
+            const next = episode.aspectRatio === '9:16' ? '16:9' : '9:16';
+            patchEpisode({
+              aspectRatio: next,
+              subtitleStyle: next === '9:16' && episode.subtitleStyle === 'classic' ? 'shorts-pop' : episode.subtitleStyle,
+            });
+          }}
+          className={`shrink-0 rounded-lg px-2 py-1.5 font-mono text-[11px] font-extrabold active:scale-95 transition cursor-pointer ${
+            episode.aspectRatio === '9:16'
+              ? 'bg-[#00d8ff] text-[#0e1014]'
+              : 'bg-[#ffe600] text-[#0e1014]'
+          }`}
+          title="Przełącz 16:9 / 9:16"
+        >
+          {episode.aspectRatio}
+        </button>
+
+        <button
+          onClick={() => setMobileSettingsOpen((v) => !v)}
+          className={`shrink-0 rounded-lg border p-1.5 transition active:scale-95 cursor-pointer ${
+            mobileSettingsOpen
+              ? 'border-[#ffe600] bg-[#ffe600]/15 text-[#ffe600]'
+              : 'border-[#2d3446] bg-[#1b1f29] text-slate-300'
+          }`}
+          title="Ustawienia odcinka i muzyki"
+          aria-label="Ustawienia odcinka"
+        >
+          {mobileSettingsOpen ? <X className="h-4 w-4" /> : <Settings2 className="h-4 w-4" />}
+        </button>
+
+        <button
+          onClick={() => {
+            stopPlayback();
+            setExportOpen(true);
+          }}
+          className="flex shrink-0 items-center gap-1 rounded-lg bg-[#ffe600] px-2.5 py-1.5 text-[11px] font-extrabold text-[#0e1014] active:scale-95 transition cursor-pointer"
+        >
+          <Film className="h-3.5 w-3.5" />
+          MP4
+        </button>
+      </div>
+
+      {/* MOBILE EXPANDABLE EPISODE SETTINGS DRAWER */}
+      {mobileSettingsOpen && (
+        <div className="lg:hidden shrink-0 space-y-2 border-b border-[#2a3040] bg-[#161a24] px-3 py-2.5 text-xs">
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <span className="mb-1 block text-[10px] font-bold uppercase text-slate-400">Napisy</span>
+              <select
+                value={episode.subtitleStyle}
+                onChange={(e) => patchEpisode({ subtitleStyle: e.target.value as SubtitleStyle })}
+                className="compact-select w-full rounded-lg border border-[#2d3446] bg-[#101319] px-2 py-1.5 text-xs text-white"
+              >
+                <option value="shorts-pop">Shorts POP</option>
+                <option value="classic">Klasyczne YT</option>
+                <option value="bubble">Dymek komiksowy</option>
+                <option value="none">Brak</option>
+              </select>
+            </div>
+            <div>
+              <span className="mb-1 block text-[10px] font-bold uppercase text-slate-400">Głos demo</span>
+              <select
+                value={episode.demoVoiceMode}
+                onChange={(e) => patchEpisode({ demoVoiceMode: e.target.value as Episode['demoVoiceMode'] })}
+                className="compact-select w-full rounded-lg border border-[#2d3446] bg-[#101319] px-2 py-1.5 text-xs text-white"
+              >
+                <option value="babble">Kreskówkowy</option>
+                <option value="tts">Lektor PL</option>
+                <option value="silent">Cisza</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Music className="h-3.5 w-3.5 text-[#00d8ff] shrink-0" />
+            <select
+              value={episode.bgmId}
+              onChange={(e) => patchEpisode({ bgmId: e.target.value as BgmId })}
+              className="compact-select flex-1 rounded-lg border border-[#2d3446] bg-[#101319] px-2 py-1 text-xs text-white"
+            >
+              {BGM_LIST.map((b) => (
+                <option key={b.id} value={b.id}>
+                  Muzyka: {b.label}
+                </option>
+              ))}
+            </select>
+            {episode.bgmId !== 'none' && (
+              <div className="flex w-full items-center gap-2">
+                <input
+                  type="range"
+                  min={0.02}
+                  max={0.45}
+                  step={0.01}
+                  value={episode.bgmVolume}
+                  onChange={(e) => patchEpisode({ bgmVolume: Number(e.target.value) })}
+                  className="flex-1"
+                />
+                <span className="font-mono text-[11px] text-slate-300 w-8 text-right">
+                  {Math.round(episode.bgmVolume * 100)}%
+                </span>
+                <label className="flex items-center gap-1 text-[11px] text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={episode.bgmDucking}
+                    onChange={(e) => patchEpisode({ bgmDucking: e.target.checked })}
+                    className="accent-[#00d8ff]"
+                  />
+                  Auto-cisz
+                </label>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between pt-0.5 text-[11px] text-slate-300">
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={episode.boilEnabled}
+                onChange={(e) => patchEpisode({ boilEnabled: e.target.checked })}
+                className="accent-[#ffe600]"
+              />
+              Żywa kreska (6 FPS)
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={episode.includeIntro && episode.includeOutro}
+                onChange={(e) => patchEpisode({ includeIntro: e.target.checked, includeOutro: e.target.checked })}
+                className="accent-[#ffe600]"
+              />
+              Intro / Outro
+            </label>
+            <span className="text-slate-400">
+              🎙️ {recordedCount}/{episode.scenes.length}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* DESKTOP FULL TOOLBAR */}
+      <div className="hidden lg:flex flex-wrap items-center justify-between gap-2 border-b border-[#242936] bg-[#13161d] px-3 py-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={episode.id}
+            onChange={(e) => {
+              stopPlayback();
+              onSelectEpisode(e.target.value);
+            }}
+            className="max-w-[260px] rounded-lg border border-[#2d3446] bg-[#1b1f29] px-2.5 py-1.5 text-xs font-bold text-white focus:border-[#ffe600] focus:outline-none"
+          >
+            {episodes.map((ep) => (
+              <option key={ep.id} value={ep.id}>
+                [{ep.aspectRatio}] {ep.title}
+              </option>
+            ))}
+          </select>
+
+          {/* 16:9 vs 9:16 instant switcher */}
+          <div className="flex rounded-lg border border-[#2d3446] bg-[#0f1218] p-0.5">
+            {(['16:9', '9:16'] as const).map((ar) => (
+              <button
+                key={ar}
+                onClick={() =>
+                  patchEpisode({
+                    aspectRatio: ar,
+                    subtitleStyle: ar === '9:16' && episode.subtitleStyle === 'classic' ? 'shorts-pop' : episode.subtitleStyle,
+                  })
+                }
+                className={`rounded-md px-2.5 py-1 text-[11px] font-extrabold transition cursor-pointer ${
+                  episode.aspectRatio === ar
+                    ? ar === '9:16'
+                      ? 'bg-[#00d8ff] text-[#0e1014]'
+                      : 'bg-[#ffe600] text-[#0e1014]'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {ar === '16:9' ? '16:9 YT' : '9:16 Short'}
+              </button>
+            ))}
+          </div>
+
+          <select
+            value={episode.subtitleStyle}
+            onChange={(e) => patchEpisode({ subtitleStyle: e.target.value as SubtitleStyle })}
+            className="rounded-lg border border-[#2d3446] bg-[#1b1f29] px-2 py-1.5 text-[11px] font-semibold text-slate-200"
+            title="Styl napisów"
+          >
+            <option value="shorts-pop">Napisy: Shorts POP</option>
+            <option value="classic">Napisy: Klasyczne YT</option>
+            <option value="bubble">Napisy: Dymek komiksowy</option>
+            <option value="none">Napisy: Brak</option>
+          </select>
+
+          <select
+            value={episode.demoVoiceMode}
+            onChange={(e) => patchEpisode({ demoVoiceMode: e.target.value as Episode['demoVoiceMode'] })}
+            className="rounded-lg border border-[#2d3446] bg-[#1b1f29] px-2 py-1.5 text-[11px] font-semibold text-slate-200"
+            title="Podgląd dla nienagranych kwestii"
+          >
+            <option value="babble">Brak nagrania → Kreskówkowy głos demo</option>
+            <option value="tts">Brak nagrania → Lektor PL (przeglądarka)</option>
+            <option value="silent">Brak nagrania → Cisza</option>
+          </select>
+
+          <label className="hidden xl:flex items-center gap-1.5 rounded-lg border border-[#252b38] bg-[#181c25] px-2.5 py-1.5 text-[11px] text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={episode.boilEnabled}
+              onChange={(e) => patchEpisode({ boilEnabled: e.target.checked })}
+              className="accent-[#ffe600]"
+            />
+            Żywa kreska
+          </label>
+          <label className="hidden xl:flex items-center gap-1.5 rounded-lg border border-[#252b38] bg-[#181c25] px-2.5 py-1.5 text-[11px] text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={episode.includeIntro && episode.includeOutro}
+              onChange={(e) => patchEpisode({ includeIntro: e.target.checked, includeOutro: e.target.checked })}
+              className="accent-[#ffe600]"
+            />
+            Intro/Outro
+          </label>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1 rounded-lg bg-[#1b1f29] px-2.5 py-1.5 text-[11px] text-slate-300">
+            <Mic className={`h-3.5 w-3.5 ${recordedCount === episode.scenes.length ? 'text-emerald-400' : 'text-amber-400'}`} />
+            {recordedCount}/{episode.scenes.length}
+          </span>
+          <button
+            onClick={() => {
+              stopPlayback();
+              setExportOpen(true);
+            }}
+            className="flex items-center gap-1.5 rounded-xl bg-[#ffe600] px-3.5 py-1.5 text-xs font-extrabold text-[#0e1014] hover:bg-[#ffed4a] transition cursor-pointer shadow-lg shadow-[#ffe600]/15"
+          >
+            <Film className="h-4 w-4" />
+            Eksportuj MP4
+          </button>
+        </div>
+      </div>
+
+      {/* Main Responsive Workbench: CapCut stacked on mobile, 3-col grid on lg+ */}
+      <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-12 overflow-hidden">
+        {/* LEFT (Desktop) / TAB 'scenes' (Mobile): Scene / Script List (hidden during fullscreen to save GPU/RAM!) */}
+        <aside
+          className={`order-3 lg:order-1 min-h-0 flex-1 lg:flex-none flex-col bg-[#11141b] lg:col-span-3 lg:border-r lg:border-[#242936] ${
+            isFullscreen ? 'hidden' : mobileSheetTab === 'scenes' ? 'flex' : 'hidden lg:flex'
+          }`}
+        >
+          <div className="flex items-center justify-between border-b border-[#202533] px-3 py-2 shrink-0">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              Scenariusz ({episode.scenes.length})
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={addNarratorCardAfter}
+                title="Dodaj szybką scenę narracji do widzów na czystym jednokolorowym tle"
+                className="flex items-center gap-1 rounded-lg border border-[#00d8ff]/35 bg-[#00d8ff]/10 px-2 py-1 text-[10px] font-bold text-[#00d8ff] hover:bg-[#00d8ff]/20 active:scale-95 cursor-pointer"
+              >
+                <Plus className="h-3 w-3" /> Narracja
+              </button>
+              <button
+                onClick={addSceneAfter}
+                className="flex items-center gap-1 rounded-lg bg-[#232838] px-2.5 py-1 text-[11px] font-bold text-[#ffe600] hover:bg-[#2f364c] active:scale-95 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" /> Scena
+              </button>
+            </div>
+          </div>
+          <div className="flex-1 space-y-1.5 overflow-y-auto p-2 pb-4">
+            {episode.scenes.map((sc, idx) => {
+              const ch = characters.find((c) => c.id === sc.speakerId);
+              const isSel = sc.id === selectedScene?.id;
+              const isLive = activePlaySceneId === sc.id;
+              const dur = (sc.audioId && sc.audioDurationSec ? sc.audioDurationSec : sc.durationSec) + sc.pauseAfterSec;
+              return (
+                <div
+                  key={sc.id}
+                  onClick={() => {
+                    if (!isPlaying) setSelectedSceneId(sc.id);
+                    else startPlayback('episode', sc.id);
+                  }}
+                  className={`group relative rounded-xl border p-2 transition cursor-pointer ${
+                    isLive
+                      ? 'border-[#00d8ff] bg-[#00d8ff]/10'
+                      : isSel
+                      ? 'border-[#ffe600] bg-[#1e2331]'
+                      : 'border-transparent bg-[#161a23] hover:border-[#2e3548]'
+                  }`}
+                >
+                  <div className="flex gap-2">
+                    <div className="flex flex-col items-center gap-1">
+                      <span className="font-mono text-[10px] font-bold text-slate-500">{idx + 1}</span>
+                      {ch ? (
+                        <CharacterPreview
+                          character={ch}
+                          size={38}
+                          emotion={sc.emotion}
+                          bgColor={ch.tagColor}
+                          closeup
+                          className="rounded-md border border-black/40"
+                        />
+                      ) : (
+                        <div className="flex h-9 w-9 items-center justify-center rounded-md bg-[#0d0f14] text-[10px] font-black text-[#ffe600] border border-[#ffe600]/40">
+                          TXT
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate text-[11px] font-bold text-white">
+                          {ch ? ch.name : 'Plansza / Narrator'}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {sc.audioId ? (
+                            <span className="rounded bg-emerald-500/20 px-1 py-0.5 text-[9px] font-bold text-emerald-300" title="Nagrane mikrofonem">
+                              🎙️ OK
+                            </span>
+                          ) : (
+                            <span className="rounded bg-slate-700/60 px-1 py-0.5 text-[9px] text-slate-400">
+                              demo
+                            </span>
+                          )}
+                          <span className="font-mono text-[10px] text-slate-400">{dur.toFixed(1)}s</span>
+                        </div>
+                      </div>
+                      <p className="mt-0.5 line-clamp-2 text-xs lg:text-[11px] leading-snug text-slate-300">
+                        {sc.text || '(pusta kwestia)'}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                        <span className="rounded bg-[#101319] px-1.5 py-0.5 text-[9px] text-slate-400">
+                          {EMOTIONS.find((e) => e.id === sc.emotion)?.label.split(' ')[0]}
+                        </span>
+                        {sc.camera !== 'static' && (
+                          <span className="rounded bg-[#101319] px-1.5 py-0.5 text-[9px] text-[#00d8ff]">
+                            {sc.camera}
+                          </span>
+                        )}
+                        {sc.muteBgm && (
+                          <span className="rounded bg-[#ff3d1f]/20 px-1 py-0.5 text-[9px] text-[#ff7661]" title="Nagła cisza BGM">
+                            🔇
+                          </span>
+                        )}
+                        {sc.sfx.map((q) => (
+                          <span key={q.id} className="rounded bg-[#ffe600]/15 px-1 py-0.5 text-[9px] text-[#ffe600]">
+                            {SFX_LIST.find((x) => x.id === q.sfxId)?.emoji}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    {/* Desktop hover actions */}
+                    <div
+                      className="hidden lg:group-hover:flex flex-col justify-center gap-0.5 pl-0.5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button onClick={() => moveScene(idx, -1)} className="rounded p-0.5 text-slate-400 hover:bg-[#2a3144] hover:text-white" title="W górę">
+                        <ArrowUp className="h-3 w-3" />
+                      </button>
+                      <button onClick={() => duplicateScene(sc)} className="rounded p-0.5 text-slate-400 hover:bg-[#2a3144] hover:text-white" title="Duplikuj">
+                        <Copy className="h-3 w-3" />
+                      </button>
+                      <button onClick={() => moveScene(idx, 1)} className="rounded p-0.5 text-slate-400 hover:bg-[#2a3144] hover:text-white" title="W dół">
+                        <ArrowDown className="h-3 w-3" />
+                      </button>
+                      {episode.scenes.length > 1 && (
+                        <button onClick={() => deleteScene(sc)} className="rounded p-0.5 text-slate-500 hover:bg-red-500/20 hover:text-red-400" title="Usuń">
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Mobile always-visible touch action bar on active scene */}
+                  {isSel && (
+                    <div
+                      className="mt-2 flex lg:hidden items-center justify-between gap-1 border-t border-[#2c3347] pt-1.5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        onClick={() => {
+                          setInspectorTab('voice');
+                          setMobileSheetTab('voice');
+                        }}
+                        className="flex items-center gap-1 rounded-lg bg-[#ff3d1f] px-2.5 py-1 text-[10px] font-extrabold text-white active:scale-95"
+                      >
+                        <Mic className="h-3 w-3" /> Nagraj / Edytuj
+                      </button>
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => moveScene(idx, -1)}
+                          disabled={idx === 0}
+                          className="rounded-lg bg-[#141822] p-1.5 text-slate-200 disabled:opacity-30 active:scale-95"
+                          aria-label="Przesuń w górę"
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          onClick={() => moveScene(idx, 1)}
+                          disabled={idx === episode.scenes.length - 1}
+                          className="rounded-lg bg-[#141822] p-1.5 text-slate-200 disabled:opacity-30 active:scale-95"
+                          aria-label="Przesuń w dół"
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          onClick={() => duplicateScene(sc)}
+                          className="rounded-lg bg-[#141822] p-1.5 text-slate-200 active:scale-95"
+                          aria-label="Duplikuj"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                        </button>
+                        {episode.scenes.length > 1 && (
+                          <button
+                            onClick={() => deleteScene(sc)}
+                            className="rounded-lg bg-red-500/15 p-1.5 text-red-400 active:scale-95"
+                            aria-label="Usuń scenę"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </aside>
+
+        {/* CENTER (Desktop) / PINNED TOP STAGE (Mobile): Live Canvas + Transport + Timeline */}
+        <section className="order-1 lg:order-2 flex shrink-0 lg:shrink lg:min-h-0 flex-col bg-[#0a0c10] lg:col-span-5">
+          {/* Canvas viewport — compact pinned height on phone, full flex on desktop, OR clean non-overlapping fullscreen theater! */}
+          <div
+            ref={fsContainerRef}
+            onMouseMove={() => {
+              if (isFullscreen) bumpFsHud(true);
+            }}
+            className={
+              isFullscreen
+                ? 'fixed inset-0 z-[80] flex h-[100dvh] w-screen flex-col bg-black select-none overflow-hidden'
+                : 'relative flex h-[30dvh] min-h-[168px] max-h-[280px] lg:h-auto lg:min-h-0 lg:max-h-none lg:flex-1 items-center justify-center p-2 lg:p-3 overflow-hidden group'
+            }
+          >
+            {/* FULLSCREEN TOP BAR — docked ABOVE canvas when visible so it NEVER covers signs or watermark! */}
+            {isFullscreen && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className={`flex shrink-0 items-center justify-between gap-2 bg-black/95 border-b border-white/10 transition-all duration-200 overflow-hidden ${
+                  fsHudVisible || !isPlaying
+                    ? 'max-h-16 opacity-100 px-3 sm:px-5 pt-[max(0.45rem,env(safe-area-inset-top,0px))] pb-1.5'
+                    : 'max-h-0 opacity-0 border-b-0 py-0 px-3 pointer-events-none'
+                }`}
+              >
+                <div className="min-w-0 flex items-center gap-2">
+                  <span className="shrink-0 rounded-md bg-[#ffe600] px-2 py-0.5 text-[11px] font-black text-[#0e1014]">
+                    {activePlaySceneId === '__intro__'
+                      ? 'INTRO'
+                      : activePlaySceneId === '__outro__'
+                      ? 'OUTRO'
+                      : `#${selectedSceneIndex + 1}/${episode.scenes.length}`}
+                  </span>
+                  <span className="truncate text-xs sm:text-sm font-extrabold text-white">
+                    {episode.title}
+                  </span>
+                  <span className="hidden sm:inline shrink-0 rounded border border-white/15 bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-slate-200">
+                    {episode.aspectRatio}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                  {episode.aspectRatio === '16:9' && isPortraitViewport && (
+                    <span className="hidden xs:flex items-center gap-1 rounded-full border border-white/20 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-[#00d8ff]">
+                      <Smartphone className="h-3 w-3 rotate-90" /> Obróć
+                    </span>
+                  )}
+                  <button
+                    onClick={() => {
+                      toggleLiteMode();
+                      bumpFsHud(true);
+                    }}
+                    title={
+                      liteMode
+                        ? 'Tryb Lekki (540p, 24–30 fps, mało RAM — idealny na 3 GB RAM). Kliknij dla HD 720p.'
+                        : 'Tryb HD (720p, pełna płynność). Kliknij, aby włączyć tryb Lekki dla słabszych urządzeń.'
+                    }
+                    className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-extrabold active:scale-95 cursor-pointer ${
+                      liteMode
+                        ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300'
+                        : 'border-[#00d8ff]/50 bg-[#00d8ff]/15 text-[#00d8ff]'
+                    }`}
+                  >
+                    <Gauge className="h-3.5 w-3.5" />
+                    <span>{liteMode ? 'Lekki' : 'HD'}</span>
+                  </button>
+                  <button
+                    onClick={exitFullscreen}
+                    className="flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-white hover:border-[#ffe600] hover:text-[#ffe600] active:scale-95 cursor-pointer"
+                    aria-label="Zamknij pełny ekran"
+                  >
+                    <Minimize2 className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Wyjdź</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Video stage area — stays 100% unobstructed (NO play button covering faces or menu prices when paused!) */}
+            <div
+              className={
+                isFullscreen
+                  ? 'relative flex flex-1 min-h-0 w-full items-center justify-center bg-black overflow-hidden'
+                  : 'relative flex h-full w-full items-center justify-center overflow-hidden'
+              }
+            >
+              <canvas
+                ref={stageCanvasRef}
+                width={episode.aspectRatio === '9:16' ? 720 : 1280}
+                height={episode.aspectRatio === '9:16' ? 1280 : 720}
+                onClick={() => {
+                  if (isFullscreen) {
+                    if (isPlaying) {
+                      if (fsHudVisible) setFsHudVisible(false);
+                      else bumpFsHud(true);
+                    } else {
+                      const atEnd = selectedSceneIndex >= episode.scenes.length - 1;
+                      startPlayback('episode', atEnd ? undefined : selectedScene?.id);
+                      bumpFsHud(true);
+                    }
+                  }
+                }}
+                onDoubleClick={toggleFullscreen}
+                className={
+                  isFullscreen
+                    ? 'h-full w-full bg-black object-contain cursor-pointer'
+                    : `rounded-xl border-2 border-[#252b38] bg-black shadow-2xl ${
+                        episode.aspectRatio === '9:16'
+                          ? 'h-full lg:max-h-[540px] w-auto aspect-[9/16]'
+                          : 'max-h-full max-w-full lg:w-full lg:max-w-[780px] h-auto aspect-video'
+                      }`
+                }
+              />
+
+              {/* Centered spinner ONLY while preparing audio mix */}
+              {loadingAudio && isFullscreen && (
+                <div className="pointer-events-none absolute flex items-center gap-2 rounded-full border border-white/20 bg-black/80 px-4 py-2 text-xs font-bold text-[#ffe600] shadow-xl">
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#ffe600] border-t-transparent" />
+                  Przygotowuję dźwięk...
+                </div>
+              )}
+            </div>
+
+            {/* Floating quick Fullscreen button in normal studio view */}
+            {!isFullscreen && !isRecording && countdown === null && (
+              <button
+                onClick={enterFullscreen}
+                title="Obejrzyj na pełnym ekranie (F)"
+                aria-label="Pełny ekran"
+                className="absolute right-3 bottom-3 lg:right-4 lg:bottom-4 flex items-center gap-1 rounded-lg border border-white/15 bg-black/70 px-2 py-1.5 text-[11px] font-bold text-white backdrop-blur-sm transition hover:border-[#ffe600] hover:text-[#ffe600] active:scale-95 cursor-pointer"
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Pełny ekran</span>
+              </button>
+            )}
+
+            {/* FULLSCREEN BOTTOM BAR — docked BELOW canvas when visible so scrub track NEVER slices through subtitles! */}
+            {isFullscreen && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className={`shrink-0 bg-black/95 border-t border-white/10 transition-all duration-200 overflow-hidden ${
+                  fsHudVisible || !isPlaying
+                    ? 'max-h-28 opacity-100 space-y-1.5 px-3 sm:px-6 pt-1.5 pb-[max(0.55rem,env(safe-area-inset-bottom,0px))]'
+                    : 'max-h-0 opacity-0 border-t-0 py-0 px-3 pointer-events-none'
+                }`}
+              >
+                {/* Scrubbable progress track with scene tick marks */}
+                <div
+                  role="slider"
+                  aria-label="Oś czasu odcinka"
+                  aria-valuemin={0}
+                  aria-valuemax={Math.round(isPlaying ? totalPlayDur : estTimeline.total)}
+                  tabIndex={0}
+                  onPointerDown={(e) => {
+                    isScrubbingRef.current = true;
+                    try {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                    } catch {}
+                    handleFullscreenSeek(e.clientX, e.currentTarget, false);
+                  }}
+                  onPointerMove={(e) => {
+                    if (!isScrubbingRef.current) return;
+                    handleFullscreenSeek(e.clientX, e.currentTarget, false);
+                  }}
+                  onPointerUp={(e) => {
+                    if (!isScrubbingRef.current) return;
+                    isScrubbingRef.current = false;
+                    try {
+                      e.currentTarget.releasePointerCapture(e.pointerId);
+                    } catch {}
+                    handleFullscreenSeek(e.clientX, e.currentTarget, true);
+                  }}
+                  onPointerCancel={() => {
+                    isScrubbingRef.current = false;
+                  }}
+                  className="relative flex h-5 w-full cursor-pointer items-center touch-none"
+                >
+                  <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-white/25">
+                    <div
+                      ref={fsProgressFillRef}
+                      style={{
+                        width: `${
+                          estTimeline.total > 0
+                            ? Math.min(
+                                100,
+                                ((isPlaying
+                                  ? playheadRef.current
+                                  : estTimeline.segments[selectedSceneIndex]?.start ?? 0) /
+                                  (isPlaying && totalPlayDur > 0 ? totalPlayDur : estTimeline.total)) *
+                                  100
+                              )
+                            : 0
+                        }%`,
+                      }}
+                      className="h-full rounded-full bg-[#ffe600] shadow-[0_0_8px_#ffe600]"
+                    />
+                    {estTimeline.segments.map((seg) => (
+                      <span
+                        key={seg.id}
+                        style={{ left: `${(seg.start / estTimeline.total) * 100}%` }}
+                        className="pointer-events-none absolute top-0 bottom-0 w-px bg-black/50"
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 sm:gap-2">
+                    <button
+                      disabled={loadingAudio}
+                      onClick={() => {
+                        startPlayback('episode');
+                        bumpFsHud(true);
+                      }}
+                      title="Od początku"
+                      aria-label="Od początku"
+                      className="rounded-lg border border-white/15 bg-white/10 p-1.5 sm:p-2 text-white hover:bg-white/20 active:scale-95 cursor-pointer"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                    </button>
+                    <button
+                      disabled={selectedSceneIndex <= 0}
+                      onClick={() => {
+                        goPrevScene();
+                        bumpFsHud(true);
+                      }}
+                      title="Poprzednia scena (←)"
+                      aria-label="Poprzednia scena"
+                      className="rounded-lg border border-white/15 bg-white/10 p-1.5 sm:p-2 text-white disabled:opacity-30 hover:bg-white/20 active:scale-95 cursor-pointer"
+                    >
+                      <SkipBack className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                    </button>
+                    <button
+                      disabled={loadingAudio}
+                      onClick={() => {
+                        if (isPlaying) {
+                          stopPlayback(false);
+                        } else {
+                          startPlayback('episode', selectedScene?.id);
+                          bumpFsHud(true);
+                        }
+                      }}
+                      className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 sm:py-2 text-xs font-black active:scale-95 cursor-pointer ${
+                        isPlaying ? 'bg-[#ff3d1f] text-white' : 'bg-[#ffe600] text-[#0e1014]'
+                      }`}
+                    >
+                      {isPlaying ? (
+                        <>
+                          <Pause className="h-3.5 w-3.5 sm:h-4 sm:w-4 fill-current" /> Pauza
+                        </>
+                      ) : (
+                        <>
+                          <Play className="h-3.5 w-3.5 sm:h-4 sm:w-4 fill-current" /> {loadingAudio ? '...' : 'Graj'}
+                        </>
+                      )}
+                    </button>
+                    <button
+                      disabled={selectedSceneIndex >= episode.scenes.length - 1}
+                      onClick={() => {
+                        goNextScene();
+                        bumpFsHud(true);
+                      }}
+                      title="Następna scena (→)"
+                      aria-label="Następna scena"
+                      className="rounded-lg border border-white/15 bg-white/10 p-1.5 sm:p-2 text-white disabled:opacity-30 hover:bg-white/20 active:scale-95 cursor-pointer"
+                    >
+                      <SkipForward className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                    </button>
+                    <button
+                      disabled={loadingAudio || !selectedScene}
+                      onClick={() => {
+                        if (isPlaying && playMode === 'scene') stopPlayback(false);
+                        else startPlayback('scene');
+                        bumpFsHud(true);
+                      }}
+                      className={`hidden sm:flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold active:scale-95 cursor-pointer ${
+                        isPlaying && playMode === 'scene'
+                          ? 'border-[#00d8ff] bg-[#00d8ff] text-[#0e1014]'
+                          : 'border-white/20 bg-white/10 text-slate-100 hover:border-[#00d8ff]'
+                      }`}
+                    >
+                      Ta scena
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1 font-mono text-[11px] sm:text-xs text-slate-200 shrink-0">
+                    <span ref={fsTimeRef} className="font-bold text-[#ffe600]">
+                      {formatTime(
+                        isPlaying
+                          ? playheadRef.current
+                          : estTimeline.segments[selectedSceneIndex]?.start ?? 0
+                      )}
+                    </span>
+                    <span className="text-white/40">/</span>
+                    <span>{formatTime(isPlaying && totalPlayDur > 0 ? totalPlayDur : estTimeline.total)}</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {isRecording && (
+              <div className="absolute top-3 lg:top-5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 rounded-full border border-red-500/60 bg-red-600/95 px-3 py-1 text-[11px] font-extrabold text-white shadow-xl">
+                <span className="h-2 w-2 rounded-full bg-white animate-rec" />
+                REC • {recSeconds.toFixed(1)}s
+              </div>
+            )}
+            {countdown !== null && (
+              <div className="absolute inset-0 flex items-center justify-center bg-black/55">
+                <span className="font-mono text-6xl lg:text-7xl font-black text-[#ffe600] drop-shadow-lg">{countdown}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Transport Bar */}
+          <div className="flex items-center justify-between gap-1.5 border-t border-[#202533] bg-[#13161d] px-2.5 lg:px-3 py-1.5 lg:py-2">
+            <div className="flex items-center gap-1 lg:gap-2">
+              <button
+                onClick={goPrevScene}
+                disabled={selectedSceneIndex <= 0}
+                className="lg:hidden rounded-lg border border-[#2d3446] bg-[#1b1f29] p-1.5 text-slate-200 disabled:opacity-30 active:scale-95"
+                aria-label="Poprzednia scena"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                disabled={loadingAudio}
+                onClick={() => (isPlaying && playMode === 'episode' ? stopPlayback(false) : startPlayback('episode'))}
+                className={`flex items-center gap-1.5 rounded-xl px-3 lg:px-3.5 py-1.5 lg:py-2 text-xs font-extrabold transition active:scale-95 cursor-pointer ${
+                  isPlaying && playMode === 'episode'
+                    ? 'bg-[#ff3d1f] text-white'
+                    : 'bg-[#ffe600] text-[#0e1014] hover:bg-[#ffed4a]'
+                }`}
+              >
+                {isPlaying && playMode === 'episode' ? (
+                  <>
+                    <Pause className="h-3.5 w-3.5 fill-current" /> Stop
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                    <span className="hidden sm:inline">{loadingAudio ? 'Ładuję...' : 'Cały odcinek'}</span>
+                    <span className="sm:hidden">{loadingAudio ? '...' : 'Odcinek'}</span>
+                  </>
+                )}
+              </button>
+              <button
+                disabled={loadingAudio || !selectedScene}
+                onClick={() => (isPlaying && playMode === 'scene' ? stopPlayback(false) : startPlayback('scene'))}
+                className={`flex items-center gap-1 rounded-xl border px-2.5 lg:px-3 py-1.5 lg:py-2 text-xs font-bold transition active:scale-95 cursor-pointer ${
+                  isPlaying && playMode === 'scene'
+                    ? 'border-[#00d8ff] bg-[#00d8ff] text-[#0e1014]'
+                    : 'border-[#2d3446] bg-[#1b1f29] text-slate-200 hover:border-[#00d8ff]'
+                }`}
+              >
+                <Play className="h-3 w-3 fill-current" />
+                <span className="hidden sm:inline">Ta scena</span>
+                <span className="sm:hidden">Scena</span>
+              </button>
+              <button
+                onClick={goNextScene}
+                disabled={selectedSceneIndex >= episode.scenes.length - 1}
+                className="lg:hidden rounded-lg border border-[#2d3446] bg-[#1b1f29] p-1.5 text-slate-200 disabled:opacity-30 active:scale-95"
+                aria-label="Następna scena"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1 font-mono text-[11px] lg:text-xs text-slate-300">
+                <span ref={inlineTimeRef} className="text-[#00d8ff] font-bold">
+                  {formatTime(isPlaying ? playheadRef.current : estTimeline.segments[selectedSceneIndex]?.start ?? 0)}
+                </span>
+                <span className="text-slate-600">/</span>
+                <span>{formatTime(isPlaying && totalPlayDur > 0 ? totalPlayDur : estTimeline.total)}</span>
+              </div>
+              <button
+                onClick={toggleLiteMode}
+                title={
+                  liteMode
+                    ? 'Podgląd Lekki (mało RAM, 24–30 fps, eksport nadal HD/FullHD). Kliknij dla HD.'
+                    : 'Podgląd HD (720p). Kliknij, aby włączyć tryb Lekki na słabsze urządzenia (np. 3 GB RAM).'
+                }
+                aria-label="Tryb jakości podglądu"
+                className={`hidden sm:flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-extrabold active:scale-95 cursor-pointer ${
+                  liteMode
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                    : 'border-[#2d3446] bg-[#1b1f29] text-slate-300 hover:border-[#00d8ff]'
+                }`}
+              >
+                <Gauge className="h-3 w-3" />
+                {liteMode ? 'Lekki' : 'HD'}
+              </button>
+              <button
+                onClick={enterFullscreen}
+                title="Pełny ekran (F)"
+                aria-label="Pełny ekran"
+                className="rounded-lg border border-[#2d3446] bg-[#1b1f29] p-1.5 text-slate-200 hover:border-[#ffe600] hover:text-[#ffe600] active:scale-95 cursor-pointer"
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Visual Timeline Strip (+ BGM on desktop; on mobile BGM lives inside ⚙ drawer to maximize stage!) */}
+          <div className="space-y-2 border-t border-[#202533] bg-[#101319] px-2.5 lg:px-3 py-1.5 lg:py-2.5">
+            <div className="relative flex h-6 lg:h-9 w-full overflow-hidden rounded-lg border border-[#252b38] bg-[#0b0d12]">
+              {introDur > 0 && (
+                <div
+                  style={{ width: `${(introDur / estTimeline.total) * 100}%` }}
+                  className="flex items-center justify-center border-r border-black/50 bg-[#272c3a] text-[8px] lg:text-[9px] font-bold text-[#ffe600] truncate px-0.5"
+                  title="Intro ODLOTek"
+                >
+                  IN
+                </div>
+              )}
+              {estTimeline.segments.map((seg, i) => {
+                const sc = episode.scenes[i];
+                const ch = characters.find((c) => c.id === sc.speakerId);
+                const isSel = sc.id === selectedScene?.id;
+                const widthPct = Math.max(1.5, (seg.dur / estTimeline.total) * 100);
+                return (
+                  <button
+                    key={seg.id}
+                    onClick={() => {
+                      setSelectedSceneId(sc.id);
+                      if (isPlaying) startPlayback('episode', sc.id);
+                    }}
+                    style={{
+                      width: `${widthPct}%`,
+                      backgroundColor: ch ? `${ch.tagColor}30` : '#252a38',
+                      borderBottomColor: ch?.tagColor ?? '#ffe600',
+                    }}
+                    className={`relative flex h-full flex-col items-center justify-center border-r border-black/60 border-b-[3px] px-0.5 text-[8px] lg:text-[9px] font-bold transition cursor-pointer ${
+                      isSel ? 'ring-2 ring-inset ring-[#ffe600] brightness-125' : 'hover:brightness-110'
+                    }`}
+                    title={`#${i + 1} ${ch?.name ?? 'Narrator'}: ${sc.text}`}
+                  >
+                    <span className="text-white/90">{i + 1}</span>
+                    {sc.audioId && <span className="hidden lg:block h-1.5 w-1.5 rounded-full bg-emerald-400" />}
+                  </button>
+                );
+              })}
+              {outroDur > 0 && (
+                <div
+                  style={{ width: `${(outroDur / estTimeline.total) * 100}%` }}
+                  className="flex items-center justify-center bg-[#272c3a] text-[8px] lg:text-[9px] font-bold text-[#ff3d1f] truncate px-0.5"
+                  title="Outro ODLOTek"
+                >
+                  OUT
+                </div>
+              )}
+              {/* Moving playhead line (updated directly via ref for zero React lag!) */}
+              {isPlaying && playMode === 'episode' && totalPlayDur > 0 && (
+                <div
+                  ref={playheadLineRef}
+                  style={{ left: `${Math.min(100, (playheadRef.current / totalPlayDur) * 100)}%` }}
+                  className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_8px_#00d8ff]"
+                />
+              )}
+            </div>
+
+            {/* Desktop BGM bar */}
+            <div className="hidden lg:flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
+              <Music className="h-3.5 w-3.5 text-[#00d8ff] shrink-0" />
+              <select
+                value={episode.bgmId}
+                onChange={(e) => patchEpisode({ bgmId: e.target.value as BgmId })}
+                className="rounded-md border border-[#2a3040] bg-[#181c25] px-2 py-1 text-[11px] text-white"
+              >
+                {BGM_LIST.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    Muzyka: {b.label}
+                  </option>
+                ))}
+              </select>
+              {episode.bgmId !== 'none' && (
+                <>
+                  <input
+                    type="range"
+                    min={0.02}
+                    max={0.45}
+                    step={0.01}
+                    value={episode.bgmVolume}
+                    onChange={(e) => patchEpisode({ bgmVolume: Number(e.target.value) })}
+                    className="w-20"
+                    title="Głośność muzyki"
+                  />
+                  <span className="font-mono text-[10px] text-slate-400">
+                    {Math.round(episode.bgmVolume * 100)}%
+                  </span>
+                  <label className="ml-auto flex items-center gap-1 text-[10px] text-slate-400 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={episode.bgmDucking}
+                      onChange={(e) => patchEpisode({ bgmDucking: e.target.checked })}
+                      className="accent-[#00d8ff]"
+                    />
+                    Auto-cisz pod głos
+                  </label>
+                </>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* MOBILE 4-TAB TOOL SWITCHER (right under the pinned canvas stage!) */}
+        <div className="order-2 lg:hidden shrink-0 grid grid-cols-4 gap-1 border-y border-[#242936] bg-[#14171e] p-1">
+          {([
+            ['scenes', `Sceny (${episode.scenes.length})`, ListVideo],
+            ['voice', 'Głos', Mic],
+            ['scene', 'Postać', Users],
+            ['fx', 'FX / SFX', Sparkles],
+          ] as const).map(([id, label, Icon]) => {
+            const active = mobileSheetTab === id;
+            return (
+              <button
+                key={id}
+                onClick={() => {
+                  setMobileSheetTab(id);
+                  if (id !== 'scenes') setInspectorTab(id);
+                }}
+                className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-extrabold transition active:scale-95 cursor-pointer ${
+                  active
+                    ? 'bg-[#ffe600] text-[#0e1014]'
+                    : 'bg-[#1b1f29]/60 text-slate-300'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* RIGHT (Desktop) / TABS 'voice' | 'scene' | 'fx' (Mobile): Scene Inspector (hidden during fullscreen to save GPU/RAM!) */}
+        <aside
+          className={`order-3 min-h-0 flex-1 lg:flex-none flex-col bg-[#11141b] lg:col-span-4 lg:border-l lg:border-[#242936] ${
+            isFullscreen ? 'hidden' : mobileSheetTab !== 'scenes' ? 'flex' : 'hidden lg:flex'
+          }`}
+        >
+          {/* Desktop Inspector Mini-Tabs */}
+          <div className="hidden lg:grid grid-cols-3 border-b border-[#202533] bg-[#14171e] p-1 gap-1 shrink-0">
+            {([
+              ['voice', 'Głos & Tekst', Mic],
+              ['scene', 'Postacie & Tło', Users],
+              ['fx', 'Kamera & SFX', Sparkles],
+            ] as const).map(([id, label, Icon]) => (
+              <button
+                key={id}
+                onClick={() => setInspectorTab(id)}
+                className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                  inspectorTab === id
+                    ? 'bg-[#ffe600] text-[#0e1014]'
+                    : 'text-slate-400 hover:bg-[#1e2330] hover:text-white'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {selectedScene && (
+            <div className="flex-1 space-y-3.5 overflow-y-auto p-3 lg:p-3.5 pb-6">
+              {/* TAB 1: VOICE & SCRIPT */}
+              {inspectorTab === 'voice' && (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="mb-1 block text-[10px] font-bold uppercase text-slate-400">
+                        Kto mówi (Scena #{selectedSceneIndex + 1})
+                      </label>
+                      <select
+                        value={selectedScene.speakerId}
+                        onChange={(e) => {
+                          const sp = e.target.value;
+                          const ch = characters.find((c) => c.id === sp);
+                          updateScene(selectedScene.id, {
+                            speakerId: sp,
+                            voiceEffects: ch ? cloneVoicePreset(ch.defaultVoicePreset) : selectedScene.voiceEffects,
+                          });
+                        }}
+                        className="w-full rounded-lg border border-[#2d3446] bg-[#181c25] px-2.5 py-1.5 text-xs font-semibold text-white"
+                      >
+                        {characters.map((c) => (
+                          <option key={c.id} value={c.id}>{c.name}</option>
+                        ))}
+                        <option value="narrator">📋 Plansza / Narrator</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[10px] font-bold uppercase text-slate-400">
+                        Napis u góry (opcjonalnie)
+                      </label>
+                      <input
+                        value={selectedScene.bannerText ?? ''}
+                        placeholder="np. 23:14 • BLOK"
+                        onChange={(e) => updateScene(selectedScene.id, { bannerText: e.target.value || undefined })}
+                        className="w-full rounded-lg border border-[#2d3446] bg-[#181c25] px-2.5 py-1.5 text-xs text-white"
+                      />
+                    </div>
+                  </div>
+
+                  {selectedScene.voiceNote && (
+                    <div className="flex items-start gap-2 rounded-xl border border-[#ffe600]/35 bg-[#ffe600]/10 px-2.5 py-2 text-[11px] leading-snug text-[#ffe600]">
+                      <span className="shrink-0">🎬</span>
+                      <span>
+                        <strong className="uppercase tracking-wide text-[10px]">Jak zagrać: </strong>
+                        <span className="text-amber-100">{selectedScene.voiceNote}</span>
+                      </span>
+                    </div>
+                  )}
+
+                  <div>
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <label className="text-[10px] font-bold uppercase text-slate-400">
+                        Kwestia do przeczytania (i napisy)
+                      </label>
+                      {selectedScene.muteBgm && (
+                        <span className="rounded bg-[#ff3d1f]/20 px-1.5 py-0.5 text-[9px] font-bold text-[#ff7661]">
+                          🔇 Nagła cisza BGM
+                        </span>
+                      )}
+                    </div>
+                    <textarea
+                      rows={3}
+                      value={selectedScene.text}
+                      onChange={(e) => {
+                        const txt = e.target.value;
+                        updateScene(selectedScene.id, {
+                          text: txt,
+                          ...(selectedScene.audioId ? {} : { durationSec: estimatePolishDuration(txt) }),
+                        });
+                      }}
+                      className="w-full rounded-xl border border-[#2d3446] bg-[#181c25] p-2.5 text-sm leading-snug text-white focus:border-[#ffe600] focus:outline-none"
+                    />
+                  </div>
+
+                  {/* MICROPHONE RECORDER CARD */}
+                  <div className="space-y-2.5 rounded-xl border border-[#2d3446] bg-[#161a24] p-3">
+                    <div className="flex items-center justify-between">
+                      <span className="flex items-center gap-1.5 text-xs font-bold text-white">
+                        <Mic className="h-4 w-4 text-[#ff3d1f]" />
+                        Twój mikrofon (auto lip-sync!)
+                      </span>
+                      <label className="flex items-center gap-1 text-[10px] text-slate-400 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={useCountdown}
+                          onChange={(e) => setUseCountdown(e.target.checked)}
+                          className="accent-[#ffe600]"
+                        />
+                        Odliczaj 3-2-1
+                      </label>
+                    </div>
+
+                    <div className="flex gap-2">
+                      <button
+                        onClick={handleToggleRecord}
+                        className={`flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-extrabold transition cursor-pointer ${
+                          isRecording
+                            ? 'bg-red-600 text-white shadow-lg shadow-red-600/30'
+                            : 'bg-[#ff3d1f] text-white hover:bg-[#ff5238]'
+                        }`}
+                      >
+                        {isRecording ? (
+                          <>
+                            <Square className="h-3.5 w-3.5 fill-current" /> Zatrzymaj ({recSeconds.toFixed(1)}s)
+                          </>
+                        ) : countdown !== null ? (
+                          <>Anuluj ({countdown}...)</>
+                        ) : (
+                          <>
+                            <Mic className="h-4 w-4" />
+                            {selectedScene.audioId ? 'Nagraj ponownie' : 'Nagraj mikrofonem'}
+                          </>
+                        )}
+                      </button>
+                      <button
+                        onClick={() => audioUploadRef.current?.click()}
+                        className="flex items-center gap-1 rounded-xl border border-[#2d3446] bg-[#1f2533] px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-[#2a3144] cursor-pointer"
+                        title="Wgraj gotowy plik WAV/MP3"
+                      >
+                        <Upload className="h-3.5 w-3.5" /> Plik
+                      </button>
+                      <input ref={audioUploadRef} type="file" accept="audio/*" onChange={handleUploadAudio} className="hidden" />
+                    </div>
+
+                    {/* Live input dB bar while recording */}
+                    {isRecording && (
+                      <div className="space-y-1">
+                        <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#0c0e13]">
+                          <div
+                            className={`h-full transition-all duration-75 ${
+                              micLevel > 0.85 ? 'bg-red-500' : micLevel > 0.55 ? 'bg-[#ffe600]' : 'bg-emerald-400'
+                            }`}
+                            style={{ width: `${Math.max(4, micLevel * 100)}%` }}
+                          />
+                        </div>
+                        <p className="text-[10px] text-slate-400">
+                          Poziom mikrofonu — celuj w zielony/żółty, unikaj czerwonego przesteru.
+                        </p>
+                      </div>
+                    )}
+
+                    {micError && (
+                      <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-2 text-[11px] text-red-200">
+                        {micError}
+                      </div>
+                    )}
+
+                    {/* Waveform & trim when recorded */}
+                    {selectedScene.audioId && selectedScene.audioWaveform && (
+                      <div className="space-y-2 rounded-lg border border-emerald-500/30 bg-[#0e1218] p-2.5">
+                        <div className="flex items-center justify-between text-[10px]">
+                          <span className="font-bold text-emerald-400">
+                            ✓ Nagrano ({(selectedScene.audioDurationSec ?? 0).toFixed(2)}s)
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              onClick={handlePreviewProcessedVoice}
+                              disabled={testingVoice}
+                              className="flex items-center gap-1 rounded bg-[#00d8ff] px-2 py-0.5 font-bold text-[#0e1014] cursor-pointer"
+                            >
+                              <Volume2 className="h-3 w-3" /> {testingVoice ? 'Gra...' : 'Odsłuchaj FX'}
+                            </button>
+                            <button
+                              onClick={handleDownloadProcessedWav}
+                              className="rounded bg-[#1e2330] p-1 text-slate-300 hover:text-white cursor-pointer"
+                              title="Pobierz przetworzony WAV"
+                            >
+                              <Download className="h-3 w-3" />
+                            </button>
+                            <button
+                              onClick={handleDeleteAudio}
+                              className="rounded bg-[#1e2330] p-1 text-red-400 hover:bg-red-500/20 cursor-pointer"
+                              title="Usuń nagranie"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="flex h-10 items-center gap-[2px]">
+                          {selectedScene.audioWaveform.map((bar, i) => (
+                            <div
+                              key={i}
+                              className="flex-1 rounded-full bg-[#00d8ff]"
+                              style={{ height: `${Math.max(10, bar * 100)}%` }}
+                            />
+                          ))}
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-400">
+                          <div>
+                            <span>Przytnij start: {(selectedScene.audioTrimStart ?? 0).toFixed(2)}s</span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={Math.max(0, (selectedScene.audioDurationSec ?? 1) - 0.3)}
+                              step={0.05}
+                              value={selectedScene.audioTrimStart ?? 0}
+                              onChange={(e) => updateScene(selectedScene.id, { audioTrimStart: Number(e.target.value) })}
+                              className="w-full"
+                            />
+                          </div>
+                          <div>
+                            <span>
+                              Koniec: {selectedScene.audioTrimEnd ? `${selectedScene.audioTrimEnd.toFixed(2)}s` : 'całość'}
+                            </span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={selectedScene.audioDurationSec ?? 1}
+                              step={0.05}
+                              value={selectedScene.audioTrimEnd ?? 0}
+                              onChange={(e) => updateScene(selectedScene.id, { audioTrimEnd: Number(e.target.value) })}
+                              className="w-full"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Timing controls */}
+                    <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-400 pt-0.5">
+                      <div>
+                        <span>
+                          {selectedScene.audioId ? 'Czas demo (nieaktywny)' : `Czas kwestii: ${selectedScene.durationSec.toFixed(1)}s`}
+                        </span>
+                        <input
+                          type="range"
+                          disabled={Boolean(selectedScene.audioId)}
+                          min={0.8}
+                          max={12}
+                          step={0.1}
+                          value={selectedScene.durationSec}
+                          onChange={(e) => updateScene(selectedScene.id, { durationSec: Number(e.target.value) })}
+                          className="w-full disabled:opacity-35"
+                        />
+                      </div>
+                      <div>
+                        <span>Pauza po puencie: {selectedScene.pauseAfterSec.toFixed(2)}s</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={2.2}
+                          step={0.05}
+                          value={selectedScene.pauseAfterSec}
+                          onChange={(e) => updateScene(selectedScene.id, { pauseAfterSec: Number(e.target.value) })}
+                          className="w-full"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* VOICE CHANGER / DSP */}
+                  <div className="space-y-2.5 rounded-xl border border-[#252a38] bg-[#161a24] p-3">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#00d8ff]">
+                      <Sliders className="h-3.5 w-3.5" />
+                      Zmieniacz głosu & obróbka YouTube
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {(Object.keys(VOICE_PRESETS) as VoicePresetId[]).map((pid) => (
+                        <button
+                          key={pid}
+                          onClick={() => updateScene(selectedScene.id, { voiceEffects: cloneVoicePreset(pid) })}
+                          className={`rounded-lg px-2 py-1 text-[10px] font-bold transition cursor-pointer ${
+                            selectedScene.voiceEffects.presetId === pid
+                              ? 'bg-[#00d8ff] text-[#0e1014]'
+                              : 'bg-[#101319] text-slate-300 hover:bg-[#222838]'
+                          }`}
+                          title={VOICE_PRESETS[pid].desc}
+                        >
+                          {VOICE_PRESETS[pid].label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5 text-[10px] text-slate-400">
+                      <div>
+                        <span>
+                          Ton (bez przyspieszania):{' '}
+                          <strong className="text-white">
+                            {selectedScene.voiceEffects.pitchSemitones > 0 ? '+' : ''}
+                            {selectedScene.voiceEffects.pitchSemitones} st
+                          </strong>
+                        </span>
+                        <input
+                          type="range"
+                          min={-12}
+                          max={12}
+                          step={1}
+                          value={selectedScene.voiceEffects.pitchSemitones}
+                          onChange={(e) => updateVoiceFx({ pitchSemitones: Number(e.target.value) })}
+                          className="w-full"
+                        />
+                      </div>
+                      <div>
+                        <span>
+                          Prędkość: <strong className="text-white">{selectedScene.voiceEffects.speed.toFixed(2)}×</strong>
+                        </span>
+                        <input
+                          type="range"
+                          min={0.7}
+                          max={1.45}
+                          step={0.02}
+                          value={selectedScene.voiceEffects.speed}
+                          onChange={(e) => updateVoiceFx({ speed: Number(e.target.value) })}
+                          className="w-full"
+                        />
+                      </div>
+                      <div>
+                        <span>Echo: {Math.round(selectedScene.voiceEffects.echoAmount * 100)}%</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={0.8}
+                          step={0.04}
+                          value={selectedScene.voiceEffects.echoAmount}
+                          onChange={(e) => updateVoiceFx({ echoAmount: Number(e.target.value) })}
+                          className="w-full"
+                        />
+                      </div>
+                      <div>
+                        <span>Pogłos (myśli): {Math.round(selectedScene.voiceEffects.reverbAmount * 100)}%</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={0.8}
+                          step={0.04}
+                          value={selectedScene.voiceEffects.reverbAmount}
+                          onChange={(e) => updateVoiceFx({ reverbAmount: Number(e.target.value) })}
+                          className="w-full"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-300">
+                      <select
+                        value={selectedScene.voiceEffects.filterMode}
+                        onChange={(e) => updateVoiceFx({ filterMode: e.target.value as VoiceFilterMode })}
+                        className="rounded-md border border-[#2d3446] bg-[#101319] px-2 py-1 text-[10px] text-white"
+                      >
+                        <option value="none">Filtr: Czysty głos</option>
+                        <option value="phone">Filtr: Telefon</option>
+                        <option value="megaphone">Filtr: Megafon</option>
+                        <option value="radio">Filtr: Stare radio</option>
+                        <option value="muffled">Filtr: Zza ściany</option>
+                      </select>
+                      <label className="flex items-center gap-1 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={selectedScene.voiceEffects.noiseGate}
+                          onChange={(e) => updateVoiceFx({ noiseGate: e.target.checked })}
+                          className="accent-[#ffe600]"
+                        />
+                        Odszumianie
+                      </label>
+                      <label className="flex items-center gap-1 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={selectedScene.voiceEffects.compressor}
+                          onChange={(e) => updateVoiceFx({ compressor: e.target.checked })}
+                          className="accent-[#ffe600]"
+                        />
+                        Kompresor
+                      </label>
+                      <label className="flex items-center gap-1 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={selectedScene.voiceEffects.subLayer}
+                          onChange={(e) => updateVoiceFx({ subLayer: e.target.checked })}
+                          className="accent-[#ff3d1f]"
+                        />
+                        Sub-bas
+                      </label>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {/* TAB 2: CHARACTERS & BACKGROUND */}
+              {inspectorTab === 'scene' && (
+                <>
+                  {selectedScene.speakerId !== 'narrator' && (
+                    <>
+                      <div className="space-y-2 rounded-xl border border-[#252a38] bg-[#161a24] p-3">
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-[#ffe600]">
+                          Mina mówiącego
+                        </span>
+                        <div className="grid grid-cols-3 gap-1">
+                          {EMOTIONS.map((em) => (
+                            <button
+                              key={em.id}
+                              onClick={() => updateScene(selectedScene.id, { emotion: em.id })}
+                              className={`rounded-lg px-2 py-1.5 text-left text-[10px] font-semibold transition cursor-pointer ${
+                                selectedScene.emotion === em.id
+                                  ? 'bg-[#ffe600] text-[#0e1014] font-extrabold'
+                                  : 'bg-[#101319] text-slate-300 hover:bg-[#222838]'
+                              }`}
+                            >
+                              <div className="truncate">{em.label.split(' ')[0]}</div>
+                              <div className="font-mono text-[9px] opacity-75">{em.badge}</div>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 rounded-xl border border-[#252a38] bg-[#161a24] p-3">
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-[#00d8ff]">
+                          Pozycja i ręce
+                        </span>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <span className="mb-1 block text-[10px] text-slate-400">Kadr</span>
+                            <select
+                              value={selectedScene.speakerSlot}
+                              onChange={(e) => updateScene(selectedScene.id, { speakerSlot: e.target.value as StageSlot })}
+                              className="w-full rounded-lg border border-[#2d3446] bg-[#101319] px-2 py-1.5 text-xs text-white"
+                            >
+                              {SLOT_OPTIONS.map((s) => (
+                                <option key={s.id} value={s.id}>{s.label}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <span className="mb-1 block text-[10px] text-slate-400">Poza rąk</span>
+                            <select
+                              value={selectedScene.armPose}
+                              onChange={(e) => updateScene(selectedScene.id, { armPose: e.target.value as ArmPose })}
+                              className="w-full rounded-lg border border-[#2d3446] bg-[#101319] px-2 py-1.5 text-xs text-white"
+                            >
+                              {ARM_POSES.map((p) => (
+                                <option key={p.id} value={p.id}>{p.label}</option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3 text-[10px] text-slate-300 pt-1">
+                          <div className="flex-1">
+                            <span>Skala: {selectedScene.speakerScale.toFixed(2)}×</span>
+                            <input
+                              type="range"
+                              min={0.6}
+                              max={1.6}
+                              step={0.05}
+                              value={selectedScene.speakerScale}
+                              onChange={(e) => updateScene(selectedScene.id, { speakerScale: Number(e.target.value) })}
+                              className="w-full"
+                            />
+                          </div>
+                          <label className="flex items-center gap-1.5 cursor-pointer pt-2">
+                            <input
+                              type="checkbox"
+                              checked={selectedScene.speakerFlipX}
+                              onChange={(e) => updateScene(selectedScene.id, { speakerFlipX: e.target.checked })}
+                              className="accent-[#ffe600]"
+                            />
+                            Odbij lustro
+                          </label>
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {/* Extra listeners */}
+                  <div className="space-y-2 rounded-xl border border-[#252a38] bg-[#161a24] p-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                        Słuchacze w kadrze ({selectedScene.extras.length}/2)
+                      </span>
+                      {selectedScene.extras.length < 2 && (
+                        <button
+                          onClick={() => {
+                            const fallback = characters.find((c) => c.id !== selectedScene.speakerId) ?? characters[0];
+                            updateScene(selectedScene.id, {
+                              extras: [
+                                ...selectedScene.extras,
+                                {
+                                  characterId: fallback.id,
+                                  slot: selectedScene.speakerSlot === 'right' ? 'left' : 'right',
+                                  emotion: 'deadpan',
+                                  armPose: 'rest',
+                                  flipX: selectedScene.speakerSlot !== 'right',
+                                  scale: 0.96,
+                                },
+                              ],
+                            });
+                          }}
+                          className="flex items-center gap-1 rounded-lg bg-[#232838] px-2 py-1 text-[10px] font-bold text-[#ffe600] hover:bg-[#31384e] cursor-pointer"
+                        >
+                          <UserPlus className="h-3 w-3" /> Dodaj postać
+                        </button>
+                      )}
+                    </div>
+                    {selectedScene.extras.map((ex, i) => (
+                      <div key={i} className="space-y-1.5 rounded-lg border border-[#2a3040] bg-[#101319] p-2">
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            value={ex.characterId}
+                            onChange={(e) => {
+                              const next = [...selectedScene.extras];
+                              next[i] = { ...ex, characterId: e.target.value };
+                              updateScene(selectedScene.id, { extras: next });
+                            }}
+                            className="flex-1 rounded bg-[#181c25] px-1.5 py-1 text-[11px] text-white"
+                          >
+                            {characters.map((c) => (
+                              <option key={c.id} value={c.id}>{c.name}</option>
+                            ))}
+                          </select>
+                          <select
+                            value={ex.emotion}
+                            onChange={(e) => {
+                              const next = [...selectedScene.extras];
+                              next[i] = { ...ex, emotion: e.target.value as Emotion };
+                              updateScene(selectedScene.id, { extras: next });
+                            }}
+                            className="rounded bg-[#181c25] px-1.5 py-1 text-[11px] text-white"
+                          >
+                            {EMOTIONS.map((em) => (
+                              <option key={em.id} value={em.id}>{em.label.split(' ')[0]}</option>
+                            ))}
+                          </select>
+                          <button
+                            onClick={() =>
+                              updateScene(selectedScene.id, {
+                                extras: selectedScene.extras.filter((_, idx) => idx !== i),
+                              })
+                            }
+                            className="p-1 text-red-400 hover:bg-red-500/15 rounded cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-2 text-[10px] text-slate-400">
+                          <select
+                            value={ex.slot}
+                            onChange={(e) => {
+                              const next = [...selectedScene.extras];
+                              next[i] = { ...ex, slot: e.target.value as StageSlot };
+                              updateScene(selectedScene.id, { extras: next });
+                            }}
+                            className="rounded bg-[#181c25] px-1.5 py-0.5 text-[10px] text-white"
+                          >
+                            {SLOT_OPTIONS.map((s) => (
+                              <option key={s.id} value={s.id}>{s.label}</option>
+                            ))}
+                          </select>
+                          <label className="flex items-center gap-1 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={ex.flipX}
+                              onChange={(e) => {
+                                const next = [...selectedScene.extras];
+                                next[i] = { ...ex, flipX: e.target.checked };
+                                updateScene(selectedScene.id, { extras: next });
+                              }}
+                              className="accent-[#ffe600]"
+                            />
+                            Lustro
+                          </label>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Background picker */}
+                  <div className="space-y-2 rounded-xl border border-[#252a38] bg-[#161a24] p-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                        Tło sceny
+                      </span>
+                      <button
+                        onClick={() => bgUploadRef.current?.click()}
+                        className="flex items-center gap-1 rounded-lg bg-[#232838] px-2 py-1 text-[10px] font-bold text-white hover:bg-[#31384e] cursor-pointer"
+                      >
+                        <ImagePlus className="h-3 w-3 text-[#ffe600]" /> Własne tło
+                      </button>
+                      <input ref={bgUploadRef} type="file" accept="image/*" onChange={handleUploadCustomBg} className="hidden" />
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {BACKGROUNDS.filter((b) => b.group === 'flat').map((b) => (
+                        <button
+                          key={b.id}
+                          onClick={() => updateScene(selectedScene.id, { background: b.id, customBgColor: undefined })}
+                          style={{ backgroundColor: b.swatch }}
+                          className={`h-7 w-7 rounded-lg border-2 cursor-pointer ${
+                            selectedScene.background === b.id ? 'border-white scale-110 shadow' : 'border-black/40'
+                          }`}
+                          title={b.label}
+                        />
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1 pt-1">
+                      {BACKGROUNDS.filter((b) => b.group === 'scene').map((b) => (
+                        <button
+                          key={b.id}
+                          onClick={() => updateScene(selectedScene.id, { background: b.id as BackgroundId })}
+                          className={`flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[10px] font-semibold cursor-pointer ${
+                            selectedScene.background === b.id
+                              ? 'bg-[#ffe600] text-[#0e1014] font-bold'
+                              : 'bg-[#101319] text-slate-300 hover:bg-[#222838]'
+                          }`}
+                        >
+                          <span className="h-3 w-3 rounded-sm border border-black/40 shrink-0" style={{ backgroundColor: b.swatch }} />
+                          <span className="truncate">{b.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {/* TAB 3: CAMERA, PROP & SFX */}
+              {inspectorTab === 'fx' && (
+                <>
+                  <div className="space-y-2 rounded-xl border border-[#252a38] bg-[#161a24] p-3">
+                    <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#00d8ff]">
+                      <Camera className="h-3.5 w-3.5" /> Ruch kamery & efekt ekranu
+                    </span>
+                    <div className="grid grid-cols-2 gap-1">
+                      {CAMERA_MOVES.map((cm) => (
+                        <button
+                          key={cm.id}
+                          onClick={() => updateScene(selectedScene.id, { camera: cm.id as CameraMove })}
+                          className={`rounded-lg px-2 py-1.5 text-left text-[10px] font-semibold cursor-pointer ${
+                            selectedScene.camera === cm.id
+                              ? 'bg-[#00d8ff] text-[#0e1014] font-extrabold'
+                              : 'bg-[#101319] text-slate-300 hover:bg-[#222838]'
+                          }`}
+                        >
+                          {cm.label}
+                        </button>
+                      ))}
+                    </div>
+                    <select
+                      value={selectedScene.overlay}
+                      onChange={(e) => updateScene(selectedScene.id, { overlay: e.target.value as OverlayEffect })}
+                      className="w-full rounded-lg border border-[#2d3446] bg-[#101319] px-2.5 py-1.5 text-xs text-white"
+                    >
+                      {OVERLAY_EFFECTS.map((ov) => (
+                        <option key={ov.id} value={ov.id}>Efekt: {ov.label}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Props (including custom photo upload!) */}
+                  <div className="space-y-2 rounded-xl border border-[#252a38] bg-[#161a24] p-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#ff7a00]">
+                        Rekwizyt / fotka memowa
+                      </span>
+                      <button
+                        onClick={() => propUploadRef.current?.click()}
+                        className="flex items-center gap-1 rounded-lg bg-[#232838] px-2 py-1 text-[10px] font-bold text-white hover:bg-[#31384e] cursor-pointer"
+                      >
+                        <ImagePlus className="h-3 w-3 text-[#ffe600]" /> Wgraj PNG/JPG
+                      </button>
+                      <input ref={propUploadRef} type="file" accept="image/*" onChange={handleUploadCustomProp} className="hidden" />
+                    </div>
+                    <select
+                      value={selectedScene.prop?.id ?? 'none'}
+                      onChange={(e) => {
+                        const v = e.target.value as BuiltinPropId | 'custom';
+                        if (v === 'none') updateScene(selectedScene.id, { prop: undefined });
+                        else {
+                          const anchor =
+                            selectedScene.prop?.anchor ??
+                            getDefaultPropAnchor(v, selectedScene.background, selectedScene.armPose);
+                          updateScene(selectedScene.id, {
+                            prop: {
+                              id: v,
+                              customImageId: selectedScene.prop?.customImageId,
+                              x: selectedScene.prop?.x ?? (anchor === 'surface' ? 0.5 : 0.72),
+                              y: selectedScene.prop?.y ?? (anchor === 'surface' ? 0.72 : 0.44),
+                              scale: selectedScene.prop?.scale ?? (anchor === 'hand' ? 0.78 : 0.9),
+                              rotation: selectedScene.prop?.rotation ?? (anchor === 'surface' ? 0 : -6),
+                              stickerOutline: selectedScene.prop?.stickerOutline ?? (anchor === 'badge' || anchor === 'free'),
+                              anchor,
+                            },
+                          });
+                        }
+                      }}
+                      className="w-full rounded-lg border border-[#2d3446] bg-[#101319] px-2.5 py-1.5 text-xs text-white"
+                    >
+                      {BUILTIN_PROPS.map((p) => (
+                        <option key={p.id} value={p.id}>{p.label}</option>
+                      ))}
+                      {selectedScene.prop?.customImageId && (
+                        <option value="custom">Własny obrazek ({selectedScene.prop.customLabel ?? 'PNG'})</option>
+                      )}
+                    </select>
+                    {selectedScene.prop && selectedScene.prop.id !== 'none' && (() => {
+                      const curAnchor: PropAnchor = selectedScene.prop.anchor ?? 'free';
+                      const anchorBtns: Array<{ id: PropAnchor; label: string; tip: string }> = [
+                        { id: 'surface', label: '🪑 Na stole', tip: 'Postaw stabilnie na stole, ladzie, biurku lub podłodze z cieniem' },
+                        { id: 'hand', label: '✋ W dłoni', tip: 'Przypnij bezpośrednio do dłoni mówiącej postaci' },
+                        { id: 'badge', label: '💬 Kółko', tip: 'Komiksowa wstawka w okrągłym kadrze (np. do narracji)' },
+                        { id: 'free', label: '✨ W powietrzu', tip: 'Dowolna pozycja X/Y — na kolorowym tle narratora delikatnie unosi się obok postaci' },
+                      ];
+                      return (
+                        <div className="space-y-2">
+                          <div className="grid grid-cols-4 gap-1">
+                            {anchorBtns.map((ab) => (
+                              <button
+                                key={ab.id}
+                                type="button"
+                                title={ab.tip}
+                                onClick={() => {
+                                  const patch: Partial<Scene> = {
+                                    prop: {
+                                      ...selectedScene.prop!,
+                                      anchor: ab.id,
+                                      rotation: ab.id === 'surface' ? 0 : selectedScene.prop!.rotation,
+                                      stickerOutline: ab.id === 'badge' || ab.id === 'free',
+                                    },
+                                  };
+                                  if (ab.id === 'hand' && selectedScene.armPose === 'rest') {
+                                    patch.armPose = 'hold';
+                                  }
+                                  updateScene(selectedScene.id, patch);
+                                }}
+                                className={`rounded-lg border px-1 py-1 text-[10px] font-bold transition cursor-pointer ${
+                                  curAnchor === ab.id
+                                    ? 'border-[#ff7a00] bg-[#ff7a00]/20 text-[#ffb067]'
+                                    : 'border-[#252b3b] bg-[#101319] text-slate-400 hover:text-white'
+                                }`}
+                              >
+                                {ab.label}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] text-slate-400">
+                            <div className={curAnchor === 'hand' ? 'opacity-40' : ''}>
+                              <span>{curAnchor === 'surface' ? 'Pozycja X' : 'X'}</span>
+                              <input
+                                type="range"
+                                min={0.08}
+                                max={0.92}
+                                step={0.02}
+                                disabled={curAnchor === 'hand'}
+                                value={selectedScene.prop.x}
+                                onChange={(e) => updateScene(selectedScene.id, { prop: { ...selectedScene.prop!, x: Number(e.target.value) } })}
+                                className="w-full"
+                              />
+                            </div>
+                            <div className={curAnchor === 'hand' || curAnchor === 'surface' ? 'opacity-40' : ''}>
+                              <span>{curAnchor === 'surface' ? 'Y (auto)' : curAnchor === 'hand' ? 'Y (dłoń)' : 'Y'}</span>
+                              <input
+                                type="range"
+                                min={0.12}
+                                max={0.9}
+                                step={0.02}
+                                disabled={curAnchor === 'hand' || curAnchor === 'surface'}
+                                value={selectedScene.prop.y}
+                                onChange={(e) => updateScene(selectedScene.id, { prop: { ...selectedScene.prop!, y: Number(e.target.value) } })}
+                                className="w-full"
+                              />
+                            </div>
+                            <div>
+                              <span>Skala</span>
+                              <input
+                                type="range"
+                                min={0.35}
+                                max={1.8}
+                                step={0.05}
+                                value={selectedScene.prop.scale}
+                                onChange={(e) => updateScene(selectedScene.id, { prop: { ...selectedScene.prop!, scale: Number(e.target.value) } })}
+                                className="w-full"
+                              />
+                            </div>
+                            <div>
+                              <span>Obrót</span>
+                              <input
+                                type="range"
+                                min={-45}
+                                max={45}
+                                value={selectedScene.prop.rotation}
+                                onChange={(e) => updateScene(selectedScene.id, { prop: { ...selectedScene.prop!, rotation: Number(e.target.value) } })}
+                                className="w-full"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+
+                  {/* Dramatic sudden silence toggle */}
+                  <label className="flex items-center justify-between gap-2 rounded-xl border border-[#252a38] bg-[#161a24] px-3 py-2.5 text-xs text-slate-200 cursor-pointer">
+                    <div>
+                      <span className="font-bold text-white">🔇 Nagła cisza (wycisz muzykę BGM)</span>
+                      <span className="block text-[10px] text-slate-400">
+                        Idealne na dramatyczny szept albo niezręczną puentę!
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(selectedScene.muteBgm)}
+                      onChange={(e) => updateScene(selectedScene.id, { muteBgm: e.target.checked || undefined })}
+                      className="h-4 w-4 accent-[#ff3d1f] shrink-0"
+                    />
+                  </label>
+
+                  {/* SFX Soundboard */}
+                  <div className="space-y-2 rounded-xl border border-[#252a38] bg-[#161a24] p-3">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-[#ffe600]">
+                      Efekty dźwiękowe SFX (bez praw autorskich!)
+                    </span>
+
+                    {selectedScene.sfx.length > 0 && (
+                      <div className="space-y-1.5 pb-1">
+                        {selectedScene.sfx.map((cue) => {
+                          const meta = SFX_LIST.find((s) => s.id === cue.sfxId);
+                          return (
+                            <div key={cue.id} className="flex items-center gap-1.5 rounded-lg border border-[#ffe600]/30 bg-[#101319] px-2 py-1 text-[11px]">
+                              <span>{meta?.emoji}</span>
+                              <span className="font-bold text-white truncate flex-1">{meta?.label}</span>
+                              <select
+                                value={cue.at}
+                                onChange={(e) =>
+                                  updateScene(selectedScene.id, {
+                                    sfx: selectedScene.sfx.map((q) =>
+                                      q.id === cue.id ? { ...q, at: e.target.value as 'start' | 'mid' | 'end' } : q
+                                    ),
+                                  })
+                                }
+                                className="rounded bg-[#1b1f29] px-1 py-0.5 text-[10px] text-[#ffe600]"
+                              >
+                                <option value="start">Start</option>
+                                <option value="mid">Środek</option>
+                                <option value="end">Koniec</option>
+                              </select>
+                              <button
+                                onClick={() =>
+                                  updateScene(selectedScene.id, {
+                                    sfx: selectedScene.sfx.filter((q) => q.id !== cue.id),
+                                  })
+                                }
+                                className="p-0.5 text-red-400 hover:bg-red-500/20 rounded cursor-pointer"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {SFX_LIST.map((sfx) => (
+                        <div
+                          key={sfx.id}
+                          className="flex items-center justify-between gap-1 rounded-lg border border-[#252b38] bg-[#101319] px-2 py-1.5 text-[10px]"
+                          title={sfx.hint}
+                        >
+                          <button
+                            onClick={() => previewSfx(sfx.id, 0.7)}
+                            className="flex min-w-0 flex-1 items-center gap-1 text-left font-semibold text-slate-200 hover:text-[#ffe600] cursor-pointer"
+                          >
+                            <span>{sfx.emoji}</span>
+                            <span className="truncate">{sfx.label}</span>
+                          </button>
+                          <button
+                            onClick={() => addSfxCue(sfx.id, 'start')}
+                            className="shrink-0 rounded bg-[#232838] px-1.5 py-0.5 text-[9px] font-bold text-[#ffe600] hover:bg-[#ffe600] hover:text-[#0e1014] cursor-pointer"
+                            title="Dodaj do sceny"
+                          >
+                            + Dodaj
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </aside>
+      </div>
+
+      <ExportModal
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        episode={episode}
+        characters={characters}
+      />
+    </div>
+  );
+};

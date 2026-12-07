@@ -1,0 +1,337 @@
+export type AspectRatio = '16:9' | '9:16';
+
+export type BodyShape =
+  | 'pill'       // klasyczny czysty biały ludzik (zaokrąglona kapsuła)
+  | 'egg'        // gładki lekko rozszerzany owal (komediowa proporcja)
+  | 'block'      // kanciasto-zaokrąglony pewny siebie ziomek
+  | 'tall'       // wyższy, smuklejszy chłodny bohater
+  | 'athletic'   // ogarnięty, lekko umięśniony (szersze barki)
+  | 'buff'       // napakowany szeroki Seba / Dres
+  | 'cat-mask'   // minimalna maskotka z uszkami
+  | 'bird-odlot';// minimalna maskotka z małym czubkiem ODLOTek
+
+export type EyeStyle = 'dots' | 'dots-wide' | 'half-lid' | 'sharp' | 'oval';
+export type NoseStyle = 'curve' | 'angled' | 'none' | 'pill' | 'dash';
+export type BrowStyle = 'none' | 'single-bar' | 'calm-flat' | 'one-raised' | 'sharp';
+export type OutfitStyle = 'none' | 'hoodie' | 'sweater' | 'suit' | 'tracksuit' | 'tshirt' | 'tank';
+export type BadgeStyle = 'none' | 'plane' | 'bolt' | 'dot' | 'stripes';
+export type HeadgearStyle =
+  | 'none'
+  | 'short-neat'
+  | 'messy'
+  | 'tuft'
+  | 'beanie'
+  | 'cap'
+  | 'hood'
+  | 'bob'
+  | 'ponytail'
+  | 'headphones';
+export type GlassesStyle = 'none' | 'round' | 'rect' | 'shades';
+export type FacialHairStyle = 'none' | 'stubble' | 'mustache' | 'beard';
+
+export type Emotion =
+  | 'chill'
+  | 'deadpan'
+  | 'ironic'
+  | 'serious'
+  | 'shock'
+  | 'angry'
+  | 'laugh'
+  | 'sad'
+  | 'suspicious'
+  | 'panic'
+  | 'chad'
+  | 'awkward'
+  | 'sick'
+  | 'fake-smile'
+  | 'troll';
+
+export type ArmPose =
+  | 'rest'
+  | 'point'
+  | 'wave'
+  | 'shrug'
+  | 'both-up'
+  | 'facepalm'
+  | 'crossed'
+  | 'flex'
+  | 'hold';
+
+export type VoicePresetId =
+  | 'clean'
+  | 'boss'
+  | 'buddy'
+  | 'high'
+  | 'seba'
+  | 'phone'
+  | 'megaphone'
+  | 'demon'
+  | 'thought'
+  | 'chipmunk'
+  | 'fast_chaos';
+
+export type VoiceFilterMode = 'none' | 'phone' | 'megaphone' | 'radio' | 'muffled';
+
+export interface VoiceEffectSettings {
+  presetId: VoicePresetId;
+  pitchSemitones: number; // -12 to +12 (time-preserving!)
+  speed: number;          // 0.7 to 1.5
+  gain: number;           // 0.3 to 2.5
+  noiseGate: boolean;
+  compressor: boolean;
+  normalize: boolean;
+  echoAmount: number;     // 0 to 0.8
+  reverbAmount: number;   // 0 to 0.8
+  filterMode: VoiceFilterMode;
+  subLayer: boolean;      // demonic octave-down blend
+}
+
+export interface CharacterConfig {
+  id: string;
+  name: string;
+  role: string;
+  tagColor: string;
+  bodyShape: BodyShape;
+  widthScale: number;     // 0.75 to 1.35
+  heightScale: number;    // 0.8 to 1.25
+  strokeWidth: number;    // 8 to 20 (at base scale)
+  bodyColor: string;
+  strokeColor: string;
+  eyeStyle: EyeStyle;
+  eyeSpacing: number;     // 0.65 to 1.35
+  eyeSize: number;        // 0.65 to 1.4
+  noseStyle: NoseStyle;
+  browStyle: BrowStyle;
+  defaultEmotion: Emotion;
+  outfit: OutfitStyle;
+  outfitColor: string;
+  outfitAccent: string;
+  badge: BadgeStyle;
+  headgear: HeadgearStyle;
+  headgearColor: string;
+  capLabel?: string;
+  glasses: GlassesStyle;
+  facialHair: FacialHairStyle;
+  defaultVoicePreset: VoicePresetId;
+  demoPitchHz: number;    // pitch for babble preview
+}
+
+export type BackgroundId =
+  | 'solid-white'
+  | 'solid-blue'
+  | 'solid-yellow'
+  | 'solid-pink'
+  | 'solid-purple'
+  | 'solid-cyan'
+  | 'solid-green'
+  | 'solid-dark'
+  | 'solid-orange'
+  | 'room-anon'
+  | 'room-kitchen'
+  | 'room-zabka'
+  | 'room-zabka-rollers'
+  | 'room-street'
+  | 'room-office'
+  | 'room-night'
+  | 'room-night-bench'
+  | 'room-doorstep'
+  | 'room-odlot'
+  | 'room-studio'
+  | 'room-sushi-street'
+  | 'room-sushi-bar'
+  | 'room-sushi-table'
+  | 'room-rice-chaos'
+  | 'custom';
+
+export type CameraMove =
+  | 'static'
+  | 'slow-zoom'
+  | 'zoom-out'
+  | 'punch-zoom'
+  | 'shake'
+  | 'micro-shake'
+  | 'pan-left'
+  | 'pan-right'
+  | 'dutch-tilt'
+  | 'flash-invert';
+
+export type OverlayEffect =
+  | 'none'
+  | 'speed-lines'
+  | 'vignette'
+  | 'flashback'
+  | 'red-alert'
+  | 'spotlight';
+
+export type SubtitleStyle = 'classic' | 'shorts-pop' | 'bubble' | 'none';
+
+export type BuiltinPropId =
+  | 'none'
+  | 'czajnik'
+  | 'mikrofon'
+  | 'kawa'
+  | 'telefon'
+  | 'paragon'
+  | 'hotdog'
+  | 'pizza'
+  | 'laptop'
+  | 'energetyk'
+  | 'samolocik'
+  | 'hajs'
+  | 'kot'
+  | 'policja'
+  | 'kebab'
+  | 'sushi-menu'
+  | 'zegarek'
+  | 'sushi-plate'
+  | 'soy-sauce'
+  | 'giant-sushi';
+
+export type SfxId =
+  | 'boom'
+  | 'drama'
+  | 'beep'
+  | 'scratch'
+  | 'trombone'
+  | 'pop'
+  | 'slap'
+  | 'ding'
+  | 'boing'
+  | 'whoosh'
+  | 'airhorn'
+  | 'crickets'
+  | 'ping'
+  | 'tada';
+
+export interface SfxCue {
+  id: string;
+  sfxId: SfxId;
+  at: 'start' | 'mid' | 'end';
+  volume: number; // 0.1 to 1.5
+}
+
+export type BgmId = 'none' | 'elevator' | 'lofi' | 'detective' | 'chaos' | 'drama';
+
+export type StageSlot = 'left' | 'center' | 'right' | 'closeup-left' | 'closeup-right' | 'closeup-center' | 'peek-left' | 'peek-right';
+
+export interface SceneCastMember {
+  characterId: string;
+  slot: StageSlot;
+  emotion: Emotion;
+  armPose: ArmPose;
+  flipX: boolean;
+  scale: number; // 0.6 to 1.8
+}
+
+export type PropAnchor = 'surface' | 'hand' | 'badge' | 'free';
+
+export interface SceneProp {
+  id: BuiltinPropId | 'custom';
+  customImageId?: string;
+  customLabel?: string;
+  x: number;      // 0..1 relative canvas X
+  y: number;      // 0..1 relative canvas Y
+  scale: number;  // 0.4..2.0
+  rotation: number; // degrees
+  stickerOutline: boolean;
+  anchor?: PropAnchor; // 'surface' = table/desk/floor, 'hand' = locked to speaker hand, 'badge' = comic inset, 'free' = manual
+}
+
+export interface Scene {
+  id: string;
+  speakerId: string;         // characterId or 'narrator'
+  text: string;
+  emotion: Emotion;
+  armPose: ArmPose;
+  speakerSlot: StageSlot;
+  speakerFlipX: boolean;
+  speakerScale: number;
+  extras: SceneCastMember[]; // 0..2 listeners on stage
+  background: BackgroundId;
+  customBgColor?: string;
+  customBgImageId?: string;
+  camera: CameraMove;
+  overlay: OverlayEffect;
+  prop?: SceneProp;
+  sfx: SfxCue[];
+  durationSec: number;       // used if no mic recording, or overridden by recording
+  pauseAfterSec: number;     // comedic beat pause after line (0..2.5s)
+  audioId?: string;          // IndexedDB key for recorded/uploaded audio
+  audioDurationSec?: number;
+  audioTrimStart?: number;   // seconds
+  audioTrimEnd?: number;     // seconds (0 = full end)
+  audioWaveform?: number[];  // ~48 normalized bars for quick display
+  voiceEffects: VoiceEffectSettings;
+  bannerText?: string;       // optional title card / timestamp e.g. "22:58 • ŻABKA"
+  voiceNote?: string;        // director acting cue shown in Studio teleprompter (not burned into video)
+  muteBgm?: boolean;         // sudden dramatic silence — drops BGM to 0 during this scene!
+}
+
+export interface Episode {
+  id: string;
+  title: string;
+  description: string;
+  aspectRatio: AspectRatio;
+  subtitleStyle: SubtitleStyle;
+  bgmId: BgmId;
+  bgmVolume: number;      // 0..0.6
+  bgmDucking: boolean;
+  boilEnabled: boolean;   // subtle 6fps hand-drawn outline wobble
+  includeIntro: boolean;
+  includeOutro: boolean;
+  outroText: string;
+  demoVoiceMode: 'babble' | 'silent' | 'tts';
+  updatedAt: number;
+  scenes: Scene[];
+}
+
+export interface ThumbnailConfig {
+  bgType: 'solid' | 'rays' | 'split' | 'dark';
+  bgColor: string;
+  bgColor2: string;
+  titleLine1: string;
+  titleLine2: string;
+  titleLine3: string;
+  titleColor: string;
+  titleStroke: string;
+  titleAlign: 'left' | 'center' | 'right';
+  titleSize: number;
+  titleTilt: number;
+  mainCharId: string;
+  mainEmotion: Emotion;
+  mainArmPose: ArmPose;
+  mainX: number;
+  mainY: number;
+  mainScale: number;
+  mainFlipX: boolean;
+  secondCharId: string; // '' = none
+  secondEmotion: Emotion;
+  secondX: number;
+  secondY: number;
+  secondScale: number;
+  secondFlipX: boolean;
+  propId: BuiltinPropId | 'custom';
+  customPropImageId?: string;
+  propX: number;
+  propY: number;
+  propScale: number;
+  propRotation: number;
+  sticker: 'none' | 'arrow' | 'excl' | 'question' | 'szok' | '100';
+  showLogo: boolean;
+}
+
+export interface BrandingConfig {
+  channelName: string;
+  tagline: string;
+  avatarCharId: string;
+  avatarEmotion: Emotion;
+  avatarBgColor: string;
+  avatarMode: 'closeup' | 'full' | 'colored-outline';
+  avatarOutlineColor: string;
+  bannerSubtitle: string;
+  bannerShowChar: boolean;
+  bannerCharSide: 'left' | 'right' | 'both';
+  bannerShowSafeZones: boolean;
+}
+
+export type StudioTabId = 'studio' | 'characters' | 'thumbnail' | 'branding' | 'episodes' | 'stories';

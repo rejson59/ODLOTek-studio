@@ -1,0 +1,96 @@
+import { readJsonBody, sendJson, verifySession } from '../_lib/auth.js';
+import { isSupabaseConfigured, supabaseRest } from '../_lib/supabase.js';
+
+const ALLOWED_STATUSES = new Set(['new', 'planned', 'recorded', 'rejected']);
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export default async function handler(req, res) {
+  const noIndex = { 'X-Robots-Tag': 'noindex, nofollow' };
+
+  if (!verifySession(req)) {
+    return sendJson(res, 401, { error: 'Brak autoryzacji. Zaloguj się do studia.' }, noIndex);
+  }
+
+  if (!isSupabaseConfigured()) {
+    return sendJson(res, 503, { error: 'Supabase nie jest skonfigurowane.' }, noIndex);
+  }
+
+  if (req.method === 'GET') {
+    try {
+      const url = new URL(req.url || '/', 'http://localhost');
+      const status = url.searchParams.get('status');
+      const filter = status && ALLOWED_STATUSES.has(status) ? `&status=eq.${status}` : '';
+      const { data } = await supabaseRest(
+        `odlotek_stories?select=id,created_at,story_type,is_anonymous,author_name,category,title,content,status,admin_note${filter}&order=created_at.desc&limit=200`
+      );
+      const stories = Array.isArray(data) ? data : [];
+      return sendJson(res, 200, { stories }, noIndex);
+    } catch (err) {
+      console.error('Admin stories list error:', err?.message);
+      return sendJson(res, 500, { error: 'Nie udało się pobrać historii.' }, noIndex);
+    }
+  }
+
+  if (req.method === 'PATCH') {
+    let body;
+    try {
+      body = await readJsonBody(req, 8192);
+    } catch {
+      return sendJson(res, 400, { error: 'Nieprawidłowe dane.' }, noIndex);
+    }
+
+    const id = String(body?.id || '');
+    if (!UUID_RE.test(id)) {
+      return sendJson(res, 400, { error: 'Nieprawidłowe ID historii.' }, noIndex);
+    }
+
+    const patch = {};
+    if (body?.status !== undefined) {
+      if (!ALLOWED_STATUSES.has(body.status)) {
+        return sendJson(res, 400, { error: 'Nieprawidłowy status.' }, noIndex);
+      }
+      patch.status = body.status;
+    }
+    if (body?.adminNote !== undefined) {
+      patch.admin_note = String(body.adminNote || '').trim().slice(0, 500) || null;
+    }
+    if (Object.keys(patch).length === 0) {
+      return sendJson(res, 400, { error: 'Brak zmian do zapisania.' }, noIndex);
+    }
+
+    try {
+      const { data } = await supabaseRest(
+        `odlotek_stories?id=eq.${encodeURIComponent(id)}&select=id,status,admin_note`,
+        { method: 'PATCH', prefer: 'return=representation', body: patch }
+      );
+      return sendJson(res, 200, { ok: true, story: Array.isArray(data) ? data[0] : data }, noIndex);
+    } catch (err) {
+      console.error('Admin story update error:', err?.message);
+      return sendJson(res, 500, { error: 'Nie udało się zaktualizować historii.' }, noIndex);
+    }
+  }
+
+  if (req.method === 'DELETE') {
+    const url = new URL(req.url || '/', 'http://localhost');
+    let id = url.searchParams.get('id') || '';
+    if (!id) {
+      try {
+        const body = await readJsonBody(req, 2048);
+        id = String(body?.id || '');
+      } catch {}
+    }
+    if (!UUID_RE.test(id)) {
+      return sendJson(res, 400, { error: 'Nieprawidłowe ID historii.' }, noIndex);
+    }
+    try {
+      await supabaseRest(`odlotek_stories?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' });
+      return sendJson(res, 200, { ok: true }, noIndex);
+    } catch (err) {
+      console.error('Admin story delete error:', err?.message);
+      return sendJson(res, 500, { error: 'Nie udało się usunąć historii.' }, noIndex);
+    }
+  }
+
+  res.setHeader('Allow', 'GET, PATCH, DELETE');
+  return sendJson(res, 405, { error: 'Metoda niedozwolona.' }, noIndex);
+}

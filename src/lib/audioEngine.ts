@@ -1,0 +1,1411 @@
+import type { BgmId, CharacterConfig, Episode, Scene, SfxId, VoiceEffectSettings } from '../types/studio';
+import { loadAudioBlob } from './audioStore';
+
+let sharedCtx: AudioContext | null = null;
+
+export function getAudioContext(): AudioContext {
+  if (!sharedCtx || sharedCtx.state === 'closed') {
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    sharedCtx = new AC();
+  }
+  if (sharedCtx.state === 'suspended') {
+    sharedCtx.resume().catch(() => {});
+  }
+  return sharedCtx;
+}
+
+/** Decode any uploaded/recorded Blob into an AudioBuffer */
+export async function decodeBlobToAudioBuffer(blob: Blob): Promise<AudioBuffer> {
+  const arr = await blob.arrayBuffer();
+  const ctx = getAudioContext();
+  return ctx.decodeAudioData(arr.slice(0));
+}
+
+/** Extract compact waveform bars for UI rendering */
+export function computeWaveformBars(buffer: AudioBuffer, barCount = 48): number[] {
+  const data = buffer.getChannelData(0);
+  if (data.length === 0) return new Array(barCount).fill(0.05);
+  const step = Math.max(1, Math.floor(data.length / barCount));
+  const bars: number[] = [];
+  let maxVal = 0.001;
+  for (let i = 0; i < barCount; i++) {
+    const start = i * step;
+    const end = Math.min(data.length, start + step);
+    let peak = 0;
+    for (let j = start; j < end; j++) {
+      const a = Math.abs(data[j]);
+      if (a > peak) peak = a;
+    }
+    bars.push(peak);
+    if (peak > maxVal) maxVal = peak;
+  }
+  return bars.map((v) => Math.max(0.06, Math.min(1, v / maxVal)));
+}
+
+/** Compute smooth 60Hz lip-sync envelope (0..1) from an AudioBuffer */
+export function computeLipSyncEnvelope(buffer: AudioBuffer, fps = 60): Float32Array {
+  const totalFrames = Math.max(1, Math.ceil(buffer.duration * fps));
+  const env = new Float32Array(totalFrames);
+  const data = buffer.getChannelData(0);
+  const sr = buffer.sampleRate;
+  const win = Math.max(1, Math.floor(sr / fps));
+
+  let maxRms = 0.02;
+  const raw = new Float32Array(totalFrames);
+  for (let f = 0; f < totalFrames; f++) {
+    const start = Math.floor((f / fps) * sr);
+    const end = Math.min(data.length, start + win);
+    let sum = 0;
+    for (let i = start; i < end; i++) {
+      sum += data[i] * data[i];
+    }
+    const rms = Math.sqrt(sum / Math.max(1, end - start));
+    raw[f] = rms;
+    if (rms > maxRms) maxRms = rms;
+  }
+
+  let smooth = 0;
+  for (let f = 0; f < totalFrames; f++) {
+    const norm = raw[f] / (maxRms * 0.72);
+    const gated = norm < 0.12 ? 0 : Math.min(1, (norm - 0.12) / 0.88);
+    // fast attack, smooth comedic decay
+    smooth = gated > smooth ? smooth + (gated - smooth) * 0.65 : smooth + (gated - smooth) * 0.32;
+    env[f] = smooth;
+  }
+  return env;
+}
+
+/** Generate synthetic lip-sync envelope directly from Polish text cadence (when no mic recorded yet) */
+export function computeTextLipSync(text: string, timeInScene: number, speakDuration: number): number {
+  const trimmed = text.trim();
+  if (!trimmed || /^[.…]+$/.test(trimmed) || timeInScene < 0.05 || timeInScene > speakDuration - 0.08) {
+    return 0;
+  }
+  const progress = Math.max(0, Math.min(0.999, timeInScene / Math.max(0.2, speakDuration)));
+  const idx = Math.floor(progress * trimmed.length);
+  const ch = trimmed[idx].toLowerCase();
+  if (/[\s,.;:!?()\-—]/.test(ch)) return 0.04;
+
+  const isVowel = /[aąeęioóuy]/.test(ch);
+  const isLoud = trimmed === trimmed.toUpperCase() && trimmed.length > 4;
+  const syllableWave = 0.5 + 0.5 * Math.sin(timeInScene * 27 + (ch.charCodeAt(0) % 7));
+  const base = isVowel ? 0.55 + 0.45 * syllableWave : 0.25 + 0.35 * syllableWave;
+  return Math.min(1, isLoud ? base * 1.2 : base * 0.92);
+}
+
+/** Slice and speed-trim raw AudioBuffer */
+function sliceAudioBuffer(
+  buffer: AudioBuffer,
+  trimStart = 0,
+  trimEnd = 0
+): AudioBuffer {
+  const sr = buffer.sampleRate;
+  const startSample = Math.max(0, Math.floor(trimStart * sr));
+  const endSec = trimEnd > trimStart ? trimEnd : buffer.duration;
+  const endSample = Math.min(buffer.length, Math.max(startSample + 256, Math.floor(endSec * sr)));
+  const len = endSample - startSample;
+  const out = new AudioBuffer({ numberOfChannels: buffer.numberOfChannels, length: len, sampleRate: sr });
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    out.copyToChannel(buffer.getChannelData(c).subarray(startSample, endSample), c);
+  }
+  return out;
+}
+
+/** Gentle RMS noise gate directly on Float32Array */
+function applyNoiseGate(samples: Float32Array, sampleRate: number, threshold = 0.015): Float32Array {
+  const out = new Float32Array(samples.length);
+  const attack = Math.exp(-1 / (sampleRate * 0.005));
+  const release = Math.exp(-1 / (sampleRate * 0.07));
+  let env = 0;
+  let gain = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const a = Math.abs(samples[i]);
+    env = a > env ? attack * env + (1 - attack) * a : release * env + (1 - release) * a;
+    const target = env > threshold ? 1 : env > threshold * 0.4 ? (env - threshold * 0.4) / (threshold * 0.6) : 0.02;
+    gain = gain * 0.96 + target * 0.04;
+    out[i] = samples[i] * gain;
+  }
+  return out;
+}
+
+/**
+ * Clean time-preserving granular OLA (Overlap-Add) pitch shifter!
+ * Shifts voice pitch by `semitones` WITHOUT changing duration/speed.
+ */
+function pitchShiftChannelOLA(
+  input: Float32Array,
+  sampleRate: number,
+  semitones: number,
+  speed = 1
+): Float32Array {
+  const pitchFactor = Math.pow(2, semitones / 12);
+  const clampedSpeed = Math.max(0.65, Math.min(1.6, speed));
+  const outLen = Math.max(256, Math.floor(input.length / clampedSpeed));
+
+  if (Math.abs(semitones) < 0.05 && Math.abs(clampedSpeed - 1) < 0.02) {
+    return new Float32Array(input);
+  }
+
+  // Grain size ~42ms tuned for human speech clarity
+  const grainSize = Math.max(512, Math.min(4096, Math.floor(sampleRate * 0.042)));
+  const hopOut = Math.floor(grainSize / 4);
+  const hopIn = hopOut * clampedSpeed;
+
+  const win = new Float32Array(grainSize);
+  for (let i = 0; i < grainSize; i++) {
+    win[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (grainSize - 1)));
+  }
+
+  const out = new Float32Array(outLen);
+  const norm = new Float32Array(outLen);
+
+  let inPos = 0;
+  for (let outPos = 0; outPos < outLen; outPos += hopOut) {
+    for (let i = 0; i < grainSize; i++) {
+      const dst = outPos + i;
+      if (dst >= outLen) break;
+      const srcIdx = inPos + i * pitchFactor;
+      const i0 = Math.floor(srcIdx);
+      if (i0 >= 0 && i0 + 1 < input.length) {
+        const frac = srcIdx - i0;
+        const sample = input[i0] * (1 - frac) + input[i0 + 1] * frac;
+        const w = win[i];
+        out[dst] += sample * w;
+        norm[dst] += w;
+      }
+    }
+    inPos += hopIn;
+    if (inPos >= input.length) break;
+  }
+
+  for (let i = 0; i < outLen; i++) {
+    if (norm[i] > 0.0001) out[i] /= norm[i];
+  }
+  return out;
+}
+
+/** Create procedural convolution reverb impulse */
+function createReverbImpulse(ctx: BaseAudioContext, duration = 1.1, decay = 2.8): AudioBuffer {
+  const sr = ctx.sampleRate;
+  const len = Math.floor(sr * duration);
+  const impulse = ctx.createBuffer(2, len, sr);
+  for (let c = 0; c < 2; c++) {
+    const ch = impulse.getChannelData(c);
+    for (let i = 0; i < len; i++) {
+      const env = Math.pow(1 - i / len, decay);
+      ch[i] = (Math.random() * 2 - 1) * env * 0.55;
+    }
+  }
+  return impulse;
+}
+
+/** Soft saturation curve for megaphone/phone/radio warmth */
+function makeDriveCurve(amount: number): Float32Array<ArrayBuffer> {
+  const n = 1024;
+  const curve = new Float32Array(new ArrayBuffer(n * 4));
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / n - 1;
+    curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x));
+  }
+  return curve;
+}
+
+/** Process a recorded microphone AudioBuffer through the full Voice Changer & YouTube DSP chain */
+export async function processVoiceBuffer(
+  rawBuffer: AudioBuffer,
+  fx: VoiceEffectSettings,
+  trimStart = 0,
+  trimEnd = 0
+): Promise<AudioBuffer> {
+  const sliced = sliceAudioBuffer(rawBuffer, trimStart, trimEnd);
+  const sr = sliced.sampleRate;
+
+  // Mix to crisp mono voice for cleaner gate & pitch-shift
+  const mono = new Float32Array(sliced.length);
+  for (let c = 0; c < sliced.numberOfChannels; c++) {
+    const ch = sliced.getChannelData(c);
+    for (let i = 0; i < sliced.length; i++) {
+      mono[i] += ch[i] / sliced.numberOfChannels;
+    }
+  }
+
+  const gated = fx.noiseGate ? applyNoiseGate(mono, sr, 0.014) : mono;
+  const shifted = pitchShiftChannelOLA(gated, sr, fx.pitchSemitones, fx.speed);
+
+  let blended = shifted;
+  if (fx.subLayer) {
+    const sub = pitchShiftChannelOLA(gated, sr, fx.pitchSemitones - 7, fx.speed);
+    blended = new Float32Array(shifted.length);
+    for (let i = 0; i < shifted.length; i++) {
+      blended[i] = shifted[i] * 0.72 + (sub[i] ?? 0) * 0.55;
+    }
+  }
+
+  const tailSec = fx.reverbAmount > 0.02 || fx.echoAmount > 0.02 ? 0.65 : 0.05;
+  const totalSamples = Math.max(256, blended.length + Math.floor(tailSec * sr));
+
+  const offline = new OfflineAudioContext(2, totalSamples, sr);
+  const srcBuf = offline.createBuffer(1, blended.length, sr);
+  srcBuf.copyToChannel(new Float32Array(blended), 0);
+
+  const src = offline.createBufferSource();
+  src.buffer = srcBuf;
+
+  let head: AudioNode = src;
+
+  // Gentle high-pass to kill desk rumble & plosives from new mic!
+  const hp = offline.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 85;
+  head.connect(hp);
+  head = hp;
+
+  // Presence boost for crisp Polish commentary clarity
+  if (fx.filterMode === 'none') {
+    const presence = offline.createBiquadFilter();
+    presence.type = 'peaking';
+    presence.frequency.value = 3200;
+    presence.Q.value = 1.0;
+    presence.gain.value = 2.8;
+    head.connect(presence);
+    head = presence;
+  } else if (fx.filterMode === 'phone') {
+    const bp = offline.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1450;
+    bp.Q.value = 1.4;
+    const drive = offline.createWaveShaper();
+    drive.curve = makeDriveCurve(14);
+    head.connect(bp);
+    bp.connect(drive);
+    head = drive;
+  } else if (fx.filterMode === 'megaphone') {
+    const bp = offline.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1850;
+    bp.Q.value = 1.8;
+    const drive = offline.createWaveShaper();
+    drive.curve = makeDriveCurve(38);
+    head.connect(bp);
+    bp.connect(drive);
+    head = drive;
+  } else if (fx.filterMode === 'radio') {
+    const bp = offline.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1100;
+    bp.Q.value = 1.0;
+    const drive = offline.createWaveShaper();
+    drive.curve = makeDriveCurve(22);
+    head.connect(bp);
+    bp.connect(drive);
+    head = drive;
+  } else if (fx.filterMode === 'muffled') {
+    const lp = offline.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 520;
+    head.connect(lp);
+    head = lp;
+  }
+
+  // YouTube broadcast compressor
+  if (fx.compressor) {
+    const comp = offline.createDynamicsCompressor();
+    comp.threshold.value = -20;
+    comp.knee.value = 16;
+    comp.ratio.value = 4.5;
+    comp.attack.value = 0.004;
+    comp.release.value = 0.14;
+    head.connect(comp);
+    head = comp;
+  }
+
+  const master = offline.createGain();
+  master.gain.value = Math.max(0.2, Math.min(2.8, fx.gain));
+
+  // Dry signal
+  head.connect(master);
+
+  // Echo / delay
+  if (fx.echoAmount > 0.02) {
+    const delay = offline.createDelay(0.6);
+    delay.delayTime.value = 0.19;
+    const fb = offline.createGain();
+    fb.gain.value = Math.min(0.55, fx.echoAmount * 0.6);
+    const wet = offline.createGain();
+    wet.gain.value = fx.echoAmount * 0.55;
+    head.connect(delay);
+    delay.connect(fb);
+    fb.connect(delay);
+    delay.connect(wet);
+    wet.connect(master);
+  }
+
+  // Reverb (thought/flashback)
+  if (fx.reverbAmount > 0.02) {
+    const conv = offline.createConvolver();
+    conv.buffer = createReverbImpulse(offline, 0.9, 2.7);
+    const wet = offline.createGain();
+    wet.gain.value = fx.reverbAmount * 0.7;
+    head.connect(conv);
+    conv.connect(wet);
+    wet.connect(master);
+  }
+
+  master.connect(offline.destination);
+  src.start(0);
+  const rendered = await offline.startRendering();
+
+  // Optional peak normalization for punchy uniform loudness (-1 dBFS peak)
+  if (fx.normalize) {
+    let peak = 0;
+    for (let c = 0; c < rendered.numberOfChannels; c++) {
+      const ch = rendered.getChannelData(c);
+      for (let i = 0; i < ch.length; i++) {
+        const a = Math.abs(ch[i]);
+        if (a > peak) peak = a;
+      }
+    }
+    if (peak > 0.01) {
+      const targetPeak = Math.min(0.92, 0.78 * fx.gain);
+      const scale = Math.min(4.5, targetPeak / peak);
+      for (let c = 0; c < rendered.numberOfChannels; c++) {
+        const ch = rendered.getChannelData(c);
+        for (let i = 0; i < ch.length; i++) {
+          ch[i] = Math.max(-0.98, Math.min(0.98, ch[i] * scale));
+        }
+      }
+    }
+  }
+
+  return rendered;
+}
+
+// ============================================================
+// 14 PROCEDURAL STUDIO-GRADE FOLEY & SUBTLE EDITING SFX
+// (Natural filtered noise, room ambience & physical transients —
+//  NO harsh buzzing browser sawtooth beeps; narration stays #1!)
+// ============================================================
+const sfxCache = new Map<string, AudioBuffer>();
+
+export async function renderSfxBuffer(sfxId: SfxId, sampleRate = 48000): Promise<AudioBuffer> {
+  const key = `${sfxId}@${sampleRate}`;
+  const cached = sfxCache.get(key);
+  if (cached) return cached;
+
+  const durations: Record<SfxId, number> = {
+    boom: 0.95,
+    drama: 1.35,
+    beep: 0.36,
+    scratch: 0.30,
+    trombone: 1.45,
+    pop: 0.11,
+    slap: 0.22,
+    ding: 0.95,
+    boing: 0.32,
+    whoosh: 0.36,
+    airhorn: 0.72,
+    crickets: 1.35,
+    ping: 0.42,
+    tada: 1.05,
+  };
+
+  const dur = durations[sfxId];
+  const ctx = new OfflineAudioContext(2, Math.ceil(dur * sampleRate), sampleRate);
+  const dry = ctx.createGain();
+  dry.gain.value = 0.62;
+  dry.connect(ctx.destination);
+
+  // Subtle natural room tail so foley sits like a real studio recording instead of raw dry oscillator!
+  const roomConv = ctx.createConvolver();
+  roomConv.buffer = createReverbImpulse(ctx, 0.34, 3.8);
+  const roomWet = ctx.createGain();
+  roomWet.gain.value = 0.18;
+  roomConv.connect(roomWet);
+  roomWet.connect(ctx.destination);
+
+  const out = ctx.createGain();
+  out.gain.value = 1.0;
+  out.connect(dry);
+  out.connect(roomConv);
+
+  // Warm pink-tinted noise buffer (Paul Kellet's filter — sounds like real air/wood/cloth instead of harsh white hiss!)
+  const len = Math.ceil(dur * sampleRate);
+  const pinkBuf = ctx.createBuffer(2, len, sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = pinkBuf.getChannelData(ch);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + w * 0.0555179;
+      b1 = 0.99332 * b1 + w * 0.0750759;
+      b2 = 0.96900 * b2 + w * 0.1538520;
+      b3 = 0.86650 * b3 + w * 0.3104856;
+      b4 = 0.55000 * b4 + w * 0.5329522;
+      b5 = -0.7616 * b5 - w * 0.0168980;
+      d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.16;
+      b6 = w * 0.115926;
+    }
+  }
+
+  switch (sfxId) {
+    case 'boom': {
+      // Warm cinematic felt-mallet bass thud (tight sub punch, zero harsh clipping!)
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(118, 0);
+      osc.frequency.exponentialRampToValueAtTime(48, 0.09);
+      osc.frequency.exponentialRampToValueAtTime(32, 0.88);
+      const lpSub = ctx.createBiquadFilter();
+      lpSub.type = 'lowpass';
+      lpSub.frequency.value = 180;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, 0);
+      g.gain.linearRampToValueAtTime(0.92, 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, 0.9);
+      osc.connect(lpSub);
+      lpSub.connect(g);
+      g.connect(out);
+      osc.start(0);
+      osc.stop(0.92);
+
+      // Soft muffled leather drum-head transient
+      const hit = ctx.createBufferSource();
+      hit.buffer = pinkBuf;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(420, 0);
+      lp.frequency.exponentialRampToValueAtTime(95, 0.14);
+      const hg = ctx.createGain();
+      hg.gain.setValueAtTime(0.68, 0);
+      hg.gain.exponentialRampToValueAtTime(0.001, 0.16);
+      hit.connect(lp);
+      lp.connect(hg);
+      hg.connect(out);
+      hit.start(0);
+      hit.stop(0.18);
+      break;
+    }
+
+    case 'drama': {
+      // Low muted felt-piano / cello suspense chord (D minor, warm low-passed resonance)
+      const notes = [73.42, 110.0, 146.83, 174.61, 220.0];
+      notes.forEach((f, idx) => {
+        const o = ctx.createOscillator();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(f * (1 + (idx % 2 === 0 ? 0.0018 : -0.0018)), 0);
+        const o2 = ctx.createOscillator();
+        o2.type = 'sine';
+        o2.frequency.value = f * 2.002;
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(780, 0);
+        lp.frequency.exponentialRampToValueAtTime(210, 1.25);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, 0);
+        g.gain.linearRampToValueAtTime(idx < 2 ? 0.24 : 0.14, 0.045);
+        g.gain.exponentialRampToValueAtTime(0.001, 1.3);
+        const g2 = ctx.createGain();
+        g2.gain.value = 0.22;
+        o.connect(lp);
+        o2.connect(g2);
+        g2.connect(lp);
+        lp.connect(g);
+        g.connect(out);
+        o.start(0);
+        o2.start(0);
+        o.stop(1.32);
+        o2.stop(1.32);
+      });
+      break;
+    }
+
+    case 'beep': {
+      // Soft broadcast censor tone (smooth 10 ms fades, low glare)
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = 960;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, 0);
+      g.gain.linearRampToValueAtTime(0.28, 0.012);
+      g.gain.setValueAtTime(0.28, 0.31);
+      g.gain.linearRampToValueAtTime(0.001, 0.35);
+      o.connect(g);
+      g.connect(dry);
+      o.start(0);
+      o.stop(0.36);
+      break;
+    }
+
+    case 'scratch': {
+      // Crisp realistic tape-stop / turntable needle halt (short dry friction, no sci-fi siren!)
+      const ns = ctx.createBufferSource();
+      ns.buffer = pinkBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1900, 0);
+      bp.frequency.exponentialRampToValueAtTime(320, 0.24);
+      bp.Q.value = 1.9;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.75, 0);
+      ng.gain.exponentialRampToValueAtTime(0.001, 0.26);
+      ns.connect(bp);
+      bp.connect(ng);
+      ng.connect(out);
+      ns.start(0);
+      ns.stop(0.28);
+
+      const th = ctx.createOscillator();
+      th.type = 'triangle';
+      th.frequency.setValueAtTime(220, 0);
+      th.frequency.exponentialRampToValueAtTime(55, 0.22);
+      const tlp = ctx.createBiquadFilter();
+      tlp.type = 'lowpass';
+      tlp.frequency.value = 460;
+      const tg = ctx.createGain();
+      tg.gain.setValueAtTime(0.36, 0);
+      tg.gain.exponentialRampToValueAtTime(0.001, 0.23);
+      th.connect(tlp);
+      tlp.connect(tg);
+      tg.connect(dry);
+      th.start(0);
+      th.stop(0.25);
+      break;
+    }
+
+    case 'trombone': {
+      // Warm muted acoustic horn sigh (formant bandpass, subtle room)
+      const notes = [
+        { f: 233.08, t: 0.0, d: 0.26 },
+        { f: 220.0, t: 0.28, d: 0.26 },
+        { f: 207.65, t: 0.56, d: 0.26 },
+        { f: 196.0, t: 0.84, d: 0.56, slide: 181 },
+      ];
+      for (const n of notes) {
+        const o = ctx.createOscillator();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(n.f, n.t);
+        if (n.slide) o.frequency.exponentialRampToValueAtTime(n.slide, n.t + n.d);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'lowpass';
+        bp.frequency.setValueAtTime(620, n.t);
+        bp.frequency.exponentialRampToValueAtTime(340, n.t + n.d);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, n.t);
+        g.gain.linearRampToValueAtTime(0.28, n.t + 0.04);
+        g.gain.exponentialRampToValueAtTime(0.001, n.t + n.d);
+        o.connect(bp);
+        bp.connect(g);
+        g.connect(out);
+        o.start(n.t);
+        o.stop(n.t + n.d + 0.02);
+      }
+      break;
+    }
+
+    case 'pop': {
+      // Tiny organic cork / mouth editing pop (clean subtle Premiere-style cut pop!)
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(310, 0);
+      o.frequency.exponentialRampToValueAtTime(640, 0.028);
+      o.frequency.exponentialRampToValueAtTime(260, 0.075);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, 0);
+      g.gain.linearRampToValueAtTime(0.45, 0.004);
+      g.gain.exponentialRampToValueAtTime(0.001, 0.085);
+      o.connect(g);
+      g.connect(dry);
+      o.start(0);
+      o.stop(0.095);
+
+      const click = ctx.createBufferSource();
+      click.buffer = pinkBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1400;
+      bp.Q.value = 2.0;
+      const cg = ctx.createGain();
+      cg.gain.setValueAtTime(0.32, 0);
+      cg.gain.exponentialRampToValueAtTime(0.001, 0.018);
+      click.connect(bp);
+      bp.connect(cg);
+      cg.connect(dry);
+      click.start(0);
+      click.stop(0.022);
+      break;
+    }
+
+    case 'slap': {
+      // Realistic dry desk / palm impact slap (dual micro-transient + low body thump!)
+      [0, 0.011].forEach((offset, i) => {
+        const ns = ctx.createBufferSource();
+        ns.buffer = pinkBuf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(i === 0 ? 1550 : 980, offset);
+        bp.frequency.exponentialRampToValueAtTime(420, offset + 0.12);
+        bp.Q.value = 0.85;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(i === 0 ? 0.95 : 0.65, offset);
+        g.gain.exponentialRampToValueAtTime(0.001, offset + 0.14);
+        ns.connect(bp);
+        bp.connect(g);
+        g.connect(out);
+        ns.start(offset);
+        ns.stop(offset + 0.16);
+      });
+      const body = ctx.createOscillator();
+      body.type = 'sine';
+      body.frequency.setValueAtTime(165, 0);
+      body.frequency.exponentialRampToValueAtTime(68, 0.065);
+      const bg = ctx.createGain();
+      bg.gain.setValueAtTime(0.45, 0);
+      bg.gain.exponentialRampToValueAtTime(0.001, 0.075);
+      body.connect(bg);
+      bg.connect(out);
+      body.start(0);
+      body.stop(0.08);
+      break;
+    }
+
+    case 'ding': {
+      // Authentic brass counter / hotel service bell (inharmonic real partials + tiny metal clapper tap)
+      const partials = [
+        { f: 1174.66, a: 0.34, d: 0.88 },
+        { f: 2372.8, a: 0.16, d: 0.52 },
+        { f: 3500.4, a: 0.07, d: 0.28 },
+        { f: 4910.0, a: 0.03, d: 0.12 },
+      ];
+      partials.forEach((p) => {
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.value = p.f;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, 0);
+        g.gain.linearRampToValueAtTime(p.a, 0.003);
+        g.gain.exponentialRampToValueAtTime(0.001, p.d);
+        o.connect(g);
+        g.connect(out);
+        o.start(0);
+        o.stop(p.d + 0.02);
+      });
+      const tap = ctx.createBufferSource();
+      tap.buffer = pinkBuf;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 2600;
+      const tg = ctx.createGain();
+      tg.gain.setValueAtTime(0.32, 0);
+      tg.gain.exponentialRampToValueAtTime(0.001, 0.015);
+      tap.connect(hp);
+      hp.connect(tg);
+      tg.connect(dry);
+      tap.start(0);
+      tap.stop(0.02);
+      break;
+    }
+
+    case 'boing': {
+      // Subtle acoustic wooden/bass pluck bend (tasteful instead of cheesy cartoon spring!)
+      const o = ctx.createOscillator();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(145, 0);
+      o.frequency.exponentialRampToValueAtTime(240, 0.08);
+      o.frequency.exponentialRampToValueAtTime(195, 0.28);
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(680, 0);
+      lp.frequency.exponentialRampToValueAtTime(220, 0.28);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.45, 0);
+      g.gain.exponentialRampToValueAtTime(0.001, 0.29);
+      o.connect(lp);
+      lp.connect(g);
+      g.connect(out);
+      o.start(0);
+      o.stop(0.30);
+      break;
+    }
+
+    case 'whoosh': {
+      // Natural cinematic air/fabric swipe (warm stereo pink noise sweep)
+      const ns = ctx.createBufferSource();
+      ns.buffer = pinkBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(160, 0);
+      bp.frequency.exponentialRampToValueAtTime(920, 0.13);
+      bp.frequency.exponentialRampToValueAtTime(150, 0.34);
+      bp.Q.value = 1.1;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.005, 0);
+      g.gain.linearRampToValueAtTime(0.82, 0.12);
+      g.gain.exponentialRampToValueAtTime(0.001, 0.34);
+      ns.connect(bp);
+      bp.connect(g);
+      g.connect(out);
+      ns.start(0);
+      ns.stop(0.35);
+      break;
+    }
+
+    case 'airhorn': {
+      // Restrained distant brass accent stab (warm LP filter, no ear-bleed)
+      [293.66, 369.99, 440.0].forEach((f) => {
+        const o = ctx.createOscillator();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(f * 0.985, 0);
+        o.frequency.exponentialRampToValueAtTime(f, 0.035);
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 1050;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, 0);
+        g.gain.linearRampToValueAtTime(0.20, 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, 0.65);
+        o.connect(lp);
+        lp.connect(g);
+        g.connect(out);
+        o.start(0);
+        o.stop(0.68);
+      });
+      break;
+    }
+
+    case 'crickets': {
+      // Soft realistic night crickets with gentle low ambient air bed
+      const air = ctx.createBufferSource();
+      air.buffer = pinkBuf;
+      const abp = ctx.createBiquadFilter();
+      abp.type = 'bandpass';
+      abp.frequency.value = 600;
+      const ag = ctx.createGain();
+      ag.gain.setValueAtTime(0.001, 0);
+      ag.gain.linearRampToValueAtTime(0.055, 0.25);
+      ag.gain.setValueAtTime(0.055, 1.05);
+      ag.gain.exponentialRampToValueAtTime(0.001, 1.32);
+      air.connect(abp);
+      abp.connect(ag);
+      ag.connect(out);
+      air.start(0);
+      air.stop(1.34);
+
+      [0.12, 0.74].forEach((start) => {
+        for (let p = 0; p < 4; p++) {
+          const t = start + p * 0.048;
+          const o = ctx.createOscillator();
+          o.type = 'sine';
+          o.frequency.value = 4120 + (p % 2) * 85;
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.001, t);
+          g.gain.linearRampToValueAtTime(0.095, t + 0.008);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.036);
+          o.connect(g);
+          g.connect(out);
+          o.start(t);
+          o.stop(t + 0.04);
+        }
+      });
+      break;
+    }
+
+    case 'ping': {
+      // Warm minimal marimba / Rhodes double-tap (pleasant & modern)
+      [
+        { f: 587.33, t: 0, d: 0.16, a: 0.26 },
+        { f: 880.0, t: 0.09, d: 0.30, a: 0.22 },
+      ].forEach((n) => {
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.value = n.f;
+        const h = ctx.createOscillator();
+        h.type = 'sine';
+        h.frequency.value = n.f * 3;
+        const hg = ctx.createGain();
+        hg.gain.setValueAtTime(0.05, n.t);
+        hg.gain.exponentialRampToValueAtTime(0.001, n.t + 0.04);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, n.t);
+        g.gain.linearRampToValueAtTime(n.a, n.t + 0.005);
+        g.gain.exponentialRampToValueAtTime(0.001, n.t + n.d);
+        o.connect(g);
+        h.connect(hg);
+        hg.connect(g);
+        g.connect(out);
+        o.start(n.t);
+        h.start(n.t);
+        o.stop(n.t + n.d + 0.02);
+        h.stop(n.t + 0.05);
+      });
+      break;
+    }
+
+    case 'tada': {
+      // Soft rolled Rhodes Cmaj9 chord (clean warm outro chime instead of arcade fanfare!)
+      [
+        { f: 261.63, t: 0.0, a: 0.18 },
+        { f: 329.63, t: 0.045, a: 0.16 },
+        { f: 392.0, t: 0.09, a: 0.15 },
+        { f: 493.88, t: 0.135, a: 0.13 },
+        { f: 587.33, t: 0.18, a: 0.11 },
+      ].forEach((n) => {
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.value = n.f;
+        const o2 = ctx.createOscillator();
+        o2.type = 'triangle';
+        o2.frequency.value = n.f * 2;
+        const g2 = ctx.createGain();
+        g2.gain.setValueAtTime(0.18, n.t);
+        g2.gain.exponentialRampToValueAtTime(0.001, n.t + 0.18);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, n.t);
+        g.gain.linearRampToValueAtTime(n.a, n.t + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.001, 0.98);
+        o.connect(g);
+        o2.connect(g2);
+        g2.connect(g);
+        g.connect(out);
+        o.start(n.t);
+        o2.start(n.t);
+        o.stop(1.02);
+        o2.stop(n.t + 0.2);
+      });
+      break;
+    }
+  }
+
+  const buf = await ctx.startRendering();
+  sfxCache.set(key, buf);
+  return buf;
+}
+
+export async function previewSfx(sfxId: SfxId, volume = 0.8): Promise<void> {
+  const ctx = getAudioContext();
+  const buf = await renderSfxBuffer(sfxId, ctx.sampleRate);
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const g = ctx.createGain();
+  g.gain.value = volume;
+  src.connect(g);
+  g.connect(ctx.destination);
+  src.start();
+}
+
+// ============================================================
+// 6 PROCEDURAL COPYRIGHT-FREE BGM LOOPS
+// ============================================================
+const bgmCache = new Map<string, AudioBuffer>();
+
+export async function renderBgmLoop(bgmId: BgmId, sampleRate = 48000): Promise<AudioBuffer | null> {
+  if (bgmId === 'none') return null;
+  const key = `${bgmId}@${sampleRate}`;
+  const cached = bgmCache.get(key);
+  if (cached) return cached;
+
+  const loopSec = bgmId === 'chaos' ? 4.0 : 8.0;
+  const ctx = new OfflineAudioContext(2, Math.ceil(loopSec * sampleRate), sampleRate);
+  const master = ctx.createGain();
+  master.gain.value = 0.45;
+  master.connect(ctx.destination);
+
+  const playNote = (
+    freq: number,
+    t: number,
+    d: number,
+    vol: number,
+    type: OscillatorType = 'triangle',
+    cutoff = 1600
+  ) => {
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.value = freq;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = cutoff;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(lp);
+    lp.connect(g);
+    g.connect(master);
+    o.start(t);
+    o.stop(t + d + 0.02);
+  };
+
+  if (bgmId === 'elevator') {
+    // Silly ironic bossa-nova elevator loop (C maj7 -> A min7 -> D min7 -> G7)
+    const chords = [
+      { bass: 130.81, notes: [261.63, 329.63, 392.0, 493.88] },
+      { bass: 110.0, notes: [220.0, 261.63, 329.63, 392.0] },
+      { bass: 146.83, notes: [293.66, 349.23, 440.0, 523.25] },
+      { bass: 98.0, notes: [246.94, 293.66, 349.23, 392.0] },
+    ];
+    chords.forEach((ch, bar) => {
+      const b0 = bar * 2.0;
+      playNote(ch.bass, b0, 0.55, 0.32, 'sine', 500);
+      playNote(ch.bass * 1.5, b0 + 0.75, 0.45, 0.24, 'sine', 500);
+      playNote(ch.bass, b0 + 1.5, 0.4, 0.28, 'sine', 500);
+      [0.0, 0.75, 1.25].forEach((off) => {
+        ch.notes.forEach((n) => playNote(n, b0 + off, 0.35, 0.09, 'triangle', 1200));
+      });
+    });
+    const mel = [523.25, 0, 659.25, 587.33, 523.25, 440, 0, 523.25, 587.33, 0, 698.46, 659.25, 587.33, 493.88, 392, 0];
+    mel.forEach((f, i) => {
+      if (f > 0) playNote(f, i * 0.5, 0.36, 0.14, 'sine', 1800);
+    });
+  } else if (bgmId === 'lofi') {
+    const chords = [
+      [174.61, 220.0, 261.63, 329.63],
+      [164.81, 196.0, 246.94, 293.66],
+      [146.83, 174.61, 220.0, 261.63],
+      [130.81, 164.81, 196.0, 246.94],
+    ];
+    chords.forEach((ch, bar) => {
+      const b0 = bar * 2.0;
+      ch.forEach((n) => playNote(n, b0, 1.85, 0.12, 'triangle', 750));
+      // soft lo-fi kick on beats 1 and 3
+      [0, 1.0, 1.5].forEach((off, idx) => {
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(110, b0 + off);
+        o.frequency.exponentialRampToValueAtTime(42, b0 + off + 0.14);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(idx === 2 ? 0.18 : 0.32, b0 + off);
+        g.gain.exponentialRampToValueAtTime(0.001, b0 + off + 0.18);
+        o.connect(g);
+        g.connect(master);
+        o.start(b0 + off);
+        o.stop(b0 + off + 0.2);
+      });
+    });
+  } else if (bgmId === 'detective') {
+    // Sneaky pizzicato plucks
+    const seq = [146.83, 0, 174.61, 0, 220.0, 207.65, 196.0, 0, 146.83, 0, 174.61, 164.81, 146.83, 0, 110.0, 130.81];
+    seq.forEach((f, i) => {
+      if (f > 0) playNote(f, i * 0.5, 0.18, 0.34, 'triangle', 1400);
+    });
+  } else if (bgmId === 'chaos') {
+    // Fast comedic chase arpeggio
+    const notes = [261.63, 311.13, 392.0, 466.16, 392.0, 311.13, 293.66, 349.23, 440.0, 523.25, 440.0, 349.23, 246.94, 293.66, 392.0, 493.88];
+    notes.forEach((f, i) => {
+      playNote(f, i * 0.25, 0.16, 0.22, 'square', 1100);
+      playNote(f * 0.5, i * 0.25, 0.18, 0.24, 'triangle', 500);
+    });
+  } else if (bgmId === 'drama') {
+    [55, 110, 164.81, 130.81].forEach((f, i) => {
+      playNote(f, 0, 7.95, i < 2 ? 0.24 : 0.1, 'sawtooth', 320);
+    });
+  }
+
+  const buf = await ctx.startRendering();
+  bgmCache.set(key, buf);
+  return buf;
+}
+
+/** Create an AudioBuffer safely across all browsers (without allocating an OfflineAudioContext!) */
+function createPcmAudioBuffer(channels: number, length: number, sampleRate: number): AudioBuffer {
+  const safeLen = Math.max(1, length);
+  try {
+    return new AudioBuffer({ numberOfChannels: channels, length: safeLen, sampleRate });
+  } catch {
+    return getAudioContext().createBuffer(channels, safeLen, sampleRate);
+  }
+}
+
+/** Synthesize comedic cartoon "babble-talk" audio in pure JS PCM (~0.4 ms/scene — ~50x faster than OfflineAudioContext!) */
+export async function renderDemoBabble(
+  text: string,
+  durationSec: number,
+  basePitchHz: number,
+  sampleRate = 48000
+): Promise<AudioBuffer> {
+  const safeDur = Math.max(0.3, durationSec);
+  const totalSamples = Math.max(1, Math.ceil(safeDur * sampleRate));
+  const buf = createPcmAudioBuffer(1, totalSamples, sampleRate);
+  const trimmed = text.trim();
+  if (!trimmed || /^[.…]+$/.test(trimmed)) return buf;
+
+  const out = buf.getChannelData(0);
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  const isLoud =
+    (trimmed === trimmed.toUpperCase() && trimmed.length > 4) ||
+    (trimmed.includes('!') && trimmed.split('!').length >= 3);
+  const masterGain = isLoud ? 0.21 : 0.155;
+
+  // Reserve natural micro-pauses for commas, periods, ellipses & exclamation marks!
+  const punctUnits = words.map((w) =>
+    /(\.\.\.|…|[.!?]["”»]?)$/.test(w) ? 3.4 : /[,;:–—]$/.test(w) ? 1.6 : 0.45
+  );
+  const wordUnits = words.map((w) => Math.max(2.2, w.length));
+  const totalUnits = Math.max(1, wordUnits.reduce((a, b) => a + b, 0) + punctUnits.reduce((a, b) => a + b, 0));
+
+  const usable = Math.max(0.25, safeDur - 0.14);
+  let t = 0.05;
+  const invSr = 1 / sampleRate;
+
+  for (let wi = 0; wi < words.length; wi++) {
+    const w = words[wi];
+    const isShoutWord = w.length >= 3 && w === w.toUpperCase() && /[A-ZĄĆĘŁŃÓŚŹŻ]/.test(w);
+    const cleanLen = w.replace(/[^a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ0-9]/g, '').length;
+    if (cleanLen === 0) {
+      t += (punctUnits[wi] / totalUnits) * usable;
+      continue;
+    }
+    const syllables = Math.max(1, Math.min(5, Math.ceil(cleanLen / 2.7)));
+    const wDur = (wordUnits[wi] / totalUnits) * usable;
+    const step = wDur / syllables;
+    const cutoff = isShoutWord || isLoud ? 1450 : 920;
+    const lpAlpha = Math.min(0.95, (2 * Math.PI * cutoff) / (2 * Math.PI * cutoff + sampleRate));
+
+    for (let s = 0; s < syllables; s++) {
+      const code = w.charCodeAt(Math.min(w.length - 1, s * 2));
+      const ratio = 0.89 + ((code % 9) / 8) * 0.26;
+      const f = basePitchHz * ratio * (isShoutWord ? 1.15 : isLoud ? 1.08 : 1);
+      const endMul =
+        s === syllables - 1 && w.includes('?')
+          ? 1.24
+          : s === syllables - 1 && /[.!]$/.test(w)
+          ? 0.88
+          : 1.02;
+      const f0 = f * 0.96;
+      const f1 = f * endMul;
+      const blip = Math.max(0.028, step * 0.72);
+      const startIdx = Math.max(0, Math.floor(t * sampleRate));
+      const lenIdx = Math.min(totalSamples - startIdx, Math.ceil(blip * sampleRate));
+      const atkSamples = Math.max(1, Math.floor(0.01 * sampleRate));
+      const amp = masterGain * (isShoutWord ? 1.12 : 1);
+      const useSaw = isShoutWord || isLoud;
+
+      let phase = 0;
+      let lpState = 0;
+      for (let k = 0; k < lenIdx; k++) {
+        const u = k / Math.max(1, lenIdx);
+        const freq = f0 + (f1 - f0) * u;
+        phase += freq * invSr;
+        if (phase >= 1) phase -= 1;
+        const raw = useSaw ? 2 * phase - 1 : 4 * Math.abs(phase - 0.5) - 1;
+        lpState += lpAlpha * (raw - lpState);
+        const env =
+          k < atkSamples
+            ? k / atkSamples
+            : Math.exp(-4.6 * ((k - atkSamples) / Math.max(1, lenIdx - atkSamples)));
+        out[startIdx + k] += lpState * env * amp;
+      }
+      t += step;
+    }
+    t += (punctUnits[wi] / totalUnits) * usable;
+    if (t >= safeDur - 0.04) break;
+  }
+
+  return buf;
+}
+
+/** Resolved scene audio data used for seamless playback & offline MP4 export */
+export interface ResolvedSceneAudio {
+  sceneId: string;
+  voiceBuffer: AudioBuffer | null;
+  lipEnvelope: Float32Array | null;
+  speakDurationSec: number;
+  totalDurationSec: number; // speakDurationSec + pauseAfterSec
+  isRealMic: boolean;
+}
+
+export async function resolveSceneAudio(
+  scene: Scene,
+  characters: CharacterConfig[],
+  demoMode: Episode['demoVoiceMode'],
+  sampleRate = 48000
+): Promise<ResolvedSceneAudio> {
+  if (scene.audioId) {
+    const blob = await loadAudioBlob(scene.audioId);
+    if (blob) {
+      const raw = await decodeBlobToAudioBuffer(blob);
+      const processed = await processVoiceBuffer(
+        raw,
+        scene.voiceEffects,
+        scene.audioTrimStart ?? 0,
+        scene.audioTrimEnd ?? 0
+      );
+      const lipEnvelope = computeLipSyncEnvelope(processed, 60);
+      const speakDur = Math.max(0.35, processed.duration);
+      return {
+        sceneId: scene.id,
+        voiceBuffer: processed,
+        lipEnvelope,
+        speakDurationSec: speakDur,
+        totalDurationSec: speakDur + Math.max(0, scene.pauseAfterSec),
+        isRealMic: true,
+      };
+    }
+  }
+
+  const speakDur = Math.max(0.6, scene.durationSec);
+  const char = characters.find((c) => c.id === scene.speakerId);
+  const pitchHz = char?.demoPitchHz ?? 165;
+  const voiceBuffer =
+    demoMode === 'babble'
+      ? await renderDemoBabble(scene.text, speakDur, pitchHz, sampleRate)
+      : null;
+
+  return {
+    sceneId: scene.id,
+    voiceBuffer,
+    lipEnvelope: voiceBuffer ? computeLipSyncEnvelope(voiceBuffer, 60) : null,
+    speakDurationSec: speakDur,
+    totalDurationSec: speakDur + Math.max(0, scene.pauseAfterSec),
+    isRealMic: false,
+  };
+}
+
+/** Add a source AudioBuffer into destination channel arrays with optional linear resampling */
+function mixIntoChannels(
+  dstChannels: Float32Array[],
+  dstSr: number,
+  src: AudioBuffer,
+  startSec: number,
+  gain: number
+) {
+  if (gain <= 0.0001 || src.length === 0) return;
+  const startIdx = Math.max(0, Math.floor(startSec * dstSr));
+  const dstLen = dstChannels[0].length;
+  if (startIdx >= dstLen) return;
+  const numDst = dstChannels.length;
+  const numSrc = src.numberOfChannels;
+  const ratio = src.sampleRate / dstSr;
+
+  if (Math.abs(ratio - 1) < 0.0005) {
+    const count = Math.min(src.length, dstLen - startIdx);
+    for (let c = 0; c < numDst; c++) {
+      const dst = dstChannels[c];
+      if (numDst === 1 && numSrc >= 2) {
+        const sL = src.getChannelData(0);
+        const sR = src.getChannelData(1);
+        const hg = gain * 0.5;
+        for (let i = 0; i < count; i++) dst[startIdx + i] += (sL[i] + sR[i]) * hg;
+      } else {
+        const s = src.getChannelData(Math.min(c, numSrc - 1));
+        for (let i = 0; i < count; i++) dst[startIdx + i] += s[i] * gain;
+      }
+    }
+  } else {
+    const outCount = Math.min(Math.floor((src.length - 1) / ratio), dstLen - startIdx);
+    for (let c = 0; c < numDst; c++) {
+      const dst = dstChannels[c];
+      const s = src.getChannelData(Math.min(c, numSrc - 1));
+      const s2 = numDst === 1 && numSrc >= 2 ? src.getChannelData(1) : null;
+      const g = s2 ? gain * 0.5 : gain;
+      for (let i = 0; i < outCount; i++) {
+        const pos = i * ratio;
+        const idx = pos | 0;
+        const frac = pos - idx;
+        const v1 = s[idx] + (s[idx + 1] - s[idx]) * frac;
+        const v = s2 ? v1 + (s2[idx] + (s2[idx + 1] - s2[idx]) * frac) : v1;
+        dst[startIdx + i] += v * g;
+      }
+    }
+  }
+}
+
+/** Mix entire episode (Intro + all Scenes + Voices + SFX + auto-ducked BGM + Outro) via fast direct PCM (~30 ms for 52 scenes!) */
+export async function mixFullEpisodeAudio(
+  episode: Episode,
+  resolvedScenes: ResolvedSceneAudio[],
+  introDur: number,
+  outroDur: number,
+  sampleRate = 48000,
+  channels: 1 | 2 = 2
+): Promise<AudioBuffer> {
+  const scenesDur = resolvedScenes.reduce((acc, s) => acc + s.totalDurationSec, 0);
+  const totalDur = Math.max(0.5, introDur + scenesDur + outroDur);
+  const totalSamples = Math.max(1, Math.ceil(totalDur * sampleRate));
+
+  // Pre-render ONLY the unique SFX & optional BGM loop in parallel (cached across plays!)
+  const uniqueSfx = new Set<SfxId>();
+  if (introDur > 0) {
+    uniqueSfx.add('whoosh');
+    uniqueSfx.add('pop');
+  }
+  if (outroDur > 0) uniqueSfx.add('tada');
+  for (const sc of episode.scenes) {
+    for (const cue of sc.sfx) uniqueSfx.add(cue.sfxId);
+  }
+
+  const sfxMap = new Map<SfxId, AudioBuffer>();
+  const [loopBuf] = await Promise.all([
+    episode.bgmId !== 'none' && episode.bgmVolume > 0.005
+      ? renderBgmLoop(episode.bgmId, sampleRate)
+      : Promise.resolve(null),
+    ...Array.from(uniqueSfx).map(async (id) => {
+      sfxMap.set(id, await renderSfxBuffer(id, sampleRate));
+    }),
+  ]);
+
+  const outBuf = createPcmAudioBuffer(channels, totalSamples, sampleRate);
+  const dstChannels: Float32Array[] = [];
+  for (let c = 0; c < channels; c++) dstChannels.push(outBuf.getChannelData(c));
+
+  // Intro swoosh/pop (subtle!)
+  if (introDur > 0) {
+    const wSfx = sfxMap.get('whoosh');
+    const pSfx = sfxMap.get('pop');
+    if (wSfx) mixIntoChannels(dstChannels, sampleRate, wSfx, 0.05, 0.34);
+    if (pSfx) mixIntoChannels(dstChannels, sampleRate, pSfx, 0.35, 0.36);
+  }
+
+  // Mix voices & SFX per scene + gather ducking / hard-silence windows
+  const duckWindows: Array<{ start: number; end: number }> = [];
+  const muteWindows: Array<{ start: number; end: number }> = [];
+  let cursor = introDur;
+
+  for (let i = 0; i < episode.scenes.length; i++) {
+    const scene = episode.scenes[i];
+    const res = resolvedScenes[i];
+
+    if (scene.muteBgm) {
+      muteWindows.push({ start: cursor, end: cursor + res.totalDurationSec });
+    }
+    if (res.voiceBuffer) {
+      mixIntoChannels(dstChannels, sampleRate, res.voiceBuffer, cursor, 1.0);
+      if (!scene.muteBgm) {
+        duckWindows.push({ start: cursor, end: cursor + res.speakDurationSec });
+      }
+    }
+    for (const cue of scene.sfx) {
+      const sfxBuf = sfxMap.get(cue.sfxId);
+      if (!sfxBuf) continue;
+      const offset =
+        cue.at === 'start'
+          ? 0
+          : cue.at === 'mid'
+          ? res.speakDurationSec * 0.45
+          : Math.max(0, res.speakDurationSec - 0.12);
+      mixIntoChannels(dstChannels, sampleRate, sfxBuf, cursor + offset, Math.max(0.05, Math.min(1.2, cue.volume)));
+    }
+    cursor += res.totalDurationSec;
+  }
+
+  // Outro warm chime
+  if (outroDur > 0) {
+    const tada = sfxMap.get('tada');
+    if (tada) mixIntoChannels(dstChannels, sampleRate, tada, Math.max(0, introDur + scenesDur + 0.05), 0.34);
+  }
+
+  // Background Music tiled seamlessly with smooth voice ducking & mute drops!
+  if (loopBuf && loopBuf.length > 0) {
+    const baseVol = episode.bgmVolume;
+    const duckVol = episode.bgmDucking ? baseVol * 0.42 : baseVol;
+    const loopLen = loopBuf.length;
+    const srcL = loopBuf.getChannelData(0);
+    const srcR = loopBuf.numberOfChannels >= 2 ? loopBuf.getChannelData(1) : srcL;
+
+    // Sample-accurate 64-sample block smoothed gain envelope (zero clicks, blazing fast!)
+    const block = 64;
+    const fadeStart = Math.max(0, totalDur - 0.45);
+    let curGain = baseVol;
+    let mIdx = 0;
+    let dIdx = 0;
+    const invSr = 1 / sampleRate;
+
+    for (let i = 0; i < totalSamples; i += block) {
+      const t = i * invSr;
+      while (mIdx < muteWindows.length && muteWindows[mIdx].end + 0.02 < t) mIdx++;
+      while (dIdx < duckWindows.length && duckWindows[dIdx].end + 0.04 < t) dIdx++;
+
+      let target = baseVol;
+      if (mIdx < muteWindows.length && t >= muteWindows[mIdx].start - 0.02 && t <= muteWindows[mIdx].end + 0.02) {
+        target = 0;
+      } else if (
+        episode.bgmDucking &&
+        dIdx < duckWindows.length &&
+        t >= duckWindows[dIdx].start - 0.05 &&
+        t <= duckWindows[dIdx].end + 0.04
+      ) {
+        target = duckVol;
+      }
+      if (t >= fadeStart) {
+        target *= Math.max(0, (totalDur - t) / Math.max(0.05, totalDur - fadeStart));
+      }
+
+      const end = Math.min(totalSamples, i + block);
+      const coeff = target < curGain ? 0.06 : 0.025;
+      curGain += (target - curGain) * coeff;
+
+      if (curGain > 0.0002) {
+        if (channels === 1) {
+          const d0 = dstChannels[0];
+          const hg = curGain * 0.5;
+          for (let k = i; k < end; k++) {
+            const lk = k % loopLen;
+            d0[k] += (srcL[lk] + srcR[lk]) * hg;
+          }
+        } else {
+          const d0 = dstChannels[0];
+          const d1 = dstChannels[1];
+          for (let k = i; k < end; k++) {
+            const lk = k % loopLen;
+            d0[k] += srcL[lk] * curGain;
+            d1[k] += srcR[lk] * curGain;
+          }
+        }
+      }
+    }
+  }
+
+  // Gentle soft limiter only on samples exceeding 0.96 so playback never clips harshly
+  for (let c = 0; c < channels; c++) {
+    const ch = dstChannels[c];
+    for (let i = 0; i < totalSamples; i++) {
+      const v = ch[i];
+      if (v > 0.96 || v < -0.96) {
+        ch[i] = Math.tanh(v);
+      }
+    }
+  }
+
+  return outBuf;
+}
+
+/** Encode AudioBuffer into a downloadable 16-bit PCM WAV Blob */
+export function audioBufferToWavBlob(buffer: AudioBuffer): Blob {
+  const numChannels = buffer.numberOfChannels;
+  const sampleRate = buffer.sampleRate;
+  const length = buffer.length;
+  const bytesPerSample = 2;
+  const blockAlign = numChannels * bytesPerSample;
+  const dataSize = length * blockAlign;
+  const ab = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(ab);
+
+  const writeStr = (off: number, str: string) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+  };
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, dataSize, true);
+
+  let offset = 44;
+  const channels: Float32Array[] = [];
+  for (let c = 0; c < numChannels; c++) channels.push(buffer.getChannelData(c));
+
+  for (let i = 0; i < length; i++) {
+    for (let c = 0; c < numChannels; c++) {
+      const s = Math.max(-1, Math.min(1, channels[c][i]));
+      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      offset += 2;
+    }
+  }
+  return new Blob([ab], { type: 'audio/wav' });
+}
