@@ -5920,21 +5920,36 @@ export function renderSceneFrame(
   // 7. Subtitles
   drawSubtitles(ctx, scene, speaker, subtitleStyle, w, h, aspect, sceneTime, speakDuration);
 
-  // 8. Subtle corner watermark (scaled cleanly for 720p & 1080p)
+  // 8. Subtle corner watermark — real transparent ODLOTek logo (scaled cleanly for 720p & 1080p, text fallback before preload)
   ctx.save();
   const wmScale = Math.min(w, h) / 720;
-  ctx.globalAlpha = 0.26;
-  const wmSize = Math.round(Math.min(w, h) * 0.028);
-  ctx.font = `800 ${wmSize}px "Shantell Sans", sans-serif`;
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'alphabetic';
-  ctx.strokeStyle = '#0e1014';
-  ctx.lineWidth = 4 * wmScale;
-  const wmX = w - 22 * wmScale;
-  const wmY = aspect === '9:16' ? h - 22 * wmScale : 42 * wmScale;
-  ctx.strokeText('ODLOTek', wmX, wmY);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText('ODLOTek', wmX, wmY);
+  const wmLogo = getCachedImage('logo');
+  if (wmLogo && wmLogo.width > 0 && wmLogo.height > 0) {
+    const wmH = (aspect === '9:16' ? 50 : 54) * wmScale;
+    const wmW = (wmLogo.width / wmLogo.height) * wmH;
+    const wmX = w - wmW - (aspect === '9:16' ? 18 : 20) * wmScale;
+    const wmY = aspect === '9:16' ? h - wmH - 16 * wmScale : 14 * wmScale;
+    ctx.globalAlpha = 0.5;
+    if (!fastMode) {
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+      ctx.shadowBlur = 8 * wmScale;
+      ctx.shadowOffsetY = 2 * wmScale;
+    }
+    ctx.drawImage(wmLogo, wmX, wmY, wmW, wmH);
+  } else {
+    ctx.globalAlpha = 0.26;
+    const wmSize = Math.round(Math.min(w, h) * 0.028);
+    ctx.font = `800 ${wmSize}px "Shantell Sans", sans-serif`;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'alphabetic';
+    ctx.strokeStyle = '#0e1014';
+    ctx.lineWidth = 4 * wmScale;
+    const wmX = w - 22 * wmScale;
+    const wmY = aspect === '9:16' ? h - 22 * wmScale : 42 * wmScale;
+    ctx.strokeText('ODLOTek', wmX, wmY);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('ODLOTek', wmX, wmY);
+  }
   ctx.restore();
 }
 

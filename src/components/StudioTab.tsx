@@ -787,6 +787,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
     let alive = true;
     const draw = async () => {
+      await preloadStaticImage('logo', '/branding/odlotek-logo.png');
       if (selectedScene.customBgImageId) await preloadCustomImage(selectedScene.customBgImageId);
       if (selectedScene.prop?.customImageId) await preloadCustomImage(selectedScene.prop.customImageId);
       if (!alive) return;

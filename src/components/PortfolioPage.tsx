@@ -16,6 +16,7 @@ import {
   Youtube,
 } from 'lucide-react';
 import { DEFAULT_CHARACTERS, DEFAULT_EPISODES } from '../data/presets';
+import { preloadStaticImage } from '../lib/audioStore';
 import { drawCharacter } from '../lib/drawCharacter';
 import { renderSceneFrame } from '../lib/drawScene';
 import { CharacterPreview } from './CharacterPreview';
@@ -218,10 +219,23 @@ function EpisodeStill({ episode, sceneId }: { episode: Episode; sceneId: string 
         { previewCache: false, fastMode: false }
       );
     };
+    let alive = true;
     draw();
+    preloadStaticImage('logo', '/branding/odlotek-logo.png')
+      .then(() => {
+        if (alive) draw();
+      })
+      .catch(() => {});
     if (document.fonts?.ready) {
-      document.fonts.ready.then(draw).catch(() => {});
+      document.fonts.ready
+        .then(() => {
+          if (alive) draw();
+        })
+        .catch(() => {});
     }
+    return () => {
+      alive = false;
+    };
   }, [scene]);
 
   return (
