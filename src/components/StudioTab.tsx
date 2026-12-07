@@ -23,6 +23,7 @@ import {
   Radio,
   Redo2,
   RotateCcw,
+  Scissors,
   Settings2,
   SkipBack,
   SkipForward,
@@ -52,11 +53,18 @@ import {
   VOICE_PRESETS,
 } from '../data/presets';
 import {
+  AUTO_TRIM_REC_STORAGE_KEY,
+  RAW_MIC_STORAGE_KEY,
   audioBufferToWavBlob,
+  clearVoiceProcessingCache,
   computeTextLipSync,
   computeWaveformBars,
   decodeBlobToAudioBuffer,
+  detectSpeechBounds,
   getAudioContext,
+  getEffectiveSpeakDuration,
+  getStudioMicConstraints,
+  getStudioRecorderConfig,
   mixFullEpisodeAudio,
   previewSfx,
   processVoiceBuffer,
@@ -193,6 +201,7 @@ function buildEpisodeAudioKey(ep: Episode, characters: CharacterConfig[], sample
         s.muteBgm ? 1 : 0,
         s.text.length,
         s.text,
+        fx.presetId,
         fx.pitchSemitones,
         fx.speed,
         fx.filterMode,
@@ -200,6 +209,9 @@ function buildEpisodeAudioKey(ep: Episode, characters: CharacterConfig[], sample
         fx.noiseGate ? 1 : 0,
         fx.compressor ? 1 : 0,
         fx.normalize ? 1 : 0,
+        fx.studioEnhance === false ? 0 : 1,
+        fx.deEsser === false ? 0 : 1,
+        fx.subLayer ? 1 : 0,
         fx.echoAmount,
         fx.reverbAmount,
         fx.subLayer ? 1 : 0,
@@ -249,6 +261,12 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const playheadRef = useRef(0);
   const totalPlayDurRef = useRef(0);
   const playbackEpochRef = useRef(0);
+  /** Tracks exact playing scene synchronously (even inside fullscreen or mid-transition) so Pause never jumps back! */
+  const currentPlaySceneIdRef = useRef<string | null>(null);
+  /** When true, idle effects preserve exact paused/scrubbed playhead timestamp instead of snapping to scene start */
+  const preservePlayheadRef = useRef(false);
+  /** Exact paused/scrubbed local frame time inside the current scene */
+  const pausedLocalTimeRef = useRef<number | null>(null);
   const playheadLineRef = useRef<HTMLDivElement | null>(null);
   const desktopTimelinePlayheadRef = useRef<HTMLDivElement | null>(null);
   const timelineLayoutRef = useRef<TimelineLayout | null>(null);
@@ -285,7 +303,24 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
   // Free previous episode's large AudioBuffer & GPU background bitmaps on episode switch (crucial on 3 GB RAM devices!)
   useEffect(() => {
+    playbackEpochRef.current += 1;
+    cancelAnimationFrame(rafRef.current);
+    if (audioSrcRef.current) {
+      try {
+        audioSrcRef.current.stop();
+        audioSrcRef.current.disconnect();
+      } catch {}
+      audioSrcRef.current = null;
+    }
+    setIsPlaying(false);
+    setLoadingAudio(false);
+    setActivePlaySceneId(null);
+    currentPlaySceneIdRef.current = null;
+    preservePlayheadRef.current = false;
+    pausedLocalTimeRef.current = null;
+    playheadRef.current = 0;
     audioMixCacheRef.current = null;
+    clearVoiceProcessingCache();
     clearBackgroundCache();
     undoStackRef.current = [];
     redoStackRef.current = [];
@@ -297,6 +332,23 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const [isRecording, setIsRecording] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [useCountdown, setUseCountdown] = useState(false);
+  const [rawMicMode, setRawMicMode] = useState<boolean>(() => {
+    try {
+      const v = localStorage.getItem(RAW_MIC_STORAGE_KEY);
+      return v === null ? true : v === '1';
+    } catch {
+      return true;
+    }
+  });
+  const [autoTrimRec, setAutoTrimRec] = useState<boolean>(() => {
+    try {
+      const v = localStorage.getItem(AUTO_TRIM_REC_STORAGE_KEY);
+      return v === null ? true : v === '1';
+    } catch {
+      return true;
+    }
+  });
+  const [batchTrimming, setBatchTrimming] = useState(false);
   const [recSeconds, setRecSeconds] = useState(0);
   const [micLevel, setMicLevel] = useState(0);
   const [micError, setMicError] = useState<string | null>(null);
@@ -354,8 +406,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const estTimeline = useMemo(() => {
     let cursor = introDur;
     const segments = episode.scenes.map((sc) => {
-      const speak = sc.audioId && sc.audioDurationSec ? sc.audioDurationSec : sc.durationSec;
-      const dur = Math.max(0.4, speak) + Math.max(0, sc.pauseAfterSec);
+      const speak = getEffectiveSpeakDuration(sc);
+      const dur = Math.max(0.35, speak) + Math.max(0, sc.pauseAfterSec);
       const seg = { id: sc.id, start: cursor, dur, speak };
       cursor += dur;
       return seg;
@@ -441,25 +493,90 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   };
 
   // Direct DOM updater for playhead & timer labels (zero React re-renders inside 30/60fps RAF loop!)
-  const syncPlayheadDom = useCallback((sec: number, total: number, updateText = true) => {
-    playheadRef.current = sec;
-    const pct = total > 0 ? Math.max(0, Math.min(100, (sec / total) * 100)) : 0;
-    if (playheadLineRef.current) {
-      playheadLineRef.current.style.left = `${pct.toFixed(3)}%`;
-    }
-    if (desktopTimelinePlayheadRef.current && timelineLayoutRef.current) {
-      const px = timelineLayoutRef.current.secToPx(sec);
-      desktopTimelinePlayheadRef.current.style.left = `${px.toFixed(1)}px`;
-    }
-    if (fsProgressFillRef.current) {
-      fsProgressFillRef.current.style.width = `${pct.toFixed(3)}%`;
-    }
-    if (updateText) {
-      const formatted = formatTime(sec);
-      if (inlineTimeRef.current) inlineTimeRef.current.textContent = formatted;
-      if (fsTimeRef.current) fsTimeRef.current.textContent = formatted;
-    }
+  const syncPlayheadDom = useCallback(
+    (sec: number, total: number, updateText = true, timelineSecOverride?: number) => {
+      const displaySec = typeof timelineSecOverride === 'number' ? timelineSecOverride : sec;
+      playheadRef.current = displaySec;
+      const pct = total > 0 ? Math.max(0, Math.min(100, (sec / total) * 100)) : 0;
+      if (playheadLineRef.current) {
+        const linePct =
+          typeof timelineSecOverride === 'number' && estTimeline.total > 0
+            ? Math.max(0, Math.min(100, (timelineSecOverride / estTimeline.total) * 100))
+            : pct;
+        playheadLineRef.current.style.left = `${linePct.toFixed(3)}%`;
+      }
+      if (desktopTimelinePlayheadRef.current && timelineLayoutRef.current) {
+        const px = timelineLayoutRef.current.secToPx(displaySec);
+        desktopTimelinePlayheadRef.current.style.left = `${px.toFixed(1)}px`;
+      }
+      if (fsProgressFillRef.current) {
+        fsProgressFillRef.current.style.width = `${pct.toFixed(3)}%`;
+      }
+      if (updateText) {
+        const formatted = formatTime(displaySec);
+        if (inlineTimeRef.current) inlineTimeRef.current.textContent = formatted;
+        if (fsTimeRef.current) fsTimeRef.current.textContent = formatted;
+      }
+    },
+    [estTimeline.total]
+  );
+
+  /** Explicitly select a scene (from list, timeline clip, or arrows) and snap the playhead cleanly to its start */
+  const selectSceneAndSnap = useCallback((sceneId: string) => {
+    preservePlayheadRef.current = false;
+    pausedLocalTimeRef.current = null;
+    setSelectedSceneId(sceneId);
   }, []);
+
+  /** Render exact frame at any episode timestamp while paused / scrubbing (Premiere-style live scrub!) */
+  const drawFrameAtEpisodeSec = useCallback(
+    (targetSec: number) => {
+      const canvas = stageCanvasRef.current;
+      if (!canvas) return;
+      const isLite = liteModeRef.current;
+      const resPreset: CanvasResolutionPreset = isLite ? (isFullscreenRef.current ? '540p' : '360p') : '720p';
+      const { w, h } = getCanvasSize(episode.aspectRatio, resPreset);
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      const c2d = canvas.getContext('2d');
+      if (!c2d) return;
+
+      const t = Math.max(0, Math.min(estTimeline.total, targetSec));
+      if (introDur > 0 && t < introDur) {
+        renderIntroCard(c2d, episode, t);
+        return;
+      }
+      const seg = estTimeline.segments.find((s) => t >= s.start && t < s.start + s.dur);
+      if (seg) {
+        const sc = episode.scenes.find((s) => s.id === seg.id);
+        if (sc) {
+          const localT = Math.max(0, t - seg.start);
+          pausedLocalTimeRef.current = localT;
+          renderSceneFrame(
+            c2d,
+            sc,
+            characters,
+            episode.aspectRatio,
+            episode.subtitleStyle,
+            false,
+            localT,
+            seg.speak,
+            0,
+            false,
+            { previewCache: true, fastMode: isLite }
+          );
+          return;
+        }
+      }
+      if (outroDur > 0 && t >= estTimeline.total - outroDur) {
+        const mainChar = characters.find((c) => c.id === 'odlotek') ?? characters[0];
+        renderOutroCard(c2d, episode, mainChar, Math.max(0, t - (estTimeline.total - outroDur)));
+      }
+    },
+    [episode, characters, estTimeline, introDur, outroDur]
+  );
 
   const handleTimelineLayoutChange = useCallback((layout: TimelineLayout) => {
     timelineLayoutRef.current = layout;
@@ -569,34 +686,70 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     else enterFullscreen();
   }, [enterFullscreen, exitFullscreen]);
 
-  // ---- STOP PLAYBACK CLEANLY ----
-  const stopPlayback = useCallback((resetHead = false) => {
-    playbackEpochRef.current += 1;
-    cancelAnimationFrame(rafRef.current);
-    if (audioSrcRef.current) {
-      try {
-        audioSrcRef.current.stop();
-        audioSrcRef.current.disconnect();
-      } catch {}
-      audioSrcRef.current = null;
-    }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {}
-    }
-    if (resetHead) {
-      syncPlayheadDom(0, totalPlayDurRef.current || estTimeline.total, true);
-    }
-    setIsPlaying(false);
-    setActivePlaySceneId(null);
-    if (isFullscreenRef.current) setFsHudVisible(true);
-  }, [syncPlayheadDom, estTimeline.total]);
+  // ---- STOP / PAUSE PLAYBACK CLEANLY (stays locked at the exact paused scene & timestamp!) ----
+  const stopPlayback = useCallback(
+    (resetHead = false) => {
+      playbackEpochRef.current += 1;
+      cancelAnimationFrame(rafRef.current);
+      if (audioSrcRef.current) {
+        try {
+          audioSrcRef.current.stop();
+          audioSrcRef.current.disconnect();
+        } catch {}
+        audioSrcRef.current = null;
+      }
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {}
+      }
+      setLoadingAudio(false);
+      setTestingVoice(false);
+
+      if (resetHead) {
+        preservePlayheadRef.current = false;
+        pausedLocalTimeRef.current = null;
+        currentPlaySceneIdRef.current = null;
+        syncPlayheadDom(0, estTimeline.total, true);
+      } else {
+        // Keep exact playhead timestamp & sync selected scene so Pause NEVER jumps back to the last edited clip!
+        const pausedSec = Math.max(0, Math.min(estTimeline.total, playheadRef.current));
+        preservePlayheadRef.current = true;
+        const liveId = currentPlaySceneIdRef.current;
+        if (liveId && !liveId.startsWith('__') && episode.scenes.some((s) => s.id === liveId)) {
+          setSelectedSceneId(liveId);
+        } else {
+          const hit = estTimeline.segments.find(
+            (seg) => pausedSec >= seg.start && pausedSec < seg.start + seg.dur
+          );
+          if (hit) setSelectedSceneId(hit.id);
+        }
+        syncPlayheadDom(pausedSec, estTimeline.total, true);
+      }
+      setIsPlaying(false);
+      setActivePlaySceneId(null);
+      if (isFullscreenRef.current) setFsHudVisible(true);
+    },
+    [syncPlayheadDom, estTimeline, episode.scenes]
+  );
 
   // Stop recording & playback + release offscreen GPU & audio RAM caches on unmount
   useEffect(() => {
     return () => {
-      stopPlayback();
+      playbackEpochRef.current += 1;
+      cancelAnimationFrame(rafRef.current);
+      if (audioSrcRef.current) {
+        try {
+          audioSrcRef.current.stop();
+          audioSrcRef.current.disconnect();
+        } catch {}
+        audioSrcRef.current = null;
+      }
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {}
+      }
       audioMixCacheRef.current = null;
       clearBackgroundCache();
       if (countdownRef.current) clearInterval(countdownRef.current);
@@ -607,7 +760,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         recRef.current.stream.getTracks().forEach((t) => t.stop());
       }
     };
-  }, [stopPlayback]);
+  }, []);
 
   // Draw static / idle preview frame when not playing (Lekki mode: 360p inline / 540p fullscreen; HD: 720p)
   useEffect(() => {
@@ -624,18 +777,36 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const segStart = estTimeline.segments[selectedSceneIndex]?.start ?? 0;
-    syncPlayheadDom(segStart, estTimeline.total, true);
+    const seg = estTimeline.segments[selectedSceneIndex];
+    const segStart = seg?.start ?? 0;
+    const keepExact = preservePlayheadRef.current;
+    const targetSec = keepExact
+      ? Math.max(0, Math.min(estTimeline.total, playheadRef.current))
+      : segStart;
+    syncPlayheadDom(targetSec, estTimeline.total, true);
 
     let alive = true;
     const draw = async () => {
       if (selectedScene.customBgImageId) await preloadCustomImage(selectedScene.customBgImageId);
       if (selectedScene.prop?.customImageId) await preloadCustomImage(selectedScene.prop.customImageId);
       if (!alive) return;
-      const speakDur =
-        selectedScene.audioId && selectedScene.audioDurationSec
-          ? selectedScene.audioDurationSec
-          : selectedScene.durationSec;
+
+      // If paused inside Intro or Outro card, keep displaying that exact card frame!
+      if (keepExact && introDur > 0 && targetSec < introDur) {
+        renderIntroCard(ctx, episode, targetSec);
+        return;
+      }
+      if (keepExact && outroDur > 0 && targetSec >= estTimeline.total - outroDur) {
+        const mainChar = characters.find((c) => c.id === 'odlotek') ?? characters[0];
+        renderOutroCard(ctx, episode, mainChar, Math.max(0, targetSec - (estTimeline.total - outroDur)));
+        return;
+      }
+
+      const speakDur = seg?.speak ?? getEffectiveSpeakDuration(selectedScene);
+      const localT =
+        keepExact && pausedLocalTimeRef.current !== null
+          ? Math.max(0, Math.min(seg?.dur ?? speakDur, pausedLocalTimeRef.current))
+          : 0.25;
       renderSceneFrame(
         ctx,
         selectedScene,
@@ -643,7 +814,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         episode.aspectRatio,
         episode.subtitleStyle,
         false,
-        0.25,
+        localT,
         speakDur,
         0,
         false,
@@ -652,7 +823,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     };
     draw();
     return () => { alive = false; };
-  }, [isPlaying, isFullscreen, liteMode, selectedScene, selectedSceneIndex, characters, episode.aspectRatio, episode.subtitleStyle, estTimeline, syncPlayheadDom]);
+  }, [isPlaying, isFullscreen, liteMode, selectedScene, selectedSceneIndex, characters, episode, introDur, outroDur, estTimeline, syncPlayheadDom]);
 
   // ---- PLAY FULL EPISODE OR CURRENT SCENE (low-RAM 22kHz mono preview in Lekki mode, instant cache, zero per-frame React renders!) ----
   const startPlayback = useCallback(
@@ -738,6 +909,10 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         totalPlayDurRef.current = totalDur;
 
         // Compute optional start offset (exact timestamp or specific scene)
+        const sceneBaseOffsetSec =
+          mode === 'scene' && selectedScene
+            ? estTimeline.segments.find((sg) => sg.id === selectedScene.id)?.start ?? 0
+            : 0;
         let offsetSec = 0;
         if (mode === 'episode' && typeof startAtSec === 'number' && Number.isFinite(startAtSec)) {
           offsetSec = Math.max(0, Math.min(Math.max(0, totalDur - 0.05), startAtSec));
@@ -752,6 +927,26 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           }
         }
 
+        // Track exact current playing scene synchronously BEFORE first RAF frame (fixes rapid Pause right after Play!)
+        if (mode === 'scene' && selectedScene) {
+          currentPlaySceneIdRef.current = selectedScene.id;
+        } else if (iDur > 0 && offsetSec < iDur) {
+          currentPlaySceneIdRef.current = '__intro__';
+        } else {
+          let cur = iDur;
+          let found: string | null = null;
+          for (let i = 0; i < targetEpisode.scenes.length; i++) {
+            if (offsetSec < cur + meta[i].totalDurationSec) {
+              found = targetEpisode.scenes[i].id;
+              pausedLocalTimeRef.current = Math.max(0, offsetSec - cur);
+              break;
+            }
+            cur += meta[i].totalDurationSec;
+          }
+          currentPlaySceneIdRef.current = found ?? '__outro__';
+        }
+        preservePlayheadRef.current = true;
+
         // Re-ensure AudioContext is unlocked right before starting buffer (mobile Chrome can re-suspend after async work!)
         if (ctx.state === 'suspended') {
           await ctx.resume().catch(() => {});
@@ -764,10 +959,15 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         setTotalPlayDur(totalDur);
         setIsPlaying(true);
         setLoadingAudio(false);
-        syncPlayheadDom(offsetSec, totalDur, true);
+        syncPlayheadDom(
+          offsetSec,
+          totalDur,
+          true,
+          mode === 'scene' ? sceneBaseOffsetSec + offsetSec : undefined
+        );
 
         const startedAtCtx = ctx.currentTime - offsetSec;
-        const startedAtWallMs = performance.now() - offsetSec * 1000;
+        let startedAtWallMs = performance.now() - offsetSec * 1000;
         let lastCtxTime = ctx.currentTime;
         let lastCtxMovedMs = performance.now();
         let lastResumeAttemptMs = 0;
@@ -801,31 +1001,44 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         const tick = (nowMs: number) => {
           if (playbackEpochRef.current !== epoch) return;
 
-          // Hybrid AudioContext + monotonic wall-clock timer: prevents random freezes between scenes if mobile Chrome stalls AudioContext!
+          // Hybrid AudioContext + monotonic wall-clock timer: prevents freezes if mobile Chrome stalls AudioContext,
+          // AND re-anchors wall clock whenever AudioContext runs normally so tab-switches never drift!
           const curCtx = ctx.currentTime;
+          const ctxElapsed = curCtx - startedAtCtx;
           if (Math.abs(curCtx - lastCtxTime) > 0.0005) {
             lastCtxTime = curCtx;
             lastCtxMovedMs = nowMs;
+            startedAtWallMs = nowMs - ctxElapsed * 1000;
           } else if (nowMs - lastCtxMovedMs > 260 && nowMs - lastResumeAttemptMs > 800) {
             lastResumeAttemptMs = nowMs;
             if (ctx.state !== 'running') ctx.resume().catch(() => {});
           }
-          const ctxElapsed = curCtx - startedAtCtx;
           const wallElapsed = (nowMs - startedAtWallMs) / 1000;
-          const t = nowMs - lastCtxMovedMs > 300 ? wallElapsed : ctxElapsed;
+          const t = Math.max(0, nowMs - lastCtxMovedMs > 300 ? wallElapsed : ctxElapsed);
 
           if (t >= totalDur) {
-            if (lastReportedSceneId && !lastReportedSceneId.startsWith('__')) {
-              setSelectedSceneId(lastReportedSceneId);
+            if (mode === 'scene' && selectedScene) {
+              // Single-scene preview finished → return cleanly to the start of THIS scene (not 0:00!)
+              preservePlayheadRef.current = false;
+              pausedLocalTimeRef.current = null;
+              syncPlayheadDom(sceneBaseOffsetSec, estTimeline.total, true);
+              stopPlayback(false);
+            } else {
+              // Full episode finished → stop cleanly at 0:00 ready to replay
+              stopPlayback(true);
             }
-            stopPlayback(true);
             return;
           }
 
           const shouldUpdateText = nowMs - lastTextMs >= 100;
           if (shouldUpdateText) lastTextMs = nowMs;
           if (!isScrubbingRef.current) {
-            syncPlayheadDom(t, totalDur, shouldUpdateText);
+            syncPlayheadDom(
+              t,
+              totalDur,
+              shouldUpdateText,
+              mode === 'scene' ? sceneBaseOffsetSec + t : undefined
+            );
           }
 
           const isLiteNow = liteModeRef.current;
@@ -850,6 +1063,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               if (c2d) {
                 try {
                   if (iDur > 0 && t < iDur) {
+                    currentPlaySceneIdRef.current = '__intro__';
+                    pausedLocalTimeRef.current = t;
                     if (lastReportedSceneId !== '__intro__') {
                       lastReportedSceneId = '__intro__';
                       startTransition(() => setActivePlaySceneId('__intro__'));
@@ -863,6 +1078,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                       const res = meta[i];
                       if (t < cursor + res.totalDurationSec || (i === targetEpisode.scenes.length - 1 && oDur <= 0)) {
                         const localT = Math.max(0, t - cursor);
+                        currentPlaySceneIdRef.current = sc.id;
+                        pausedLocalTimeRef.current = localT;
                         if (lastReportedSceneId !== sc.id) {
                           lastReportedSceneId = sc.id;
                           const nextId = sc.id;
@@ -904,6 +1121,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                       cursor += res.totalDurationSec;
                     }
                     if (!drewScene) {
+                      currentPlaySceneIdRef.current = '__outro__';
+                      pausedLocalTimeRef.current = Math.max(0, t - cursor);
                       if (lastReportedSceneId !== '__outro__') {
                         lastReportedSceneId = '__outro__';
                         startTransition(() => setActivePlaySceneId('__outro__'));
@@ -926,21 +1145,38 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         setIsPlaying(false);
       }
     },
-    [episode, characters, selectedScene, stopPlayback, syncPlayheadDom]
+    [episode, characters, selectedScene, estTimeline, stopPlayback, syncPlayheadDom]
   );
 
-  // Seek / scrub helper used in Fullscreen player bar (previewOnly=true during active drag!)
+  /** Resume cleanly from the exact paused/scrubbed playhead timestamp (restarts from 0:00 if at the end!) */
+  const resumeOrPlayEpisode = useCallback(() => {
+    const refDur = totalPlayDurRef.current > 0 ? totalPlayDurRef.current : estTimeline.total;
+    const cur = playheadRef.current;
+    const atEnd = refDur > 0.3 && cur >= refDur - 0.15;
+    if (atEnd || cur <= 0.04) {
+      startPlayback('episode', undefined, 0);
+    } else {
+      startPlayback('episode', undefined, cur);
+    }
+  }, [estTimeline.total, startPlayback]);
+
+  // Seek / scrub helper used in Fullscreen player bar (live frame preview while dragging!)
   const isScrubbingRef = useRef(false);
   const handleFullscreenSeek = useCallback(
     (clientX: number, barEl: HTMLElement, commit: boolean) => {
       const rect = barEl.getBoundingClientRect();
       if (rect.width <= 0) return;
       const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-      const refDur = isPlaying && totalPlayDurRef.current > 0 ? totalPlayDurRef.current : estTimeline.total;
+      const refDur = isPlaying && playMode === 'episode' && totalPlayDurRef.current > 0 ? totalPlayDurRef.current : estTimeline.total;
       const targetSec = ratio * refDur;
+      isScrubbingRef.current = !commit;
+      preservePlayheadRef.current = true;
       syncPlayheadDom(targetSec, refDur, true);
       bumpFsHud(true);
 
+      if (!isPlaying) {
+        drawFrameAtEpisodeSec(targetSec);
+      }
       if (!commit) return;
       if (isPlaying) {
         startPlayback('episode', undefined, targetSec);
@@ -951,15 +1187,19 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         if (hit) setSelectedSceneId(hit.id);
       }
     },
-    [isPlaying, estTimeline, introDur, episode.scenes, syncPlayheadDom, bumpFsHud, startPlayback]
+    [isPlaying, playMode, estTimeline, introDur, episode.scenes, syncPlayheadDom, bumpFsHud, drawFrameAtEpisodeSec, startPlayback]
   );
 
   const scrubToSec = useCallback(
     (targetSec: number, commit: boolean) => {
-      const refDur = isPlaying && totalPlayDurRef.current > 0 ? totalPlayDurRef.current : estTimeline.total;
+      const refDur = isPlaying && playMode === 'episode' && totalPlayDurRef.current > 0 ? totalPlayDurRef.current : estTimeline.total;
       const clamped = Math.max(0, Math.min(refDur, targetSec));
       isScrubbingRef.current = !commit;
+      preservePlayheadRef.current = true;
       syncPlayheadDom(clamped, refDur, true);
+      if (!isPlaying) {
+        drawFrameAtEpisodeSec(clamped);
+      }
       if (!commit) return;
       if (isPlaying) {
         startPlayback('episode', undefined, clamped);
@@ -970,12 +1210,12 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         if (hit) setSelectedSceneId(hit.id);
       }
     },
-    [isPlaying, estTimeline, introDur, episode.scenes, syncPlayheadDom, startPlayback]
+    [isPlaying, playMode, estTimeline, introDur, episode.scenes, syncPlayheadDom, drawFrameAtEpisodeSec, startPlayback]
   );
 
-  // Snap playhead needle cleanly to clicked scene when paused
+  // Snap playhead needle cleanly ONLY when explicitly selecting a scene (never overwrite paused/scrubbed timestamp!)
   useEffect(() => {
-    if (isPlaying) return;
+    if (isPlaying || preservePlayheadRef.current) return;
     const seg = estTimeline.segments.find((s) => s.id === selectedSceneId);
     if (seg) {
       syncPlayheadDom(seg.start, estTimeline.total, true);
@@ -1029,7 +1269,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       } else if (e.code === 'Space' && !mod && !e.altKey) {
         e.preventDefault();
         if (isPlaying) stopPlayback(false);
-        else startPlayback('episode', selectedScene?.id);
+        else resumeOrPlayEpisode();
       } else if (e.code === 'KeyF' && !mod && !e.altKey) {
         e.preventDefault();
         toggleFullscreen();
@@ -1056,7 +1296,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       } else if (e.code === 'ArrowLeft' && !mod && !e.altKey && selectedSceneIndex > 0) {
         e.preventDefault();
         const prev = episode.scenes[selectedSceneIndex - 1].id;
-        setSelectedSceneId(prev);
+        selectSceneAndSnap(prev);
         if (isPlaying) startPlayback('episode', prev);
         if (isFullscreenRef.current) bumpFsHud(true);
       } else if (
@@ -1068,7 +1308,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       ) {
         e.preventDefault();
         const next = episode.scenes[selectedSceneIndex + 1].id;
-        setSelectedSceneId(next);
+        selectSceneAndSnap(next);
         if (isPlaying) startPlayback('episode', next);
         if (isFullscreenRef.current) bumpFsHud(true);
       }
@@ -1079,6 +1319,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     isPlaying,
     stopPlayback,
     startPlayback,
+    resumeOrPlayEpisode,
+    selectSceneAndSnap,
     exportOpen,
     teleprompterOpen,
     shortcutsOpen,
@@ -1097,29 +1339,21 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     setMicError(null);
     stopPlayback();
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: false,
-        },
-      });
+      const stream = await navigator.mediaDevices.getUserMedia(getStudioMicConstraints(rawMicMode));
       const ctx = getAudioContext();
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
       source.connect(analyser);
 
-      const mime =
-        ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((m) =>
-          MediaRecorder.isTypeSupported(m)
-        ) || '';
-      const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      const { mime, options } = getStudioRecorderConfig();
+      const recorder = new MediaRecorder(stream, options);
       const chunks: Blob[] = [];
       recorder.ondataavailable = (ev) => {
         if (ev.data.size > 0) chunks.push(ev.data);
       };
 
+      const doAutoTrim = autoTrimRec;
       recorder.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
         const blob = new Blob(chunks, { type: mime || 'audio/webm' });
@@ -1130,13 +1364,17 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           await saveAudioBlob(audioId, blob);
           onAudioSaved?.(audioId, blob);
           const bars = computeWaveformBars(decoded, 44);
+          const bounds = doAutoTrim ? detectSpeechBounds(decoded) : { trimStart: 0, trimEnd: 0, savedSec: 0 };
           updateScene(sceneId, {
             audioId,
             audioDurationSec: Number(decoded.duration.toFixed(2)),
-            audioTrimStart: 0,
-            audioTrimEnd: 0,
+            audioTrimStart: bounds.trimStart,
+            audioTrimEnd: bounds.trimEnd,
             audioWaveform: bars,
           });
+          if (bounds.savedSec >= 0.14) {
+            showUndoToast(`✂️ Auto-trim przyciął ${bounds.savedSec.toFixed(2)}s ciszy`);
+          }
         } catch (err) {
           console.error(err);
           setMicError('Nie udało się odczytać nagrania. Spróbuj nagrać ponownie.');
@@ -1232,6 +1470,117 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       setMicError('Nieobsługiwany plik audio. Użyj WAV, MP3, OGG lub M4A.');
     }
     e.target.value = '';
+  };
+
+  const handleAutoTrimCurrentScene = async () => {
+    if (!selectedScene?.audioId) return;
+    try {
+      const blob = await loadAudioBlob(selectedScene.audioId);
+      if (!blob) return;
+      const decoded = await decodeBlobToAudioBuffer(blob);
+      const bounds = detectSpeechBounds(decoded);
+      if (bounds.savedSec < 0.14) {
+        showUndoToast('✓ Ta scena jest już ciasno przycięta');
+        return;
+      }
+      updateScene(selectedScene.id, {
+        audioTrimStart: bounds.trimStart,
+        audioTrimEnd: bounds.trimEnd,
+      });
+      showUndoToast(`✂️ Przycięto ${bounds.savedSec.toFixed(2)}s ciszy (Ctrl+Z cofa)`);
+    } catch {
+      setMicError('Nie udało się przeanalizować nagrania.');
+    }
+  };
+
+  const handleAutoTrimAllScenes = async () => {
+    const recScenes = episode.scenes.filter((s) => Boolean(s.audioId));
+    if (recScenes.length === 0 || batchTrimming) return;
+    stopPlayback(false);
+    setBatchTrimming(true);
+    try {
+      let trimmedCount = 0;
+      let totalSaved = 0;
+      const patches = new Map<string, { audioTrimStart: number; audioTrimEnd: number }>();
+
+      for (let i = 0; i < recScenes.length; i += 4) {
+        const chunk = recScenes.slice(i, i + 4);
+        await Promise.all(
+          chunk.map(async (sc) => {
+            if (!sc.audioId) return;
+            const blob = await loadAudioBlob(sc.audioId);
+            if (!blob) return;
+            const decoded = await decodeBlobToAudioBuffer(blob);
+            const b = detectSpeechBounds(decoded);
+            if (b.savedSec >= 0.14) {
+              patches.set(sc.id, { audioTrimStart: b.trimStart, audioTrimEnd: b.trimEnd });
+              trimmedCount += 1;
+              totalSaved += b.savedSec;
+            }
+          })
+        );
+        await new Promise<void>((r) => window.setTimeout(r, 0));
+      }
+
+      if (trimmedCount === 0) {
+        showUndoToast('✓ Wszystkie nagrania są już ciasno przycięte!');
+      } else {
+        pushUndoSnapshot();
+        onUpdateEpisode({
+          ...episode,
+          updatedAt: Date.now(),
+          scenes: episode.scenes.map((s) => {
+            const p = patches.get(s.id);
+            return p ? { ...s, ...p } : s;
+          }),
+        });
+        audioMixCacheRef.current = null;
+        showUndoToast(`✂️ Przycięto ${trimmedCount} scen (−${totalSaved.toFixed(1)}s ciszy! Ctrl+Z cofa)`);
+      }
+    } catch (err) {
+      console.error(err);
+      setMicError('Błąd podczas auto-przycinania odcinka.');
+    } finally {
+      setBatchTrimming(false);
+    }
+  };
+
+  const handleApplyStudioMasteringToEpisode = (mode: 'studio_pro' | 'current') => {
+    if (!selectedScene) return;
+    stopPlayback(false);
+    pushUndoSnapshot();
+    const srcFx = selectedScene.voiceEffects;
+    onUpdateEpisode({
+      ...episode,
+      updatedAt: Date.now(),
+      scenes: episode.scenes.map((s) => {
+        // Preserve each scene's custom pitch/speed/special filter (e.g. Koleżanka +1 st, Ziomek +2 st)!
+        const keepPreset =
+          mode === 'studio_pro' && s.voiceEffects.pitchSemitones === 0 && s.voiceEffects.filterMode === 'none'
+            ? ('studio_pro' as VoicePresetId)
+            : s.voiceEffects.presetId;
+        return {
+          ...s,
+          voiceEffects: {
+            ...s.voiceEffects,
+            presetId: keepPreset,
+            noiseGate: mode === 'studio_pro' ? true : srcFx.noiseGate,
+            compressor: mode === 'studio_pro' ? true : srcFx.compressor,
+            normalize: mode === 'studio_pro' ? true : srcFx.normalize,
+            studioEnhance: mode === 'studio_pro' ? true : srcFx.studioEnhance !== false,
+            deEsser: mode === 'studio_pro' ? true : srcFx.deEsser !== false,
+            gain: mode === 'studio_pro' && s.voiceEffects.gain < 1.08 ? 1.1 : s.voiceEffects.gain,
+          },
+        };
+      }),
+    });
+    audioMixCacheRef.current = null;
+    clearVoiceProcessingCache();
+    showUndoToast(
+      mode === 'studio_pro'
+        ? '🎙️ Studio Pro (Fifine Q6) włączone dla całego odcinka! (ton postaci zachowany)'
+        : '✨ Zastosowano obróbkę do wszystkich scen (ton postaci zachowany)'
+    );
   };
 
   const handleDeleteAudio = async () => {
@@ -1476,7 +1825,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const goPrevScene = () => {
     if (selectedSceneIndex > 0) {
       const target = episode.scenes[selectedSceneIndex - 1].id;
-      setSelectedSceneId(target);
+      selectSceneAndSnap(target);
       if (isPlaying) startPlayback('episode', target);
     }
   };
@@ -1484,7 +1833,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const goNextScene = () => {
     if (selectedSceneIndex >= 0 && selectedSceneIndex < episode.scenes.length - 1) {
       const target = episode.scenes[selectedSceneIndex + 1].id;
-      setSelectedSceneId(target);
+      selectSceneAndSnap(target);
       if (isPlaying) startPlayback('episode', target);
     }
   };
@@ -1830,7 +2179,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 <div
                   key={sc.id}
                   onClick={() => {
-                    if (!isPlaying) setSelectedSceneId(sc.id);
+                    if (!isPlaying) selectSceneAndSnap(sc.id);
                     else startPlayback('episode', sc.id);
                   }}
                   className={`group relative rounded-xl border p-2 transition cursor-pointer ${
@@ -2075,8 +2424,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                       if (fsHudVisible) setFsHudVisible(false);
                       else bumpFsHud(true);
                     } else {
-                      const atEnd = selectedSceneIndex >= episode.scenes.length - 1;
-                      startPlayback('episode', atEnd ? undefined : selectedScene?.id);
+                      resumeOrPlayEpisode();
                       bumpFsHud(true);
                     }
                   }
@@ -2217,7 +2565,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                         if (isPlaying) {
                           stopPlayback(false);
                         } else {
-                          startPlayback('episode', selectedScene?.id);
+                          resumeOrPlayEpisode();
                           bumpFsHud(true);
                         }
                       }}
@@ -2267,13 +2615,13 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                   <div className="flex items-center gap-1 font-mono text-[11px] sm:text-xs text-slate-200 shrink-0">
                     <span ref={fsTimeRef} className="font-bold text-[#ffe600]">
                       {formatTime(
-                        isPlaying
+                        isPlaying || preservePlayheadRef.current
                           ? playheadRef.current
                           : estTimeline.segments[selectedSceneIndex]?.start ?? 0
                       )}
                     </span>
                     <span className="text-white/40">/</span>
-                    <span>{formatTime(isPlaying && totalPlayDur > 0 ? totalPlayDur : estTimeline.total)}</span>
+                    <span>{formatTime(isPlaying && playMode === 'episode' && totalPlayDur > 0 ? totalPlayDur : estTimeline.total)}</span>
                   </div>
                 </div>
               </div>
@@ -2305,7 +2653,17 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               </button>
               <button
                 disabled={loadingAudio}
-                onClick={() => (isPlaying && playMode === 'episode' ? stopPlayback(false) : startPlayback('episode'))}
+                onClick={() => startPlayback('episode', undefined, 0)}
+                title="Od początku (0:00)"
+                aria-label="Od początku"
+                className="rounded-xl border border-[#2d3446] bg-[#1b1f29] p-1.5 lg:p-2 text-slate-300 hover:border-[#ffe600] hover:text-white active:scale-95 cursor-pointer disabled:opacity-40"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+              <button
+                disabled={loadingAudio}
+                onClick={() => (isPlaying && playMode === 'episode' ? stopPlayback(false) : resumeOrPlayEpisode())}
+                title="Spacja: Graj / Pauza dokładnie w tym miejscu"
                 className={`flex items-center gap-1.5 rounded-xl px-3 lg:px-3.5 py-1.5 lg:py-2 text-xs font-extrabold transition active:scale-95 cursor-pointer ${
                   isPlaying && playMode === 'episode'
                     ? 'bg-[#ff3d1f] text-white'
@@ -2314,13 +2672,13 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               >
                 {isPlaying && playMode === 'episode' ? (
                   <>
-                    <Pause className="h-3.5 w-3.5 fill-current" /> Stop
+                    <Pause className="h-3.5 w-3.5 fill-current" /> Pauza
                   </>
                 ) : (
                   <>
                     <Play className="h-3.5 w-3.5 fill-current" />
-                    <span className="hidden sm:inline">{loadingAudio ? 'Ładuję...' : 'Cały odcinek'}</span>
-                    <span className="sm:hidden">{loadingAudio ? '...' : 'Odcinek'}</span>
+                    <span className="hidden sm:inline">{loadingAudio ? 'Ładuję...' : 'Graj / Wznów'}</span>
+                    <span className="sm:hidden">{loadingAudio ? '...' : 'Graj'}</span>
                   </>
                 )}
               </button>
@@ -2350,10 +2708,14 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             <div className="flex items-center gap-1.5 shrink-0">
               <div className="flex items-center gap-1 font-mono text-[11px] lg:text-xs text-slate-300">
                 <span ref={inlineTimeRef} className="text-[#00d8ff] font-bold">
-                  {formatTime(isPlaying ? playheadRef.current : estTimeline.segments[selectedSceneIndex]?.start ?? 0)}
+                  {formatTime(
+                    isPlaying || preservePlayheadRef.current
+                      ? playheadRef.current
+                      : estTimeline.segments[selectedSceneIndex]?.start ?? 0
+                  )}
                 </span>
                 <span className="text-slate-600">/</span>
-                <span>{formatTime(isPlaying && totalPlayDur > 0 ? totalPlayDur : estTimeline.total)}</span>
+                <span>{formatTime(isPlaying && playMode === 'episode' && totalPlayDur > 0 ? totalPlayDur : estTimeline.total)}</span>
               </div>
               <button
                 onClick={toggleLiteMode}
@@ -2404,7 +2766,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                   <button
                     key={seg.id}
                     onClick={() => {
-                      setSelectedSceneId(sc.id);
+                      selectSceneAndSnap(sc.id);
                       if (isPlaying) startPlayback('episode', sc.id);
                     }}
                     style={{
@@ -2640,7 +3002,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
                   {/* MICROPHONE RECORDER CARD */}
                   <div className="space-y-2.5 rounded-xl border border-[#2d3446] bg-[#161a24] p-3">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <span className="flex items-center gap-1.5 text-xs font-bold text-white">
                         <Mic className="h-4 w-4 text-[#ff3d1f]" />
                         Twój mikrofon (auto lip-sync!)
@@ -2653,6 +3015,41 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                           className="accent-[#ffe600]"
                         />
                         Odliczaj 3-2-1
+                      </label>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-2.5 py-1.5 text-[10px]">
+                      <label
+                        className="flex items-center gap-1.5 font-semibold text-emerald-300 cursor-pointer"
+                        title="Wyłącza tłumiące filtry rozmów Chrome (echoCancellation/noiseSuppression) i nagrywa surowe 48 kHz / 192 kbps z mikrofonu USB np. Fifine Q6. Wyłącz tylko jeśli nagrywasz na głośnikach bez słuchawek."
+                      >
+                        <input
+                          type="checkbox"
+                          checked={rawMicMode}
+                          onChange={(e) => {
+                            const v = e.target.checked;
+                            setRawMicMode(v);
+                            try { localStorage.setItem(RAW_MIC_STORAGE_KEY, v ? '1' : '0'); } catch {}
+                          }}
+                          className="accent-emerald-400"
+                        />
+                        Tryb Studio USB (48kHz / 192k)
+                      </label>
+                      <label
+                        className="flex items-center gap-1 text-slate-300 cursor-pointer"
+                        title="Po nagraniu automatycznie przycina pustą ciszę z początku i końca (cały surowy plik zostaje zachowany)."
+                      >
+                        <input
+                          type="checkbox"
+                          checked={autoTrimRec}
+                          onChange={(e) => {
+                            const v = e.target.checked;
+                            setAutoTrimRec(v);
+                            try { localStorage.setItem(AUTO_TRIM_REC_STORAGE_KEY, v ? '1' : '0'); } catch {}
+                          }}
+                          className="accent-[#00d8ff]"
+                        />
+                        Auto-trim ciszy
                       </label>
                     </div>
 
@@ -2718,13 +3115,20 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                           <span className="font-bold text-emerald-400">
                             ✓ Nagrano ({(selectedScene.audioDurationSec ?? 0).toFixed(2)}s)
                           </span>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1">
                             <button
                               onClick={handlePreviewProcessedVoice}
                               disabled={testingVoice}
                               className="flex items-center gap-1 rounded bg-[#00d8ff] px-2 py-0.5 font-bold text-[#0e1014] cursor-pointer"
                             >
                               <Volume2 className="h-3 w-3" /> {testingVoice ? 'Gra...' : 'Odsłuchaj FX'}
+                            </button>
+                            <button
+                              onClick={handleAutoTrimCurrentScene}
+                              className="flex items-center gap-0.5 rounded bg-[#1e2330] px-1.5 py-0.5 text-slate-200 hover:bg-[#2a3245] hover:text-[#ffe600] cursor-pointer"
+                              title="Automatycznie przytnij pustą ciszę na początku i końcu tego nagrania"
+                            >
+                              <Scissors className="h-3 w-3" /> Cisza
                             </button>
                             <button
                               onClick={handleDownloadProcessedWav}
@@ -2743,13 +3147,25 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                           </div>
                         </div>
                         <div className="flex h-10 items-center gap-[2px]">
-                          {selectedScene.audioWaveform.map((bar, i) => (
-                            <div
-                              key={i}
-                              className="flex-1 rounded-full bg-[#00d8ff]"
-                              style={{ height: `${Math.max(10, bar * 100)}%` }}
-                            />
-                          ))}
+                          {selectedScene.audioWaveform.map((bar, i) => {
+                            const total = Math.max(0.1, selectedScene.audioDurationSec ?? 1);
+                            const barTime = ((i + 0.5) / selectedScene.audioWaveform!.length) * total;
+                            const tStart = selectedScene.audioTrimStart ?? 0;
+                            const tEnd =
+                              selectedScene.audioTrimEnd && selectedScene.audioTrimEnd > tStart
+                                ? selectedScene.audioTrimEnd
+                                : total;
+                            const isTrimmedOut = barTime < tStart || barTime > tEnd;
+                            return (
+                              <div
+                                key={i}
+                                className={`flex-1 rounded-full transition-colors ${
+                                  isTrimmedOut ? 'bg-slate-600/35' : 'bg-[#00d8ff]'
+                                }`}
+                                style={{ height: `${Math.max(10, bar * 100)}%` }}
+                              />
+                            );
+                          })}
                         </div>
                         <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-400">
                           <div>
@@ -2908,7 +3324,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                         <option value="radio">Filtr: Stare radio</option>
                         <option value="muffled">Filtr: Zza ściany</option>
                       </select>
-                      <label className="flex items-center gap-1 cursor-pointer">
+                      <label className="flex items-center gap-1 cursor-pointer" title="Adaptacyjny expander — wycisza szum pokoju i wentylatora bez ucinania cichych spółgłosek">
                         <input
                           type="checkbox"
                           checked={selectedScene.voiceEffects.noiseGate}
@@ -2917,7 +3333,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                         />
                         Odszumianie
                       </label>
-                      <label className="flex items-center gap-1 cursor-pointer">
+                      <label className="flex items-center gap-1 cursor-pointer" title="Dwustopniowy kompresor YouTube + wyrównanie głośności między scenami">
                         <input
                           type="checkbox"
                           checked={selectedScene.voiceEffects.compressor}
@@ -2925,6 +3341,24 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                           className="accent-[#ffe600]"
                         />
                         Kompresor
+                      </label>
+                      <label className="flex items-center gap-1 cursor-pointer" title="Radiowe EQ: filtr 82 Hz, ciepło 148 Hz, wycięcie dudnienia pokoju 315 Hz, wyrazistość 3.3 kHz i air 10 kHz">
+                        <input
+                          type="checkbox"
+                          checked={selectedScene.voiceEffects.studioEnhance !== false}
+                          onChange={(e) => updateVoiceFx({ studioEnhance: e.target.checked })}
+                          className="accent-emerald-400"
+                        />
+                        Studio EQ
+                      </label>
+                      <label className="flex items-center gap-1 cursor-pointer" title="Dynamicznie łagodzi ostre polskie s / ś / sz / c z mikrofonów pojemnościowych USB">
+                        <input
+                          type="checkbox"
+                          checked={selectedScene.voiceEffects.deEsser !== false}
+                          onChange={(e) => updateVoiceFx({ deEsser: e.target.checked })}
+                          className="accent-emerald-400"
+                        />
+                        De-esser
                       </label>
                       <label className="flex items-center gap-1 cursor-pointer">
                         <input
@@ -2936,6 +3370,31 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                         Sub-bas
                       </label>
                     </div>
+
+                    {/* Batch studio tools for already-recorded episodes (1-click, Ctrl+Z undoable!) */}
+                    {episode.scenes.some((s) => Boolean(s.audioId)) && (
+                      <div className="grid grid-cols-2 gap-1.5 border-t border-[#252a38] pt-2">
+                        <button
+                          type="button"
+                          onClick={() => handleApplyStudioMasteringToEpisode('studio_pro')}
+                          className="flex items-center justify-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-2 py-1.5 text-[10px] font-bold text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
+                          title="Włącza mastering Studio Pro (Fifine Q6) dla wszystkich scen, zachowując własne tony postaci (np. +1/+2 st)"
+                        >
+                          <Sparkles className="h-3 w-3 shrink-0" />
+                          Studio Pro (cały odc.)
+                        </button>
+                        <button
+                          type="button"
+                          disabled={batchTrimming}
+                          onClick={handleAutoTrimAllScenes}
+                          className="flex items-center justify-center gap-1 rounded-lg border border-[#00d8ff]/35 bg-[#00d8ff]/10 px-2 py-1.5 text-[10px] font-bold text-[#7ceeff] hover:bg-[#00d8ff]/20 disabled:opacity-50 cursor-pointer"
+                          title="Automatycznie przycina pustą ciszę przed i po kwestii we wszystkich nagranych scenach (Ctrl+Z cofa!)"
+                        >
+                          <Scissors className="h-3 w-3 shrink-0" />
+                          {batchTrimming ? 'Przycinam...' : 'Auto-trim ciszy (odc.)'}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </>
               )}
@@ -3458,11 +3917,11 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           playheadRef={desktopTimelinePlayheadRef}
           onLayoutChange={handleTimelineLayoutChange}
           onSelectScene={(id) => {
-            setSelectedSceneId(id);
+            selectSceneAndSnap(id);
             if (isPlaying) startPlayback('episode', id);
           }}
           onSelectSceneAudio={(id) => {
-            setSelectedSceneId(id);
+            selectSceneAndSnap(id);
             setInspectorTab('voice');
           }}
           onOpenTeleprompter={(sceneId) => {

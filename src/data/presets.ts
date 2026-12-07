@@ -22,7 +22,7 @@ export const VOICE_PRESETS: Record<
 > = {
   clean: {
     label: 'Czysty (mój głos)',
-    desc: 'Naturalny głos z delikatną obróbką YouTube',
+    desc: 'Naturalny głos z lekkim masteringiem YouTube (HPF + EQ + de-esser)',
     settings: {
       presetId: 'clean',
       pitchSemitones: 0,
@@ -35,6 +35,27 @@ export const VOICE_PRESETS: Record<
       reverbAmount: 0,
       filterMode: 'none',
       subLayer: false,
+      studioEnhance: true,
+      deEsser: true,
+    },
+  },
+  studio_pro: {
+    label: '🎙️ Studio Pro (USB)',
+    desc: 'Radiowe brzmienie pod Fifine Q6: ciepły dół, zero dudnienia pokoju, wyraźny środek i de-esser',
+    settings: {
+      presetId: 'studio_pro',
+      pitchSemitones: 0,
+      speed: 1,
+      gain: 1.12,
+      noiseGate: true,
+      compressor: true,
+      normalize: true,
+      echoAmount: 0,
+      reverbAmount: 0,
+      filterMode: 'none',
+      subLayer: false,
+      studioEnhance: true,
+      deEsser: true,
     },
   },
   boss: {
@@ -615,19 +636,20 @@ export const DEFAULT_CHARACTERS: CharacterConfig[] = [
 
 export const EMOTIONS: Array<{ id: Emotion; label: string; badge: string }> = [
   { id: 'chill', label: 'Chill / Ogarnięty', badge: '• ‿ •' },
+  { id: 'smile', label: 'Szeroki uśmiech', badge: '• ▽ •' },
   { id: 'deadpan', label: 'Poker face', badge: '• ▬ •' },
   { id: 'ironic', label: 'Ironiczny', badge: '• ◡ •' },
   { id: 'serious', label: 'Poważny', badge: '¯ ▬ ¯' },
   { id: 'suspicious', label: 'Podejrzliwy', badge: '¬ _ ¬' },
   { id: 'shock', label: 'Szok / Co?!', badge: 'O o O' },
   { id: 'angry', label: 'Wkurzony', badge: 'ˋ 皿 ˊ' },
-  { id: 'laugh', label: 'Beka (XD)', badge: '>< D' },
+  { id: 'laugh', label: 'Mega śmiech (XD)', badge: '>< D' },
   { id: 'sad', label: 'Smutek / Depresja', badge: '• ︵ •' },
   { id: 'panic', label: 'Panika / Pot', badge: '° Д °' },
   { id: 'awkward', label: 'Niezręcznie', badge: '• _ •;' },
   { id: 'chad', label: 'Pewniak / Sigma', badge: '▀ ‿ ▀' },
   { id: 'sick', label: 'Zielony / Mdłości', badge: '> ~ <' },
-  { id: 'fake-smile', label: 'Sztuczny uśmiech', badge: 'O ▤ O;' },
+  { id: 'fake-smile', label: 'Sztuczny uśmiech', badge: '• ‿ •;' },
   { id: 'troll', label: 'Cwany / Grinch', badge: '╲‿╱' },
 ];
 
@@ -826,7 +848,7 @@ export const DEFAULT_EPISODES: Episode[] = [
         camera: 'pan-right',
         extras: [
           { characterId: 'ziomek', slot: 'peek-left', emotion: 'ironic', armPose: 'crossed', flipX: false, scale: 0.92 },
-          { characterId: 'laseczka1', slot: 'right', emotion: 'laugh', armPose: 'wave', flipX: true, scale: 0.96 },
+          { characterId: 'laseczka1', slot: 'right', emotion: 'smile', armPose: 'wave', flipX: true, scale: 0.96 },
           { characterId: 'laseczka2', slot: 'peek-right', emotion: 'chill', armPose: 'rest', flipX: true, scale: 0.9 },
         ],
         bannerText: 'ULICA • WYJŚCIE NA MIASTO',
@@ -860,7 +882,7 @@ export const DEFAULT_EPISODES: Episode[] = [
         extras: [
           { characterId: 'ziomek', slot: 'peek-left', emotion: 'chill', armPose: 'rest', flipX: false, scale: 0.92 },
           { characterId: 'laseczka1', slot: 'right', emotion: 'chill', armPose: 'wave', flipX: true, scale: 0.96 },
-          { characterId: 'laseczka2', slot: 'peek-right', emotion: 'laugh', armPose: 'rest', flipX: true, scale: 0.9 },
+          { characterId: 'laseczka2', slot: 'peek-right', emotion: 'smile', armPose: 'rest', flipX: true, scale: 0.9 },
         ],
         pauseAfterSec: 0.1,
       }),
@@ -868,8 +890,8 @@ export const DEFAULT_EPISODES: Episode[] = [
         id: 'su5',
         speakerId: 'laseczka1',
         text: '„Ej, chodźmy na sushi!”.',
-        voiceNote: 'Wesoły, entuzjastyczny głos dziewczyny (preset +5 półtonów)',
-        emotion: 'laugh',
+        voiceNote: 'Wesoły, entuzjastyczny głos dziewczyny',
+        emotion: 'smile',
         armPose: 'wave',
         speakerSlot: 'right',
         speakerFlipX: true,
@@ -878,7 +900,7 @@ export const DEFAULT_EPISODES: Episode[] = [
         extras: [
           { characterId: 'odlotek', slot: 'left', emotion: 'awkward', armPose: 'rest', flipX: false, scale: 0.96 },
           { characterId: 'ziomek', slot: 'peek-left', emotion: 'awkward', armPose: 'rest', flipX: false, scale: 0.9 },
-          { characterId: 'laseczka2', slot: 'peek-right', emotion: 'laugh', armPose: 'wave', flipX: true, scale: 0.9 },
+          { characterId: 'laseczka2', slot: 'peek-right', emotion: 'smile', armPose: 'wave', flipX: true, scale: 0.9 },
         ],
         voiceEffects: cloneVoicePreset('high'),
         pauseAfterSec: 0.22,
@@ -963,7 +985,7 @@ export const DEFAULT_EPISODES: Episode[] = [
         camera: 'pan-left',
         extras: [
           { characterId: 'ziomek', slot: 'peek-left', emotion: 'awkward', armPose: 'rest', flipX: false, scale: 0.9 },
-          { characterId: 'laseczka1', slot: 'right', emotion: 'laugh', armPose: 'wave', flipX: true, scale: 0.95 },
+          { characterId: 'laseczka1', slot: 'right', emotion: 'smile', armPose: 'wave', flipX: true, scale: 0.95 },
         ],
         sfx: [{ id: 'sus11', sfxId: 'whoosh', at: 'end', volume: 0.32 }],
         pauseAfterSec: 0.22,
@@ -1155,7 +1177,7 @@ export const DEFAULT_EPISODES: Episode[] = [
         extras: [
           { characterId: 'ziomek', slot: 'peek-left', emotion: 'ironic', armPose: 'rest', flipX: false, scale: 0.92 },
           { characterId: 'laseczka1', slot: 'right', emotion: 'chill', armPose: 'wave', flipX: true, scale: 0.96 },
-          { characterId: 'laseczka2', slot: 'peek-right', emotion: 'laugh', armPose: 'rest', flipX: true, scale: 0.9 },
+          { characterId: 'laseczka2', slot: 'peek-right', emotion: 'smile', armPose: 'rest', flipX: true, scale: 0.9 },
         ],
         prop: { id: 'sushi-plate', x: 0.5, y: 0.74, scale: 1.06, rotation: 0, stickerOutline: false, anchor: 'surface' },
         sfx: [{ id: 'sus23', sfxId: 'ding', at: 'start', volume: 0.32 }],
@@ -1231,7 +1253,7 @@ export const DEFAULT_EPISODES: Episode[] = [
         extras: [
           { characterId: 'ziomek', slot: 'peek-left', emotion: 'suspicious', armPose: 'rest', flipX: false, scale: 0.92 },
           { characterId: 'laseczka1', slot: 'right', emotion: 'chill', armPose: 'point', flipX: true, scale: 0.96 },
-          { characterId: 'laseczka2', slot: 'peek-right', emotion: 'laugh', armPose: 'rest', flipX: true, scale: 0.9 },
+          { characterId: 'laseczka2', slot: 'peek-right', emotion: 'smile', armPose: 'rest', flipX: true, scale: 0.9 },
         ],
         prop: { id: 'soy-sauce', x: 0.5, y: 0.73, scale: 0.94, rotation: 0, stickerOutline: false, anchor: 'surface' },
         pauseAfterSec: 0.1,
@@ -1240,8 +1262,8 @@ export const DEFAULT_EPISODES: Episode[] = [
         id: 'su29',
         speakerId: 'laseczka2',
         text: '„Zamoczcie w sosie sojowym, mega dobry”.',
-        voiceNote: 'Zbliżenie na Zuzię (słodki głos +5 półtonów — nie zamienia się miejscem z Mają!)',
-        emotion: 'laugh',
+        voiceNote: 'Zbliżenie na Koleżankę 2 (ciepły, entuzjastyczny głos — zostaje na swoim miejscu!)',
+        emotion: 'smile',
         armPose: 'hold',
         speakerSlot: 'closeup-right',
         speakerFlipX: true,
@@ -1361,7 +1383,7 @@ export const DEFAULT_EPISODES: Episode[] = [
         extras: [
           { characterId: 'odlotek', slot: 'left', emotion: 'sick', armPose: 'rest', flipX: false, scale: 0.96 },
           { characterId: 'ziomek', slot: 'peek-left', emotion: 'awkward', armPose: 'rest', flipX: false, scale: 0.9 },
-          { characterId: 'laseczka2', slot: 'peek-right', emotion: 'laugh', armPose: 'rest', flipX: true, scale: 0.9 },
+          { characterId: 'laseczka2', slot: 'peek-right', emotion: 'smile', armPose: 'rest', flipX: true, scale: 0.9 },
         ],
         voiceEffects: cloneVoicePreset('high'),
         pauseAfterSec: 0.22,
@@ -1994,7 +2016,7 @@ export const DEFAULT_EPISODES: Episode[] = [
         speakerId: 'seba',
         text: 'Szanuję. Pani kochana, a ja pani zaraz pomogę ten kod znaleźć, bo tu człowiek o życie walczy.',
         voiceNote: 'Uprzejmy ale stanowczy Seba pomaga Babie — Szef za kasą w szoku!',
-        emotion: 'laugh',
+        emotion: 'smile',
         armPose: 'wave',
         speakerSlot: 'right',
         speakerFlipX: true,

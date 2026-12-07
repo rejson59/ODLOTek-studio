@@ -111,19 +111,257 @@ function sliceAudioBuffer(
   return out;
 }
 
-/** Gentle RMS noise gate directly on Float32Array */
-function applyNoiseGate(samples: Float32Array, sampleRate: number, threshold = 0.015): Float32Array {
-  const out = new Float32Array(samples.length);
-  const attack = Math.exp(-1 / (sampleRate * 0.005));
-  const release = Math.exp(-1 / (sampleRate * 0.07));
+export const RAW_MIC_STORAGE_KEY = 'odlotek_v1_raw_mic_mode';
+export const AUTO_TRIM_REC_STORAGE_KEY = 'odlotek_v1_auto_trim_rec';
+
+/** Shared getUserMedia constraints: raw 48kHz USB studio mode (disables Chrome's muddy WebRTC voice call filters!) */
+export function getStudioMicConstraints(rawStudioMode: boolean): MediaStreamConstraints {
+  if (rawStudioMode) {
+    return {
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        channelCount: { ideal: 1 },
+        sampleRate: { ideal: 48000 },
+      },
+    };
+  }
+  return {
+    audio: {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: false,
+      channelCount: { ideal: 1 },
+      sampleRate: { ideal: 48000 },
+    },
+  };
+}
+
+/** Pick best MediaRecorder MIME + high 192 kbps Opus bitrate for crystal-clear Fifine/USB speech */
+export function getStudioRecorderConfig(): { mime: string; options?: MediaRecorderOptions } {
+  const mime =
+    ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/ogg'].find((m) =>
+      typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m)
+    ) || '';
+  if (!mime) return { mime: '', options: { audioBitsPerSecond: 192000 } };
+  return { mime, options: { mimeType: mime, audioBitsPerSecond: 192000 } };
+}
+
+/** Single source of truth for a scene's effective speaking duration (accounts for trim AND speed preset!) */
+export function getEffectiveSpeakDuration(scene: Scene): number {
+  if (scene.audioId && typeof scene.audioDurationSec === 'number' && scene.audioDurationSec > 0) {
+    const rawDur = scene.audioDurationSec;
+    const start = Math.max(0, Math.min(rawDur - 0.1, scene.audioTrimStart ?? 0));
+    const end =
+      scene.audioTrimEnd && scene.audioTrimEnd > start
+        ? Math.min(rawDur, scene.audioTrimEnd)
+        : rawDur;
+    const trimmed = Math.max(0.2, end - start);
+    const spd = Math.max(0.65, Math.min(1.6, scene.voiceEffects?.speed || 1));
+    const tail =
+      (scene.voiceEffects?.reverbAmount ?? 0) > 0.02 || (scene.voiceEffects?.echoAmount ?? 0) > 0.02
+        ? 0.65
+        : 0.05;
+    return Math.max(0.35, trimmed / spd + tail);
+  }
+  return Math.max(0.6, scene.durationSec);
+}
+
+/** Automatically detect clean start/end speech bounds (removes dead-air before/after hitting Record!) */
+export function detectSpeechBounds(
+  buffer: AudioBuffer,
+  padHeadSec = 0.06,
+  padTailSec = 0.11
+): { trimStart: number; trimEnd: number; savedSec: number } {
+  const sr = buffer.sampleRate;
+  const ch = buffer.getChannelData(0);
+  const totalSec = buffer.duration;
+  if (ch.length < sr * 0.45 || totalSec < 0.55) {
+    return { trimStart: 0, trimEnd: 0, savedSec: 0 };
+  }
+
+  const win = Math.max(128, Math.floor(sr * 0.02)); // 20 ms frames
+  const frameCount = Math.floor(ch.length / win);
+  if (frameCount < 8) return { trimStart: 0, trimEnd: 0, savedSec: 0 };
+
+  const rmsArr = new Float32Array(frameCount);
+  let peakRms = 0;
+  for (let f = 0; f < frameCount; f++) {
+    let sum = 0;
+    const base = f * win;
+    for (let i = 0; i < win; i++) {
+      const s = ch[base + i];
+      sum += s * s;
+    }
+    const r = Math.sqrt(sum / win);
+    rmsArr[f] = r;
+    if (r > peakRms) peakRms = r;
+  }
+
+  if (peakRms < 0.008) return { trimStart: 0, trimEnd: 0, savedSec: 0 };
+
+  // Measure adaptive room noise floor from quietest 15% of frames
+  const sorted = Array.from(rmsArr).sort((a, b) => a - b);
+  const floorIdx = Math.max(0, Math.floor(sorted.length * 0.15));
+  const floorRms = sorted[floorIdx];
+  // Speech onset threshold: safely above room hiss, low enough to keep soft consonants (s/f/h/p/k)
+  const threshold = Math.max(0.011, Math.min(peakRms * 0.22, Math.max(floorRms * 2.9, peakRms * 0.075)));
+
+  let firstFrame = -1;
+  let lastFrame = -1;
+  for (let f = 0; f < frameCount; f++) {
+    if (rmsArr[f] >= threshold) {
+      if (firstFrame === -1) firstFrame = f;
+      lastFrame = f;
+    }
+  }
+  if (firstFrame === -1 || lastFrame === -1) return { trimStart: 0, trimEnd: 0, savedSec: 0 };
+
+  let startSec = Math.max(0, (firstFrame * win) / sr - padHeadSec);
+  let endSec = Math.min(totalSec, ((lastFrame + 1) * win) / sr + padTailSec);
+
+  // Snap to clean 0.02s increments
+  startSec = Math.floor(startSec * 50) / 50;
+  endSec = Math.ceil(endSec * 50) / 50;
+
+  if (startSec < 0.06) startSec = 0;
+  const trimmedTail = totalSec - endSec;
+  if (trimmedTail < 0.08) endSec = totalSec;
+
+  const finalDur = endSec - startSec;
+  if (finalDur < 0.38) return { trimStart: 0, trimEnd: 0, savedSec: 0 };
+
+  const savedSec = Math.max(0, totalSec - finalDur);
+  if (savedSec < 0.14) return { trimStart: 0, trimEnd: 0, savedSec: 0 };
+
+  return {
+    trimStart: Number(startSec.toFixed(2)),
+    trimEnd: endSec >= totalSec - 0.02 ? 0 : Number(endSec.toFixed(2)),
+    savedSec: Number(savedSec.toFixed(2)),
+  };
+}
+
+/** Remove electrical DC offset + apply micro anti-click fades at clip boundaries */
+function removeDcAndFade(samples: Float32Array, sampleRate: number): Float32Array {
+  const n = samples.length;
+  if (n === 0) return samples;
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += samples[i];
+  const mean = sum / n;
+  const out = new Float32Array(n);
+  const fadeIn = Math.min(Math.floor(sampleRate * 0.006), Math.floor(n / 6));
+  const fadeOut = Math.min(Math.floor(sampleRate * 0.012), Math.floor(n / 6));
+  for (let i = 0; i < n; i++) {
+    let v = samples[i] - mean;
+    if (i < fadeIn) v *= i / Math.max(1, fadeIn);
+    else if (i >= n - fadeOut) v *= (n - 1 - i) / Math.max(1, fadeOut);
+    out[i] = v;
+  }
+  return out;
+}
+
+/** Adaptive lookahead downward expander — kills room/PC fan hiss smoothly without chopping soft Polish consonants! */
+function applyNoiseGate(samples: Float32Array, sampleRate: number, minThreshold = 0.01): Float32Array {
+  const n = samples.length;
+  if (n < 256) return samples;
+
+  // Estimate room noise floor from quietest 15% of 20ms RMS frames
+  const win = Math.max(128, Math.floor(sampleRate * 0.02));
+  const numFrames = Math.max(1, Math.floor(n / win));
+  const frameRms: number[] = new Array(numFrames);
+  let peakRms = 0;
+  for (let f = 0; f < numFrames; f++) {
+    let s = 0;
+    const base = f * win;
+    for (let i = 0; i < win; i++) {
+      const v = samples[base + i];
+      s += v * v;
+    }
+    const r = Math.sqrt(s / win);
+    frameRms[f] = r;
+    if (r > peakRms) peakRms = r;
+  }
+  frameRms.sort((a, b) => a - b);
+  const noiseFloor = frameRms[Math.floor(numFrames * 0.14)] ?? 0;
+  // Adaptive open threshold: 2.3× room floor, bounded safely below normal speech
+  const openThresh = Math.max(minThreshold, Math.min(peakRms * 0.18, noiseFloor * 2.35));
+  const closeThresh = openThresh * 0.48;
+
+  const lookahead = Math.min(Math.floor(sampleRate * 0.008), 512);
+  const envAtk = Math.exp(-1 / (sampleRate * 0.003));
+  const envRel = Math.exp(-1 / (sampleRate * 0.045));
+  const gainAtk = Math.exp(-1 / (sampleRate * 0.0035));
+  const gainRel = Math.exp(-1 / (sampleRate * 0.16));
+  const holdSamples = Math.floor(sampleRate * 0.115);
+  const floorGain = 0.05; // -26 dB natural floor (sounds studio-clean, never sterile chopped dead air!)
+
+  const out = new Float32Array(n);
   let env = 0;
-  let gain = 0;
-  for (let i = 0; i < samples.length; i++) {
-    const a = Math.abs(samples[i]);
-    env = a > env ? attack * env + (1 - attack) * a : release * env + (1 - release) * a;
-    const target = env > threshold ? 1 : env > threshold * 0.4 ? (env - threshold * 0.4) / (threshold * 0.6) : 0.02;
-    gain = gain * 0.96 + target * 0.04;
+  let gain = floorGain;
+  let hold = 0;
+
+  for (let i = 0; i < n; i++) {
+    const laIdx = Math.min(n - 1, i + lookahead);
+    const a = Math.abs(samples[laIdx]);
+    env = a > env ? envAtk * env + (1 - envAtk) * a : envRel * env + (1 - envRel) * a;
+
+    let target: number;
+    if (env >= openThresh) {
+      hold = holdSamples;
+      target = 1;
+    } else if (hold > 0) {
+      hold -= 1;
+      target = 1;
+    } else if (env > closeThresh) {
+      const ratio = (env - closeThresh) / Math.max(1e-5, openThresh - closeThresh);
+      target = floorGain + (1 - floorGain) * (ratio * ratio);
+    } else {
+      target = floorGain;
+    }
+
+    gain = target > gain ? gainAtk * gain + (1 - gainAtk) * target : gainRel * gain + (1 - gainRel) * target;
     out[i] = samples[i] * gain;
+  }
+  return out;
+}
+
+/** Transparent dynamic high-band de-esser: softens sharp Polish s/ś/sz/c spikes without dulling natural clarity */
+function applyDynamicDeEsser(samples: Float32Array, sampleRate: number, strength = 0.42): Float32Array {
+  const n = samples.length;
+  if (n < 128 || sampleRate < 16000 || strength <= 0.01) return samples;
+  const out = new Float32Array(n);
+  // 1-pole high-pass sidechain centered around ~5.5 kHz
+  const rc = 1 / (2 * Math.PI * 5500);
+  const dt = 1 / sampleRate;
+  const alpha = rc / (rc + dt);
+  const atk = Math.exp(-1 / (sampleRate * 0.0018));
+  const rel = Math.exp(-1 / (sampleRate * 0.032));
+
+  let prevX = 0;
+  let hp = 0;
+  let hpEnv = 0;
+  let fullEnv = 0;
+  let gr = 1;
+
+  for (let i = 0; i < n; i++) {
+    const x = samples[i];
+    hp = alpha * (hp + x - prevX);
+    prevX = x;
+    const ah = Math.abs(hp);
+    const af = Math.abs(x);
+    hpEnv = ah > hpEnv ? atk * hpEnv + (1 - atk) * ah : rel * hpEnv + (1 - rel) * ah;
+    fullEnv = af > fullEnv ? atk * fullEnv + (1 - atk) * af : rel * fullEnv + (1 - rel) * af;
+
+    // Trigger only when high-frequency sibilance dominates AND signal is audible
+    const sibRatio = hpEnv / Math.max(0.015, fullEnv);
+    const targetGr =
+      hpEnv > 0.025 && sibRatio > 0.46
+        ? Math.max(1 - strength, 1 - (sibRatio - 0.46) * strength * 2.1)
+        : 1;
+    gr = targetGr < gr ? atk * gr + (1 - atk) * targetGr : rel * gr + (1 - rel) * targetGr;
+    // Attenuate ONLY the high-frequency band (`hp`), leaving warm voice body completely untouched!
+    out[i] = (x - hp) + hp * gr;
   }
   return out;
 }
@@ -220,21 +458,27 @@ export async function processVoiceBuffer(
   const sliced = sliceAudioBuffer(rawBuffer, trimStart, trimEnd);
   const sr = sliced.sampleRate;
 
-  // Mix to crisp mono voice for cleaner gate & pitch-shift
-  const mono = new Float32Array(sliced.length);
+  // Mix to crisp mono voice, strip DC offset + add anti-click boundary fades
+  const rawMono = new Float32Array(sliced.length);
   for (let c = 0; c < sliced.numberOfChannels; c++) {
     const ch = sliced.getChannelData(c);
     for (let i = 0; i < sliced.length; i++) {
-      mono[i] += ch[i] / sliced.numberOfChannels;
+      rawMono[i] += ch[i] / sliced.numberOfChannels;
     }
   }
+  const mono = removeDcAndFade(rawMono, sr);
 
-  const gated = fx.noiseGate ? applyNoiseGate(mono, sr, 0.014) : mono;
-  const shifted = pitchShiftChannelOLA(gated, sr, fx.pitchSemitones, fx.speed);
+  const useStudioEq = fx.filterMode === 'none' && fx.studioEnhance !== false;
+  const useDeEsser = fx.filterMode === 'none' && fx.deEsser !== false;
+  const isStudioPro = fx.presetId === 'studio_pro';
+
+  const gated = fx.noiseGate ? applyNoiseGate(mono, sr, 0.009) : mono;
+  const deEssed = useDeEsser ? applyDynamicDeEsser(gated, sr, isStudioPro ? 0.48 : 0.36) : gated;
+  const shifted = pitchShiftChannelOLA(deEssed, sr, fx.pitchSemitones, fx.speed);
 
   let blended = shifted;
   if (fx.subLayer) {
-    const sub = pitchShiftChannelOLA(gated, sr, fx.pitchSemitones - 7, fx.speed);
+    const sub = pitchShiftChannelOLA(deEssed, sr, fx.pitchSemitones - 7, fx.speed);
     blended = new Float32Array(shifted.length);
     for (let i = 0; i < shifted.length; i++) {
       blended[i] = shifted[i] * 0.72 + (sub[i] ?? 0) * 0.55;
@@ -244,7 +488,8 @@ export async function processVoiceBuffer(
   const tailSec = fx.reverbAmount > 0.02 || fx.echoAmount > 0.02 ? 0.65 : 0.05;
   const totalSamples = Math.max(256, blended.length + Math.floor(tailSec * sr));
 
-  const offline = new OfflineAudioContext(2, totalSamples, sr);
+  const outCh = fx.reverbAmount > 0.02 ? 2 : 1;
+  const offline = new OfflineAudioContext(outCh, totalSamples, sr);
   const srcBuf = offline.createBuffer(1, blended.length, sr);
   srcBuf.copyToChannel(new Float32Array(blended), 0);
 
@@ -253,22 +498,84 @@ export async function processVoiceBuffer(
 
   let head: AudioNode = src;
 
-  // Gentle high-pass to kill desk rumble & plosives from new mic!
-  const hp = offline.createBiquadFilter();
-  hp.type = 'highpass';
-  hp.frequency.value = 85;
-  head.connect(hp);
-  head = hp;
+  // Steep 24 dB/oct Butterworth high-pass @ 82 Hz: wipes desk bumps, sub-rumble & heavy p/b plosives!
+  for (let stage = 0; stage < 2; stage++) {
+    const hp = offline.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 82;
+    hp.Q.value = 0.707;
+    head.connect(hp);
+    head = hp;
+  }
 
-  // Presence boost for crisp Polish commentary clarity
+  // Broadcast podcast / YouTube EQ tailored for USB condenser & dynamic mics (e.g. Fifine Q6)
   if (fx.filterMode === 'none') {
-    const presence = offline.createBiquadFilter();
-    presence.type = 'peaking';
-    presence.frequency.value = 3200;
-    presence.Q.value = 1.0;
-    presence.gain.value = 2.8;
-    head.connect(presence);
-    head = presence;
+    if (useStudioEq) {
+      // 1) Rich chest warmth
+      const warmth = offline.createBiquadFilter();
+      warmth.type = 'peaking';
+      warmth.frequency.value = 148;
+      warmth.Q.value = 0.85;
+      warmth.gain.value = isStudioPro ? 2.5 : 1.7;
+      head.connect(warmth);
+      head = warmth;
+
+      // 2) Bedroom / cardboard boxiness cut (de-mud)
+      const deMud = offline.createBiquadFilter();
+      deMud.type = 'peaking';
+      deMud.frequency.value = 315;
+      deMud.Q.value = 1.35;
+      deMud.gain.value = isStudioPro ? -3.6 : -2.6;
+      head.connect(deMud);
+      head = deMud;
+
+      // 3) Open midrange clarity (tiny nasal scoop)
+      const deNasal = offline.createBiquadFilter();
+      deNasal.type = 'peaking';
+      deNasal.frequency.value = 960;
+      deNasal.Q.value = 1.5;
+      deNasal.gain.value = isStudioPro ? -1.4 : -0.9;
+      head.connect(deNasal);
+      head = deNasal;
+
+      // 4) Crisp Polish vocal articulation / presence
+      const presence = offline.createBiquadFilter();
+      presence.type = 'peaking';
+      presence.frequency.value = 3300;
+      presence.Q.value = 1.05;
+      presence.gain.value = isStudioPro ? 3.4 : 2.6;
+      head.connect(presence);
+      head = presence;
+
+      // 5) Gentle static sibilance notch around sharp condenser peak
+      if (useDeEsser && sr > 16000) {
+        const sibDip = offline.createBiquadFilter();
+        sibDip.type = 'peaking';
+        sibDip.frequency.value = 6850;
+        sibDip.Q.value = 2.2;
+        sibDip.gain.value = isStudioPro ? -2.0 : -1.4;
+        head.connect(sibDip);
+        head = sibDip;
+      }
+
+      // 6) Silky studio air shelf (also restores brightness on clips recorded with Chrome noise suppression!)
+      if (sr >= 24000) {
+        const air = offline.createBiquadFilter();
+        air.type = 'highshelf';
+        air.frequency.value = Math.min(10200, sr * 0.42);
+        air.gain.value = isStudioPro ? 2.9 : 2.0;
+        head.connect(air);
+        head = air;
+      }
+    } else {
+      const presence = offline.createBiquadFilter();
+      presence.type = 'peaking';
+      presence.frequency.value = 3200;
+      presence.Q.value = 1.0;
+      presence.gain.value = 1.5;
+      head.connect(presence);
+      head = presence;
+    }
   } else if (fx.filterMode === 'phone') {
     const bp = offline.createBiquadFilter();
     bp.type = 'bandpass';
@@ -307,16 +614,24 @@ export async function processVoiceBuffer(
     head = lp;
   }
 
-  // YouTube broadcast compressor
+  // Dual-stage broadcast vocal compression (smooth leveler + fast peak catcher for yells like "ZAŁOGA!")
   if (fx.compressor) {
-    const comp = offline.createDynamicsCompressor();
-    comp.threshold.value = -20;
-    comp.knee.value = 16;
-    comp.ratio.value = 4.5;
-    comp.attack.value = 0.004;
-    comp.release.value = 0.14;
-    head.connect(comp);
-    head = comp;
+    const leveler = offline.createDynamicsCompressor();
+    leveler.threshold.value = isStudioPro ? -25 : -23;
+    leveler.knee.value = 20;
+    leveler.ratio.value = isStudioPro ? 2.6 : 2.2;
+    leveler.attack.value = 0.014;
+    leveler.release.value = 0.18;
+    head.connect(leveler);
+
+    const punch = offline.createDynamicsCompressor();
+    punch.threshold.value = -13;
+    punch.knee.value = 8;
+    punch.ratio.value = 4.2;
+    punch.attack.value = 0.003;
+    punch.release.value = 0.075;
+    leveler.connect(punch);
+    head = punch;
   }
 
   const master = offline.createGain();
@@ -355,23 +670,54 @@ export async function processVoiceBuffer(
   src.start(0);
   const rendered = await offline.startRendering();
 
-  // Optional peak normalization for punchy uniform loudness (-1 dBFS peak)
+  // Active-speech RMS loudness leveling (~-15.5 dBFS / YouTube -14 LUFS) + smooth soft-knee limiter!
+  // Much more consistent across 52 scenes than raw peak normalization (one loud "P!" won't make the whole line quiet).
   if (fx.normalize) {
+    const ch0 = rendered.getChannelData(0);
     let peak = 0;
-    for (let c = 0; c < rendered.numberOfChannels; c++) {
-      const ch = rendered.getChannelData(c);
-      for (let i = 0; i < ch.length; i++) {
-        const a = Math.abs(ch[i]);
+    const win = Math.max(128, Math.floor(sr * 0.025));
+    const framePowers: number[] = [];
+    for (let base = 0; base < ch0.length; base += win) {
+      const end = Math.min(ch0.length, base + win);
+      let sum = 0;
+      for (let i = base; i < end; i++) {
+        const v = ch0[i];
+        const a = Math.abs(v);
         if (a > peak) peak = a;
+        sum += v * v;
       }
+      const pwr = sum / Math.max(1, end - base);
+      if (pwr > 0.00018) framePowers.push(pwr); // active speech gate (~-37 dBFS)
     }
-    if (peak > 0.01) {
-      const targetPeak = Math.min(0.92, 0.78 * fx.gain);
-      const scale = Math.min(4.5, targetPeak / peak);
+
+    if (peak > 0.008) {
+      let activeRms = peak * 0.28;
+      if (framePowers.length > 0) {
+        let pSum = 0;
+        for (let i = 0; i < framePowers.length; i++) pSum += framePowers[i];
+        activeRms = Math.sqrt(pSum / framePowers.length);
+      }
+      const targetRms = Math.min(0.24, (isStudioPro ? 0.19 : 0.17) * Math.max(0.55, Math.min(1.45, fx.gain)));
+      const rmsScale = activeRms > 0.004 ? targetRms / activeRms : 1;
+      // Cap total makeup gain so quiet silence never blows up hiss
+      const scale = Math.max(0.35, Math.min(4.8, rmsScale));
+      const knee = 0.80;
+      const ceiling = 0.94; // -0.5 dBFS true-peak headroom
+      const range = ceiling - knee;
+
       for (let c = 0; c < rendered.numberOfChannels; c++) {
         const ch = rendered.getChannelData(c);
         for (let i = 0; i < ch.length; i++) {
-          ch[i] = Math.max(-0.98, Math.min(0.98, ch[i] * scale));
+          const x = ch[i] * scale;
+          const ax = Math.abs(x);
+          if (ax <= knee) {
+            ch[i] = x;
+          } else {
+            // Smooth warm analog tanh soft-limiter above -2 dBFS
+            const over = (ax - knee) / range;
+            const limited = knee + range * Math.tanh(over);
+            ch[i] = x < 0 ? -limited : limited;
+          }
         }
       }
     }
@@ -1112,6 +1458,40 @@ export interface ResolvedSceneAudio {
   isRealMic: boolean;
 }
 
+/** Per-scene processed-voice LRU cache: editing 1 clip in a 52-scene episode no longer re-decodes the other 51! */
+interface CachedVoiceEntry {
+  voiceBuffer: AudioBuffer;
+  lipEnvelope: Float32Array;
+  speakDurationSec: number;
+}
+const processedVoiceCache = new Map<string, CachedVoiceEntry>();
+
+export function clearVoiceProcessingCache() {
+  processedVoiceCache.clear();
+}
+
+function buildVoiceClipKey(scene: Scene): string {
+  const fx = scene.voiceEffects;
+  return [
+    scene.audioId ?? '',
+    scene.audioTrimStart ?? 0,
+    scene.audioTrimEnd ?? 0,
+    fx.presetId,
+    fx.pitchSemitones,
+    fx.speed,
+    fx.gain,
+    fx.noiseGate ? 1 : 0,
+    fx.compressor ? 1 : 0,
+    fx.normalize ? 1 : 0,
+    fx.studioEnhance === false ? 0 : 1,
+    fx.deEsser === false ? 0 : 1,
+    fx.echoAmount,
+    fx.reverbAmount,
+    fx.filterMode,
+    fx.subLayer ? 1 : 0,
+  ].join('|');
+}
+
 export async function resolveSceneAudio(
   scene: Scene,
   characters: CharacterConfig[],
@@ -1119,6 +1499,22 @@ export async function resolveSceneAudio(
   sampleRate = 48000
 ): Promise<ResolvedSceneAudio> {
   if (scene.audioId) {
+    const cacheKey = buildVoiceClipKey(scene);
+    const cached = processedVoiceCache.get(cacheKey);
+    if (cached) {
+      // Refresh LRU order
+      processedVoiceCache.delete(cacheKey);
+      processedVoiceCache.set(cacheKey, cached);
+      return {
+        sceneId: scene.id,
+        voiceBuffer: cached.voiceBuffer,
+        lipEnvelope: cached.lipEnvelope,
+        speakDurationSec: cached.speakDurationSec,
+        totalDurationSec: cached.speakDurationSec + Math.max(0, scene.pauseAfterSec),
+        isRealMic: true,
+      };
+    }
+
     const blob = await loadAudioBlob(scene.audioId);
     if (blob) {
       const raw = await decodeBlobToAudioBuffer(blob);
@@ -1130,6 +1526,20 @@ export async function resolveSceneAudio(
       );
       const lipEnvelope = computeLipSyncEnvelope(processed, 60);
       const speakDur = Math.max(0.35, processed.duration);
+
+      // Keep cache compact on low-RAM "Lekki" mode (22kHz preview) and generous on desktop HD!
+      const maxEntries = sampleRate <= 24000 ? 16 : 64;
+      processedVoiceCache.set(cacheKey, {
+        voiceBuffer: processed,
+        lipEnvelope,
+        speakDurationSec: speakDur,
+      });
+      while (processedVoiceCache.size > maxEntries) {
+        const oldestKey = processedVoiceCache.keys().next().value;
+        if (oldestKey) processedVoiceCache.delete(oldestKey);
+        else break;
+      }
+
       return {
         sceneId: scene.id,
         voiceBuffer: processed,

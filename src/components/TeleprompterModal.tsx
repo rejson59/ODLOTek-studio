@@ -13,9 +13,14 @@ import {
 } from 'lucide-react';
 import { EMOTIONS } from '../data/presets';
 import {
+  AUTO_TRIM_REC_STORAGE_KEY,
+  RAW_MIC_STORAGE_KEY,
   computeWaveformBars,
   decodeBlobToAudioBuffer,
+  detectSpeechBounds,
   getAudioContext,
+  getStudioMicConstraints,
+  getStudioRecorderConfig,
   processVoiceBuffer,
 } from '../lib/audioEngine';
 import { loadAudioBlob, removeAudioBlob, saveAudioBlob } from '../lib/audioStore';
@@ -43,6 +48,22 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
 }) => {
   const [onlyUnrecorded, setOnlyUnrecorded] = useState(false);
   const [useCountdown, setUseCountdown] = useState(false);
+  const [rawMicMode, setRawMicMode] = useState<boolean>(() => {
+    try {
+      const v = localStorage.getItem(RAW_MIC_STORAGE_KEY);
+      return v === null ? true : v === '1';
+    } catch {
+      return true;
+    }
+  });
+  const [autoTrimRec, setAutoTrimRec] = useState<boolean>(() => {
+    try {
+      const v = localStorage.getItem(AUTO_TRIM_REC_STORAGE_KEY);
+      return v === null ? true : v === '1';
+    } catch {
+      return true;
+    }
+  });
   const [countdown, setCountdown] = useState<number | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [recSec, setRecSec] = useState(0);
@@ -142,13 +163,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
       setError(null);
       stopPreviewAudio();
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: false,
-          },
-        });
+        const stream = await navigator.mediaDevices.getUserMedia(getStudioMicConstraints(rawMicMode));
         streamRef.current = stream;
         const ctx = getAudioContext();
         if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
@@ -157,17 +172,15 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
         analyser.fftSize = 256;
         source.connect(analyser);
 
-        const mime =
-          ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((m) =>
-            MediaRecorder.isTypeSupported(m)
-          ) || '';
-        const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+        const { mime, options } = getStudioRecorderConfig();
+        const recorder = new MediaRecorder(stream, options);
         recorderRef.current = recorder;
         const chunks: Blob[] = [];
         recorder.ondataavailable = (ev) => {
           if (ev.data.size > 0) chunks.push(ev.data);
         };
 
+        const doAutoTrim = autoTrimRec;
         recorder.onstop = async () => {
           stream.getTracks().forEach((t) => t.stop());
           streamRef.current = null;
@@ -178,11 +191,12 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
             const audioId = `rec-${targetSceneId}-${Date.now()}`;
             await saveAudioBlob(audioId, blob);
             const bars = computeWaveformBars(decoded, 44);
+            const bounds = doAutoTrim ? detectSpeechBounds(decoded) : { trimStart: 0, trimEnd: 0, savedSec: 0 };
             onUpdateScene(targetSceneId, {
               audioId,
               audioDurationSec: Number(decoded.duration.toFixed(2)),
-              audioTrimStart: 0,
-              audioTrimEnd: 0,
+              audioTrimStart: bounds.trimStart,
+              audioTrimEnd: bounds.trimEnd,
               audioWaveform: bars,
             });
             setJustSavedId(targetSceneId);
@@ -218,7 +232,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
         setError('Brak dostępu do mikrofonu. Zezwól przeglądarce na nagrywanie.');
       }
     },
-    [onUpdateScene, onAudioSaved, stopPreviewAudio]
+    [onUpdateScene, onAudioSaved, stopPreviewAudio, rawMicMode, autoTrimRec]
   );
 
   const toggleRecord = useCallback(() => {
@@ -392,6 +406,38 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
           >
             {onlyUnrecorded ? 'Filtr: Tylko nienagrane' : 'Wszystkie sceny'}
           </button>
+          <label
+            className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-200 cursor-pointer"
+            title="Wyłącza tłumiące filtry przeglądarki (echoCancellation/noiseSuppression) i nagrywa czyste 48kHz / 192 kbps z mikrofonu USB np. Fifine Q6"
+          >
+            <input
+              type="checkbox"
+              checked={rawMicMode}
+              onChange={(e) => {
+                const v = e.target.checked;
+                setRawMicMode(v);
+                try { localStorage.setItem(RAW_MIC_STORAGE_KEY, v ? '1' : '0'); } catch {}
+              }}
+              className="accent-emerald-400"
+            />
+            Studio USB (192k)
+          </label>
+          <label
+            className="hidden lg:inline-flex items-center gap-1.5 rounded-xl border border-[#2c3345] bg-[#1a1f2b] px-3 py-1.5 text-xs font-semibold text-slate-300 cursor-pointer"
+            title="Automatycznie przycina pustą ciszę na starcie i końcu po zatrzymaniu nagrania (surowy plik zostaje cały!)"
+          >
+            <input
+              type="checkbox"
+              checked={autoTrimRec}
+              onChange={(e) => {
+                const v = e.target.checked;
+                setAutoTrimRec(v);
+                try { localStorage.setItem(AUTO_TRIM_REC_STORAGE_KEY, v ? '1' : '0'); } catch {}
+              }}
+              className="accent-[#00d8ff]"
+            />
+            Auto-trim ciszy
+          </label>
           <label className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-[#2c3345] bg-[#1a1f2b] px-3 py-1.5 text-xs font-semibold text-slate-300 cursor-pointer">
             <input
               type="checkbox"

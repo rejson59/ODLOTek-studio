@@ -44,7 +44,52 @@ const STORAGE_KEYS = {
   polishRev: 'odlotek_v1_polish_rev',
 };
 
-const CURRENT_POLISH_REV = 13;
+const CURRENT_POLISH_REV = 14;
+
+/** One-time non-destructive Rev 14 upgrade: swap casual friendly 'laugh' (XD) smiles to new 'smile' (:D), keeping su50 mega-laugh XD and NEVER touching user recordings/pitch/text! */
+function applyRev14SmileMigration(eps: Episode[]): Episode[] {
+  const sushiSmileSpeakers = new Set(['su5', 'su29']);
+  const sushiSmileExtras = new Set(['su1', 'su4', 'su5', 'su10', 'su23', 'su28', 'su36']);
+  return eps.map((ep) => {
+    if (ep.id === 'ep-sushi-main') {
+      return {
+        ...ep,
+        scenes: ep.scenes.map((sc) => {
+          let changed = false;
+          let emotion = sc.emotion;
+          let voiceNote = sc.voiceNote;
+          let extras = sc.extras;
+          if (sushiSmileSpeakers.has(sc.id) && sc.emotion === 'laugh') {
+            emotion = 'smile';
+            changed = true;
+          }
+          if (sc.id === 'su29' && typeof sc.voiceNote === 'string' && /Zuzi|Maj/i.test(sc.voiceNote)) {
+            voiceNote = 'Zbliżenie na Koleżankę 2 (ciepły, entuzjastyczny głos — zostaje na swoim miejscu!)';
+            changed = true;
+          }
+          if (sushiSmileExtras.has(sc.id) && sc.extras?.some((ex) => ex.emotion === 'laugh')) {
+            extras = sc.extras.map((ex) =>
+              ex.emotion === 'laugh' ? { ...ex, emotion: 'smile' as Emotion } : ex
+            );
+            changed = true;
+          }
+          return changed ? { ...sc, emotion, voiceNote, extras } : sc;
+        }),
+      };
+    }
+    if (ep.id === 'ep-pilot-zabka') {
+      return {
+        ...ep,
+        scenes: ep.scenes.map((sc) =>
+          sc.speakerId === 'seba' && sc.emotion === 'laugh'
+            ? { ...sc, emotion: 'smile' as Emotion }
+            : sc
+        ),
+      };
+    }
+    return ep;
+  });
+}
 
 function readStorage<T>(key: string, fallback: T): T {
   try {
@@ -255,6 +300,9 @@ function loadMergedInitialState() {
                 ),
               };
             }
+            if (prevPolishRev < 14) {
+              nextEp = applyRev14SmileMigration([nextEp])[0];
+            }
             return nextEp;
           }
           // Preserve user's chosen aspectRatio & subtitleStyle while applying polished framing/backgrounds/cues
@@ -411,11 +459,14 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           const remote = res.workspace;
           const localRev = getLastSyncedRevision();
           const remoteRev = Number(remote.revision || 1);
+          const remotePolishRev = Number(remote.polish_rev || 0);
+          const remoteEpisodes =
+            remotePolishRev < 14 ? applyRev14SmileMigration(remote.episodes) : remote.episodes;
           // Pull remote whenever cloud has a newer revision (edited on another device OR by assistant!)
           if (remoteRev > localRev) {
             applyRemoteWorkspace({
               characters: remote.characters,
-              episodes: remote.episodes,
+              episodes: remoteEpisodes,
               activeEpisodeId: remote.active_episode_id,
               thumbnail: remote.thumbnail,
               branding: remote.branding,
@@ -426,7 +477,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           setCloudRevision(remoteRev);
           setCloudSavedAt(remote.updated_at);
           setCloudError(null);
-          await runAudioSync(remoteRev > localRev ? remote.episodes : latestPayloadRef.current.episodes);
+          await runAudioSync(remoteRev > localRev ? remoteEpisodes : latestPayloadRef.current.episodes);
           if (!cancelled) setCloudState('saved');
         } else {
           // Very first cloud save: seed Supabase with current local workspace

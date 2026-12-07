@@ -31,6 +31,7 @@ export type FacialHairStyle = 'none' | 'stubble' | 'mustache' | 'beard';
 
 export type Emotion =
   | 'chill'
+  | 'smile'
   | 'deadpan'
   | 'ironic'
   | 'serious'
@@ -59,6 +60,7 @@ export type ArmPose =
 
 export type VoicePresetId =
   | 'clean'
+  | 'studio_pro'
   | 'boss'
   | 'buddy'
   | 'high'
@@ -84,6 +86,10 @@ export interface VoiceEffectSettings {
   reverbAmount: number;   // 0 to 0.8
   filterMode: VoiceFilterMode;
   subLayer: boolean;      // demonic octave-down blend
+  /** Podcast/YouTube broadcast mastering EQ (warmth + de-mud + vocal air, default true for clean voices) */
+  studioEnhance?: boolean;
+  /** Gentle dynamic 6.8 kHz de-esser taming sharp Polish s/sz/c sibilants */
+  deEsser?: boolean;
 }
 
 export interface CharacterConfig {

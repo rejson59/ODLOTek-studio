@@ -590,23 +590,53 @@ function drawFace(
     }
 
     if (emotion === 'fake-smile') {
-      // Unblinking staring stressed wide eyes with tiny twitching pupils
-      const twitch = Math.sin(time * 28 + side * 2) > 0.86 ? 1.8 : 0;
-      ctx.fillStyle = '#ffffff';
-      ctx.lineWidth = Math.max(4, strokeW * 0.42);
-      ctx.beginPath();
-      ctx.arc(cx, -1, eyeR * 1.95, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      // Relatable awkward "Hide the Pain" polite forced smile — calm tired dot eyes (NOT horror staring!)
+      const r = Math.max(4.6, eyeR * 0.96);
+      const lidY = -r * 0.42;
       ctx.fillStyle = strokeColor;
       ctx.beginPath();
-      ctx.arc(cx, -1, Math.max(2.6, eyeR * 0.52), 0, Math.PI * 2);
+      ctx.arc(cx, 0, r, -0.43, Math.PI + 0.43, false);
+      ctx.closePath();
       ctx.fill();
-      // Tense flat lower eyelid line
-      ctx.lineWidth = Math.max(3, strokeW * 0.28);
+      // Clean calm upper eyelid crease + gentle pushed-up lower cheek line from forcing a smile
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = Math.max(2.6, strokeW * 0.24);
       ctx.beginPath();
-      ctx.moveTo(cx - eyeR * 1.55, eyeR * 1.55 - twitch);
-      ctx.lineTo(cx + eyeR * 1.55, eyeR * 1.55 - twitch);
+      ctx.moveTo(cx - r * 1.28, lidY);
+      ctx.lineTo(cx + r * 1.28, lidY);
+      ctx.stroke();
+      ctx.lineWidth = Math.max(2.1, strokeW * 0.19);
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 1.12, r * 1.32);
+      ctx.quadraticCurveTo(cx, r * 0.94, cx + r * 1.12, r * 1.32);
+      ctx.stroke();
+      return;
+    }
+
+    if (emotion === 'smile') {
+      // Warm friendly genuine wide smile — bright cheerful normal dot eyes with happy soft cheek glow!
+      const r = Math.max(5.2, eyeR * 1.08);
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 130, 155, 0.26)';
+      ctx.beginPath();
+      ctx.ellipse(cx + side * 6, r + 11, Math.max(9, r * 1.5), Math.max(4.8, r * 0.72), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = strokeColor;
+      ctx.beginPath();
+      ctx.arc(cx, -1, r, 0, Math.PI * 2);
+      ctx.fill();
+      // Tiny lively happy eye catchlight speck
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(cx - r * 0.28, -1 - r * 0.3, Math.max(1.5, r * 0.28), 0, Math.PI * 2);
+      ctx.fill();
+      // Gentle happy lifted lower-lid curve
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = Math.max(2.2, strokeW * 0.19);
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 1.05, r * 1.12);
+      ctx.quadraticCurveTo(cx, r * 0.72, cx + r * 1.05, r * 1.12);
       ctx.stroke();
       return;
     }
@@ -812,12 +842,24 @@ function drawFace(
       return;
     }
     if (emotion === 'fake-smile') {
+      // Polite awkward "wszystko super :)" eyebrows — gently angled up toward center, NOT screaming!
       ctx.lineWidth = bw * 0.72;
       ctx.beginPath();
-      ctx.moveTo(-eyeX - 10, browY - 6);
-      ctx.quadraticCurveTo(-eyeX, browY - 17, -eyeX + 10, browY - 8);
-      ctx.moveTo(eyeX - 10, browY - 8);
-      ctx.quadraticCurveTo(eyeX, browY - 17, eyeX + 10, browY - 6);
+      ctx.moveTo(-eyeX - 11, browY + 2);
+      ctx.quadraticCurveTo(-eyeX - 1, browY - 1, -eyeX + 10, browY - 6);
+      ctx.moveTo(eyeX + 11, browY + 2);
+      ctx.quadraticCurveTo(eyeX + 1, browY - 1, eyeX - 10, browY - 6);
+      ctx.stroke();
+      return;
+    }
+    if (emotion === 'smile') {
+      // Soft lifted cheerful brows
+      ctx.lineWidth = bw * 0.74;
+      ctx.beginPath();
+      ctx.moveTo(-eyeX - 10, browY - 1);
+      ctx.quadraticCurveTo(-eyeX, browY - 9, -eyeX + 10, browY - 2);
+      ctx.moveTo(eyeX - 10, browY - 2);
+      ctx.quadraticCurveTo(eyeX, browY - 9, eyeX + 10, browY - 1);
       ctx.stroke();
       return;
     }
@@ -1053,25 +1095,38 @@ function drawFace(
   ctx.lineWidth = Math.max(4.5, strokeW * 0.42);
 
   if (emotion === 'fake-smile') {
-    // Giant terrifying clenched-teeth smile — opens slightly when speaking through gritted teeth!
-    const gw = 34 + mouthOpen * 6;
-    const gh = 16 + mouthOpen * 9;
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = Math.max(4, strokeW * 0.36);
-    ctx.beginPath();
-    ctx.roundRect(-gw, my - 3, gw * 2, gh, 7);
-    ctx.fill();
-    ctx.stroke();
-    // Vertical clenched tooth bars + horizontal bite seam
-    ctx.lineWidth = Math.max(2.4, strokeW * 0.2);
-    ctx.beginPath();
-    for (let tx = -gw + 11; tx < gw - 6; tx += 11) {
-      ctx.moveTo(tx, my - 2);
-      ctx.lineTo(tx, my - 3 + gh - 1);
+    // Forced, stiff, overly-wide polite smile ("Hide the Pain") — opens into a slim tense grin when speaking!
+    const fw = 27 + mouthOpen * 4;
+    ctx.strokeStyle = mStroke;
+    if (mouthOpen > 0.18) {
+      const fh = 5 + mouthOpen * 8.5;
+      const traceForced = () => {
+        ctx.beginPath();
+        ctx.moveTo(-fw, my - 1);
+        ctx.quadraticCurveTo(0, my + 7, fw, my - 1);
+        ctx.quadraticCurveTo(0, my + 7 + fh, -fw, my - 1);
+        ctx.closePath();
+      };
+      ctx.fillStyle = '#ffffff';
+      ctx.lineWidth = Math.max(3.6, strokeW * 0.34);
+      traceForced();
+      ctx.fill();
+      traceForced();
+      ctx.stroke();
+    } else {
+      ctx.lineWidth = Math.max(4, strokeW * 0.38);
+      ctx.beginPath();
+      ctx.moveTo(-fw, my - 1);
+      ctx.quadraticCurveTo(0, my + 12.5, fw, my - 1);
+      ctx.stroke();
     }
-    ctx.moveTo(-gw + 2, my - 3 + gh * 0.5);
-    ctx.lineTo(gw - 2, my - 3 + gh * 0.5);
+    // Tight awkward corner dimple ticks showing the smile is forced
+    ctx.lineWidth = Math.max(2.8, strokeW * 0.25);
+    ctx.beginPath();
+    ctx.moveTo(-fw - 3, my - 5.5);
+    ctx.quadraticCurveTo(-fw - 1, my - 0.5, -fw - 2.5, my + 4.5);
+    ctx.moveTo(fw + 3, my - 5.5);
+    ctx.quadraticCurveTo(fw + 1, my - 0.5, fw + 2.5, my + 4.5);
     ctx.stroke();
   } else if (emotion === 'troll' && mouthOpen <= 0.35) {
     // Wicked ear-to-ear Grinch / trollface smirk!
@@ -1096,62 +1151,93 @@ function drawFace(
     ctx.stroke();
   } else if (mouthOpen > 0.14) {
     // Talking mouth synced to real voice amplitude!
+    // IMPORTANT: ctx.save()/ctx.restore() does NOT restore the Canvas 2D current path —
+    // always re-trace the mouth outline BEFORE ctx.stroke() so clipped inner tongue shapes never get stroked outside!
     const mw = 11 + mouthOpen * (emotion === 'angry' || emotion === 'shock' || emotion === 'panic' ? 19 : 12);
     const mh = 5 + mouthOpen * (emotion === 'angry' || emotion === 'shock' || emotion === 'laugh' ? 22 : 14);
     ctx.fillStyle = '#18131a';
     ctx.strokeStyle = mStroke;
     ctx.lineWidth = Math.max(4, strokeW * 0.36);
 
-    ctx.beginPath();
-    if (emotion === 'angry' || emotion === 'panic' || emotion === 'sick') {
-      if (emotion === 'sick') {
-        // Wavy strained grimacing mouth while screaming about salty soy sauce!
-        ctx.moveTo(-mw * 1.12, my - mh * 0.15);
-        ctx.quadraticCurveTo(-mw * 0.45, my - mh * 0.65, 0, my - mh * 0.25);
-        ctx.quadraticCurveTo(mw * 0.45, my - mh * 0.65, mw * 1.12, my - mh * 0.15);
-        ctx.quadraticCurveTo(mw * 0.9, my + mh * 0.9, 0, my + mh * 0.68);
-        ctx.quadraticCurveTo(-mw * 0.9, my + mh * 0.9, -mw * 1.12, my - mh * 0.15);
+    const traceTalkingMouth = () => {
+      ctx.beginPath();
+      if (emotion === 'angry' || emotion === 'panic' || emotion === 'sick') {
+        if (emotion === 'sick') {
+          // Wavy strained grimacing mouth while screaming about salty soy sauce!
+          ctx.moveTo(-mw * 1.12, my - mh * 0.15);
+          ctx.quadraticCurveTo(-mw * 0.45, my - mh * 0.65, 0, my - mh * 0.25);
+          ctx.quadraticCurveTo(mw * 0.45, my - mh * 0.65, mw * 1.12, my - mh * 0.15);
+          ctx.quadraticCurveTo(mw * 0.9, my + mh * 0.9, 0, my + mh * 0.68);
+          ctx.quadraticCurveTo(-mw * 0.9, my + mh * 0.9, -mw * 1.12, my - mh * 0.15);
+          ctx.closePath();
+        } else {
+          ctx.roundRect(-mw, my - mh * 0.45, mw * 2, mh * 1.15, Math.min(mw, mh) * 0.42);
+        }
+      } else if (emotion === 'laugh') {
+        // Big bold sideways 'D' completing rotated 'XD' while speaking!
+        const dxW = Math.max(24, eyeX * 0.98 + mouthOpen * 6);
+        const dxH = 21 + mouthOpen * 12;
+        const dyTop = my - 7;
+        ctx.moveTo(-dxW, dyTop);
+        ctx.lineTo(dxW, dyTop);
+        ctx.bezierCurveTo(dxW * 1.05, dyTop + dxH * 1.34, -dxW * 1.05, dyTop + dxH * 1.34, -dxW, dyTop);
+        ctx.closePath();
+      } else if (emotion === 'smile') {
+        // Warm friendly wide open D-smile while speaking (softer, upturned corners, distinct from XD!)
+        const sw = 21 + mouthOpen * 6;
+        const sh = 10 + mouthOpen * 11;
+        const sy = my - 4;
+        ctx.moveTo(-sw, sy);
+        ctx.quadraticCurveTo(0, sy + 5.5, sw, sy);
+        ctx.bezierCurveTo(sw * 0.92, sy + sh * 1.38, -sw * 0.92, sy + sh * 1.38, -sw, sy);
         ctx.closePath();
       } else {
-        ctx.roundRect(-mw, my - mh * 0.45, mw * 2, mh * 1.15, Math.min(mw, mh) * 0.42);
+        ctx.ellipse(0, my + mh * 0.22, mw, mh * 0.72, 0, 0, Math.PI * 2);
       }
-    } else if (emotion === 'laugh') {
-      // Big bold sideways 'D' completing rotated 'XD' while speaking!
-      const dxW = Math.max(22, eyeX * 0.92 + mouthOpen * 6);
-      const dxH = 19 + mouthOpen * 12;
-      const dyTop = my - 7;
-      ctx.moveTo(-dxW, dyTop);
-      ctx.lineTo(dxW, dyTop);
-      ctx.bezierCurveTo(dxW * 1.04, dyTop + dxH * 1.32, -dxW * 1.04, dyTop + dxH * 1.32, -dxW, dyTop);
-      ctx.closePath();
-    } else {
-      ctx.ellipse(0, my + mh * 0.22, mw, mh * 0.72, 0, 0, Math.PI * 2);
-    }
+    };
+
+    traceTalkingMouth();
     ctx.fill();
     if (emotion === 'laugh') {
       // Pure meme 'XD' grin: crisp white top teeth band + warm tongue curve clipped inside sideways 'D'
-      const dxW = Math.max(22, eyeX * 0.92 + mouthOpen * 6);
-      const dxH = 19 + mouthOpen * 12;
+      const dxW = Math.max(24, eyeX * 0.98 + mouthOpen * 6);
+      const dxH = 21 + mouthOpen * 12;
       const dyTop = my - 7;
       ctx.save();
       ctx.clip();
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-dxW, dyTop, dxW * 2, Math.max(5.5, dxH * 0.28));
+      ctx.fillRect(-dxW, dyTop, dxW * 2, Math.max(5.5, dxH * 0.27));
       ctx.fillStyle = '#e04f5f';
       ctx.beginPath();
-      ctx.ellipse(0, dyTop + dxH * 0.92, dxW * 0.56, dxH * 0.36, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, dyTop + dxH * 0.94, dxW * 0.56, dxH * 0.36, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+    } else if (emotion === 'smile') {
+      const sw = 21 + mouthOpen * 6;
+      const sh = 10 + mouthOpen * 11;
+      const sy = my - 4;
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-sw, sy, sw * 2, Math.max(4.5, sh * 0.34));
+      if (sh > 13) {
+        ctx.fillStyle = '#e05f70';
+        ctx.beginPath();
+        ctx.ellipse(0, sy + sh * 0.98, sw * 0.48, sh * 0.32, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     } else if (mouthOpen > 0.52 && mh > 12) {
-      // Subtle dark-red tongue flash only when wide open
+      // Subtle dark-red tongue flash cleanly clipped inside the mouth (never stroked outside!)
       ctx.save();
       ctx.clip();
       ctx.fillStyle = '#e04f5f';
       ctx.beginPath();
-      ctx.ellipse(0, my + mh * 0.92, mw * 0.65, mh * 0.45, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, my + mh * 0.88, mw * 0.62, mh * 0.42, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
+    traceTalkingMouth();
     ctx.stroke();
   } else {
     // Resting emotion mouth (razor clean!)
@@ -1211,27 +1297,61 @@ function drawFace(
         ctx.quadraticCurveTo(10, my - 2, 14, my + 3);
         ctx.stroke();
         break;
-      case 'laugh': {
-        // Resting sideways 'D' completing the iconic rotated 'XD' meme face!
-        const dxW = Math.max(22, eyeX * 0.92);
-        const dxH = 22;
-        const dyTop = my - 7;
+      case 'smile': {
+        // Warm, natural, genuine wide open D-smile (:D) — clearly softer than mega-laugh XD!
+        const sw = 23;
+        const sh = 14.5;
+        const sy = my - 4;
+        const traceSmile = () => {
+          ctx.beginPath();
+          ctx.moveTo(-sw, sy);
+          ctx.quadraticCurveTo(0, sy + 5.5, sw, sy);
+          ctx.bezierCurveTo(sw * 0.9, sy + sh * 1.38, -sw * 0.9, sy + sh * 1.38, -sw, sy);
+          ctx.closePath();
+        };
         ctx.fillStyle = '#18131a';
-        ctx.lineWidth = Math.max(5, strokeW * 0.44);
-        ctx.moveTo(-dxW, dyTop);
-        ctx.lineTo(dxW, dyTop);
-        ctx.bezierCurveTo(dxW * 1.04, dyTop + dxH * 1.32, -dxW * 1.04, dyTop + dxH * 1.32, -dxW, dyTop);
-        ctx.closePath();
+        ctx.lineWidth = Math.max(4.2, strokeW * 0.38);
+        traceSmile();
         ctx.fill();
         ctx.save();
         ctx.clip();
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(-dxW, dyTop, dxW * 2, 6.2);
+        ctx.fillRect(-sw, sy, sw * 2, 5.8);
+        ctx.fillStyle = '#e05f70';
+        ctx.beginPath();
+        ctx.ellipse(0, sy + sh * 0.98, sw * 0.46, sh * 0.3, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        traceSmile();
+        ctx.stroke();
+        break;
+      }
+      case 'laugh': {
+        // Resting sideways 'D' completing the iconic rotated 'XD' mega-laugh face!
+        const dxW = Math.max(24, eyeX * 0.98);
+        const dxH = 24;
+        const dyTop = my - 7;
+        const traceLaugh = () => {
+          ctx.beginPath();
+          ctx.moveTo(-dxW, dyTop);
+          ctx.lineTo(dxW, dyTop);
+          ctx.bezierCurveTo(dxW * 1.05, dyTop + dxH * 1.34, -dxW * 1.05, dyTop + dxH * 1.34, -dxW, dyTop);
+          ctx.closePath();
+        };
+        ctx.fillStyle = '#18131a';
+        ctx.lineWidth = Math.max(5, strokeW * 0.44);
+        traceLaugh();
+        ctx.fill();
+        ctx.save();
+        ctx.clip();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-dxW, dyTop, dxW * 2, 6.4);
         ctx.fillStyle = '#e04f5f';
         ctx.beginPath();
         ctx.ellipse(0, dyTop + dxH * 0.94, dxW * 0.54, dxH * 0.34, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
+        traceLaugh();
         ctx.stroke();
         break;
       }
@@ -1253,34 +1373,46 @@ function drawFace(
     }
   }
 
-  // ---- EMOTION ACCENT OVERLAYS (sweat drop, anger vein, tear, sick tint) ----
-  if (emotion === 'fake-smile') {
-    // 2 big animated sweat drops pouring down forehead & temple + subtle eye twitch!
-    const drawDrop = (dx: number, dy: number, s: number) => {
-      ctx.fillStyle = '#2cd4ff';
+  // ---- EMOTION ACCENT OVERLAYS (sweat drop, joy tears, anger vein, tear, sick tint) ----
+  if (emotion === 'laugh') {
+    // Tiny joyful flying laugh-tear specks at outer corners of 'XD' so mega-laugh unmistakably pops vs normal wide smile!
+    const pulse = (Math.sin(time * 9.5) + 1) * 0.5;
+    const outerX = Math.min(faceW * 0.41, eyeX + eyeR * 0.65);
+    for (const side of [-1, 1] as const) {
+      const tx = side * (outerX + 10 + pulse * 4);
+      const ty = 2 - pulse * 2;
+      ctx.save();
+      ctx.translate(tx, ty);
+      ctx.rotate(side * -0.52);
+      ctx.fillStyle = '#38d9ff';
       ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = 3.5;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.moveTo(dx, dy - 14 * s);
-      ctx.quadraticCurveTo(dx + 10 * s, dy + 2 * s, dx, dy + 9 * s);
-      ctx.quadraticCurveTo(dx - 10 * s, dy + 2 * s, dx, dy - 14 * s);
+      ctx.moveTo(0, -6.5);
+      ctx.quadraticCurveTo(5.2, 2.5, 0, 6.2);
+      ctx.quadraticCurveTo(-5.2, 2.5, 0, -6.5);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-    };
-    const fall1 = (time * 18) % 16;
-    const fall2 = ((time * 14) + 8) % 14;
-    drawDrop(eyeX + 28, browY - 12 + fall1, 1.05);
-    drawDrop(-eyeX - 24, browY - 4 + fall2, 0.78);
-    // Tiny comic stress twitch line under right eye periodically
-    if ((time % 1.7) < 0.22) {
-      ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(eyeX - 10, eyeR + 9);
-      ctx.quadraticCurveTo(eyeX, eyeR + 5, eyeX + 10, eyeR + 9);
-      ctx.stroke();
+      ctx.restore();
     }
+  }
+
+  if (emotion === 'fake-smile') {
+    // ONE crisp, modest comic bead of sweat on the temple (awkward polite vibe, NOT horror meltdown!)
+    const fall = (time * 9) % 10;
+    const dx = eyeX + 26;
+    const dy = browY - 4 + fall;
+    ctx.fillStyle = '#38d9ff';
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 2.9;
+    ctx.beginPath();
+    ctx.moveTo(dx, dy - 10);
+    ctx.quadraticCurveTo(dx + 7.2, dy + 1.8, dx, dy + 6.8);
+    ctx.quadraticCurveTo(dx - 7.2, dy + 1.8, dx, dy - 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
   }
 
   if (emotion === 'sick') {
@@ -1598,13 +1730,15 @@ export function drawCharacter(
       ? Math.sin(time * 28) * 1.45
       : emotion === 'sick'
       ? Math.sin(time * 22) * 0.9 + Math.sin(time * 2.6) * 2.0
-      : emotion === 'fake-smile' && (time % 1.9) < 0.14
-      ? Math.sin(time * 42) * 0.85
       : 0;
 
   let bodyTilt = 0;
   if (emotion === 'laugh') {
-    bodyTilt = Math.sin(tPh * (isSpeaking ? 11 : 6.5)) * (isSpeaking ? 0.032 : 0.018);
+    bodyTilt = Math.sin(tPh * (isSpeaking ? 11 : 6.5)) * (isSpeaking ? 0.036 : 0.02);
+  } else if (emotion === 'smile') {
+    bodyTilt = Math.sin(tPh * (isSpeaking ? 4.5 : 2.1)) * (isSpeaking ? 0.018 : 0.008);
+  } else if (emotion === 'fake-smile') {
+    bodyTilt = 0.015;
   } else if (emotion === 'angry') {
     bodyTilt = (isSpeaking ? 0.026 + mouthOpen * 0.018 : 0.02);
   } else if (emotion === 'troll' || emotion === 'ironic') {
@@ -1792,13 +1926,15 @@ export function getCharacterHandPosition(
       ? Math.sin(time * 28) * 1.45
       : emotion === 'sick'
       ? Math.sin(time * 22) * 0.9 + Math.sin(time * 2.6) * 2.0
-      : emotion === 'fake-smile' && (time % 1.9) < 0.14
-      ? Math.sin(time * 42) * 0.85
       : 0;
 
   let bodyTilt = 0;
   if (emotion === 'laugh') {
-    bodyTilt = Math.sin(tPh * (isSpeaking ? 11 : 6.5)) * (isSpeaking ? 0.032 : 0.018);
+    bodyTilt = Math.sin(tPh * (isSpeaking ? 11 : 6.5)) * (isSpeaking ? 0.036 : 0.02);
+  } else if (emotion === 'smile') {
+    bodyTilt = Math.sin(tPh * (isSpeaking ? 4.5 : 2.1)) * (isSpeaking ? 0.018 : 0.008);
+  } else if (emotion === 'fake-smile') {
+    bodyTilt = 0.015;
   } else if (emotion === 'angry') {
     bodyTilt = isSpeaking ? 0.026 + mouthOpen * 0.018 : 0.02;
   } else if (emotion === 'troll' || emotion === 'ironic') {
