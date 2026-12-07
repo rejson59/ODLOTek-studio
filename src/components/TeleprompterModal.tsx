@@ -1,0 +1,626 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  MessageSquareText,
+  Mic,
+  Play,
+  RotateCcw,
+  Square,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { EMOTIONS } from '../data/presets';
+import {
+  computeWaveformBars,
+  decodeBlobToAudioBuffer,
+  getAudioContext,
+  processVoiceBuffer,
+} from '../lib/audioEngine';
+import { loadAudioBlob, removeAudioBlob, saveAudioBlob } from '../lib/audioStore';
+import type { CharacterConfig, Episode, Scene } from '../types/studio';
+import { CharacterPreview } from './CharacterPreview';
+
+interface TeleprompterModalProps {
+  episode: Episode;
+  characters: CharacterConfig[];
+  initialSceneId?: string;
+  onUpdateScene: (sceneId: string, patch: Partial<Scene>) => void;
+  onAudioSaved?: (audioId: string, blob: Blob) => void;
+  onAudioDeleted?: (audioId: string) => void;
+  onClose: () => void;
+}
+
+export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
+  episode,
+  characters,
+  initialSceneId,
+  onUpdateScene,
+  onAudioSaved,
+  onAudioDeleted,
+  onClose,
+}) => {
+  const [onlyUnrecorded, setOnlyUnrecorded] = useState(false);
+  const [useCountdown, setUseCountdown] = useState(false);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recSec, setRecSec] = useState(0);
+  const [micLevel, setMicLevel] = useState(0);
+  const [isPlayingTake, setIsPlayingTake] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [justSavedId, setJustSavedId] = useState<string | null>(null);
+
+  const [currentSceneId, setCurrentSceneId] = useState<string>(() => {
+    if (initialSceneId && episode.scenes.some((s) => s.id === initialSceneId)) {
+      return initialSceneId;
+    }
+    const firstUnrec = episode.scenes.find((s) => !s.audioId);
+    return firstUnrec?.id ?? episode.scenes[0]?.id ?? '';
+  });
+
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const meterRafRef = useRef<number>(0);
+  const countdownRef = useRef<number | null>(null);
+  const playSrcRef = useRef<AudioBufferSourceNode | null>(null);
+
+  const queue = useMemo(() => {
+    if (!onlyUnrecorded) return episode.scenes;
+    const unrec = episode.scenes.filter((s) => !s.audioId || s.id === currentSceneId);
+    return unrec.length > 0 ? unrec : episode.scenes;
+  }, [episode.scenes, onlyUnrecorded, currentSceneId]);
+
+  const queueIdx = useMemo(() => {
+    const idx = queue.findIndex((s) => s.id === currentSceneId);
+    return idx >= 0 ? idx : 0;
+  }, [queue, currentSceneId]);
+
+  const scene = queue[queueIdx] ?? episode.scenes[0];
+  const fullSceneNumber = useMemo(
+    () => episode.scenes.findIndex((s) => s.id === scene?.id) + 1,
+    [episode.scenes, scene?.id]
+  );
+  const nextScene = queue[queueIdx + 1] ?? null;
+  const recordedTotal = useMemo(
+    () => episode.scenes.filter((s) => Boolean(s.audioId)).length,
+    [episode.scenes]
+  );
+
+  const char = useMemo(
+    () => characters.find((c) => c.id === scene?.speakerId) ?? characters[0],
+    [characters, scene?.speakerId]
+  );
+  const emotionMeta = useMemo(
+    () => EMOTIONS.find((e) => e.id === scene?.emotion),
+    [scene?.emotion]
+  );
+
+  const stopPreviewAudio = useCallback(() => {
+    if (playSrcRef.current) {
+      try {
+        playSrcRef.current.stop();
+        playSrcRef.current.disconnect();
+      } catch {}
+      playSrcRef.current = null;
+    }
+    setIsPlayingTake(false);
+  }, []);
+
+  const stopRecording = useCallback(() => {
+    if (countdownRef.current) {
+      clearInterval(countdownRef.current);
+      countdownRef.current = null;
+      setCountdown(null);
+    }
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    cancelAnimationFrame(meterRafRef.current);
+    setMicLevel(0);
+    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+      try {
+        recorderRef.current.stop();
+      } catch {}
+    }
+    recorderRef.current = null;
+    setIsRecording(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopRecording();
+      stopPreviewAudio();
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, [stopRecording, stopPreviewAudio]);
+
+  const startCaptureNow = useCallback(
+    async (targetSceneId: string) => {
+      setError(null);
+      stopPreviewAudio();
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: false,
+          },
+        });
+        streamRef.current = stream;
+        const ctx = getAudioContext();
+        if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
+        const source = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+
+        const mime =
+          ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((m) =>
+            MediaRecorder.isTypeSupported(m)
+          ) || '';
+        const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+        recorderRef.current = recorder;
+        const chunks: Blob[] = [];
+        recorder.ondataavailable = (ev) => {
+          if (ev.data.size > 0) chunks.push(ev.data);
+        };
+
+        recorder.onstop = async () => {
+          stream.getTracks().forEach((t) => t.stop());
+          streamRef.current = null;
+          const blob = new Blob(chunks, { type: mime || 'audio/webm' });
+          if (blob.size < 200) return;
+          try {
+            const decoded = await decodeBlobToAudioBuffer(blob);
+            const audioId = `rec-${targetSceneId}-${Date.now()}`;
+            await saveAudioBlob(audioId, blob);
+            const bars = computeWaveformBars(decoded, 44);
+            onUpdateScene(targetSceneId, {
+              audioId,
+              audioDurationSec: Number(decoded.duration.toFixed(2)),
+              audioTrimStart: 0,
+              audioTrimEnd: 0,
+              audioWaveform: bars,
+            });
+            setJustSavedId(targetSceneId);
+            onAudioSaved?.(audioId, blob);
+          } catch {
+            setError('Nie udało się odczytać nagrania. Spróbuj ponownie.');
+          }
+        };
+
+        const startedMs = performance.now();
+        recorder.start(100);
+        setIsRecording(true);
+        setRecSec(0);
+        setJustSavedId(null);
+
+        timerRef.current = window.setInterval(() => {
+          setRecSec((performance.now() - startedMs) / 1000);
+        }, 80);
+
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        const tickMeter = () => {
+          analyser.getByteTimeDomainData(data);
+          let peak = 0;
+          for (let i = 0; i < data.length; i++) {
+            const v = Math.abs(data[i] - 128) / 128;
+            if (v > peak) peak = v;
+          }
+          setMicLevel(Math.min(1, peak * 1.9));
+          meterRafRef.current = requestAnimationFrame(tickMeter);
+        };
+        meterRafRef.current = requestAnimationFrame(tickMeter);
+      } catch {
+        setError('Brak dostępu do mikrofonu. Zezwól przeglądarce na nagrywanie.');
+      }
+    },
+    [onUpdateScene, onAudioSaved, stopPreviewAudio]
+  );
+
+  const toggleRecord = useCallback(() => {
+    if (!scene) return;
+    if (isRecording || countdown !== null) {
+      stopRecording();
+      return;
+    }
+    if (useCountdown) {
+      let c = 3;
+      setCountdown(c);
+      countdownRef.current = window.setInterval(() => {
+        c -= 1;
+        if (c <= 0) {
+          if (countdownRef.current) clearInterval(countdownRef.current);
+          countdownRef.current = null;
+          setCountdown(null);
+          startCaptureNow(scene.id);
+        } else {
+          setCountdown(c);
+        }
+      }, 550);
+    } else {
+      startCaptureNow(scene.id);
+    }
+  }, [scene, isRecording, countdown, useCountdown, stopRecording, startCaptureNow]);
+
+  const handlePlayTake = useCallback(async () => {
+    if (!scene?.audioId || isRecording) return;
+    if (isPlayingTake) {
+      stopPreviewAudio();
+      return;
+    }
+    setError(null);
+    try {
+      const blob = await loadAudioBlob(scene.audioId);
+      if (!blob) {
+        setError('Brak pliku audio w pamięci lokalnej — użyj „Pobierz z chmury” jeśli nagrałeś go na innym urządzeniu.');
+        return;
+      }
+      const raw = await decodeBlobToAudioBuffer(blob);
+      const processed = await processVoiceBuffer(
+        raw,
+        scene.voiceEffects,
+        scene.audioTrimStart ?? 0,
+        scene.audioTrimEnd ?? 0
+      );
+      const ctx = getAudioContext();
+      if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
+      const src = ctx.createBufferSource();
+      src.buffer = processed;
+      src.connect(ctx.destination);
+      playSrcRef.current = src;
+      setIsPlayingTake(true);
+      src.onended = () => setIsPlayingTake(false);
+      src.start();
+    } catch {
+      setIsPlayingTake(false);
+    }
+  }, [scene, isRecording, isPlayingTake, stopPreviewAudio]);
+
+  const handleDeleteTake = useCallback(async () => {
+    if (!scene?.audioId || isRecording) return;
+    stopPreviewAudio();
+    const oldId = scene.audioId;
+    await removeAudioBlob(oldId).catch(() => {});
+    onUpdateScene(scene.id, {
+      audioId: undefined,
+      audioDurationSec: undefined,
+      audioTrimStart: 0,
+      audioTrimEnd: 0,
+      audioWaveform: undefined,
+    });
+    onAudioDeleted?.(oldId);
+    setJustSavedId(null);
+  }, [scene, isRecording, stopPreviewAudio, onUpdateScene, onAudioDeleted]);
+
+  const goPrev = useCallback(() => {
+    if (isRecording) stopRecording();
+    stopPreviewAudio();
+    if (queueIdx > 0) setCurrentSceneId(queue[queueIdx - 1].id);
+  }, [isRecording, stopRecording, stopPreviewAudio, queueIdx, queue]);
+
+  const goNext = useCallback(() => {
+    if (isRecording) stopRecording();
+    stopPreviewAudio();
+    if (onlyUnrecorded) {
+      const nextUnrec = episode.scenes.find((s, i) => i >= fullSceneNumber && !s.audioId);
+      const wrapUnrec = episode.scenes.find((s) => s.id !== scene?.id && !s.audioId);
+      if (nextUnrec) setCurrentSceneId(nextUnrec.id);
+      else if (wrapUnrec) setCurrentSceneId(wrapUnrec.id);
+      return;
+    }
+    if (queueIdx < queue.length - 1) setCurrentSceneId(queue[queueIdx + 1].id);
+  }, [isRecording, stopRecording, stopPreviewAudio, onlyUnrecorded, episode.scenes, fullSceneNumber, scene?.id, queueIdx, queue]);
+
+  // Fast keyboard-driven recording controls
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        toggleRecord();
+      } else if (e.code === 'Enter') {
+        e.preventDefault();
+        goNext();
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        goNext();
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        goPrev();
+      } else if (e.code === 'KeyP') {
+        e.preventDefault();
+        handlePlayTake();
+      } else if (e.code === 'KeyR') {
+        e.preventDefault();
+        if (!isRecording && scene) startCaptureNow(scene.id);
+      } else if (e.code === 'Escape') {
+        e.preventDefault();
+        stopRecording();
+        stopPreviewAudio();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [toggleRecord, goNext, goPrev, handlePlayTake, isRecording, scene, startCaptureNow, stopRecording, stopPreviewAudio, onClose]);
+
+  if (!scene) return null;
+
+  const pct = episode.scenes.length > 0 ? Math.round((recordedTotal / episode.scenes.length) * 100) : 0;
+  const isIntertitle = scene.speakerId === 'narrator';
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#0b0d12]/97 backdrop-blur-md text-white">
+      {/* Top Bar */}
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#242a38] bg-[#11151e] px-4 py-3 sm:px-6">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300">
+            <Mic className="h-4 w-4" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="truncate text-sm sm:text-base font-black text-white">
+              Tryb Telepromptera — {episode.title}
+            </h2>
+            <div className="flex items-center gap-2 text-[11px] text-slate-400">
+              <span>
+                Nagrano <strong className="text-emerald-400">{recordedTotal}/{episode.scenes.length}</strong> ({pct}%)
+              </span>
+              <div className="h-1.5 w-24 overflow-hidden rounded-full bg-[#242a38]">
+                <div
+                  className="h-full bg-emerald-400 transition-all"
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setOnlyUnrecorded((v) => !v)}
+            className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+              onlyUnrecorded
+                ? 'border-[#ffe600] bg-[#ffe600] text-[#0e1014]'
+                : 'border-[#2c3345] bg-[#1a1f2b] text-slate-300 hover:text-white'
+            }`}
+          >
+            {onlyUnrecorded ? 'Filtr: Tylko nienagrane' : 'Wszystkie sceny'}
+          </button>
+          <label className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-[#2c3345] bg-[#1a1f2b] px-3 py-1.5 text-xs font-semibold text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={useCountdown}
+              onChange={(e) => setUseCountdown(e.target.checked)}
+              className="accent-[#ffe600]"
+            />
+            Odliczanie 3-2-1
+          </label>
+          <button
+            type="button"
+            onClick={() => {
+              stopRecording();
+              stopPreviewAudio();
+              onClose();
+            }}
+            className="inline-flex items-center gap-1 rounded-xl border border-[#2c3345] bg-[#1a1f2b] px-3 py-1.5 text-xs font-bold text-slate-200 hover:border-[#ff3d1f] hover:text-white cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+            Zamknij
+          </button>
+        </div>
+      </header>
+
+      {/* Main Centered Script Card */}
+      <main className="flex-1 flex flex-col items-center justify-center overflow-y-auto px-4 py-6 sm:px-8">
+        <div className="w-full max-w-3xl space-y-5">
+          {/* Speaker + Emotion Badge Row */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              {!isIntertitle && char && (
+                <CharacterPreview
+                  character={char}
+                  emotion={scene.emotion}
+                  size={64}
+                  bgColor={scene.background.startsWith('solid-') ? '#ffe600' : '#fffef5'}
+                  className="rounded-2xl border-2 border-[#0e1014] shadow-md shrink-0"
+                />
+              )}
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-lg bg-[#ffe600] px-2 py-0.5 font-mono text-xs font-black text-[#0e1014]">
+                    SCENA #{fullSceneNumber} / {episode.scenes.length}
+                  </span>
+                  {scene.audioId ? (
+                    <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-extrabold text-emerald-300">
+                      <Check className="h-3 w-3" />
+                      {justSavedId === scene.id ? 'Zapisano!' : `Nagrane (${(scene.audioDurationSec ?? scene.durationSec).toFixed(1)}s)`}
+                    </span>
+                  ) : (
+                    <span className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-bold text-amber-300">
+                      Do nagrania (~{scene.durationSec.toFixed(1)}s)
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-base font-black text-white flex items-center gap-2">
+                  <span>{isIntertitle ? 'Plansza narratora' : char?.name}</span>
+                  {emotionMeta && (
+                    <span className="rounded-md bg-[#1f2534] px-2 py-0.5 text-xs font-semibold text-slate-300">
+                      {emotionMeta.badge} {emotionMeta.label}
+                    </span>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {scene.voiceEffects.pitchSemitones !== 0 && (
+              <span className="rounded-lg border border-[#00d8ff]/40 bg-[#00d8ff]/10 px-2.5 py-1 text-[11px] font-bold text-[#7de7ff]">
+                Pitch: {scene.voiceEffects.pitchSemitones > 0 ? '+' : ''}
+                {scene.voiceEffects.pitchSemitones} półtonów
+              </span>
+            )}
+          </div>
+
+          {/* Giant readable script cue box */}
+          <div
+            className={`relative rounded-3xl border-2 p-6 sm:p-10 transition ${
+              isRecording
+                ? 'border-[#ff3d1f] bg-[#1c1317] shadow-[0_0_40px_rgba(255,61,31,0.22)]'
+                : countdown !== null
+                ? 'border-[#ffe600] bg-[#1e1c12]'
+                : 'border-[#2c3448] bg-[#151923]'
+            }`}
+          >
+            {countdown !== null && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center rounded-3xl bg-[#0d0f14]/80">
+                <span className="font-mono text-7xl font-black text-[#ffe600] animate-bounce">
+                  {countdown}
+                </span>
+              </div>
+            )}
+
+            <p
+              className="text-2xl sm:text-4xl font-bold leading-snug text-white text-center"
+              style={{ fontFamily: 'var(--font-comic)' }}
+            >
+              „{scene.text}”
+            </p>
+
+            {/* Director note */}
+            {scene.voiceNote && (
+              <div className="mt-5 rounded-2xl border border-[#ffe600]/35 bg-[#ffe600]/10 px-4 py-2.5 text-xs sm:text-sm font-semibold text-amber-100 text-center">
+                🎬 <strong className="text-[#ffe600]">Jak zagrać:</strong> {scene.voiceNote}
+              </div>
+            )}
+
+            {scene.collabNote && (
+              <div className="mt-2.5 rounded-2xl border border-violet-400/35 bg-violet-500/12 px-4 py-2 text-xs font-semibold text-violet-200 flex items-center justify-center gap-1.5">
+                <MessageSquareText className="h-3.5 w-3.5 shrink-0" />
+                <span>Notatka: {scene.collabNote}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Live Mic VU Meter */}
+          <div className="space-y-1.5">
+            <div className="h-3 w-full overflow-hidden rounded-full border border-[#283042] bg-[#11151d]">
+              <div
+                className={`h-full transition-[width] duration-75 ${
+                  micLevel > 0.85 ? 'bg-[#ff3d1f]' : isRecording ? 'bg-emerald-400' : 'bg-slate-600'
+                }`}
+                style={{ width: `${Math.round(micLevel * 100)}%` }}
+              />
+            </div>
+            <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+              <span>{isRecording ? `● NAGRYWANIE: ${recSec.toFixed(1)}s` : 'Gotowy do nagrania'}</span>
+              <span>Auto-sync nagrania do Supabase włączony ☁️</span>
+            </div>
+          </div>
+
+          {error && (
+            <div className="rounded-xl border border-[#ff3d1f]/50 bg-[#ff3d1f]/15 px-4 py-2.5 text-xs font-bold text-[#ffb4a8] text-center">
+              {error}
+            </div>
+          )}
+
+          {/* Action Controls */}
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={goPrev}
+              disabled={queueIdx <= 0}
+              className="inline-flex items-center gap-1.5 rounded-2xl border border-[#2d3548] bg-[#191e2a] px-4 py-3 text-sm font-bold text-slate-200 hover:bg-[#232a3b] disabled:opacity-35 cursor-pointer"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              Poprzednia
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleRecord}
+              className={`inline-flex items-center gap-2.5 rounded-2xl px-7 py-3.5 text-base font-black transition active:scale-95 cursor-pointer shadow-lg ${
+                isRecording
+                  ? 'bg-[#ff3d1f] text-white shadow-[#ff3d1f]/30'
+                  : 'bg-[#ffe600] text-[#0e1014] hover:bg-[#ffed4a] shadow-[#ffe600]/20'
+              }`}
+            >
+              {isRecording ? (
+                <>
+                  <Square className="h-5 w-5 fill-current" />
+                  STOP ({recSec.toFixed(1)}s)
+                </>
+              ) : (
+                <>
+                  <Mic className="h-5 w-5" />
+                  {scene.audioId ? 'Nagraj dubel' : 'NAGRAJ'}
+                </>
+              )}
+            </button>
+
+            {scene.audioId && !isRecording && (
+              <>
+                <button
+                  type="button"
+                  onClick={handlePlayTake}
+                  className={`inline-flex items-center gap-1.5 rounded-2xl border px-4 py-3 text-sm font-bold transition cursor-pointer ${
+                    isPlayingTake
+                      ? 'border-[#00d8ff] bg-[#00d8ff]/20 text-[#00d8ff]'
+                      : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                  }`}
+                >
+                  {isPlayingTake ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                  {isPlayingTake ? 'Stop' : 'Odsłuchaj'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteTake}
+                  title="Usuń nagranie tej sceny"
+                  className="inline-flex items-center gap-1 rounded-2xl border border-[#2d3548] bg-[#191e2a] p-3 text-slate-400 hover:border-[#ff3d1f] hover:text-[#ff6b52] cursor-pointer"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={goNext}
+              disabled={!onlyUnrecorded && queueIdx >= queue.length - 1}
+              className="inline-flex items-center gap-1.5 rounded-2xl border border-emerald-500/45 bg-emerald-500 px-5 py-3 text-sm font-black text-[#0e1014] hover:bg-emerald-400 disabled:opacity-35 cursor-pointer"
+            >
+              {scene.audioId ? 'Zatwierdź i dalej' : 'Następna'}
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Next line preview */}
+          {nextScene && (
+            <div className="rounded-2xl border border-[#222838] bg-[#11151e]/80 px-4 py-3 text-center">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                Następna kwestia ({characters.find((c) => c.id === nextScene.speakerId)?.name ?? 'Narrator'}):
+              </span>
+              <p className="mt-0.5 text-sm text-slate-400 line-clamp-2">
+                „{nextScene.text}”
+              </p>
+            </div>
+          )}
+        </div>
+      </main>
+
+      {/* Bottom Keyboard Legend */}
+      <footer className="hidden sm:flex items-center justify-center gap-4 border-t border-[#1e2432] bg-[#10131b] px-4 py-2 text-[11px] text-slate-400">
+        <span><kbd className="rounded bg-[#1f2534] px-1.5 py-0.5 font-mono text-slate-200">Spacja</kbd> Nagraj / Stop</span>
+        <span><kbd className="rounded bg-[#1f2534] px-1.5 py-0.5 font-mono text-slate-200">Enter</kbd> Zatwierdź i dalej</span>
+        <span><kbd className="rounded bg-[#1f2534] px-1.5 py-0.5 font-mono text-slate-200">P</kbd> Odsłuchaj z efektem</span>
+        <span className="inline-flex items-center gap-1"><RotateCcw className="h-3 w-3" /><kbd className="rounded bg-[#1f2534] px-1.5 py-0.5 font-mono text-slate-200">R</kbd> Powtórz dubel</span>
+        <span><kbd className="rounded bg-[#1f2534] px-1.5 py-0.5 font-mono text-slate-200">← / →</kbd> Zmień scenę</span>
+        <span><kbd className="rounded bg-[#1f2534] px-1.5 py-0.5 font-mono text-slate-200">Esc</kbd> Zamknij</span>
+      </footer>
+    </div>
+  );
+};

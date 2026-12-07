@@ -264,6 +264,7 @@ export interface Scene {
   voiceEffects: VoiceEffectSettings;
   bannerText?: string;       // optional title card / timestamp e.g. "22:58 • ŻABKA"
   voiceNote?: string;        // director acting cue shown in Studio teleprompter (not burned into video)
+  collabNote?: string;       // creator collaboration note synced to Supabase (for agent/review)
   muteBgm?: boolean;         // sudden dramatic silence — drops BGM to 0 during this scene!
 }
 

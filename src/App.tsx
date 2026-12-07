@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Clapperboard, ExternalLink, FileText, Image as ImageIcon, Inbox, LogOut, Palette, RotateCcw, Users } from 'lucide-react';
 import {
   DEFAULT_BRANDING,
@@ -20,6 +20,19 @@ import { ThumbnailTab } from './components/ThumbnailTab';
 import { BrandingTab } from './components/BrandingTab';
 import { EpisodesTab } from './components/EpisodesTab';
 import { StoriesInboxTab } from './components/StoriesInboxTab';
+import { CloudSyncMenu, type CloudSyncState } from './components/CloudSyncMenu';
+import {
+  collectReferencedAudioIds,
+  deleteAudioFromCloud,
+  fetchCloudWorkspace,
+  fetchWorkspaceSnapshot,
+  getLastSyncedRevision,
+  listWorkspaceSnapshots,
+  pushCloudWorkspace,
+  setLastSyncedRevision,
+  syncAudioBlobs,
+  uploadAudioToCloud,
+} from './lib/cloudSync';
 
 const STORAGE_KEYS = {
   characters: 'odlotek_v1_characters',
@@ -31,7 +44,7 @@ const STORAGE_KEYS = {
   polishRev: 'odlotek_v1_polish_rev',
 };
 
-const CURRENT_POLISH_REV = 12;
+const CURRENT_POLISH_REV = 13;
 
 function readStorage<T>(key: string, fallback: T): T {
   try {
@@ -305,6 +318,306 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
     readStorage(STORAGE_KEYS.branding, DEFAULT_BRANDING)
   );
 
+  // ---- SUPABASE CLOUD SYNC STATE ----
+  const [cloudState, setCloudState] = useState<CloudSyncState>('loading');
+  const [cloudRevision, setCloudRevision] = useState<number | null>(() => {
+    const r = getLastSyncedRevision();
+    return r > 0 ? r : null;
+  });
+  const [cloudSavedAt, setCloudSavedAt] = useState<string | null>(null);
+  const [cloudError, setCloudError] = useState<string | null>(null);
+  const [cloudAudioCount, setCloudAudioCount] = useState<number>(0);
+  const [audioProgress, setAudioProgress] = useState<string | null>(null);
+
+  const cloudReadyRef = useRef(false);
+  const skipNextAutoPushRef = useRef(false);
+  const cloudRevRef = useRef<number | null>(getLastSyncedRevision() || null);
+  const saveTimerRef = useRef<number | null>(null);
+  const latestPayloadRef = useRef({
+    characters,
+    episodes,
+    activeEpisodeId,
+    thumbnail,
+    branding,
+  });
+  latestPayloadRef.current = { characters, episodes, activeEpisodeId, thumbnail, branding };
+
+  const totalAudioCount = useMemo(
+    () => collectReferencedAudioIds(episodes).length,
+    [episodes]
+  );
+
+  const runAudioSync = useCallback(async (eps: Episode[]) => {
+    const needed = collectReferencedAudioIds(eps);
+    if (needed.length === 0) {
+      setCloudAudioCount(0);
+      return;
+    }
+    try {
+      const res = await syncAudioBlobs(eps, (p) => {
+        setCloudState('syncing-audio');
+        setAudioProgress(`${p.direction === 'up' ? '↑' : '↓'} Audio ${p.done}/${p.total}`);
+      });
+      setCloudAudioCount(res.cloudCount);
+    } catch {
+      // Non-fatal; audio still safely resides in IndexedDB
+    } finally {
+      setAudioProgress(null);
+    }
+  }, []);
+
+  const applyRemoteWorkspace = useCallback(
+    (data: {
+      characters?: CharacterConfig[];
+      episodes?: Episode[];
+      activeEpisodeId?: string | null;
+      thumbnail?: ThumbnailConfig;
+      branding?: BrandingConfig;
+    }) => {
+      skipNextAutoPushRef.current = true;
+      if (Array.isArray(data.characters) && data.characters.length > 0) {
+        setCharacters(data.characters);
+      }
+      if (Array.isArray(data.episodes) && data.episodes.length > 0) {
+        setEpisodes(data.episodes);
+        const nextActive =
+          data.activeEpisodeId && data.episodes.some((e) => e.id === data.activeEpisodeId)
+            ? data.activeEpisodeId
+            : data.episodes[0].id;
+        setActiveEpisodeId(nextActive);
+      }
+      if (data.thumbnail && typeof data.thumbnail === 'object' && 'titleLine1' in data.thumbnail) {
+        setThumbnail(data.thumbnail);
+      }
+      if (data.branding && typeof data.branding === 'object' && 'channelName' in data.branding) {
+        setBranding(data.branding);
+      }
+    },
+    []
+  );
+
+  // Initial Cloud Bootstrap (once after StudioGate unlocks!)
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetchCloudWorkspace();
+        if (cancelled) return;
+        if (res.unauthorized) {
+          onLogout?.();
+          return;
+        }
+        if (res.exists && res.workspace && Array.isArray(res.workspace.episodes) && res.workspace.episodes.length > 0) {
+          const remote = res.workspace;
+          const localRev = getLastSyncedRevision();
+          const remoteRev = Number(remote.revision || 1);
+          // Pull remote whenever cloud has a newer revision (edited on another device OR by assistant!)
+          if (remoteRev > localRev) {
+            applyRemoteWorkspace({
+              characters: remote.characters,
+              episodes: remote.episodes,
+              activeEpisodeId: remote.active_episode_id,
+              thumbnail: remote.thumbnail,
+              branding: remote.branding,
+            });
+          }
+          setLastSyncedRevision(remoteRev);
+          cloudRevRef.current = remoteRev;
+          setCloudRevision(remoteRev);
+          setCloudSavedAt(remote.updated_at);
+          setCloudError(null);
+          await runAudioSync(remoteRev > localRev ? remote.episodes : latestPayloadRef.current.episodes);
+          if (!cancelled) setCloudState('saved');
+        } else {
+          // Very first cloud save: seed Supabase with current local workspace
+          const cur = latestPayloadRef.current;
+          const pushed = await pushCloudWorkspace(
+            { ...cur, polishRev: CURRENT_POLISH_REV },
+            { label: 'Pierwszy zapis w chmurze', createSnapshot: true, force: true }
+          );
+          if (cancelled) return;
+          if (pushed.ok && pushed.revision) {
+            cloudRevRef.current = pushed.revision;
+            setCloudRevision(pushed.revision);
+            setCloudSavedAt(pushed.updatedAt || new Date().toISOString());
+            await runAudioSync(cur.episodes);
+            if (!cancelled) setCloudState('saved');
+          }
+        }
+      } catch (err: any) {
+        if (!cancelled) {
+          setCloudState(navigator.onLine ? 'error' : 'offline');
+          setCloudError(err?.message || 'Brak połączenia z chmurą (zapis lokalny działa).');
+        }
+      } finally {
+        if (!cancelled) cloudReadyRef.current = true;
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [applyRemoteWorkspace, onLogout, runAudioSync]);
+
+  // Debounced auto-save to Supabase (~1.5 s after any edit)
+  useEffect(() => {
+    if (!cloudReadyRef.current) return;
+    if (skipNextAutoPushRef.current) {
+      skipNextAutoPushRef.current = false;
+      return;
+    }
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    setCloudState((prev) => (prev === 'conflict' ? 'conflict' : 'saving'));
+    saveTimerRef.current = window.setTimeout(async () => {
+      try {
+        const cur = latestPayloadRef.current;
+        const res = await pushCloudWorkspace(
+          { ...cur, polishRev: CURRENT_POLISH_REV },
+          { expectedRevision: cloudRevRef.current, label: 'Auto-zapis' }
+        );
+        if (res.unauthorized) {
+          onLogout?.();
+          return;
+        }
+        if (res.conflict) {
+          setCloudState('conflict');
+          setCloudError(`W chmurze jest nowsza wersja v${res.remoteRevision}.`);
+          return;
+        }
+        if (res.ok && res.revision) {
+          cloudRevRef.current = res.revision;
+          setCloudRevision(res.revision);
+          setCloudSavedAt(res.updatedAt || new Date().toISOString());
+          setCloudError(null);
+          setCloudState('saved');
+        }
+      } catch (err: any) {
+        setCloudState(navigator.onLine ? 'error' : 'offline');
+        setCloudError(err?.message || 'Błąd auto-zapisu w chmurze.');
+      }
+    }, 1500);
+    return () => {
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    };
+  }, [characters, episodes, activeEpisodeId, thumbnail, branding, onLogout]);
+
+  const handleForceCloudSave = useCallback(
+    async (label?: string, createSnapshot = true) => {
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+      setCloudState('saving');
+      setCloudError(null);
+      try {
+        const cur = latestPayloadRef.current;
+        const res = await pushCloudWorkspace(
+          { ...cur, polishRev: CURRENT_POLISH_REV },
+          { label: label || 'Ręczny zapis', createSnapshot, force: true }
+        );
+        if (res.unauthorized) {
+          onLogout?.();
+          return;
+        }
+        if (res.ok && res.revision) {
+          cloudRevRef.current = res.revision;
+          setCloudRevision(res.revision);
+          setCloudSavedAt(res.updatedAt || new Date().toISOString());
+        }
+        await runAudioSync(cur.episodes);
+        setCloudState('saved');
+      } catch (err: any) {
+        setCloudState('error');
+        setCloudError(err?.message || 'Nie udało się zapisać w chmurze.');
+      }
+    },
+    [onLogout, runAudioSync]
+  );
+
+  const handlePullFromCloud = useCallback(async () => {
+    setCloudState('loading');
+    setCloudError(null);
+    try {
+      const res = await fetchCloudWorkspace();
+      if (res.unauthorized) {
+        onLogout?.();
+        return;
+      }
+      if (!res.exists || !res.workspace) {
+        setCloudState('saved');
+        return;
+      }
+      const remote = res.workspace;
+      applyRemoteWorkspace({
+        characters: remote.characters,
+        episodes: remote.episodes,
+        activeEpisodeId: remote.active_episode_id,
+        thumbnail: remote.thumbnail,
+        branding: remote.branding,
+      });
+      const rev = Number(remote.revision || 1);
+      setLastSyncedRevision(rev);
+      cloudRevRef.current = rev;
+      setCloudRevision(rev);
+      setCloudSavedAt(remote.updated_at);
+      await runAudioSync(remote.episodes);
+      setCloudState('saved');
+    } catch (err: any) {
+      setCloudState('error');
+      setCloudError(err?.message || 'Nie udało się pobrać projektu z chmury.');
+    }
+  }, [applyRemoteWorkspace, onLogout, runAudioSync]);
+
+  const handleRestoreSnapshot = useCallback(
+    async (snapshotId: string, rev: number) => {
+      setCloudState('loading');
+      setCloudError(null);
+      try {
+        const payload = await fetchWorkspaceSnapshot(snapshotId);
+        if (!payload) throw new Error('Nie znaleziono wybranej kopii.');
+        applyRemoteWorkspace(payload);
+        // Save restored state as a new revision so history stays intact!
+        const pushed = await pushCloudWorkspace(
+          {
+            characters: payload.characters,
+            episodes: payload.episodes,
+            activeEpisodeId: payload.activeEpisodeId,
+            thumbnail: payload.thumbnail,
+            branding: payload.branding,
+            polishRev: CURRENT_POLISH_REV,
+          },
+          { label: `Przywrócono z v${rev}`, createSnapshot: true, force: true }
+        );
+        if (pushed.ok && pushed.revision) {
+          cloudRevRef.current = pushed.revision;
+          setCloudRevision(pushed.revision);
+          setCloudSavedAt(pushed.updatedAt || new Date().toISOString());
+        }
+        await runAudioSync(payload.episodes);
+        setCloudState('saved');
+      } catch (err: any) {
+        setCloudState('error');
+        setCloudError(err?.message || 'Nie udało się przywrócić kopii.');
+      }
+    },
+    [applyRemoteWorkspace, runAudioSync]
+  );
+
+  const handleAudioSaved = useCallback((audioId: string, blob: Blob) => {
+    setCloudState('syncing-audio');
+    setAudioProgress('↑ Audio...');
+    uploadAudioToCloud(audioId, blob)
+      .then((ok) => {
+        if (ok) setCloudAudioCount((c) => c + 1);
+      })
+      .catch(() => {})
+      .finally(() => {
+        setAudioProgress(null);
+        setCloudState((prev) => (prev === 'syncing-audio' ? 'saved' : prev));
+      });
+  }, []);
+
+  const handleAudioDeleted = useCallback((audioId: string) => {
+    deleteAudioFromCloud(audioId).catch(() => {});
+    setCloudAudioCount((c) => Math.max(0, c - 1));
+  }, []);
+
   // Peek unread viewer story count for the inbox badge
   useEffect(() => {
     let cancelled = false;
@@ -437,10 +750,20 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
         </nav>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <span className="inline-flex items-center gap-1.5 text-[10px] lg:text-[11px] text-emerald-400">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-            <span className="hidden sm:inline">Auto-zapis</span>
-          </span>
+          <CloudSyncMenu
+            state={cloudState}
+            revision={cloudRevision}
+            lastSavedAt={cloudSavedAt}
+            audioProgress={audioProgress}
+            cloudAudioCount={cloudAudioCount}
+            totalAudioCount={totalAudioCount}
+            errorMsg={cloudError}
+            localDev={localDev}
+            onForceSave={handleForceCloudSave}
+            onPullFromCloud={handlePullFromCloud}
+            onLoadSnapshots={listWorkspaceSnapshots}
+            onRestoreSnapshot={handleRestoreSnapshot}
+          />
           <a
             href="/"
             className="inline-flex items-center gap-1 rounded-lg border border-[#2a3040] px-2 py-1 text-[10px] lg:text-[11px] font-bold text-slate-300 hover:bg-[#1e2330] hover:text-[#ffe600] transition"
@@ -479,6 +802,8 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
             characters={characters}
             onSelectEpisode={setActiveEpisodeId}
             onUpdateEpisode={handleUpdateEpisode}
+            onAudioSaved={handleAudioSaved}
+            onAudioDeleted={handleAudioDeleted}
           />
         )}
         {tab === 'characters' && (

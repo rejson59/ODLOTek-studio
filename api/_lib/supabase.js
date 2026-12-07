@@ -46,3 +46,11 @@ export function parseTotalFromRange(contentRange) {
   const m = /\/(\d+)$/.exec(contentRange || '');
   return m ? Number(m[1]) : 0;
 }
+
+export function getSupabaseConfig() {
+  const baseUrl = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  if (!baseUrl || !serviceKey) throw new Error('SUPABASE_NOT_CONFIGURED');
+  return { baseUrl, serviceKey };
+}
+

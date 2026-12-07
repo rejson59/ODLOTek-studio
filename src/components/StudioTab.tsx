@@ -10,14 +10,18 @@ import {
   Film,
   Gauge,
   ImagePlus,
+  Keyboard,
   ListVideo,
   Maximize2,
+  MessageSquareText,
   Mic,
   Minimize2,
   Music,
   Pause,
   Play,
   Plus,
+  Radio,
+  Redo2,
   RotateCcw,
   Settings2,
   SkipBack,
@@ -27,6 +31,7 @@ import {
   Sparkles,
   Square,
   Trash2,
+  Undo2,
   Upload,
   UserPlus,
   Users,
@@ -98,6 +103,8 @@ import type {
 } from '../types/studio';
 import { CharacterPreview } from './CharacterPreview';
 import { ExportModal } from './ExportModal';
+import { DesktopTimeline, type TimelineLayout } from './DesktopTimeline';
+import { TeleprompterModal } from './TeleprompterModal';
 
 interface StudioTabProps {
   episodes: Episode[];
@@ -105,6 +112,8 @@ interface StudioTabProps {
   characters: CharacterConfig[];
   onSelectEpisode: (id: string) => void;
   onUpdateEpisode: (ep: Episode) => void;
+  onAudioSaved?: (audioId: string, blob: Blob) => void;
+  onAudioDeleted?: (audioId: string) => void;
 }
 
 type InspectorTab = 'voice' | 'scene' | 'fx';
@@ -207,12 +216,19 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   characters,
   onSelectEpisode,
   onUpdateEpisode,
+  onAudioSaved,
+  onAudioDeleted,
 }) => {
   const [selectedSceneId, setSelectedSceneId] = useState<string>(episode.scenes[0]?.id ?? '');
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('voice');
   const [mobileSheetTab, setMobileSheetTab] = useState<MobileSheetTab>('scenes');
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [teleprompterOpen, setTeleprompterOpen] = useState(false);
+  const [teleprompterStartId, setTeleprompterStartId] = useState<string | undefined>(undefined);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [undoToast, setUndoToast] = useState<string | null>(null);
+  const [historyCounts, setHistoryCounts] = useState<{ undo: number; redo: number }>({ undo: 0, redo: 0 });
 
   // Playback state (playhead updates via DOM refs during RAF so React doesn't re-render 60x/sec!)
   const [isPlaying, setIsPlaying] = useState(false);
@@ -234,6 +250,12 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const totalPlayDurRef = useRef(0);
   const playbackEpochRef = useRef(0);
   const playheadLineRef = useRef<HTMLDivElement | null>(null);
+  const desktopTimelinePlayheadRef = useRef<HTMLDivElement | null>(null);
+  const timelineLayoutRef = useRef<TimelineLayout | null>(null);
+  const undoStackRef = useRef<Episode[]>([]);
+  const redoStackRef = useRef<Episode[]>([]);
+  const lastUndoPushRef = useRef<{ ts: number; key: string }>({ ts: 0, key: '' });
+  const undoToastTimerRef = useRef<number | null>(null);
   const inlineTimeRef = useRef<HTMLSpanElement | null>(null);
   const fsProgressFillRef = useRef<HTMLDivElement | null>(null);
   const fsTimeRef = useRef<HTMLSpanElement | null>(null);
@@ -265,6 +287,10 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   useEffect(() => {
     audioMixCacheRef.current = null;
     clearBackgroundCache();
+    undoStackRef.current = [];
+    redoStackRef.current = [];
+    lastUndoPushRef.current = { ts: 0, key: '' };
+    setHistoryCounts({ undo: 0, redo: 0 });
   }, [episode.id]);
 
   // Mic recorder state
@@ -337,22 +363,74 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     return { segments, total: cursor + outroDur };
   }, [episode.scenes, introDur, outroDur]);
 
+  const showUndoToast = useCallback((msg: string) => {
+    setUndoToast(msg);
+    if (undoToastTimerRef.current) window.clearTimeout(undoToastTimerRef.current);
+    undoToastTimerRef.current = window.setTimeout(() => setUndoToast(null), 1600);
+  }, []);
+
+  const pushUndoSnapshot = useCallback((coalesceKey?: string) => {
+    const now = Date.now();
+    if (
+      coalesceKey &&
+      lastUndoPushRef.current.key === coalesceKey &&
+      now - lastUndoPushRef.current.ts < 750
+    ) {
+      lastUndoPushRef.current.ts = now;
+      return;
+    }
+    const snap = structuredClone(episode);
+    undoStackRef.current.push(snap);
+    if (undoStackRef.current.length > 45) undoStackRef.current.shift();
+    redoStackRef.current = [];
+    lastUndoPushRef.current = { ts: now, key: coalesceKey || '' };
+    setHistoryCounts({ undo: undoStackRef.current.length, redo: 0 });
+  }, [episode]);
+
+  const handleUndo = useCallback(() => {
+    const prev = undoStackRef.current.pop();
+    if (!prev) return;
+    redoStackRef.current.push(structuredClone(episode));
+    lastUndoPushRef.current = { ts: 0, key: '' };
+    setHistoryCounts({ undo: undoStackRef.current.length, redo: redoStackRef.current.length });
+    onUpdateEpisode({ ...prev, updatedAt: Date.now() });
+    showUndoToast('↩️ Cofnięto zmianę');
+  }, [episode, onUpdateEpisode, showUndoToast]);
+
+  const handleRedo = useCallback(() => {
+    const next = redoStackRef.current.pop();
+    if (!next) return;
+    undoStackRef.current.push(structuredClone(episode));
+    lastUndoPushRef.current = { ts: 0, key: '' };
+    setHistoryCounts({ undo: undoStackRef.current.length, redo: redoStackRef.current.length });
+    onUpdateEpisode({ ...next, updatedAt: Date.now() });
+    showUndoToast('↪️ Ponowiono zmianę');
+  }, [episode, onUpdateEpisode, showUndoToast]);
+
   const patchEpisode = useCallback(
     (patch: Partial<Episode>) => {
+      const keys = Object.keys(patch).sort().join(',');
+      pushUndoSnapshot(keys === 'bgmVolume' ? 'ep:bgmVolume' : undefined);
       onUpdateEpisode({ ...episode, ...patch, updatedAt: Date.now() });
     },
-    [episode, onUpdateEpisode]
+    [episode, onUpdateEpisode, pushUndoSnapshot]
   );
 
   const updateScene = useCallback(
     (sceneId: string, patch: Partial<Scene>) => {
+      const keys = Object.keys(patch);
+      const isContinuous =
+        keys.every((k) =>
+          ['text', 'durationSec', 'pauseAfterSec', 'voiceNote', 'collabNote', 'bannerText', 'speakerScale', 'prop', 'voiceEffects'].includes(k)
+        );
+      pushUndoSnapshot(isContinuous ? `sc:${sceneId}:${keys.join(',')}` : undefined);
       onUpdateEpisode({
         ...episode,
         updatedAt: Date.now(),
         scenes: episode.scenes.map((s) => (s.id === sceneId ? { ...s, ...patch } : s)),
       });
     },
-    [episode, onUpdateEpisode]
+    [episode, onUpdateEpisode, pushUndoSnapshot]
   );
 
   const updateVoiceFx = (patch: Partial<VoiceEffectSettings>) => {
@@ -369,6 +447,10 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     if (playheadLineRef.current) {
       playheadLineRef.current.style.left = `${pct.toFixed(3)}%`;
     }
+    if (desktopTimelinePlayheadRef.current && timelineLayoutRef.current) {
+      const px = timelineLayoutRef.current.secToPx(sec);
+      desktopTimelinePlayheadRef.current.style.left = `${px.toFixed(1)}px`;
+    }
     if (fsProgressFillRef.current) {
       fsProgressFillRef.current.style.width = `${pct.toFixed(3)}%`;
     }
@@ -376,6 +458,13 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       const formatted = formatTime(sec);
       if (inlineTimeRef.current) inlineTimeRef.current.textContent = formatted;
       if (fsTimeRef.current) fsTimeRef.current.textContent = formatted;
+    }
+  }, []);
+
+  const handleTimelineLayoutChange = useCallback((layout: TimelineLayout) => {
+    timelineLayoutRef.current = layout;
+    if (desktopTimelinePlayheadRef.current) {
+      desktopTimelinePlayheadRef.current.style.left = `${layout.secToPx(playheadRef.current).toFixed(1)}px`;
     }
   }, []);
 
@@ -865,30 +954,115 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     [isPlaying, estTimeline, introDur, episode.scenes, syncPlayheadDom, bumpFsHud, startPlayback]
   );
 
-  // Keyboard shortcuts: Space (play/pause), F (fullscreen), Esc (exit fullscreen), Arrows (prev/next in fullscreen)
+  const scrubToSec = useCallback(
+    (targetSec: number, commit: boolean) => {
+      const refDur = isPlaying && totalPlayDurRef.current > 0 ? totalPlayDurRef.current : estTimeline.total;
+      const clamped = Math.max(0, Math.min(refDur, targetSec));
+      isScrubbingRef.current = !commit;
+      syncPlayheadDom(clamped, refDur, true);
+      if (!commit) return;
+      if (isPlaying) {
+        startPlayback('episode', undefined, clamped);
+      } else {
+        const hit =
+          estTimeline.segments.find((seg) => clamped >= seg.start && clamped < seg.start + seg.dur) ??
+          (clamped < introDur ? episode.scenes[0] : episode.scenes[episode.scenes.length - 1]);
+        if (hit) setSelectedSceneId(hit.id);
+      }
+    },
+    [isPlaying, estTimeline, introDur, episode.scenes, syncPlayheadDom, startPlayback]
+  );
+
+  // Snap playhead needle cleanly to clicked scene when paused
+  useEffect(() => {
+    if (isPlaying) return;
+    const seg = estTimeline.segments.find((s) => s.id === selectedSceneId);
+    if (seg) {
+      syncPlayheadDom(seg.start, estTimeline.total, true);
+    }
+  }, [selectedSceneId, isPlaying, estTimeline, syncPlayheadDom]);
+
+  const shortcutActionsRef = useRef<{
+    addScene: () => void;
+    duplicateSelected: () => void;
+    deleteSelected: () => void;
+    toggleRec: () => void;
+  }>({
+    addScene: () => {},
+    duplicateSelected: () => {},
+    deleteSelected: () => {},
+    toggleRec: () => {},
+  });
+
+  // PC Keyboard shortcuts: Ctrl+Z/Y (Undo/Redo), Space (play/pause), Arrows (prev/next scene),
+  // F (fullscreen), N (new scene), D (duplicate), T (teleprompter), R (record), Shift+Delete (delete), ? (help)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (exportOpen || teleprompterOpen) return;
+      const mod = e.ctrlKey || e.metaKey;
+
+      // Allow Undo/Redo anywhere EXCEPT while focused inside a text input/textarea (keep native text undo there)
       const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || exportOpen) return;
-      if (e.code === 'Space') {
+      const inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      if (mod && e.key.toLowerCase() === 'z' && !inField) {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'y' && !inField) {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
+
+      if (inField) return;
+
+      if (e.code === 'Escape') {
+        if (shortcutsOpen) {
+          e.preventDefault();
+          setShortcutsOpen(false);
+        } else if (isFullscreenRef.current) {
+          e.preventDefault();
+          exitFullscreen();
+        }
+      } else if (e.code === 'Space' && !mod && !e.altKey) {
         e.preventDefault();
         if (isPlaying) stopPlayback(false);
         else startPlayback('episode', selectedScene?.id);
-      } else if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      } else if (e.code === 'KeyF' && !mod && !e.altKey) {
         e.preventDefault();
         toggleFullscreen();
-      } else if (e.code === 'Escape' && isFullscreenRef.current) {
+      } else if (e.code === 'KeyN' && !mod && !e.altKey) {
         e.preventDefault();
-        exitFullscreen();
-      } else if (e.code === 'ArrowLeft' && isFullscreenRef.current && selectedSceneIndex > 0) {
+        shortcutActionsRef.current.addScene();
+      } else if (e.code === 'KeyD' && !mod && !e.altKey && selectedScene) {
+        e.preventDefault();
+        shortcutActionsRef.current.duplicateSelected();
+      } else if (e.code === 'KeyT' && !mod && !e.altKey) {
+        e.preventDefault();
+        stopPlayback();
+        setTeleprompterStartId(selectedScene?.id);
+        setTeleprompterOpen(true);
+      } else if (e.code === 'KeyR' && !mod && !e.altKey && selectedScene) {
+        e.preventDefault();
+        shortcutActionsRef.current.toggleRec();
+      } else if (e.key === '?' && !mod && !e.altKey) {
+        e.preventDefault();
+        setShortcutsOpen((v) => !v);
+      } else if (e.shiftKey && (e.code === 'Delete' || e.code === 'Backspace') && selectedScene && episode.scenes.length > 1) {
+        e.preventDefault();
+        shortcutActionsRef.current.deleteSelected();
+      } else if (e.code === 'ArrowLeft' && !mod && !e.altKey && selectedSceneIndex > 0) {
         e.preventDefault();
         const prev = episode.scenes[selectedSceneIndex - 1].id;
         setSelectedSceneId(prev);
         if (isPlaying) startPlayback('episode', prev);
-        bumpFsHud(true);
+        if (isFullscreenRef.current) bumpFsHud(true);
       } else if (
         e.code === 'ArrowRight' &&
-        isFullscreenRef.current &&
+        !mod &&
+        !e.altKey &&
         selectedSceneIndex >= 0 &&
         selectedSceneIndex < episode.scenes.length - 1
       ) {
@@ -896,7 +1070,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         const next = episode.scenes[selectedSceneIndex + 1].id;
         setSelectedSceneId(next);
         if (isPlaying) startPlayback('episode', next);
-        bumpFsHud(true);
+        if (isFullscreenRef.current) bumpFsHud(true);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -906,12 +1080,16 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     stopPlayback,
     startPlayback,
     exportOpen,
+    teleprompterOpen,
+    shortcutsOpen,
     toggleFullscreen,
     exitFullscreen,
     selectedScene,
     selectedSceneIndex,
     episode.scenes,
     bumpFsHud,
+    handleUndo,
+    handleRedo,
   ]);
 
   // ---- MICROPHONE RECORDING ----
@@ -950,6 +1128,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           const decoded = await decodeBlobToAudioBuffer(blob);
           const audioId = `rec-${sceneId}-${Date.now()}`;
           await saveAudioBlob(audioId, blob);
+          onAudioSaved?.(audioId, blob);
           const bars = computeWaveformBars(decoded, 44);
           updateScene(sceneId, {
             audioId,
@@ -1040,6 +1219,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       const decoded = await decodeBlobToAudioBuffer(file);
       const audioId = `upl-${selectedScene.id}-${Date.now()}`;
       await saveAudioBlob(audioId, file);
+      onAudioSaved?.(audioId, file);
       const bars = computeWaveformBars(decoded, 44);
       updateScene(selectedScene.id, {
         audioId,
@@ -1056,7 +1236,9 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
   const handleDeleteAudio = async () => {
     if (!selectedScene?.audioId) return;
-    await removeAudioBlob(selectedScene.audioId).catch(() => {});
+    const oldId = selectedScene.audioId;
+    await removeAudioBlob(oldId).catch(() => {});
+    onAudioDeleted?.(oldId);
     updateScene(selectedScene.id, {
       audioId: undefined,
       audioDurationSec: undefined,
@@ -1215,12 +1397,38 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     patchEpisode({ scenes: next });
   };
 
+  const reorderScene = (fromIdx: number, toIdx: number) => {
+    if (
+      fromIdx === toIdx ||
+      fromIdx < 0 ||
+      toIdx < 0 ||
+      fromIdx >= episode.scenes.length ||
+      toIdx >= episode.scenes.length
+    ) {
+      return;
+    }
+    const next = [...episode.scenes];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    patchEpisode({ scenes: next });
+    setSelectedSceneId(moved.id);
+    showUndoToast(`Przeniesiono scenę na #${toIdx + 1}`);
+  };
+
   const deleteScene = (sc: Scene) => {
     if (episode.scenes.length <= 1) return;
-    if (sc.audioId) removeAudioBlob(sc.audioId).catch(() => {});
+    // Keep audio blob in IndexedDB so Ctrl+Z cleanly restores both scene and voice recording!
     const next = episode.scenes.filter((s) => s.id !== sc.id);
     patchEpisode({ scenes: next });
     if (selectedSceneId === sc.id) setSelectedSceneId(next[0].id);
+    showUndoToast('Usunięto scenę (Ctrl+Z aby cofnąć)');
+  };
+
+  shortcutActionsRef.current = {
+    addScene: addSceneAfter,
+    duplicateSelected: () => { if (selectedScene) duplicateScene(selectedScene); },
+    deleteSelected: () => { if (selectedScene) deleteScene(selectedScene); },
+    toggleRec: () => { handleToggleRecord(); },
   };
 
   const handleUploadCustomBg = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1316,6 +1524,30 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           title="Przełącz 16:9 / 9:16"
         >
           {episode.aspectRatio}
+        </button>
+
+        {historyCounts.undo > 0 && (
+          <button
+            onClick={handleUndo}
+            className="shrink-0 rounded-lg border border-[#2d3446] bg-[#1b1f29] p-1.5 text-slate-300 active:scale-95 transition cursor-pointer"
+            title="Cofnij zmianę"
+            aria-label="Cofnij"
+          >
+            <Undo2 className="h-4 w-4" />
+          </button>
+        )}
+
+        <button
+          onClick={() => {
+            stopPlayback();
+            setTeleprompterStartId(selectedScene?.id);
+            setTeleprompterOpen(true);
+          }}
+          className="shrink-0 rounded-lg border border-emerald-500/40 bg-emerald-500/15 p-1.5 text-emerald-300 active:scale-95 transition cursor-pointer"
+          title="Teleprompter (szybkie nagrywanie)"
+          aria-label="Teleprompter"
+        >
+          <Radio className="h-4 w-4" />
         </button>
 
         <button
@@ -1525,11 +1757,28 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           </label>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-lg bg-[#1b1f29] px-2.5 py-1.5 text-[11px] text-slate-300">
-            <Mic className={`h-3.5 w-3.5 ${recordedCount === episode.scenes.length ? 'text-emerald-400' : 'text-amber-400'}`} />
-            {recordedCount}/{episode.scenes.length}
-          </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              stopPlayback();
+              setTeleprompterStartId(selectedScene?.id);
+              setTeleprompterOpen(true);
+            }}
+            title="Szybkie nagrywanie głosu krok po kroku (klawisz T)"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-1.5 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/20 transition cursor-pointer"
+          >
+            <Radio className={`h-3.5 w-3.5 ${recordedCount === episode.scenes.length ? 'text-emerald-400' : 'text-amber-300'}`} />
+            <span>{recordedCount}/{episode.scenes.length}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShortcutsOpen(true)}
+            title="Skróty klawiszowe PC (?)"
+            className="rounded-lg border border-[#2d3446] bg-[#1b1f29] p-1.5 text-slate-400 hover:border-[#ffe600]/60 hover:text-white transition cursor-pointer"
+          >
+            <Keyboard className="h-3.5 w-3.5" />
+          </button>
           <button
             onClick={() => {
               stopPlayback();
@@ -1543,12 +1792,12 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         </div>
       </div>
 
-      {/* Main Responsive Workbench: CapCut stacked on mobile, 3-col grid on lg+ */}
+      {/* Main Responsive Workbench: CapCut stacked on mobile; BIG 2-col stage + inspector on lg+ with horizontal DesktopTimeline docked at bottom! */}
       <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-12 overflow-hidden">
-        {/* LEFT (Desktop) / TAB 'scenes' (Mobile): Scene / Script List (hidden during fullscreen to save GPU/RAM!) */}
+        {/* MOBILE ONLY TAB 'scenes': Scene / Script List (on PC replaced by horizontal multi-track DesktopTimeline at the bottom!) */}
         <aside
-          className={`order-3 lg:order-1 min-h-0 flex-1 lg:flex-none flex-col bg-[#11141b] lg:col-span-3 lg:border-r lg:border-[#242936] ${
-            isFullscreen ? 'hidden' : mobileSheetTab === 'scenes' ? 'flex' : 'hidden lg:flex'
+          className={`order-3 min-h-0 flex-1 flex-col bg-[#11141b] lg:hidden ${
+            isFullscreen ? 'hidden' : mobileSheetTab === 'scenes' ? 'flex' : 'hidden'
           }`}
         >
           <div className="flex items-center justify-between border-b border-[#202533] px-3 py-2 shrink-0">
@@ -1731,8 +1980,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           </div>
         </aside>
 
-        {/* CENTER (Desktop) / PINNED TOP STAGE (Mobile): Live Canvas + Transport + Timeline */}
-        <section className="order-1 lg:order-2 flex shrink-0 lg:shrink lg:min-h-0 flex-col bg-[#0a0c10] lg:col-span-5">
+        {/* BIG LEFT STAGE (Desktop lg:col-span-8!) / PINNED TOP STAGE (Mobile): Live Canvas + Transport */}
+        <section className="order-1 lg:order-1 flex shrink-0 lg:shrink lg:min-h-0 flex-col bg-[#0a0c10] lg:col-span-8">
           {/* Canvas viewport — compact pinned height on phone, full flex on desktop, OR clean non-overlapping fullscreen theater! */}
           <div
             ref={fsContainerRef}
@@ -2134,9 +2383,9 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             </div>
           </div>
 
-          {/* Visual Timeline Strip (+ BGM on desktop; on mobile BGM lives inside ⚙ drawer to maximize stage!) */}
-          <div className="space-y-2 border-t border-[#202533] bg-[#101319] px-2.5 lg:px-3 py-1.5 lg:py-2.5">
-            <div className="relative flex h-6 lg:h-9 w-full overflow-hidden rounded-lg border border-[#252b38] bg-[#0b0d12]">
+          {/* Visual Timeline Strip (mobile only — on PC replaced by full-width multi-track DesktopTimeline at bottom!) + compact BGM bar on desktop */}
+          <div className="space-y-2 border-t border-[#202533] bg-[#101319] px-2.5 lg:px-3 py-1.5 lg:py-1.5">
+            <div className="relative flex lg:hidden h-6 w-full overflow-hidden rounded-lg border border-[#252b38] bg-[#0b0d12]">
               {introDur > 0 && (
                 <div
                   style={{ width: `${(introDur / estTimeline.total) * 100}%` }}
@@ -2366,6 +2615,26 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                         });
                       }}
                       className="w-full rounded-xl border border-[#2d3446] bg-[#181c25] p-2.5 text-sm leading-snug text-white focus:border-[#ffe600] focus:outline-none"
+                    />
+                  </div>
+
+                  {/* Collaboration note synced to Supabase so the agent sees per-scene instructions! */}
+                  <div className="rounded-xl border border-violet-500/30 bg-violet-500/8 p-2.5 space-y-1">
+                    <label className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wide text-violet-300">
+                      <MessageSquareText className="h-3 w-3" />
+                      Notatka do współpracy (widoczna w chmurze)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={350}
+                      value={selectedScene.collabNote ?? ''}
+                      onChange={(e) =>
+                        updateScene(selectedScene.id, {
+                          collabNote: e.target.value || undefined,
+                        })
+                      }
+                      placeholder="np. tu zrób większe zbliżenie albo ciemniejsze tło..."
+                      className="w-full rounded-lg border border-violet-500/30 bg-[#12151f] px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-violet-400 focus:outline-none"
                     />
                   </div>
 
@@ -3171,6 +3440,119 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           )}
         </aside>
       </div>
+
+      {/* DESKTOP CAPCUT-STYLE BOTTOM MULTI-TRACK TIMELINE */}
+      {!isFullscreen && (
+        <DesktopTimeline
+          episode={episode}
+          characters={characters}
+          segments={estTimeline.segments}
+          introDur={introDur}
+          outroDur={outroDur}
+          totalSec={estTimeline.total}
+          selectedSceneId={selectedScene?.id ?? ''}
+          activePlaySceneId={activePlaySceneId}
+          isPlaying={isPlaying}
+          canUndo={historyCounts.undo > 0}
+          canRedo={historyCounts.redo > 0}
+          playheadRef={desktopTimelinePlayheadRef}
+          onLayoutChange={handleTimelineLayoutChange}
+          onSelectScene={(id) => {
+            setSelectedSceneId(id);
+            if (isPlaying) startPlayback('episode', id);
+          }}
+          onSelectSceneAudio={(id) => {
+            setSelectedSceneId(id);
+            setInspectorTab('voice');
+          }}
+          onOpenTeleprompter={(sceneId) => {
+            stopPlayback();
+            setTeleprompterStartId(sceneId ?? selectedScene?.id);
+            setTeleprompterOpen(true);
+          }}
+          onScrubSec={(sec, commit) => scrubToSec(sec, commit)}
+          onAddScene={addSceneAfter}
+          onAddNarratorCard={addNarratorCardAfter}
+          onDuplicateScene={duplicateScene}
+          onDeleteScene={deleteScene}
+          onReorderScene={reorderScene}
+          onUndo={handleUndo}
+          onRedo={handleRedo}
+        />
+      )}
+
+      {/* Floating undo / reorder feedback toast */}
+      {undoToast && (
+        <div className="pointer-events-none fixed bottom-20 lg:bottom-[215px] left-1/2 -translate-x-1/2 z-50 rounded-full border border-[#ffe600]/45 bg-[#121620]/95 px-4 py-1.5 text-xs font-extrabold text-[#ffe600] shadow-xl">
+          {undoToast}
+        </div>
+      )}
+
+      {/* Batch Voice Teleprompter Modal */}
+      {teleprompterOpen && (
+        <TeleprompterModal
+          episode={episode}
+          characters={characters}
+          initialSceneId={teleprompterStartId}
+          onUpdateScene={updateScene}
+          onAudioSaved={onAudioSaved}
+          onAudioDeleted={onAudioDeleted}
+          onClose={() => setTeleprompterOpen(false)}
+        />
+      )}
+
+      {/* PC Keyboard Shortcuts Modal */}
+      {shortcutsOpen && (
+        <div
+          onClick={() => setShortcutsOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-[#2d3548] bg-[#141822] p-5 shadow-2xl space-y-3"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-black text-white flex items-center gap-2">
+                <Keyboard className="h-4 w-4 text-[#ffe600]" />
+                Skróty klawiszowe PC
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShortcutsOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-1.5 text-xs">
+              {[
+                ['Spacja', 'Odtwórz / Pauza od bieżącej sceny'],
+                ['← / →', 'Poprzednia / następna scena'],
+                ['Ctrl + Z', 'Cofnij ostatnią zmianę (do 45 kroków)'],
+                ['Ctrl + Shift + Z', 'Ponów cofniętą zmianę'],
+                ['T', 'Otwórz tryb Telepromptera (szybkie nagrywanie)'],
+                ['R', 'Nagraj / Stop mikrofon dla wybranej sceny'],
+                ['N', 'Dodaj nową scenę po aktywnej'],
+                ['D', 'Duplikuj aktywną scenę'],
+                ['Shift + Delete', 'Usuń aktywną scenę (można cofnąć Ctrl+Z)'],
+                ['F', 'Pełny ekran (Esc zamyka)'],
+                ['Kółko myszy', 'Przewijanie poziome na timeline (Ctrl + kółko = zoom)'],
+                ['?', 'Pokaż / ukryj tę listę skrótów'],
+              ].map(([k, desc]) => (
+                <div
+                  key={k}
+                  className="flex items-center justify-between gap-3 rounded-lg bg-[#10131b] px-3 py-1.5 border border-[#202636]"
+                >
+                  <span className="text-slate-300">{desc}</span>
+                  <kbd className="shrink-0 rounded-md border border-[#313a50] bg-[#1c2231] px-2 py-0.5 font-mono text-[10.5px] font-bold text-[#ffe600]">
+                    {k}
+                  </kbd>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       <ExportModal
         open={exportOpen}

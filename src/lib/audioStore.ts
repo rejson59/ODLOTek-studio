@@ -50,9 +50,20 @@ async function deleteBlob(storeName: string, id: string): Promise<void> {
   });
 }
 
+async function getAllKeys(storeName: string): Promise<string[]> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readonly');
+    const req = tx.objectStore(storeName).getAllKeys();
+    req.onsuccess = () => resolve((req.result as string[]).map(String));
+    req.onerror = () => reject(req.error);
+  });
+}
+
 export const saveAudioBlob = (id: string, blob: Blob) => putBlob(AUDIO_STORE, id, blob);
 export const loadAudioBlob = (id: string) => getBlob(AUDIO_STORE, id);
 export const removeAudioBlob = (id: string) => deleteBlob(AUDIO_STORE, id);
+export const listAudioKeys = () => getAllKeys(AUDIO_STORE);
 
 export const saveImageBlob = (id: string, blob: Blob) => putBlob(IMAGE_STORE, id, blob);
 export const loadImageBlob = (id: string) => getBlob(IMAGE_STORE, id);

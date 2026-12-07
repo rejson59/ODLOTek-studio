@@ -48,6 +48,100 @@ function localFfmpegPlugin(): Plugin {
         }
       }
 
+      if (req.url?.startsWith('/api/admin/workspace')) {
+        const mod = await import('node:crypto');
+        const mem: { row: any; snaps: any[] } = ((globalThis as any).__odlotekDevWs ??= { row: null, snaps: [] });
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        const u = new URL(req.url, 'http://localhost');
+        if (req.method === 'GET') {
+          const snapId = u.searchParams.get('snapshotId');
+          if (snapId) {
+            const snap = mem.snaps.find((s) => s.id === snapId) || null;
+            res.statusCode = snap ? 200 : 404;
+            res.end(JSON.stringify(snap ? { snapshot: snap } : { error: 'Not found' }));
+            return;
+          }
+          if (u.searchParams.get('snapshots') === '1') {
+            res.end(JSON.stringify({ snapshots: mem.snaps.map(({ payload: _p, ...meta }) => meta), localDev: true }));
+            return;
+          }
+          res.end(JSON.stringify({ exists: Boolean(mem.row), workspace: mem.row, localDev: true }));
+          return;
+        }
+        if (req.method === 'PUT' || req.method === 'POST') {
+          const chunks: Buffer[] = [];
+          for await (const ch of req) chunks.push(Buffer.isBuffer(ch) ? ch : Buffer.from(ch));
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+          const rev = (mem.row?.revision || 0) + 1;
+          const nowIso = new Date().toISOString();
+          mem.row = {
+            id: 'main',
+            revision: rev,
+            updated_at: nowIso,
+            updated_by: 'local-dev',
+            client_id: body.clientId || null,
+            polish_rev: body.polishRev || 13,
+            active_episode_id: body.activeEpisodeId || null,
+            characters: body.characters || [],
+            episodes: body.episodes || [],
+            thumbnail: body.thumbnail || {},
+            branding: body.branding || {},
+            audio_manifest: body.audioManifest || [],
+            summary: { episodeCount: (body.episodes || []).length, lastChangeLabel: body.label || 'Auto-zapis' },
+          };
+          if (body.createSnapshot || rev === 1) {
+            mem.snaps.unshift({
+              id: mod.randomUUID(),
+              revision: rev,
+              created_at: nowIso,
+              label: body.label || 'Auto-zapis',
+              summary: {
+                episodeCount: (body.episodes || []).length,
+                totalScenes: (body.episodes || []).reduce((a: number, e: any) => a + (e.scenes?.length || 0), 0),
+                recordedAudioCount: (body.audioManifest || []).length,
+              },
+              payload: body,
+            });
+            mem.snaps.splice(20);
+          }
+          res.end(JSON.stringify({ ok: true, revision: rev, updatedAt: nowIso, localDev: true }));
+          return;
+        }
+      }
+
+      if (req.url?.startsWith('/api/admin/audio')) {
+        const audioMem: Map<string, { buf: Buffer; mime: string }> = ((globalThis as any).__odlotekDevAudio ??= new Map());
+        const u = new URL(req.url, 'http://localhost');
+        if (req.method === 'GET' && u.searchParams.get('list') === '1') {
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ids: Array.from(audioMem.keys()), localDev: true }));
+          return;
+        }
+        const id = u.searchParams.get('id') || '';
+        if (req.method === 'GET') {
+          const item = audioMem.get(id);
+          if (!item) { res.statusCode = 404; res.end('{}'); return; }
+          res.setHeader('Content-Type', item.mime);
+          res.end(item.buf);
+          return;
+        }
+        if (req.method === 'PUT' || req.method === 'POST') {
+          const chunks: Buffer[] = [];
+          for await (const ch of req) chunks.push(Buffer.isBuffer(ch) ? ch : Buffer.from(ch));
+          const buf = Buffer.concat(chunks);
+          audioMem.set(id, { buf, mime: String(req.headers['content-type'] || 'audio/webm') });
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: true, id, bytes: buf.length, localDev: true }));
+          return;
+        }
+        if (req.method === 'DELETE') {
+          audioMem.delete(id);
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: true, id, localDev: true }));
+          return;
+        }
+      }
+
       if (req.url?.startsWith('/api/stories') || req.url?.startsWith('/api/admin/stories')) {
         const mod = await import('node:crypto');
         const store: any[] = ((globalThis as any).__odlotekDevStories ??= []);
