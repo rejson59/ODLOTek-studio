@@ -15,7 +15,7 @@ import type {
 import { getCachedImage } from './audioStore';
 import { drawCharacter, getCharacterHandPosition, getCharacterMouthLocal } from './drawCharacter';
 
-export const INTRO_DURATION_SEC = 1.25;
+export const INTRO_DURATION_SEC = 1.65;
 export const OUTRO_DURATION_SEC = 1.9;
 
 export type CanvasResolutionPreset = '360p' | '480p' | '540p' | '720p' | '1080p';
@@ -4987,8 +4987,8 @@ export function renderSceneFrame(
     });
   };
 
-  // Keyframed hand-to-mouth / soy-sauce dipping animation state (su30, su47, su48, or any scene with prop.action!)
-  const propAction = speaker && activeProp ? activeProp.action ?? 'none' : 'none';
+  // Keyframed hand-to-mouth / soy-sauce dipping / lottery money-rain animation state!
+  const propAction = activeProp ? activeProp.action ?? 'none' : 'none';
   const smoothstep = (a: number, b: number, v: number) => {
     const t = Math.max(0, Math.min(1, (v - a) / Math.max(0.0001, b - a)));
     return t * t * (3 - 2 * t);
@@ -5603,10 +5603,216 @@ export function renderSceneFrame(
     ctx.restore();
   }
 
+  // 3e. Lottery banknote rain + growing BIG PILE of 100 zł bills ('money-rain', e.g. su44 "wygrał w totka"!)
+  if (propAction === 'money-rain') {
+    ctx.save();
+    applyCamera(1.02);
+    const rsM = Math.min(w, h) / 720;
+    const isVert = aspect === '9:16';
+    const isLive = isPlaying || sceneTime > 0.025;
+    // When paused at t=0 in editor, show rich midpoint preview (falling cash + large pile already built!)
+    const p = isLive ? tNorm : 0.78;
+    const animT = isLive ? sceneTime : 2.1;
+
+    // Position the main treasure mountain on the open side beside speaker (right on su44 where ODLOTek stands left!)
+    const pileCenterX = isVert
+      ? w * 0.5
+      : scene.speakerSlot.includes('right')
+      ? w * 0.29
+      : scene.speakerSlot.includes('left')
+      ? w * 0.69
+      : w * 0.5;
+    const pileSpreadX = isVert ? w * 0.44 : scene.speakerSlot.includes('center') ? w * 0.44 : w * 0.29;
+    // Rest pile slightly above bottom subtitle zone so both the mountain of cash AND subtitles stay razor-readable!
+    const groundY = h * (isVert ? 0.82 : 0.825);
+    const maxPileH = h * (isVert ? 0.27 : 0.39);
+
+    // Deterministic pseudo-random helper so bills stack cleanly without frame flicker
+    const hash = (n: number) => {
+      const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+      return s - Math.floor(s);
+    };
+
+    const drawBill = (bx: number, by: number, scale: number, rot: number, flipY = 1, tintIdx = 0) => {
+      const bw = 98 * rsM * scale;
+      const bh = 48 * rsM * scale;
+      const bodyCols = ['#22c55e', '#16a34a', '#2dd46f', '#1fb155'];
+      const innerCols = ['#86efac', '#bbf7d0', '#6ee7b7', '#a7f3d0'];
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(rot);
+      ctx.scale(1, Math.max(0.24, Math.abs(flipY)));
+      ctx.fillStyle = bodyCols[tintIdx % bodyCols.length];
+      ctx.strokeStyle = '#0e1014';
+      ctx.lineWidth = Math.max(2.6, 4.2 * rsM * scale);
+      ctx.beginPath();
+      ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 6 * rsM * scale);
+      ctx.fill();
+      ctx.stroke();
+      // Inner lighter security border
+      ctx.fillStyle = innerCols[tintIdx % innerCols.length];
+      ctx.beginPath();
+      ctx.roundRect(-bw * 0.40, -bh * 0.34, bw * 0.80, bh * 0.68, 3.5 * rsM * scale);
+      ctx.fill();
+      // Oval portrait seal
+      ctx.fillStyle = '#15803d';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, bw * 0.21, bh * 0.27, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Bold "100" denomination
+      ctx.fillStyle = '#fef9c3';
+      ctx.font = `900 ${Math.round(18 * rsM * scale)}px "Space Grotesk", "Fredoka", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('100', 0, 1 * rsM * scale);
+      // Tiny golden "zł" corner pips
+      ctx.fillStyle = '#14532d';
+      ctx.font = `800 ${Math.round(9.5 * rsM * scale)}px "Space Grotesk", sans-serif`;
+      ctx.fillText('zł', -bw * 0.31, -bh * 0.14);
+      ctx.fillText('zł', bw * 0.31, bh * 0.16);
+      ctx.restore();
+    };
+
+    const drawGoldCoin = (cx: number, cy: number, r: number, flipX = 1) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(Math.max(0.32, Math.abs(flipX)), 1);
+      ctx.fillStyle = '#ffe600';
+      ctx.strokeStyle = '#0e1014';
+      ctx.lineWidth = Math.max(2, 3 * rsM);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fffbeb';
+      ctx.beginPath();
+      ctx.arc(-r * 0.24, -r * 0.24, r * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+
+    // 1. Growing soft ground shadow beneath the accumulating cash mountain
+    const totalPileBills = 64;
+    const pileFill = smoothstep(0.06, 0.94, p);
+    const visiblePileCount = Math.floor(pileFill * totalPileBills);
+    if (visiblePileCount > 0) {
+      const shRx = pileSpreadX * (0.48 + 0.64 * Math.min(1, pileFill * 1.15));
+      const shRy = 26 * rsM * (0.5 + 0.5 * pileFill);
+      const sg = ctx.createRadialGradient(pileCenterX, groundY + 10 * rsM, shRy * 0.2, pileCenterX, groundY + 10 * rsM, shRx);
+      sg.addColorStop(0, 'rgba(10, 14, 10, 0.52)');
+      sg.addColorStop(0.68, 'rgba(10, 14, 10, 0.22)');
+      sg.addColorStop(1, 'rgba(10, 14, 10, 0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.ellipse(pileCenterX, groundY + 10 * rsM, shRx, shRy, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 2. Back mound silhouette + 58 overlapping stacked 100 zł banknotes growing layer-by-layer into a HUGE pile!
+    for (let i = 0; i < totalPileBills; i++) {
+      const spawnAt = 0.05 + (i / totalPileBills) * 0.87;
+      if (p < spawnAt) continue;
+      const settle = smoothstep(spawnAt, spawnAt + 0.09, p);
+      // Pyramid/hill distribution: early bills build wide base, later bills tower higher near center peak!
+      const tier = i / totalPileBills; // 0 = base, 1 = top peak
+      const widthAtTier = (1 - tier * 0.72) * pileSpreadX * 1.06;
+      const u = (hash(i * 3.17) * 2 - 1); // -1..1
+      const finalX = pileCenterX + u * widthAtTier;
+      // Bell-curve hill surface Y so the pile clearly forms a chunky cartoon heap!
+      const dome = Math.cos(Math.min(1, Math.abs(u)) * Math.PI * 0.45);
+      const finalY = groundY - (tier * maxPileH * (0.56 + 0.44 * dome) + hash(i * 7.31) * 18 * rsM);
+      // Drop-in elastic bounce right as each bill lands onto the stack!
+      const dropOffset = (1 - settle) * (1 - settle) * 220 * rsM;
+      const bounce = settle > 0.65 && settle < 1 ? Math.sin(((settle - 0.65) / 0.35) * Math.PI) * -9 * rsM : 0;
+      const rot = (hash(i * 5.43) - 0.5) * 0.78 + (1 - settle) * (i % 2 === 0 ? 0.55 : -0.55);
+      const sc = 0.84 + hash(i * 9.13) * 0.28 + (tier > 0.75 ? 0.08 : 0);
+      drawBill(finalX, finalY - dropOffset + bounce, sc, rot, 1, i);
+      // Sprinkle shiny golden lotto coins tucked inside the pile!
+      if (i % 5 === 2 && settle > 0.7) {
+        drawGoldCoin(
+          finalX + (hash(i * 11.7) - 0.5) * 34 * rsM,
+          finalY - 12 * rsM,
+          (11 + (i % 3) * 2.5) * rsM,
+          1
+        );
+      }
+    }
+
+    // 3. Celebratory comic "JACKPOT" golden star glints shimmering over the huge cash pile!
+    if (pileFill > 0.28) {
+      const peakY = groundY - pileFill * maxPileH;
+      for (let s = 0; s < 7; s++) {
+        const twinkle = Math.max(0, Math.sin(animT * (4.2 + s * 0.6) + s * 1.9));
+        if (twinkle < 0.12) continue;
+        const sx = pileCenterX + (hash(s * 23.1) * 2 - 1) * pileSpreadX * 0.82;
+        const sy = peakY + hash(s * 17.9) * maxPileH * 0.55 - 26 * rsM;
+        const sr = (11 + (s % 3) * 5) * rsM * (0.45 + twinkle * 0.75);
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(animT * 0.9 + s);
+        ctx.fillStyle = '#fff566';
+        ctx.strokeStyle = '#0e1014';
+        ctx.lineWidth = 2.4 * rsM;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4;
+          const rad = k % 2 === 0 ? sr : sr * 0.28;
+          if (k === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+          else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 4. Continuous fluttering rain of 38 crisp 100 zł banknotes + tumbling gold coins falling from the top!
+    //    Keep bills pouring richly onto the pile & edges without blocking the speaker's eyes/face!
+    const rainCount = 38;
+    const spkBoxX = speaker ? adjustSlot(scene.speakerSlot, speaker.id).x : -9999;
+    const spkBoxY = speaker ? adjustSlot(scene.speakerSlot, speaker.id).y - h * 0.30 : -9999;
+    for (let i = 0; i < rainCount; i++) {
+      const speed = 0.52 + hash(i * 4.13) * 0.44;
+      const phase = hash(i * 8.77);
+      const overPile = i % 5 !== 0;
+      const baseX = overPile
+        ? pileCenterX + (hash(i * 2.91) * 2 - 1) * (pileSpreadX * 1.12)
+        : w * (0.05 + hash(i * 6.37) * 0.90);
+      const progress = (animT * speed + phase * 1.4) % 1.25;
+      const y = -80 * rsM + progress * (groundY - pileFill * maxPileH * 0.30 + 100 * rsM);
+      if (y > groundY - 8 * rsM) continue;
+      // Gentle papery flutter sway side-to-side + 3D tumble flip!
+      const sway = Math.sin(animT * (3.1 + (i % 4) * 0.7) + i * 1.7) * (26 + (i % 3) * 14) * rsM;
+      const fx = baseX + sway;
+      if (speaker && Math.abs(fx - spkBoxX) < w * 0.105 && Math.abs(y - spkBoxY) < h * 0.16) {
+        continue;
+      }
+      const rot = Math.sin(animT * (2.8 + (i % 3) * 0.9) + i * 2.3) * 0.75 + (i % 2 === 0 ? 0.25 : -0.25);
+      const flipY = Math.cos(animT * (4.4 + (i % 5) * 0.6) + i * 1.1);
+      const sc = 0.68 + hash(i * 12.1) * 0.34;
+      if (i % 6 === 0) {
+        drawGoldCoin(baseX + sway * 0.4, y, (10 + (i % 3) * 2) * rsM, Math.cos(animT * 6 + i));
+      } else {
+        drawBill(fx, y, sc, rot, flipY, i + 1);
+      }
+    }
+
+    ctx.restore();
+  }
+
   // 4. Narrator cutaway sticker / comic presentation badge / manual prop
   //    On solid-* narrator backdrops, cutaway stickers gently float in the air beside the host;
   //    inside physical room-* scenes, ONLY the paper airplane 'samolocik' glides!
-  if (activeProp && (propAnchor === 'badge' || propAnchor === 'free' || (propAnchor === 'hand' && !speaker))) {
+  if (
+    activeProp &&
+    propAction !== 'money-rain' &&
+    (propAnchor === 'badge' || propAnchor === 'free' || (propAnchor === 'hand' && !speaker))
+  ) {
     ctx.save();
     applyCamera(1.03);
     const isSolidNarrator = scene.background.startsWith('solid-');
@@ -5729,22 +5935,37 @@ export function renderIntroCard(
   const w = ctx.canvas.width;
   const h = ctx.canvas.height;
   const isVert = episode.aspectRatio === '9:16';
+  const rs = Math.min(w, h) / 720;
 
-  ctx.fillStyle = '#101216';
+  // Sleek dark studio vignette backdrop so the transparent ODLOTek wordmark glows cleanly!
+  const bgG = ctx.createRadialGradient(w * 0.5, h * 0.38, w * 0.04, w * 0.5, h * 0.48, Math.max(w, h) * 0.72);
+  bgG.addColorStop(0, '#1c2130');
+  bgG.addColorStop(0.55, '#12151d');
+  bgG.addColorStop(1, '#090b10');
+  ctx.fillStyle = bgG;
   ctx.fillRect(0, 0, w, h);
+
+  // Thin crisp brand top/bottom accent stripes
+  ctx.fillStyle = '#ffe600';
+  ctx.fillRect(0, 0, w, Math.max(5, Math.round(8 * rs)));
+  ctx.fillStyle = '#00d8ff';
+  ctx.fillRect(0, h - Math.max(5, Math.round(8 * rs)), w, Math.max(5, Math.round(8 * rs)));
 
   // Dynamic bounce in
   const p = Math.min(1, t / 0.36);
-  const overshoot = 1 + Math.sin(p * Math.PI) * 0.14;
-  const sc = (0.65 + p * 0.35) * overshoot;
+  const overshoot = 1 + Math.sin(p * Math.PI) * 0.12;
+  const sc = (0.68 + p * 0.32) * overshoot;
 
   const logo = getCachedImage('logo');
   if (logo) {
     ctx.save();
-    ctx.translate(w / 2, h * (isVert ? 0.42 : 0.44));
+    ctx.translate(w / 2, h * (isVert ? 0.36 : 0.36));
     ctx.scale(sc, sc);
-    const maxW = w * (isVert ? 0.92 : 0.68);
-    const maxH = h * 0.56;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowBlur = 24 * rs;
+    ctx.shadowOffsetY = 8 * rs;
+    const maxW = w * (isVert ? 0.86 : 0.62);
+    const maxH = h * (isVert ? 0.30 : 0.42);
     const ratio = Math.min(maxW / logo.width, maxH / logo.height);
     const dw = logo.width * ratio;
     const dh = logo.height * ratio;
@@ -5752,23 +5973,80 @@ export function renderIntroCard(
     ctx.restore();
   } else {
     ctx.fillStyle = '#ffe600';
-    ctx.font = `800 ${Math.round(w * 0.14)}px "Shantell Sans", sans-serif`;
+    ctx.font = `800 ${Math.round(w * 0.13)}px "Shantell Sans", sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillText('ODLOTek', w / 2, h * 0.45);
+    ctx.fillText('ODLOTek', w / 2, h * 0.38);
   }
 
-  // Episode title pill below logo
-  const alpha = Math.max(0, Math.min(1, (t - 0.22) / 0.25));
+  // Episode title below logo
+  const alpha = Math.max(0, Math.min(1, (t - 0.2) / 0.24));
   ctx.save();
   ctx.globalAlpha = alpha;
-  const fs = Math.round(Math.min(w, h) * (isVert ? 0.048 : 0.045));
+  const fs = Math.round(Math.min(w, h) * (isVert ? 0.052 : 0.048));
   ctx.font = `800 ${fs}px "Space Grotesk", sans-serif`;
-  const lines = wrapLines(ctx, episode.title.toUpperCase(), w * 0.82);
+  const lines = wrapLines(ctx, episode.title.toUpperCase(), w * 0.84);
   ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const titleStartY = h * (isVert ? 0.59 : 0.65);
   lines.forEach((ln, i) => {
     ctx.fillStyle = i === 0 ? '#ffffff' : '#00d8ff';
-    ctx.fillText(ln, w / 2, h * (isVert ? 0.68 : 0.78) + i * fs * 1.25);
+    ctx.fillText(ln, w / 2, titleStartY + i * fs * 1.24);
   });
+  ctx.restore();
+
+  // Website link pill + small "Link też w opisie ↓" note!
+  const linkAlpha = Math.max(0, Math.min(1, (t - 0.38) / 0.26));
+  const linkSlide = (1 - linkAlpha) * 14 * rs;
+  ctx.save();
+  ctx.globalAlpha = linkAlpha;
+  const urlText = 'odlotek.vercel.app';
+  const urlFs = Math.round(Math.min(w, h) * (isVert ? 0.036 : 0.030));
+  ctx.font = `800 ${urlFs}px "Space Grotesk", sans-serif`;
+  const urlTw = ctx.measureText(urlText).width;
+  const iconPad = urlFs * 1.25;
+  const pillW = urlTw + iconPad + 42 * rs;
+  const pillH = urlFs * 1.88;
+  const pillY = h * (isVert ? 0.79 : 0.835) + linkSlide;
+
+  // Offset comic shadow + crisp dark pill bordered in cyan/yellow
+  ctx.fillStyle = 'rgba(0,0,0,0.48)';
+  ctx.beginPath();
+  ctx.roundRect(w / 2 - pillW / 2 + 3 * rs, pillY - pillH / 2 + 4 * rs, pillW, pillH, 999);
+  ctx.fill();
+
+  ctx.fillStyle = '#181e2c';
+  ctx.strokeStyle = '#ffe600';
+  ctx.lineWidth = Math.max(2.2, 3 * rs);
+  ctx.beginPath();
+  ctx.roundRect(w / 2 - pillW / 2, pillY - pillH / 2, pillW, pillH, 999);
+  ctx.fill();
+  ctx.stroke();
+
+  // Crisp tiny globe icon on left of URL inside pill
+  const gx = w / 2 - pillW / 2 + 22 * rs + urlFs * 0.42;
+  const gr = urlFs * 0.42;
+  ctx.strokeStyle = '#00d8ff';
+  ctx.lineWidth = Math.max(1.8, 2.2 * rs);
+  ctx.beginPath();
+  ctx.arc(gx, pillY, gr, 0, Math.PI * 2);
+  ctx.moveTo(gx - gr, pillY);
+  ctx.lineTo(gx + gr, pillY);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(gx, pillY, gr * 0.48, gr, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = '#ffe600';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(urlText, gx + gr + 11 * rs, pillY + 1 * rs);
+
+  // Small friendly caption beneath the link pill
+  const noteFs = Math.round(Math.min(w, h) * (isVert ? 0.026 : 0.023));
+  ctx.font = `600 ${noteFs}px "Space Grotesk", sans-serif`;
+  ctx.fillStyle = '#cbd5e1';
+  ctx.textAlign = 'center';
+  ctx.fillText('Wyślij swoją historię • link też w opisie ↓', w / 2, pillY + pillH / 2 + noteFs * 1.2);
   ctx.restore();
 }
 
@@ -6351,40 +6629,50 @@ export function renderThumbnail(
     ctx.restore();
   }
 
-  // 8. Sleek angled ODLOTek studio brand pill with iconic paper plane icon!
+  // 8. Real transparent ODLOTek logo wordmark in top-right corner (falls back to clean pill while loading!)
   if (cfg.showLogo) {
+    const logo = getCachedImage('logo');
     ctx.save();
-    ctx.translate(w - 118 * rs, 48 * rs);
-    ctx.rotate(0.035);
-    const bw = 196 * rs;
-    const bh = 52 * rs;
-    // Offset black comic shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.beginPath();
-    ctx.roundRect(-bw / 2 + 4 * rs, -bh / 2 + 5 * rs, bw, bh, 14 * rs);
-    ctx.fill();
-    ctx.fillStyle = '#11141b';
-    ctx.strokeStyle = '#ffe600';
-    ctx.lineWidth = 4.5 * rs;
-    ctx.beginPath();
-    ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 14 * rs);
-    ctx.fill();
-    ctx.stroke();
-    // Tiny cyan/yellow paper airplane
-    ctx.fillStyle = '#00d8ff';
-    ctx.beginPath();
-    ctx.moveTo(-bw / 2 + 16 * rs, 4 * rs);
-    ctx.lineTo(-bw / 2 + 37 * rs, -9 * rs);
-    ctx.lineTo(-bw / 2 + 29 * rs, 10 * rs);
-    ctx.lineTo(-bw / 2 + 23 * rs, 3 * rs);
-    ctx.closePath();
-    ctx.fill();
-    // Crisp wordmark
-    ctx.fillStyle = '#ffe600';
-    ctx.font = `800 ${Math.round(26 * rs)}px "Shantell Sans", "Fredoka", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('ODLOTek', 15 * rs, 2 * rs);
+    if (logo && logo.width > 0 && logo.height > 0) {
+      const targetW = 248 * rs;
+      const targetH = (logo.height / logo.width) * targetW;
+      ctx.translate(w - targetW * 0.5 - 22 * rs, targetH * 0.5 + 14 * rs);
+      ctx.rotate(0.03);
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+      ctx.shadowBlur = 14 * rs;
+      ctx.shadowOffsetX = 3 * rs;
+      ctx.shadowOffsetY = 5 * rs;
+      ctx.drawImage(logo, -targetW / 2, -targetH / 2, targetW, targetH);
+    } else {
+      ctx.translate(w - 118 * rs, 48 * rs);
+      ctx.rotate(0.035);
+      const bw = 196 * rs;
+      const bh = 52 * rs;
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.beginPath();
+      ctx.roundRect(-bw / 2 + 4 * rs, -bh / 2 + 5 * rs, bw, bh, 14 * rs);
+      ctx.fill();
+      ctx.fillStyle = '#11141b';
+      ctx.strokeStyle = '#ffe600';
+      ctx.lineWidth = 4.5 * rs;
+      ctx.beginPath();
+      ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 14 * rs);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#00d8ff';
+      ctx.beginPath();
+      ctx.moveTo(-bw / 2 + 16 * rs, 4 * rs);
+      ctx.lineTo(-bw / 2 + 37 * rs, -9 * rs);
+      ctx.lineTo(-bw / 2 + 29 * rs, 10 * rs);
+      ctx.lineTo(-bw / 2 + 23 * rs, 3 * rs);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffe600';
+      ctx.font = `800 ${Math.round(26 * rs)}px "Shantell Sans", "Fredoka", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('ODLOTek', 15 * rs, 2 * rs);
+    }
     ctx.restore();
   }
 
@@ -6483,9 +6771,14 @@ export function renderYouTubeBanner(
       : w * 0.56;
 
   if (logo) {
-    const targetH = safeH * 0.82;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowBlur = 22 * sy;
+    ctx.shadowOffsetY = 8 * sy;
+    const targetH = safeH * 0.72;
     const targetW = (logo.width / logo.height) * targetH;
-    ctx.drawImage(logo, logoCenterX - targetW / 2, safeY + 8 * sy, targetW, targetH);
+    ctx.drawImage(logo, logoCenterX - targetW / 2, safeY + 20 * sy, targetW, targetH);
+    ctx.restore();
   } else {
     ctx.fillStyle = '#ffe600';
     ctx.font = `800 ${Math.round(140 * sy)}px "Shantell Sans", sans-serif`;

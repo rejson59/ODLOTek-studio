@@ -107,10 +107,10 @@ export const BrandingTab: React.FC<BrandingTabProps> = ({ config, onChange, char
           <div className="flex w-full sm:w-auto flex-wrap gap-2">
             <a
               href="/branding/odlotek-logo.png"
-              download="ODLOTek-logo-oryginal.png"
+              download="ODLOTek-logo-bez-tla.png"
               className="flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-xl border border-[#2d3446] bg-[#1b1f29] px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-[#252b3b]"
             >
-              <Download className="h-3.5 w-3.5" /> Samo logo
+              <Download className="h-3.5 w-3.5" /> Samo logo (PNG bez tła)
             </a>
             <button
               onClick={downloadBanner}

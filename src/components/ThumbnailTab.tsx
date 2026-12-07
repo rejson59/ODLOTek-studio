@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Download, ImagePlus, Sparkles } from 'lucide-react';
 import { ARM_POSES, BUILTIN_PROPS, EMOTIONS } from '../data/presets';
-import { preloadCustomImage, saveImageBlob } from '../lib/audioStore';
+import { preloadCustomImage, preloadStaticImage, saveImageBlob } from '../lib/audioStore';
 import { renderThumbnail } from '../lib/drawScene';
 import type { ArmPose, BuiltinPropId, CharacterConfig, Emotion, ThumbnailConfig } from '../types/studio';
 
@@ -229,6 +229,9 @@ export const ThumbnailTab: React.FC<ThumbnailTabProps> = ({ config, onChange, ch
   useEffect(() => {
     let active = true;
     const draw = async () => {
+      if (config.showLogo) {
+        await preloadStaticImage('logo', '/branding/odlotek-logo.png').catch(() => {});
+      }
       if (config.propId === 'custom' && config.customPropImageId) {
         await preloadCustomImage(config.customPropImageId);
       }

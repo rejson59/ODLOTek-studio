@@ -232,7 +232,7 @@ export interface SceneCastMember {
 
 export type PropAnchor = 'surface' | 'hand' | 'badge' | 'free';
 
-export type PropAction = 'none' | 'dip-and-eat' | 'stuff-mouth' | 'hover-mouth';
+export type PropAction = 'none' | 'dip-and-eat' | 'stuff-mouth' | 'hover-mouth' | 'money-rain';
 
 export interface SceneProp {
   id: BuiltinPropId | 'custom';

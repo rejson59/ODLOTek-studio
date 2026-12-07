@@ -381,7 +381,7 @@ export const PortfolioPage: React.FC = () => {
             <img
               src="/branding/odlotek-logo.png"
               alt="ODLOTek"
-              className="h-9 sm:h-10 w-auto object-contain rounded-lg transition-transform group-hover:-rotate-1"
+              className="h-9 sm:h-11 w-auto object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)] transition-transform group-hover:-rotate-2"
             />
           </a>
 
@@ -460,7 +460,7 @@ export const PortfolioPage: React.FC = () => {
               <img
                 src="/branding/odlotek-logo.png"
                 alt="Logo kanału ODLOTek"
-                className="h-16 sm:h-20 md:h-24 w-auto object-contain rounded-2xl comic-card-sm bg-[#0e1014] p-1"
+                className="h-20 sm:h-24 md:h-28 w-auto object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.65)]"
               />
             </div>
 
@@ -1063,7 +1063,7 @@ export const PortfolioPage: React.FC = () => {
             <img
               src="/branding/odlotek-logo.png"
               alt="ODLOTek"
-              className="h-7 w-auto object-contain rounded"
+              className="h-8 w-auto object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]"
             />
             <span>© {new Date().getFullYear()} ODLOTek • Animowane historie 2D</span>
           </div>

@@ -1618,72 +1618,86 @@ function drawArms(
     ctx.lineJoin = 'round';
 
     if (isJacked) {
-      // Big pumped deltoid shoulder cap + bulging upper-arm bicep curve + thick forearm!
-      const midX = (x0 + cx * 2 + x1) * 0.25;
-      const midY = (y0 + cy * 2 + y1) * 0.25;
+      // Clean unified muscular arm contour (NO stacked round "bowling ball" shoulder circles!):
+      // Thick pumped upper arm/bicep + angled short-sleeve cuff clipped cleanly to the arm + chunky white fist!
       const sideSign = x1 >= x0 ? 1 : -1;
-      const deltR = isBuff ? 24 : 20.5;
-      const bicR = isBuff ? 21 : 18.5;
+      const baseFill = isShortSleeveMuscle ? char.bodyColor : armFill;
 
-      // Full thick muscular silhouette outline
+      // Sample quadratic curve at t=0.32 for natural gentle bicep swell vector
+      const ang0 = Math.atan2(cy - y0, cx - x0);
+      const nx = -Math.sin(ang0) * (sideSign >= 0 ? -1 : 1);
+      const ny = Math.cos(ang0) * (sideSign >= 0 ? -1 : 1);
+      const swell = isBuff ? 6.5 : 5;
+      const upX = x0 + (cx - x0) * 0.55 + nx * swell;
+      const upY = y0 + (cy - y0) * 0.55 + ny * swell;
+
+      // 1. Unified outer black marker outline (main arm + subtle bicep mass merged smoothly!)
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = sleeveW + strokeW * 1.55;
       ctx.beginPath();
       ctx.moveTo(x0, y0);
       ctx.quadraticCurveTo(cx, cy, x1, y1);
-      ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = sleeveW + strokeW * 1.65;
       ctx.stroke();
 
-      // Pumped bicep bulge outline right along upper arm
-      const bicX = x0 + (midX - x0) * 0.65 + sideSign * 4;
-      const bicY = y0 + (midY - y0) * 0.65 - 3;
-      ctx.fillStyle = isShortSleeveMuscle ? char.bodyColor : armFill;
-      ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = strokeW * 0.85;
-      ctx.beginPath();
-      ctx.arc(bicX, bicY, bicR, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Inner arm fill (bare white muscular forearms under short t-shirt sleeve for instant gym-bro look!)
+      ctx.lineWidth = sleeveW * 1.12 + strokeW * 1.45;
       ctx.beginPath();
       ctx.moveTo(x0, y0);
-      ctx.quadraticCurveTo(cx, cy, x1, y1);
-      ctx.strokeStyle = isShortSleeveMuscle ? char.bodyColor : armFill;
+      ctx.lineTo(upX, upY);
+      ctx.stroke();
+
+      // 2. Unified inner fill (zero dark internal bubble rings!)
+      ctx.strokeStyle = baseFill;
       ctx.lineWidth = sleeveW;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.quadraticCurveTo(cx, cy, x1, y1);
       ctx.stroke();
 
-      // Re-fill bicep interior seamlessly so no stray inner ring splits the muscle
-      ctx.fillStyle = isShortSleeveMuscle ? char.bodyColor : armFill;
+      ctx.lineWidth = sleeveW * 1.12;
       ctx.beginPath();
-      ctx.arc(bicX, bicY, bicR - strokeW * 0.35, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(upX, upY);
+      ctx.stroke();
 
-      // Bold rounded deltoid / short-sleeve cap on shoulder!
-      if (char.outfit !== 'none' && char.outfit !== 'tank') {
-        const shX = x0 + sideSign * (isBuff ? 8 : 6);
-        const shY = y0 - 2;
+      // 3. Fitted short-sleeve cuff flowing naturally along upper arm (t-shirt on gym-bro!)
+      if (isShortSleeveMuscle && hasSleeves) {
+        const slLen = isBuff ? 31 : 27;
+        const slW = sleeveW * 0.62;
+        const dx = Math.cos(ang0);
+        const dy = Math.sin(ang0);
+        const px = -dy;
+        const py = dx;
+        const ex = x0 + dx * slLen;
+        const ey = y0 + dy * slLen;
+
         ctx.fillStyle = char.outfitColor;
         ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = strokeW * 0.82;
+        ctx.lineWidth = strokeW * 0.68;
         ctx.beginPath();
-        ctx.arc(shX, shY, deltR, 0, Math.PI * 2);
+        ctx.moveTo(x0 - px * (slW * 1.04), y0 - py * (slW * 1.04));
+        ctx.lineTo(ex - px * (slW * 1.08), ey - py * (slW * 1.08));
+        ctx.quadraticCurveTo(ex + dx * 4, ey + dy * 4, ex + px * (slW * 1.08), ey + py * (slW * 1.08));
+        ctx.lineTo(x0 + px * (slW * 1.04), y0 + py * (slW * 1.04));
+        ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        // Subtle crisp sleeve hem stripe matching outfitAccent
-        if (isShortSleeveMuscle) {
-          ctx.strokeStyle = char.outfitAccent;
-          ctx.lineWidth = Math.max(2.5, strokeW * 0.24);
-          ctx.beginPath();
-          ctx.arc(shX, shY, deltR - strokeW * 0.42, sideSign > 0 ? -0.4 : Math.PI - 0.8, sideSign > 0 ? 0.8 : Math.PI + 0.4);
-          ctx.stroke();
-        }
+
+        // Crisp subtle accent stripe right above sleeve hem
+        ctx.strokeStyle = char.outfitAccent;
+        ctx.lineWidth = Math.max(2.4, strokeW * 0.22);
+        const hx = x0 + dx * (slLen - 6);
+        const hy = y0 + dy * (slLen - 6);
+        ctx.beginPath();
+        ctx.moveTo(hx - px * (slW * 0.88), hy - py * (slW * 0.88));
+        ctx.quadraticCurveTo(hx + dx * 3, hy + dy * 3, hx + px * (slW * 0.88), hy + py * (slW * 0.88));
+        ctx.stroke();
       }
 
-      // Chunky white fist!
+      // 4. Clean chunky white fist!
       if (handR > 0) {
         ctx.fillStyle = char.bodyColor;
         ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = strokeW * 0.82;
+        ctx.lineWidth = strokeW * 0.72;
         ctx.beginPath();
         ctx.arc(x1, y1, handR, 0, Math.PI * 2);
         ctx.fill();
@@ -1737,100 +1751,273 @@ function drawArms(
   }
 
   if (pose === 'crossed') {
-    if (isJacked) {
-      // Big broad gym-bro folded arms with massive rounded deltoids & bare pumped biceps protruding from BOTH sides!
-      const bulgeX = hw * (isBuff ? 1.14 : 1.04);
-      for (const side of [-1, 1] as const) {
-        // Huge outer bicep / forearm mass sticking out past the lean torso
-        ctx.fillStyle = isShortSleeveMuscle ? char.bodyColor : armFill;
-        ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = strokeW * 0.86;
+    const cy = ay + 12; // sits comfortably on mid-chest with breathing room under chin/smirk!
+    const drawHandGrip = (hx: number, hy: number, angle: number, rx: number, ry: number, sideDir: -1 | 1) => {
+      ctx.save();
+      ctx.translate(hx, hy);
+      ctx.rotate(angle);
+      ctx.fillStyle = char.bodyColor;
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = strokeW * 0.62;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Subtle short rounded finger creases on the outer curve (reads cleanly as a tucked hand!)
+      ctx.lineWidth = Math.max(2.1, strokeW * 0.19);
+      ctx.beginPath();
+      ctx.moveTo(sideDir * rx * 0.25, -ry * 0.34);
+      ctx.lineTo(sideDir * rx * 0.72, -ry * 0.26);
+      ctx.moveTo(sideDir * rx * 0.28, ry * 0.24);
+      ctx.lineTo(sideDir * rx * 0.74, ry * 0.22);
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    const drawSleeveCap = (sx: number, sy: number, ex: number, ey: number, halfW: number) => {
+      const ang = Math.atan2(ey - sy, ex - sx);
+      const dx = Math.cos(ang);
+      const dy = Math.sin(ang);
+      const px = -dy;
+      const py = dx;
+      ctx.save();
+      ctx.fillStyle = char.outfitColor;
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = strokeW * 0.68;
+      ctx.beginPath();
+      ctx.moveTo(sx - px * halfW, sy - py * halfW);
+      ctx.lineTo(ex - px * (halfW * 1.06), ey - py * (halfW * 1.06));
+      ctx.quadraticCurveTo(ex + dx * 4.5, ey + dy * 4.5, ex + px * (halfW * 1.06), ey + py * (halfW * 1.06));
+      ctx.lineTo(sx + px * halfW, sy + py * halfW);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      if (isShortSleeveMuscle) {
+        const hx = ex - dx * 6;
+        const hy = ey - dy * 6;
+        ctx.strokeStyle = char.outfitAccent;
+        ctx.lineWidth = Math.max(2.4, strokeW * 0.22);
         ctx.beginPath();
-        ctx.ellipse(side * bulgeX * 0.88, ay + 14, isBuff ? 26 : 23, isBuff ? 28 : 25, side * -0.18, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(hx - px * (halfW * 0.86), hy - py * (halfW * 0.86));
+        ctx.quadraticCurveTo(hx + dx * 3, hy + dy * 3, hx + px * (halfW * 0.86), hy + py * (halfW * 0.86));
         ctx.stroke();
-        // Big rounded shoulder sleeve cap on top
-        if (char.outfit !== 'none' && char.outfit !== 'tank') {
-          ctx.fillStyle = char.outfitColor;
-          ctx.beginPath();
-          ctx.arc(side * hw * (isBuff ? 0.94 : 0.86), ay - 10, isBuff ? 25 : 22, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
+      }
+      ctx.restore();
+    };
+
+    if (isJacked) {
+      // Iconic, unmistakably readable gym-bro crossed arms (true diagonal X overlap!):
+      // Thick downward upper arms (pumped biceps + angled t-shirt sleeves) -> two clearly diverging forearms crossing in an X -> both hands cleanly placed!
+      const foreFill = isShortSleeveMuscle ? char.bodyColor : armFill;
+      const backFill = isShortSleeveMuscle ? '#e5ebf4' : armFill;
+      const shX = hw * (isBuff ? 0.84 : 0.78);
+      const elbX = hw * (isBuff ? 1.24 : 1.16);
+      const upW = isBuff ? 35 : 30.5;
+      const fW = isBuff ? 26.5 : 23.5;
+      const shY = cy - 18;
+      const lElbY = cy + 28;
+      const rElbY = cy + 28;
+
+      // 1. Both thick muscular UPPER ARMS descending cleanly from shoulders down to wide rounded elbows
+      for (const side of [-1, 1] as const) {
+        const ex = side * elbX;
+        const ey = side === -1 ? lElbY : rElbY;
+        const sx = side * shX;
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = upW + strokeW * 1.44;
+        ctx.beginPath();
+        ctx.moveTo(sx, shY);
+        ctx.quadraticCurveTo(ex + side * 7, (shY + ey) * 0.45, ex, ey);
+        ctx.stroke();
+
+        ctx.strokeStyle = side === -1 ? backFill : foreFill;
+        ctx.lineWidth = upW;
+        ctx.stroke();
+
+        // Fitted angled short-sleeve cuff seamlessly joining the shirt shoulder (zero floating circles!)
+        if (hasSleeves && isShortSleeveMuscle) {
+          const tSl = 0.48;
+          const slEx = sx + (ex - sx) * tSl + side * 2;
+          const slEy = shY + (ey - shY) * tSl;
+          drawSleeveCap(sx - side * 4, shY - 4, slEx, slEy, upW * 0.62);
         }
       }
-      const foreFill = isShortSleeveMuscle ? char.bodyColor : armFill;
-      ctx.fillStyle = foreFill;
+
+      // 2. BACK (UNDER) FOREARM: LEFT elbow (low-left) -> slopes sharply UP-RIGHT tucking UNDER right bicep/armpit!
+      const bStartX = -elbX + 2;
+      const bStartY = lElbY - 1;
+      const bCtrlX = -hw * 0.14;
+      const bCtrlY = cy + 16;
+      const bEndX = hw * (isBuff ? 0.66 : 0.60);
+      const bEndY = cy - 4;
+
       ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = strokeW * 0.86;
-      // Thick back folded forearm
+      ctx.lineWidth = fW + strokeW * 1.4;
       ctx.beginPath();
-      ctx.moveTo(bulgeX * 0.92, ay + 2);
-      ctx.quadraticCurveTo(hw * 0.16, ay + 30, -bulgeX * 0.54, ay + 8);
-      ctx.quadraticCurveTo(-bulgeX * 0.68, ay + 24, -bulgeX * 0.44, ay + 40);
-      ctx.quadraticCurveTo(hw * 0.18, ay + 54, bulgeX * 0.86, ay + 30);
-      ctx.closePath();
-      ctx.fill();
+      ctx.moveTo(bStartX, bStartY);
+      ctx.quadraticCurveTo(bCtrlX, bCtrlY, bEndX, bEndY);
       ctx.stroke();
-      // Thick front folded forearm crossing proudly over chest
+
+      ctx.strokeStyle = backFill;
+      ctx.lineWidth = fW;
+      ctx.stroke();
+
+      // Seamless elbow fill joining left bicep smoothly into left forearm
+      ctx.fillStyle = backFill;
       ctx.beginPath();
-      ctx.moveTo(-bulgeX * 0.92, ay - 6);
-      ctx.quadraticCurveTo(-hw * 0.1, ay + 20, bulgeX * 0.56, ay - 6);
-      ctx.quadraticCurveTo(bulgeX * 0.72, ay + 10, bulgeX * 0.46, ay + 28);
-      ctx.quadraticCurveTo(-hw * 0.14, ay + 42, -bulgeX * 0.86, ay + 22);
-      ctx.closePath();
+      ctx.arc(-elbX + 1, lElbY - 2, fW * 0.5, 0, Math.PI * 2);
       ctx.fill();
+
+      // Left hand gently tucked peeking around inner right bicep
+      drawHandGrip(bEndX + 8, bEndY - 1, 0.25, isBuff ? 13 : 11.5, isBuff ? 10 : 8.8, 1);
+
+      // 3. Re-stroke right outer bicep cap slightly on top of left hand tip so left hand genuinely tucks UNDER right upper arm!
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = upW + strokeW * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(shX + (elbX - shX) * 0.55, shY + (rElbY - shY) * 0.55);
+      ctx.lineTo(elbX, rElbY);
       ctx.stroke();
+      ctx.strokeStyle = foreFill;
+      ctx.lineWidth = upW;
+      ctx.stroke();
+
+      // 4. FRONT (OVER) FOREARM: RIGHT elbow (low-right) -> crosses sharply UP-LEFT IN FRONT forming a crisp classic X!
+      const fStartX = elbX - 2;
+      const fStartY = rElbY - 1;
+      const fCtrlX = hw * 0.14;
+      const fCtrlY = cy + 18;
+      const fEndX = -hw * (isBuff ? 0.68 : 0.62);
+      const fEndY = cy - 4;
+
+      // Subtle soft drop shadow onto the under-forearm where they cross in the middle!
+      ctx.save();
+      ctx.strokeStyle = 'rgba(14, 16, 20, 0.22)';
+      ctx.lineWidth = fW + strokeW * 0.95;
+      ctx.beginPath();
+      ctx.moveTo(hw * 0.42, cy + 24);
+      ctx.quadraticCurveTo(0, cy + 16, -hw * 0.42, cy + 5);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = fW + strokeW * 1.42;
+      ctx.beginPath();
+      ctx.moveTo(fStartX, fStartY);
+      ctx.quadraticCurveTo(fCtrlX, fCtrlY, fEndX, fEndY);
+      ctx.stroke();
+
+      ctx.strokeStyle = foreFill;
+      ctx.lineWidth = fW;
+      ctx.stroke();
+
+      // Seamless elbow fill joining right bicep cleanly into right forearm
+      ctx.fillStyle = foreFill;
+      ctx.beginPath();
+      ctx.arc(elbX - 1, rElbY - 2, fW * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Right hand wrapping OVER the front of the left bicep!
+      drawHandGrip(fEndX - 10, fEndY - 1, -0.25, isBuff ? 15 : 13, isBuff ? 11.5 : 10, -1);
+
       ctx.restore();
       return;
     }
 
-    // Cool composed folded arms (total "ogarnięty" pose!)
-    // Back forearm tuck
+    // Cool composed folded arms for regular characters (true symmetrical X crossover + visible resting hands!)
+    const elbX = hw * 0.96;
+    const shX = hw * 0.72;
+    const fW = 19;
+    const shY = cy - 14;
+    const elbY = cy + 22;
+
+    // 1. Both outer upper arms descending to elbows
+    for (const side of [-1, 1] as const) {
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = fW + strokeW * 1.44;
+      ctx.beginPath();
+      ctx.moveTo(side * shX, shY);
+      ctx.lineTo(side * elbX, elbY);
+      ctx.stroke();
+      ctx.strokeStyle = armFill;
+      ctx.lineWidth = fW;
+      ctx.stroke();
+    }
+
+    // 2. Back (under) forearm: LEFT elbow -> slopes UP-RIGHT tucking under right arm
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = fW + strokeW * 1.44;
     ctx.beginPath();
-    ctx.moveTo(hw * 0.72, ay + 4);
-    ctx.quadraticCurveTo(hw * 0.16, ay + 24, -hw * 0.44, ay + 6);
-    ctx.quadraticCurveTo(-hw * 0.56, ay + 18, -hw * 0.36, ay + 32);
-    ctx.quadraticCurveTo(hw * 0.16, ay + 44, hw * 0.68, ay + 24);
-    ctx.closePath();
-    ctx.fill();
+    ctx.moveTo(-elbX + 2, elbY);
+    ctx.quadraticCurveTo(-hw * 0.1, cy + 12, hw * 0.50, cy - 4);
+    ctx.stroke();
+    ctx.strokeStyle = armFill;
+    ctx.lineWidth = fW;
+    ctx.stroke();
+    drawHandGrip(hw * 0.56, cy - 4, 0.22, 9.5, 7.6, 1);
+
+    // Re-cover right elbow edge slightly so left hand looks tucked behind
+    ctx.strokeStyle = armFill;
+    ctx.lineWidth = fW;
+    ctx.beginPath();
+    ctx.moveTo(shX + (elbX - shX) * 0.6, shY + (elbY - shY) * 0.6);
+    ctx.lineTo(elbX, elbY);
     ctx.stroke();
 
-    // Front folded arm crossing cleanly over
+    // 3. Front (over) forearm: RIGHT elbow -> crosses UP-LEFT IN FRONT forming crisp X!
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = fW + strokeW * 1.44;
     ctx.beginPath();
-    ctx.moveTo(-hw * 0.72, ay - 2);
-    ctx.quadraticCurveTo(-hw * 0.12, ay + 16, hw * 0.46, ay - 4);
-    ctx.quadraticCurveTo(hw * 0.58, ay + 8, hw * 0.38, ay + 22);
-    ctx.quadraticCurveTo(-hw * 0.14, ay + 34, -hw * 0.68, ay + 18);
-    ctx.closePath();
-    ctx.fill();
+    ctx.moveTo(elbX - 2, elbY);
+    ctx.quadraticCurveTo(hw * 0.1, cy + 14, -hw * 0.50, cy - 4);
     ctx.stroke();
+    ctx.strokeStyle = armFill;
+    ctx.lineWidth = fW;
+    ctx.stroke();
+    drawHandGrip(-hw * 0.58, cy - 4, -0.22, 10.5, 8.2, -1);
+
     ctx.restore();
     return;
   }
 
   if (pose === 'flex' || (char.bodyShape === 'buff' && pose === 'rest')) {
-    // Classic huge pumped muscular rounded biceps!
+    // Classic huge pumped muscular rounded biceps with sleek fitted short sleeves!
     const drawBic = (side: -1 | 1) => {
       const bicFill = isShortSleeveMuscle ? char.bodyColor : armFill;
       ctx.fillStyle = bicFill;
       ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = strokeW * 0.88;
+      ctx.lineWidth = strokeW * 0.85;
       ctx.beginPath();
-      ctx.moveTo(side * hw * 0.82, ay - 22);
-      ctx.bezierCurveTo(side * hw * 1.62, ay - 26, side * hw * 1.60, ay + 54, side * hw * 0.66, ay + 42);
+      ctx.moveTo(side * hw * 0.78, ay - 16);
+      ctx.bezierCurveTo(side * hw * 1.62, ay - 22, side * hw * 1.58, ay + 54, side * hw * 0.66, ay + 42);
       ctx.quadraticCurveTo(side * hw * 0.48, ay + 20, side * hw * 0.68, ay + 2);
       ctx.fill();
       ctx.stroke();
-      // Rounded short-sleeve shoulder cap
-      if (isShortSleeveMuscle && char.outfit !== 'none' && char.outfit !== 'tank') {
+      // Fitted angled short-sleeve cuff wrapping shoulder cleanly (no floating circle!)
+      if (isShortSleeveMuscle && hasSleeves) {
+        const sx = side * hw * 0.74;
+        const sy = ay - 12;
+        const ex = side * hw * 1.12;
+        const ey = ay + 6;
+        const dx = (ex - sx) / Math.hypot(ex - sx, ey - sy);
+        const dy = (ey - sy) / Math.hypot(ex - sx, ey - sy);
+        const px = -dy;
+        const py = dx;
+        const slW = isBuff ? 21 : 18.5;
         ctx.fillStyle = char.outfitColor;
+        ctx.lineWidth = strokeW * 0.68;
         ctx.beginPath();
-        ctx.arc(side * hw * 0.88, ay - 14, isBuff ? 24 : 21, 0, Math.PI * 2);
+        ctx.moveTo(sx - px * slW, sy - py * slW);
+        ctx.lineTo(ex - px * (slW * 1.06), ey - py * (slW * 1.06));
+        ctx.quadraticCurveTo(ex + dx * 4, ey + dy * 4, ex + px * (slW * 1.06), ey + py * (slW * 1.06));
+        ctx.lineTo(sx + px * slW, sy + py * slW);
+        ctx.closePath();
         ctx.fill();
         ctx.stroke();
       }
       // Big chunky white fist knob
       ctx.fillStyle = char.bodyColor;
+      ctx.lineWidth = strokeW * 0.76;
       ctx.beginPath();
       ctx.arc(side * hw * 0.64, ay + 4, isBuff ? 17 : 15, 0, Math.PI * 2);
       ctx.fill();

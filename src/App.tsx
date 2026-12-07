@@ -44,7 +44,7 @@ const STORAGE_KEYS = {
   polishRev: 'odlotek_v1_polish_rev',
 };
 
-const CURRENT_POLISH_REV = 15;
+const CURRENT_POLISH_REV = 16;
 
 /** One-time non-destructive Rev 14 upgrade: swap casual friendly 'laugh' (XD) smiles to new 'smile' (:D), keeping su50 mega-laugh XD and NEVER touching user recordings/pitch/text! */
 function applyRev14SmileMigration(eps: Episode[]): Episode[] {
@@ -227,6 +227,25 @@ function applyRev15EpisodesMigration(eps: Episode[]): Episode[] {
       };
     }
     return ep;
+  });
+}
+
+/** One-time non-destructive Rev 16 lottery animation upgrade: give su44 ("wygrał w totka") falling 100 zł banknote rain + growing pile of cash without touching recordings/text! */
+function applyRev16EpisodesMigration(eps: Episode[]): Episode[] {
+  return eps.map((ep) => {
+    if (ep.id !== 'ep-sushi-main') return ep;
+    return {
+      ...ep,
+      scenes: ep.scenes.map((sc) => {
+        if (sc.id === 'su44' && sc.prop?.id === 'hajs' && (!sc.prop.action || sc.prop.action === 'none')) {
+          return {
+            ...sc,
+            prop: { ...sc.prop, anchor: 'free', action: 'money-rain' },
+          };
+        }
+        return sc;
+      }),
+    };
   });
 }
 
@@ -474,6 +493,9 @@ function loadMergedInitialState() {
             if (prevPolishRev < 15) {
               nextEp = applyRev15EpisodesMigration([nextEp])[0];
             }
+            if (prevPolishRev < 16) {
+              nextEp = applyRev16EpisodesMigration([nextEp])[0];
+            }
             return nextEp;
           }
           // Preserve user's chosen aspectRatio & subtitleStyle while applying polished framing/backgrounds/cues
@@ -645,6 +667,9 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
             if (remoteThumbnail) {
               remoteThumbnail = applyRev15ThumbnailMigration(remoteThumbnail);
             }
+          }
+          if (remotePolishRev < 16) {
+            remoteEpisodes = applyRev16EpisodesMigration(remoteEpisodes);
           }
           // Pull remote whenever cloud has a newer revision OR needs a one-time non-destructive polish upgrade
           const shouldApplyRemote = remoteRev > localRev || (needsPolishUpgrade && remoteRev >= localRev);
@@ -968,7 +993,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           <img
             src="/branding/odlotek-logo.png"
             alt="ODLOTek"
-            className="h-7 lg:h-9 w-auto rounded-md border border-[#2a3040] bg-[#101215] object-contain px-1"
+            className="h-8 lg:h-10 w-auto object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
           />
           <span className="rounded-md bg-[#ffe600]/15 px-1.5 py-0.5 font-mono text-[9px] lg:text-[10px] font-bold uppercase tracking-wider text-[#ffe600] border border-[#ffe600]/30">
             STUDIO
