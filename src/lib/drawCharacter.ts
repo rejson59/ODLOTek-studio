@@ -1631,21 +1631,41 @@ function drawArms(
       const upX = x0 + (cx - x0) * 0.55 + nx * swell;
       const upY = y0 + (cy - y0) * 0.55 + ny * swell;
 
-      // 1. Unified outer black marker outline (main arm + subtle bicep mass merged smoothly!)
+      // Sample end tangent at t=1 (from control point -> tip) so a subtle thumb aligns cleanly with the forearm!
+      const endAng = Math.atan2(y1 - cy, x1 - cx);
+      const endDx = Math.cos(endAng);
+      const endDy = Math.sin(endAng);
+      // Point thumb slightly inward toward torso centerline for natural resting/gesturing silhouette
+      const p1x = -endDy;
+      const p1y = endDx;
+      const toCenter = p1x * -x1 + p1y * (y0 - y1) * 0.15 >= 0 ? 1 : -1;
+      const thx = x1 - endDx * 3.5 + p1x * toCenter * (sleeveW * 0.38);
+      const thy = y1 - endDy * 3.5 + p1y * toCenter * (sleeveW * 0.38);
+
+      // 1. Unified outer black marker outline (main arm + subtle bicep mass + seamless hand/thumb — ZERO glued-on ball ring!)
       ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = sleeveW + strokeW * 1.55;
+      ctx.lineWidth = sleeveW + strokeW * 1.48;
       ctx.beginPath();
       ctx.moveTo(x0, y0);
       ctx.quadraticCurveTo(cx, cy, x1, y1);
       ctx.stroke();
 
-      ctx.lineWidth = sleeveW * 1.12 + strokeW * 1.45;
+      ctx.lineWidth = sleeveW * 1.12 + strokeW * 1.4;
       ctx.beginPath();
       ctx.moveTo(x0, y0);
       ctx.lineTo(upX, upY);
       ctx.stroke();
 
-      // 2. Unified inner fill (zero dark internal bubble rings!)
+      if (isShortSleeveMuscle && handR > 0) {
+        // Subtle seamless cartoon thumb bump merged smoothly into bare forearm outline!
+        ctx.lineWidth = sleeveW * 0.44 + strokeW * 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x1 - endDx * 5, y1 - endDy * 5);
+        ctx.lineTo(thx, thy);
+        ctx.stroke();
+      }
+
+      // 2. Unified inner fill (zero dark internal bubble rings or lollipop balls!)
       ctx.strokeStyle = baseFill;
       ctx.lineWidth = sleeveW;
       ctx.beginPath();
@@ -1658,6 +1678,15 @@ function drawArms(
       ctx.moveTo(x0, y0);
       ctx.lineTo(upX, upY);
       ctx.stroke();
+
+      if (isShortSleeveMuscle && handR > 0) {
+        ctx.strokeStyle = baseFill;
+        ctx.lineWidth = sleeveW * 0.44;
+        ctx.beginPath();
+        ctx.moveTo(x1 - endDx * 5, y1 - endDy * 5);
+        ctx.lineTo(thx, thy);
+        ctx.stroke();
+      }
 
       // 3. Fitted short-sleeve cuff flowing naturally along upper arm (t-shirt on gym-bro!)
       if (isShortSleeveMuscle && hasSleeves) {
@@ -1693,15 +1722,25 @@ function drawArms(
         ctx.stroke();
       }
 
-      // 4. Clean chunky white fist!
-      if (handR > 0) {
+      // 4. White cuff hand ONLY on long-sleeved muscular outfits (e.g. Seba's red hoodie) — NEVER a detached round ball on bare white skin!
+      if (!isShortSleeveMuscle && hasSleeves && handR > 0) {
+        ctx.save();
+        ctx.translate(x1, y1);
+        ctx.rotate(endAng);
         ctx.fillStyle = char.bodyColor;
         ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = strokeW * 0.72;
+        ctx.lineWidth = strokeW * 0.66;
         ctx.beginPath();
-        ctx.arc(x1, y1, handR, 0, Math.PI * 2);
+        ctx.roundRect(-handR * 0.72, -handR * 0.82, handR * 1.75, handR * 1.64, handR * 0.72);
         ctx.fill();
         ctx.stroke();
+        // Tiny subtle thumb crease
+        ctx.lineWidth = Math.max(2, strokeW * 0.2);
+        ctx.beginPath();
+        ctx.moveTo(0, toCenter * handR * 0.42);
+        ctx.lineTo(handR * 0.48, toCenter * handR * 0.28);
+        ctx.stroke();
+        ctx.restore();
       }
       ctx.restore();
       return;
@@ -1756,7 +1795,7 @@ function drawArms(
     // clearly stacked upper/lower forearms with depth shading + elbow crease ticks + real curved fingers gripping the opposite upper arm!
     const cy = ay + 15;
 
-    /** Draw a crisp cartoon gripping hand with 3 rounded stacked fingers wrapping over the opposite bicep! */
+    /** Draw a smooth plump closed-finger cartoon hand wrapping softly over the opposite bicep (no spiky claw notches!). */
     const drawGrippingHand = (hx: number, hy: number, angle: number, sc: number, dir: -1 | 1) => {
       ctx.save();
       ctx.translate(hx, hy);
@@ -1764,32 +1803,22 @@ function drawArms(
       ctx.scale(dir * sc, sc);
       ctx.fillStyle = char.bodyColor;
       ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = (strokeW * 0.54) / sc;
+      ctx.lineWidth = (strokeW * 0.52) / sc;
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
-      // Compact rounded mitten base with 3 scalloped stacked finger bumps on the right (+X in local space)
+      // Smooth rounded closed mitten hand silhouette (fits Paint/ODLOTek aesthetic cleanly!)
       ctx.beginPath();
-      ctx.moveTo(-8, -9.5);
-      ctx.lineTo(4.5, -10.2);
-      // Top finger
-      ctx.bezierCurveTo(12.2, -10.2, 12.6, -3.4, 5.5, -3.2);
-      // Middle finger (slightly longer for instant hand readability!)
-      ctx.bezierCurveTo(13.8, -3.0, 13.8, 3.6, 5.5, 3.6);
-      // Lower finger
-      ctx.bezierCurveTo(11.6, 3.8, 11.2, 10.0, 3.5, 9.8);
-      ctx.lineTo(-8, 9.2);
-      ctx.quadraticCurveTo(-12, 0, -8, -9.5);
-      ctx.closePath();
+      ctx.roundRect(-10, -9.8, 22, 19.6, [8, 9.5, 9.5, 8]);
       ctx.fill();
       ctx.stroke();
 
-      // Tiny crisp knuckle/finger division lines curving cleanly inward
-      ctx.lineWidth = Math.max(1.8, (strokeW * 0.21) / sc);
+      // Two subtle soft inner finger crease lines (NO harsh deep claw cutouts!)
+      ctx.lineWidth = Math.max(1.7, (strokeW * 0.19) / sc);
       ctx.beginPath();
-      ctx.moveTo(6.2, -3.2);
-      ctx.lineTo(-0.8, -3.0);
-      ctx.moveTo(6.2, 3.6);
-      ctx.lineTo(-0.5, 3.4);
+      ctx.moveTo(10.2, -3.1);
+      ctx.lineTo(2.4, -3.1);
+      ctx.moveTo(10.2, 3.3);
+      ctx.lineTo(2.8, 3.3);
       ctx.stroke();
       ctx.restore();
     };
@@ -2104,13 +2133,30 @@ function drawArms(
         ctx.fill();
         ctx.stroke();
       }
-      // Big chunky white fist knob
+      // Clean clenched cartoon fist (rounded block + tucked thumb — NOT a plain round ball!)
+      ctx.save();
+      ctx.translate(side * hw * 0.64, ay + 4);
+      ctx.scale(side, 1);
+      const fw = isBuff ? 16 : 14;
+      const fh = isBuff ? 13.5 : 12;
       ctx.fillStyle = char.bodyColor;
-      ctx.lineWidth = strokeW * 0.76;
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = strokeW * 0.64;
       ctx.beginPath();
-      ctx.arc(side * hw * 0.64, ay + 4, isBuff ? 17 : 15, 0, Math.PI * 2);
+      ctx.roundRect(-fw, -fh, fw * 2, fh * 2, [9, 10, 9, 8]);
       ctx.fill();
       ctx.stroke();
+      // Subtle finger fold lines + curled thumb crossing bottom knuckles
+      ctx.lineWidth = Math.max(1.9, strokeW * 0.2);
+      ctx.beginPath();
+      ctx.moveTo(-fw * 0.32, -fh * 0.72);
+      ctx.lineTo(-fw * 0.32, fh * 0.08);
+      ctx.moveTo(fw * 0.22, -fh * 0.76);
+      ctx.lineTo(fw * 0.22, fh * 0.08);
+      ctx.moveTo(-fw * 0.65, fh * 0.16);
+      ctx.quadraticCurveTo(0, fh * 0.36, fw * 0.55, fh * 0.05);
+      ctx.stroke();
+      ctx.restore();
       ctx.fillStyle = armFill;
     };
     drawBic(-1);
@@ -2253,56 +2299,59 @@ function drawArms(
         ctx.stroke();
       }
 
-      // Expressive CLASSIC OPEN PALM with 4 scalloped splayed fingers + side thumb pressing against forehead/eye!
-      const handSc = isBuff ? 1.10 : isAthletic ? 1.14 : 1.20;
+      // Clean, cute, smooth rounded cartoon PALM/MITTEN pressing flat onto forehead & eye (fingers closed together — ZERO spiky claws!)
+      const handSc = isBuff ? 1.06 : isAthletic ? 1.10 : 1.16;
       ctx.translate(palmX, palmY);
-      ctx.rotate(-0.34);
+      ctx.rotate(-0.30);
       ctx.scale(handSc, handSc);
 
-      // Soft contact shadow under hand against the face so it reads physically slapped onto brow!
-      ctx.fillStyle = 'rgba(14, 16, 22, 0.2)';
+      // Soft contact shadow right behind palm against the face so it reads physically pressed onto the brow!
+      ctx.fillStyle = 'rgba(14, 16, 22, 0.18)';
       ctx.beginPath();
-      ctx.ellipse(-2, 3, 19.5, 22, 0, 0, Math.PI * 2);
+      ctx.ellipse(-1.5, 2.5, 19.5, 21.5, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Open hand + 4 rounded upward-curving fingers + right temple thumb
+      // Smooth plump closed-finger cartoon palm + soft rounded side thumb (authentic Paint/storytime hand!)
       ctx.fillStyle = char.bodyColor;
       ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = (strokeW * 0.55) / handSc;
+      ctx.lineWidth = (strokeW * 0.56) / handSc;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      // Start lower-left wrist heel
-      ctx.moveTo(-10, 17);
-      // Left outer edge curving up to pinky/index finger
-      ctx.quadraticCurveTo(-17.5, 6, -16.5, -10);
-      // Finger 1 (far left)
-      ctx.bezierCurveTo(-16.5, -19.5, -9.2, -20.0, -8.5, -10.8);
-      // Finger 2 (tall middle-left)
-      ctx.bezierCurveTo(-8.2, -22.2, -0.4, -22.5, 0.0, -11.5);
-      // Finger 3 (tall middle-right)
-      ctx.bezierCurveTo(0.4, -22.2, 8.2, -21.8, 8.2, -10.8);
-      // Finger 4 (outer right)
-      ctx.bezierCurveTo(8.8, -19.2, 15.8, -18.5, 15.2, -7.5);
-      // Dip into tucked thumb on right brow side
-      ctx.lineTo(15.2, -1.5);
-      ctx.bezierCurveTo(22.2, -3.5, 23.4, 5.2, 16.0, 9.5);
-      // Smooth curve down to right wrist heel
-      ctx.quadraticCurveTo(13.5, 16.5, 7.5, 18.5);
-      ctx.quadraticCurveTo(-1.5, 21.0, -10, 17);
+      // Left wrist heel -> smooth plump outer side -> gentle rounded dome of closed fingers -> soft right side thumb -> right wrist heel
+      ctx.moveTo(-10.5, 15.5);
+      ctx.bezierCurveTo(-18.5, 9.0, -19.5, -5.5, -14.5, -14.8);
+      ctx.bezierCurveTo(-9.5, -22.5, 6.5, -22.8, 12.8, -14.5);
+      ctx.bezierCurveTo(16.2, -9.8, 16.4, -3.5, 15.5, 0.5);
+      // Soft cute rounded thumb tucked gently against temple
+      ctx.bezierCurveTo(22.2, -0.5, 23.8, 6.8, 17.5, 11.2);
+      ctx.bezierCurveTo(14.5, 13.4, 11.8, 16.0, 7.8, 17.6);
+      ctx.quadraticCurveTo(-1.0, 20.5, -10.5, 15.5);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Clean thin finger creases between the 4 pressed fingers + subtle thumb crease
-      ctx.lineWidth = Math.max(1.8, (strokeW * 0.2) / handSc);
+      // On bare-skin forearms (e.g. Ziomek), erase the wrist seam line inside the lower heel so forearm flows seamlessly into palm!
+      if (isShortSleeveMuscle) {
+        ctx.fillStyle = char.bodyColor;
+        ctx.beginPath();
+        ctx.ellipse(2.5, 15.8, 7.2, 4.6, 0.25, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Soft, short, delicate rounded interior finger lines (smooth closed palm — never jagged claws!)
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = Math.max(1.7, (strokeW * 0.18) / handSc);
       ctx.beginPath();
-      ctx.moveTo(-8.5, -10.8);
-      ctx.lineTo(-7.2, -1.5);
-      ctx.moveTo(0.0, -11.5);
-      ctx.lineTo(0.2, -1.0);
-      ctx.moveTo(8.2, -10.8);
-      ctx.lineTo(7.4, -1.5);
-      ctx.moveTo(15.2, -1.5);
-      ctx.quadraticCurveTo(11.5, 2.5, 10.5, 7.2);
+      ctx.moveTo(-6.2, -16.8);
+      ctx.quadraticCurveTo(-5.8, -11.2, -5.2, -7.2);
+      ctx.moveTo(0.8, -17.6);
+      ctx.quadraticCurveTo(1.0, -11.5, 1.0, -6.8);
+      ctx.moveTo(7.4, -15.6);
+      ctx.quadraticCurveTo(7.2, -10.6, 6.6, -7.0);
+      // Gentle tiny curved thumb base fold
+      ctx.moveTo(15.2, 1.4);
+      ctx.quadraticCurveTo(11.6, 4.8, 10.6, 8.6);
       ctx.stroke();
 
       ctx.restore();

@@ -6088,43 +6088,63 @@ export function renderOutroCard(
   const w = ctx.canvas.width;
   const h = ctx.canvas.height;
   const isVert = episode.aspectRatio === '9:16';
+  const rs = Math.min(w, h) / 720;
 
-  ctx.fillStyle = '#101216';
+  // Sleek dark studio vignette backdrop matching renderIntroCard so transparent logo & pills pop!
+  const bgGrad = ctx.createRadialGradient(w * (isVert ? 0.5 : 0.42), h * 0.44, Math.min(w, h) * 0.08, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+  bgGrad.addColorStop(0, '#1c2130');
+  bgGrad.addColorStop(0.55, '#101216');
+  bgGrad.addColorStop(1, '#090b10');
+  ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, w, h);
 
   // Subtle accent stripes (resolution-independent for 720p & 1080p!)
-  const rs = Math.min(w, h) / 720;
   ctx.fillStyle = '#ffe600';
   ctx.fillRect(0, 0, w, Math.round(12 * rs));
   ctx.fillStyle = '#ff3d1f';
   ctx.fillRect(0, h - Math.round(12 * rs), w, Math.round(12 * rs));
 
+  const colX = isVert ? w / 2 : w * 0.32;
+
   const logo = getCachedImage('logo');
-  if (logo) {
-    const maxW = w * (isVert ? 0.8 : 0.48);
-    const maxH = h * (isVert ? 0.28 : 0.42);
+  if (logo && logo.width > 0 && logo.height > 0) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowBlur = 22 * rs;
+    ctx.shadowOffsetY = 8 * rs;
+    const maxW = w * (isVert ? 0.74 : 0.46);
+    const maxH = h * (isVert ? 0.20 : 0.33);
     const ratio = Math.min(maxW / logo.width, maxH / logo.height);
     const dw = logo.width * ratio;
     const dh = logo.height * ratio;
-    ctx.drawImage(logo, isVert ? (w - dw) / 2 : w * 0.31 - dw / 2, isVert ? h * 0.1 : h * 0.16, dw, dh);
+    ctx.drawImage(logo, colX - dw / 2, isVert ? h * 0.075 : h * 0.11, dw, dh);
+    ctx.restore();
+  } else {
+    ctx.save();
+    ctx.font = `800 ${Math.round(Math.min(w, h) * 0.11)}px "Shantell Sans", sans-serif`;
+    ctx.fillStyle = '#ffe600';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('ODLOTek', colX, isVert ? h * 0.17 : h * 0.27);
+    ctx.restore();
   }
 
   // Subscribe button pill pulsing! (auto-fits any outroText length cleanly inside pill!)
-  const pulse = 1 + Math.sin(t * 7) * 0.04;
+  const pulse = 1 + Math.sin(t * 7) * 0.035;
   ctx.save();
-  ctx.translate(isVert ? w / 2 : w * 0.31, isVert ? h * 0.45 : h * 0.7);
+  ctx.translate(colX, isVert ? h * 0.365 : h * 0.56);
   ctx.scale(pulse, pulse);
-  const bw = isVert ? w * 0.82 : w * 0.48;
-  const bh = Math.round(Math.min(w, h) * 0.115);
+  const bw = isVert ? w * 0.80 : w * 0.46;
+  const bh = Math.round(Math.min(w, h) * 0.105);
   ctx.fillStyle = '#ff3d1f';
   ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 6 * rs;
+  ctx.lineWidth = 5.5 * rs;
   ctx.beginPath();
   ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 20 * rs);
   ctx.fill();
   ctx.stroke();
   const ctaText = (episode.outroText || 'SUBSKRYBUJ ODLOTek!').trim();
-  let ctaFs = Math.round(bh * 0.4);
+  let ctaFs = Math.round(bh * 0.41);
   ctx.font = `800 ${ctaFs}px "Space Grotesk", sans-serif`;
   const measured = ctx.measureText(ctaText).width;
   if (measured > bw * 0.88) {
@@ -6134,14 +6154,59 @@ export function renderOutroCard(
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(ctaText, 0, 2, bw * 0.88);
+  ctx.fillText(ctaText, 0, 2 * rs, bw * 0.88);
+  ctx.restore();
+
+  // Website link pill + friendly description note (matches intro card!)
+  ctx.save();
+  const urlText = 'odlotek.vercel.app';
+  const urlFs = Math.round(Math.min(w, h) * (isVert ? 0.038 : 0.032));
+  ctx.font = `800 ${urlFs}px "JetBrains Mono", "Space Grotesk", monospace`;
+  const urlW = ctx.measureText(urlText).width;
+  const iconSpace = urlFs * 1.15;
+  const pillW = Math.min(isVert ? w * 0.82 : w * 0.48, urlW + iconSpace + 44 * rs);
+  const pillH = Math.round(urlFs * 1.9);
+  const pillY = isVert ? h * 0.485 : h * 0.745;
+
+  ctx.fillStyle = 'rgba(255, 230, 0, 0.12)';
+  ctx.strokeStyle = 'rgba(255, 230, 0, 0.88)';
+  ctx.lineWidth = Math.max(2, 2.8 * rs);
+  ctx.beginPath();
+  ctx.roundRect(colX - pillW / 2, pillY - pillH / 2, pillW, pillH, pillH / 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Crisp cyan globe icon inside the link pill
+  const gx = colX - pillW / 2 + 22 * rs + urlFs * 0.42;
+  const gr = urlFs * 0.42;
+  ctx.strokeStyle = '#00d8ff';
+  ctx.lineWidth = Math.max(1.8, 2.2 * rs);
+  ctx.beginPath();
+  ctx.arc(gx, pillY, gr, 0, Math.PI * 2);
+  ctx.moveTo(gx - gr, pillY);
+  ctx.lineTo(gx + gr, pillY);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(gx, pillY, gr * 0.48, gr, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = '#ffe600';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(urlText, gx + gr + 11 * rs, pillY + 1 * rs);
+
+  const noteFs = Math.round(Math.min(w, h) * (isVert ? 0.026 : 0.022));
+  ctx.font = `600 ${noteFs}px "Space Grotesk", sans-serif`;
+  ctx.fillStyle = '#cbd5e1';
+  ctx.textAlign = 'center';
+  ctx.fillText('Wyślij swoją historię • link też w opisie ↓', colX, pillY + pillH / 2 + noteFs * 1.25, isVert ? w * 0.88 : w * 0.54);
   ctx.restore();
 
   if (mainChar) {
     drawCharacter(ctx, mainChar, {
       x: isVert ? w / 2 : w * 0.77,
-      y: isVert ? h * 0.87 : h * 0.85,
-      scale: (isVert ? 1.42 : 1.52) * rs,
+      y: isVert ? h * 0.895 : h * 0.85,
+      scale: (isVert ? 1.28 : 1.50) * rs,
       emotion: 'chill',
       armPose: 'wave',
       isSpeaking: true,
