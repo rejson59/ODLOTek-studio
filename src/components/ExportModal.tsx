@@ -1,5 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Cpu, Download, Film, Gauge, Leaf, Loader2, Rocket, X, AlertTriangle } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Cpu,
+  Download,
+  Film,
+  Gauge,
+  Leaf,
+  Loader2,
+  Rocket,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import type { CharacterConfig, Episode } from '../types/studio';
 import { INTRO_DURATION_SEC, OUTRO_DURATION_SEC } from '../lib/drawScene';
 import { exportEpisodeVideo, type ExportResult, type ExportThermalMode } from '../lib/videoExporter';
@@ -12,19 +24,37 @@ interface ExportModalProps {
 }
 
 const THERMAL_STORAGE_KEY = 'odlotek_v1_export_thermal';
+const ON_TWOS_STORAGE_KEY = 'odlotek_v1_export_ontwos';
 
 function loadSavedThermal(): ExportThermalMode {
   try {
     const v = localStorage.getItem(THERMAL_STORAGE_KEY);
     if (v === 'quiet' || v === 'balanced' || v === 'turbo') return v;
   } catch {}
-  return 'quiet';
+  return 'balanced';
+}
+
+function loadSavedOnTwos(): boolean {
+  try {
+    return localStorage.getItem(ON_TWOS_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function fmtElapsed(sec: number): string {
+  const s = Math.max(1, Math.round(sec));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m} min ${rem < 10 ? '0' : ''}${rem} s`;
 }
 
 export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, episode, characters }) => {
   const [resolution, setResolution] = useState<'720p' | '1080p'>('720p');
   const [fps, setFps] = useState<24 | 30 | 60>(30);
   const [thermalMode, setThermalMode] = useState<ExportThermalMode>(loadSavedThermal);
+  const [onTwos, setOnTwos] = useState<boolean>(loadSavedOnTwos);
   const [preferMp4, setPreferMp4] = useState(true);
   const [includeDemoAudio, setIncludeDemoAudio] = useState(true);
 
@@ -32,6 +62,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, episode
   const [progress, setProgress] = useState(0);
   const [stage, setStage] = useState('');
   const [hwAccel, setHwAccel] = useState<boolean | undefined>(undefined);
+  const [latencyMode, setLatencyMode] = useState<LatencyMode | undefined>(undefined);
+  const [fpsRate, setFpsRate] = useState<number | undefined>(undefined);
+  const [realtimeFactor, setRealtimeFactor] = useState<number | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ExportResult | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -43,6 +76,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, episode
       localStorage.setItem(THERMAL_STORAGE_KEY, thermalMode);
     } catch {}
   }, [thermalMode]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(ON_TWOS_STORAGE_KEY, onTwos ? '1' : '0');
+    } catch {}
+  }, [onTwos]);
 
   useEffect(() => {
     return () => {
@@ -57,6 +96,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, episode
     episode.scenes.reduce((a, s) => a + (s.audioDurationSec || s.durationSec) + s.pauseAfterSec, 0) +
     (episode.includeIntro ? INTRO_DURATION_SEC : 0) +
     (episode.includeOutro ? OUTRO_DURATION_SEC : 0);
+  const estFrames = Math.ceil(totalEstSec * fps);
 
   const dimsLabel =
     episode.aspectRatio === '9:16'
@@ -71,6 +111,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, episode
     setError(null);
     setResult(null);
     setHwAccel(undefined);
+    setLatencyMode(undefined);
+    setFpsRate(undefined);
+    setRealtimeFactor(undefined);
     if (previewUrl) {
       URL.revokeObjectURL(previewUrl);
       setPreviewUrl(null);
@@ -84,6 +127,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, episode
       const res = await exportEpisodeVideo(episode, characters, {
         resolution,
         fps,
+        onTwos,
         thermalMode,
         preferMp4,
         includeDemoAudio,
@@ -91,11 +135,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, episode
           setProgress(pct);
           setStage(st);
           if (meta?.hwAccelerated !== undefined) setHwAccel(meta.hwAccelerated);
+          if (meta?.latencyMode !== undefined) setLatencyMode(meta.latencyMode);
+          if (meta?.fpsRate !== undefined) setFpsRate(meta.fpsRate);
+          if (meta?.realtimeFactor !== undefined) setRealtimeFactor(meta.realtimeFactor);
         },
         signal: ac.signal,
       });
       setResult(res);
       setHwAccel(res.hwAccelerated);
+      setLatencyMode(res.latencyMode);
       setPreviewUrl(URL.createObjectURL(res.blob));
     } catch (err: any) {
       if (err?.message !== 'Anulowano eksport') {
@@ -133,10 +181,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, episode
 
   const thermalHint =
     thermalMode === 'quiet'
-      ? 'Ta sama jakość obrazu • przerwy chłodzące (~35% CPU) + cache teł + GPU H.264 — laptop zostaje na ziemi.'
+      ? 'Najcichszy • krótkie przerwy chłodzące + cache teł/napisów + szybki GPU H.264 — pełna ostrość obrazu.'
       : thermalMode === 'balanced'
-      ? 'Dobry kompromis (~65% CPU) • wyraźnie chłodniej niż wcześniej, szybko gotowe.'
-      : 'Pełna moc bez przerw (nadal 3–5× szybciej dzięki cache teł i GPU H.264, ale wentylatory się rozkręcą).';
+      ? 'Zalecany • szybki render z cache teł, napisów i watermarku oraz łagodnym chłodzeniem.'
+      : 'Maksymalna prędkość bez przerw chłodzących (MessageChannel + dequeue, zero ciężkiego bluru CPU).';
+
+  const engineBadge = (hw?: boolean, lm?: LatencyMode) => {
+    const base = hw ? 'GPU H.264' : 'CPU H.264';
+    return lm === 'realtime' ? `${base} • fast` : base;
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-4 backdrop-blur-sm">
@@ -149,7 +202,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, episode
             <div>
               <h2 className="text-base font-bold text-white">Eksportuj gotowe wideo</h2>
               <p className="text-xs text-slate-400">
-                {episode.title} • {episode.aspectRatio} • ok. {totalEstSec.toFixed(1)}s
+                {episode.title} • {episode.aspectRatio} • ok. {fmtElapsed(totalEstSec)} ({estFrames.toLocaleString('pl-PL')} kl.)
               </p>
             </div>
           </div>
@@ -162,7 +215,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, episode
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto space-y-4 p-4 sm:p-5">
+        <div className="flex-1 overflow-y-auto space-y-3.5 p-4 sm:p-5">
           {recordedCount < episode.scenes.length && (
             <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
@@ -220,16 +273,16 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, episode
                 </div>
                 <p className="mt-1.5 text-[11px] text-slate-400">
                   {fps === 24
-                    ? '24 FPS = klasyk animacji (20% mniej klatek!)'
+                    ? '24 FPS = klasyk animacji (20% szybciej!)'
                     : fps === 30
                     ? '30 FPS = złoty środek na YouTube'
-                    : '60 FPS = 2× więcej klatek i cieplejszy render'}
+                    : '60 FPS = 2× więcej klatek (dłuższy render)'}
                 </p>
               </div>
 
               <div className="sm:col-span-2 rounded-xl border border-[#2a3040] bg-[#1b1f29] p-3">
                 <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Chłodzenie / obciążenie laptopa
+                  Chłodzenie / prędkość laptopa
                 </label>
                 <div className="grid grid-cols-3 gap-1.5">
                   {(
@@ -262,9 +315,28 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, episode
 
               <label className="sm:col-span-2 flex items-center justify-between gap-3 rounded-xl border border-[#2a3040] bg-[#1b1f29] px-3.5 py-2.5 text-xs cursor-pointer">
                 <div>
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+                    <Sparkles className="h-3.5 w-3.5 text-[#00d8ff]" />
+                    Animacja „na dwójkach” (~2× szybciej i chłodniej)
+                  </span>
+                  <p className="text-[11px] text-slate-400">
+                    Rysuje co 2. klatkę ({Math.round(fps / 2)} rys./s w pliku {fps} FPS, ostre cięcia scen) — klasyczny styl animacji YT/anime
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={onTwos}
+                  disabled={exporting}
+                  onChange={(e) => setOnTwos(e.target.checked)}
+                  className="h-4 w-4 accent-[#00d8ff]"
+                />
+              </label>
+
+              <label className="sm:col-span-2 flex items-center justify-between gap-3 rounded-xl border border-[#2a3040] bg-[#1b1f29] px-3.5 py-2.5 text-xs cursor-pointer">
+                <div>
                   <span className="font-semibold text-white">Format MP4 (H.264 + AAC)</span>
                   <p className="text-[11px] text-slate-400">
-                    Preferuje sprzętowy enkoder GPU (chłodniejszy) • automatyczny backup do WebM
+                    Szybki tryb sprzętowy GPU H.264 (w tym Level 4.2 dla 1080p60) • backup do WebM
                   </p>
                 </div>
                 <input
@@ -276,21 +348,23 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, episode
                 />
               </label>
 
-              <label className="sm:col-span-2 flex items-center justify-between gap-3 rounded-xl border border-[#2a3040] bg-[#1b1f29] px-3.5 py-2.5 text-xs cursor-pointer">
-                <div>
-                  <span className="font-semibold text-white">Dźwięk demo dla nienagranych kwestii</span>
-                  <p className="text-[11px] text-slate-400">
-                    Syntetyczne dźwięki kreskówkowej mowy tam, gdzie jeszcze nie ma nagrania z mikrofonu
-                  </p>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={includeDemoAudio}
-                  disabled={exporting}
-                  onChange={(e) => setIncludeDemoAudio(e.target.checked)}
-                  className="h-4 w-4 accent-[#ffe600]"
-                />
-              </label>
+              {recordedCount < episode.scenes.length && (
+                <label className="sm:col-span-2 flex items-center justify-between gap-3 rounded-xl border border-[#2a3040] bg-[#1b1f29] px-3.5 py-2.5 text-xs cursor-pointer">
+                  <div>
+                    <span className="font-semibold text-white">Dźwięk demo dla nienagranych kwestii</span>
+                    <p className="text-[11px] text-slate-400">
+                      Syntetyczne dźwięki kreskówkowej mowy tam, gdzie jeszcze nie ma nagrania z mikrofonu
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={includeDemoAudio}
+                    disabled={exporting}
+                    onChange={(e) => setIncludeDemoAudio(e.target.checked)}
+                    className="h-4 w-4 accent-[#ffe600]"
+                  />
+                </label>
+              )}
             </div>
           )}
 
@@ -309,14 +383,32 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, episode
                   style={{ width: `${progress}%` }}
                 />
               </div>
-              {hwAccel !== undefined && (
-                <div className="flex items-center justify-between pt-0.5 text-[10px] text-slate-400">
-                  <span className="inline-flex items-center gap-1">
-                    <Cpu className="h-3 w-3 text-[#00d8ff]" />
-                    {hwAccel ? 'Sprzętowy enkoder GPU H.264' : 'Enkoder CPU H.264 (z chłodzeniem)'}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[10px] text-slate-400">
+                <span className="inline-flex items-center gap-1">
+                  <Cpu className="h-3 w-3 text-[#00d8ff]" />
+                  {hwAccel !== undefined ? engineBadge(hwAccel, latencyMode) : 'Przygotowanie audio...'}
+                  {onTwos && ' • 2× na dwójkach'}
+                </span>
+                {fpsRate !== undefined && realtimeFactor !== undefined ? (
+                  <span
+                    className={`font-mono font-semibold ${
+                      realtimeFactor >= 1.5
+                        ? 'text-emerald-400'
+                        : realtimeFactor >= 0.8
+                        ? 'text-[#ffe600]'
+                        : 'text-amber-400'
+                    }`}
+                  >
+                    {Math.round(fpsRate)} kl./s ({realtimeFactor.toFixed(1)}×)
                   </span>
-                  <span>Możesz przełączyć kartę — render leci w tle</span>
-                </div>
+                ) : (
+                  <span>Nie minimalizuj okna dla max prędkości</span>
+                )}
+              </div>
+              {realtimeFactor !== undefined && realtimeFactor < 0.7 && (
+                <p className="text-[10px] text-amber-300/90">
+                  Tip: jeśli render idzie wolniej niż 1×, zostaw kartę otwartą na wierzchu albo włącz „Animację na dwójkach” / 24 FPS.
+                </p>
               )}
             </div>
           )}
@@ -332,8 +424,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, episode
               <div className="flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
                 <span>
-                  Wyrenderowano <strong>.{result.ext.toUpperCase()}</strong> ({(result.blob.size / (1024 * 1024)).toFixed(2)} MB • {result.durationSec.toFixed(1)}s
-                  {result.hwAccelerated !== undefined ? ` • ${result.hwAccelerated ? 'GPU H.264' : 'CPU H.264'}` : ''}) — gotowe na YouTube!
+                  Wyrenderowano <strong>.{result.ext.toUpperCase()}</strong> w <strong>{fmtElapsed(result.elapsedSec)}</strong> ({(result.blob.size / (1024 * 1024)).toFixed(2)} MB • {result.durationSec.toFixed(1)}s
+                  {result.hwAccelerated !== undefined ? ` • ${engineBadge(result.hwAccelerated, result.latencyMode)}` : ''}) — gotowe na YouTube!
                 </span>
               </div>
               <video

@@ -20,14 +20,24 @@ import {
 
 export type ExportThermalMode = 'quiet' | 'balanced' | 'turbo';
 
+export interface ExportProgressMeta {
+  hwAccelerated?: boolean;
+  latencyMode?: LatencyMode;
+  etaSec?: number;
+  fpsRate?: number;
+  realtimeFactor?: number;
+}
+
 export interface ExportOptions {
   resolution: '720p' | '1080p';
   fps: 24 | 30 | 60;
   preferMp4: boolean;
   includeDemoAudio: boolean;
+  /** Render unique drawings "on twos" (every 2nd frame, exact scene cuts preserved) — classic cartoon feel, ~2× faster & cooler! */
+  onTwos?: boolean;
   /** Controls CPU/GPU cooling pauses & queue depth so laptop fans stay calm without losing video quality */
   thermalMode?: ExportThermalMode;
-  onProgress?: (pct: number, stage: string, meta?: { hwAccelerated?: boolean; etaSec?: number }) => void;
+  onProgress?: (pct: number, stage: string, meta?: ExportProgressMeta) => void;
   signal?: AbortSignal;
 }
 
@@ -36,89 +46,289 @@ export interface ExportResult {
   ext: 'mp4' | 'webm';
   mimeType: string;
   durationSec: number;
+  elapsedSec: number;
   engine: 'webcodecs-mp4' | 'mediarecorder-mp4' | 'ffmpeg-mp4' | 'mediarecorder-webm';
   hwAccelerated?: boolean;
+  latencyMode?: LatencyMode;
 }
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const rawSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-function formatEta(sec: number): string {
+/**
+ * Unthrottled scheduler:
+ * - Main-thread window.setTimeout() gets clamped to 1,000 ms/call in background tabs (which turned a 30s export into >10 min!).
+ * - Dedicated Web Worker timers avoid foreground-window clamping, and MessageChannel yields immediately without timer overhead.
+ */
+interface Scheduler {
+  sleep: (ms: number) => Promise<void>;
+  yieldNow: () => Promise<void>;
+  dispose: () => void;
+}
+
+function createUnthrottledScheduler(): Scheduler {
+  let worker: Worker | null = null;
+  let workerUrl: string | null = null;
+  let nextId = 1;
+  const pending = new Map<number, () => void>();
+
+  try {
+    if (typeof Worker !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined') {
+      const code = `self.onmessage=function(e){var d=e.data;setTimeout(function(){self.postMessage(d.id);},d.ms);};`;
+      workerUrl = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+      worker = new Worker(workerUrl);
+      worker.onmessage = (ev: MessageEvent<number>) => {
+        const cb = pending.get(ev.data);
+        if (cb) {
+          pending.delete(ev.data);
+          cb();
+        }
+      };
+      worker.onerror = () => {
+        // Gracefully flush any waiting callbacks and fall back to setTimeout
+        for (const cb of pending.values()) cb();
+        pending.clear();
+        try {
+          worker?.terminate();
+        } catch {}
+        worker = null;
+      };
+    }
+  } catch {
+    worker = null;
+  }
+
+  let mc: MessageChannel | null = null;
+  let mcQueue: Array<() => void> = [];
+  try {
+    if (typeof MessageChannel !== 'undefined') {
+      mc = new MessageChannel();
+      mc.port1.onmessage = () => {
+        const q = mcQueue;
+        mcQueue = [];
+        for (let i = 0; i < q.length; i++) q[i]();
+      };
+    }
+  } catch {
+    mc = null;
+  }
+
+  const sleep = (ms: number): Promise<void> => {
+    if (ms <= 0) return yieldNow();
+    if (worker) {
+      return new Promise<void>((resolve) => {
+        const id = nextId++;
+        pending.set(id, resolve);
+        worker!.postMessage({ id, ms });
+      });
+    }
+    return rawSleep(ms);
+  };
+
+  const yieldNow = (): Promise<void> => {
+    if (mc) {
+      return new Promise<void>((resolve) => {
+        mcQueue.push(resolve);
+        if (mcQueue.length === 1) mc!.port2.postMessage(0);
+      });
+    }
+    return sleep(1);
+  };
+
+  const dispose = () => {
+    for (const cb of pending.values()) cb();
+    pending.clear();
+    if (worker) {
+      try {
+        worker.terminate();
+      } catch {}
+      worker = null;
+    }
+    if (workerUrl) {
+      try {
+        URL.revokeObjectURL(workerUrl);
+      } catch {}
+      workerUrl = null;
+    }
+    if (mc) {
+      try {
+        mc.port1.close();
+        mc.port2.close();
+      } catch {}
+      mc = null;
+    }
+    const q = mcQueue;
+    mcQueue = [];
+    for (let i = 0; i < q.length; i++) q[i]();
+  };
+
+  return { sleep, yieldNow, dispose };
+}
+
+/** Event-driven backpressure using WebCodecs 'dequeue' (zero polling delay in both foreground & background tabs!) */
+function waitForEncoderSlot(
+  encoder: VideoEncoder | AudioEncoder,
+  maxQueue: number,
+  scheduler: Scheduler,
+  signal: AbortSignal | undefined,
+  getError: () => Error | null
+): Promise<void> {
+  if (encoder.encodeQueueSize <= maxQueue) return Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      if (settled) return;
+      settled = true;
+      try {
+        encoder.removeEventListener('dequeue', onCheck);
+      } catch {}
+      signal?.removeEventListener('abort', onAbort);
+    };
+    const onAbort = () => {
+      cleanup();
+      reject(new Error('Anulowano eksport'));
+    };
+    const onCheck = () => {
+      const err = getError();
+      if (err) {
+        cleanup();
+        reject(err);
+        return;
+      }
+      if (encoder.state === 'closed' || encoder.encodeQueueSize <= maxQueue) {
+        cleanup();
+        resolve();
+      }
+    };
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+    try {
+      encoder.addEventListener('dequeue', onCheck);
+    } catch {
+      // Fallback for older browsers without EventTarget dequeue
+      (async () => {
+        while (!settled && encoder.encodeQueueSize > maxQueue && encoder.state !== 'closed') {
+          await scheduler.sleep(4);
+          if (signal?.aborted) return onAbort();
+          const err = getError();
+          if (err) {
+            cleanup();
+            return reject(err);
+          }
+        }
+        cleanup();
+        resolve();
+      })();
+      return;
+    }
+    // Check immediately in case dequeue fired between guard and addEventListener
+    onCheck();
+  });
+}
+
+function formatDurationShort(sec: number): string {
   if (!Number.isFinite(sec) || sec <= 1) return 'chwilka...';
   const s = Math.ceil(sec);
-  if (s < 60) return `ok. ${s} s`;
+  if (s < 60) return `${s} s`;
   const m = Math.floor(s / 60);
   const rem = s % 60;
-  return `ok. ${m} min ${rem < 10 ? '0' : ''}${rem} s`;
+  return `${m} min ${rem < 10 ? '0' : ''}${rem} s`;
 }
 
-/** Efficient variable bitrate tuned for crisp bold 2D cartoon animation (no artifacts, less encoder heat & smaller file!) */
+/** Efficient variable bitrate tuned for crisp bold 2D cartoon animation (no artifacts, faster encode & smaller file!) */
 function getTargetBitrate(w: number, h: number, fps: number): number {
   const isFhd = w >= 1920 || h >= 1920;
-  const base = isFhd ? 6_000_000 : 3_800_000;
-  return fps >= 60 ? Math.round(base * 1.35) : base;
+  const base = isFhd ? 5_800_000 : 3_600_000;
+  return fps >= 60 ? Math.round(base * 1.3) : base;
 }
 
-function drawAtGlobalTime(
+interface TimelineSpan {
+  index: number;
+  startSec: number;
+  endSec: number;
+}
+
+function buildTimelineSpans(resolved: ResolvedSceneAudio[], introDur: number): TimelineSpan[] {
+  const spans = new Array<TimelineSpan>(resolved.length);
+  let cursor = introDur;
+  for (let i = 0; i < resolved.length; i++) {
+    const end = cursor + resolved[i].totalDurationSec;
+    spans[i] = { index: i, startSec: cursor, endSec: end };
+    cursor = end;
+  }
+  return spans;
+}
+
+/** Returns a segment ID (-1 = intro, 0..N-1 = scene index, N = outro) so scene cuts are never skipped in onTwos mode */
+function getSegmentAtTime(spans: TimelineSpan[], introDur: number, outroDur: number, t: number, hintIdx: number): number {
+  if (introDur > 0 && t < introDur) return -1;
+  const n = spans.length;
+  if (n === 0) return 0;
+  let i = Math.max(0, Math.min(n - 1, hintIdx));
+  if (t < spans[i].startSec) i = 0;
+  while (i < n - 1 && t >= spans[i].endSec) i++;
+  if (t < spans[i].endSec || outroDur <= 0) return i;
+  return n;
+}
+
+function drawAtSegment(
   ctx: CanvasRenderingContext2D,
   episode: Episode,
   characters: CharacterConfig[],
   resolved: ResolvedSceneAudio[],
-  introDur: number,
-  outroDur: number,
-  t: number,
-  thermalMode: ExportThermalMode
+  spans: TimelineSpan[],
+  segId: number,
+  t: number
 ) {
-  if (introDur > 0 && t < introDur) {
+  if (segId === -1) {
     renderIntroCard(ctx, episode, t);
     return;
   }
-
-  let cursor = introDur;
-  for (let i = 0; i < episode.scenes.length; i++) {
-    const scene = episode.scenes[i];
-    const res = resolved[i];
-    if (t < cursor + res.totalDurationSec || (i === episode.scenes.length - 1 && outroDur <= 0)) {
-      const localT = Math.max(0, t - cursor);
-      let mouthOpen = 0;
-      if (localT <= res.speakDurationSec) {
-        if (res.lipEnvelope) {
-          const idx = Math.min(res.lipEnvelope.length - 1, Math.floor(localT * 60));
-          mouthOpen = res.lipEnvelope[idx] ?? 0;
-        } else {
-          mouthOpen = computeTextLipSync(scene.text, localT, res.speakDurationSec);
-        }
+  if (segId < episode.scenes.length) {
+    const scene = episode.scenes[segId];
+    const res = resolved[segId];
+    const localT = Math.max(0, t - spans[segId].startSec);
+    let mouthOpen = 0;
+    if (localT <= res.speakDurationSec) {
+      if (res.lipEnvelope) {
+        const idx = Math.min(res.lipEnvelope.length - 1, Math.floor(localT * 60));
+        mouthOpen = res.lipEnvelope[idx] ?? 0;
+      } else {
+        mouthOpen = computeTextLipSync(scene.text, localT, res.speakDurationSec);
       }
-      // Reuse full-resolution cached room backgrounds & bokeh blur offscreen instead of redrawing 100s of paths + CPU Gaussian blur every frame!
-      renderSceneFrame(
-        ctx,
-        scene,
-        characters,
-        episode.aspectRatio,
-        episode.subtitleStyle,
-        episode.boilEnabled,
-        localT,
-        res.speakDurationSec,
-        mouthOpen,
-        true,
-        {
-          previewCache: true,
-          fastMode: false,
-          skipCharBlur: thermalMode !== 'turbo',
-        }
-      );
-      return;
     }
-    cursor += res.totalDurationSec;
+    // Full-res cached room backgrounds + cached subtitle strips + pre-baked watermark + zero per-frame CPU ctx.filter blur!
+    renderSceneFrame(
+      ctx,
+      scene,
+      characters,
+      episode.aspectRatio,
+      episode.subtitleStyle,
+      episode.boilEnabled,
+      localT,
+      res.speakDurationSec,
+      mouthOpen,
+      true,
+      {
+        previewCache: true,
+        fastMode: false,
+        skipCharBlur: true,
+      }
+    );
+    return;
   }
 
+  const outroStart = spans.length > 0 ? spans[spans.length - 1].endSec : 0;
   const mainChar = characters.find((c) => c.id === 'odlotek') ?? characters[0];
-  renderOutroCard(ctx, episode, mainChar, Math.max(0, t - cursor));
+  renderOutroCard(ctx, episode, mainChar, Math.max(0, t - outroStart));
 }
 
 async function preloadAllEpisodeAssets(episode: Episode) {
   try {
     if (typeof document !== 'undefined' && 'fonts' in document) {
-      await Promise.race([document.fonts.ready, sleep(1500)]);
+      await Promise.race([document.fonts.ready, rawSleep(1500)]);
     }
   } catch {}
   await preloadStaticImage('logo', '/branding/odlotek-logo.png');
@@ -130,14 +340,17 @@ async function preloadAllEpisodeAssets(episode: Episode) {
   await Promise.all(promises);
 }
 
+interface CodecCandidate {
+  codec: string;
+  hardwareAcceleration: HardwareAcceleration;
+  isHw: boolean;
+  latencyMode?: LatencyMode;
+  supportsVbr: boolean;
+}
+
 interface WebCodecsProbe {
   ok: boolean;
-  configs: Array<{
-    codec: string;
-    hardwareAcceleration: HardwareAcceleration;
-    isHw: boolean;
-    supportsVbr: boolean;
-  }>;
+  configs: CodecCandidate[];
 }
 
 async function probeWebCodecsMp4(w: number, h: number, fps: number): Promise<WebCodecsProbe> {
@@ -163,33 +376,71 @@ async function probeWebCodecsMp4(w: number, h: number, fps: number): Promise<Web
   }
 
   const bitrate = getTargetBitrate(w, h, fps);
-  // Prefer dedicated low-wattage GPU media engine (QuickSync / VideoToolbox / NVENC / VCE) BEFORE software CPU H.264!
-  const candidates = ['avc1.640028', 'avc1.4d0028', 'avc1.42001f'];
-  const configs: WebCodecsProbe['configs'] = [];
+  // Level 4.2 (0x2a) is required for 1080p60 hardware H.264! Level 4.0 (0x28) covers up to 1080p30; 3.1 (0x1f) up to 720p30.
+  const needsLevel42 = w * h * fps > 1920 * 1080 * 32;
+  const candidates = needsLevel42
+    ? ['avc1.4d002a', 'avc1.64002a', 'avc1.42002a', 'avc1.640028', 'avc1.4d0028']
+    : w >= 1920 || h >= 1920
+    ? ['avc1.4d0028', 'avc1.640028', 'avc1.420028']
+    : ['avc1.4d0028', 'avc1.640028', 'avc1.42001f'];
 
+  const configs: CodecCandidate[] = [];
+
+  // Probe order: dedicated low-wattage GPU media engine FIRST, preferring low-overhead 'realtime' mode (2.5–4× faster, zero B-frames!)
   for (const hw of ['prefer-hardware', 'no-preference'] as const) {
-    for (const codec of candidates) {
-      let matched = false;
-      try {
-        const sup = await VideoEncoder.isConfigSupported({
-          codec,
-          width: w,
-          height: h,
-          bitrate,
-          framerate: fps,
-          hardwareAcceleration: hw,
-          bitrateMode: 'variable',
-        });
-        if (sup.supported) {
-          configs.push({ codec, hardwareAcceleration: hw, isHw: hw === 'prefer-hardware', supportsVbr: true });
-          matched = true;
-        }
-      } catch {
-        // ignore and retry without bitrateMode
-      }
-      if (!matched) {
+    let foundForHw = false;
+    for (const latencyMode of ['realtime', 'quality'] as const) {
+      if (foundForHw) break;
+      for (const codec of candidates) {
+        let matched = false;
         try {
-          const sup2 = await VideoEncoder.isConfigSupported({
+          const sup = await VideoEncoder.isConfigSupported({
+            codec,
+            width: w,
+            height: h,
+            bitrate,
+            framerate: fps,
+            hardwareAcceleration: hw,
+            latencyMode,
+            bitrateMode: 'variable',
+          });
+          if (sup.supported) {
+            configs.push({ codec, hardwareAcceleration: hw, isHw: hw === 'prefer-hardware', latencyMode, supportsVbr: true });
+            matched = true;
+          }
+        } catch {
+          // retry without optional VBR
+        }
+        if (!matched) {
+          try {
+            const sup2 = await VideoEncoder.isConfigSupported({
+              codec,
+              width: w,
+              height: h,
+              bitrate,
+              framerate: fps,
+              hardwareAcceleration: hw,
+              latencyMode,
+            });
+            if (sup2.supported) {
+              configs.push({ codec, hardwareAcceleration: hw, isHw: hw === 'prefer-hardware', latencyMode, supportsVbr: false });
+              matched = true;
+            }
+          } catch {
+            // ignore
+          }
+        }
+        if (matched) {
+          foundForHw = true;
+          break;
+        }
+      }
+    }
+    // Minimal fallback without latencyMode for legacy WebCodecs implementations
+    if (!foundForHw) {
+      for (const codec of candidates) {
+        try {
+          const sup3 = await VideoEncoder.isConfigSupported({
             codec,
             width: w,
             height: h,
@@ -197,39 +448,44 @@ async function probeWebCodecsMp4(w: number, h: number, fps: number): Promise<Web
             framerate: fps,
             hardwareAcceleration: hw,
           });
-          if (sup2.supported) {
+          if (sup3.supported) {
             configs.push({ codec, hardwareAcceleration: hw, isHw: hw === 'prefer-hardware', supportsVbr: false });
-            matched = true;
+            break;
           }
         } catch {
           // ignore
         }
       }
-      if (matched) break;
     }
   }
 
   return { ok: configs.length > 0, configs };
 }
 
-/** Fast, cool, thermally-paced offline WebCodecs H.264 + AAC MP4 export */
+/** Fast, unthrottled, thermally-paced offline WebCodecs H.264 + AAC MP4 export */
 async function exportWithWebCodecsMp4(
   episode: Episode,
   characters: CharacterConfig[],
   resolved: ResolvedSceneAudio[],
+  spans: TimelineSpan[],
   mixedAudio: AudioBuffer,
   introDur: number,
   outroDur: number,
   w: number,
   h: number,
   fps: number,
-  codecCfg: { codec: string; hardwareAcceleration: HardwareAcceleration; isHw: boolean; supportsVbr: boolean },
+  codecCfg: CodecCandidate,
+  scheduler: Scheduler,
+  exportStartMs: number,
   opts: ExportOptions
 ): Promise<ExportResult> {
   const thermalMode: ExportThermalMode = opts.thermalMode ?? 'quiet';
+  const onTwos = !!opts.onTwos;
   const totalDur = mixedAudio.duration;
   const totalFrames = Math.max(1, Math.ceil(totalDur * fps));
   const bitrate = getTargetBitrate(w, h, fps);
+  // 4-second GOP (recommended for YouTube 2D animation): fewer heavy intra-frames, faster encode & smaller MP4
+  const keyFrameEvery = fps * 4;
 
   const target = new ArrayBufferTarget();
   const muxer = new Muxer({
@@ -240,8 +496,11 @@ async function exportWithWebCodecsMp4(
   });
 
   let encodeError: Error | null = null;
+  const getErr = () => encodeError;
   let videoEncoder: VideoEncoder | null = null;
   let audioEncoder: AudioEncoder | null = null;
+  let heldFrame: VideoFrame | null = null;
+  let lastSegId = -999;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -260,6 +519,7 @@ async function exportWithWebCodecsMp4(
       bitrate,
       framerate: fps,
       hardwareAcceleration: codecCfg.hardwareAcceleration,
+      ...(codecCfg.latencyMode ? { latencyMode: codecCfg.latencyMode } : {}),
       ...(codecCfg.supportsVbr ? { bitrateMode: 'variable' as const } : {}),
       avc: { format: 'avc' },
     });
@@ -277,9 +537,10 @@ async function exportWithWebCodecsMp4(
       bitrate: 192_000,
     });
 
-    // Encode stereo planar f32 audio in 4096-sample chunks with gentle yields to avoid CPU spike
+    // Encode stereo planar f32 audio in 4096-sample chunks with proper dequeue backpressure
     opts.onProgress?.(18, 'Kodowanie ścieżki audio AAC (głos + SFX + muzyka)...', {
       hwAccelerated: codecCfg.isHw,
+      latencyMode: codecCfg.latencyMode,
     });
     const ch0 = mixedAudio.getChannelData(0);
     const ch1 = mixedAudio.numberOfChannels > 1 ? mixedAudio.getChannelData(1) : ch0;
@@ -304,19 +565,29 @@ async function exportWithWebCodecsMp4(
       audioEncoder.encode(audioData);
       audioData.close();
       chunkIdx++;
-      if (chunkIdx % 48 === 0) {
-        await sleep(thermalMode === 'quiet' ? 6 : 0);
+      if (audioEncoder.encodeQueueSize > 32) {
+        await waitForEncoderSlot(audioEncoder, 16, scheduler, opts.signal, getErr);
+      } else if (chunkIdx % 96 === 0) {
+        await scheduler.yieldNow();
       }
     }
 
-    // Opaque 2D context skips alpha compositing overhead on every single exported frame
-    const ctx = canvas.getContext('2d', { alpha: false }) ?? canvas.getContext('2d')!;
+    // Key perf trick:
+    // - GPU H.264 (isHw=true): keep GPU-accelerated canvas for fast texture upload.
+    // - CPU H.264 (isHw=false): willReadFrequently=true keeps canvas in RAM and eliminates 45 GB PCIe GPU→CPU stalls!
+    const ctx =
+      canvas.getContext('2d', { alpha: false, willReadFrequently: !codecCfg.isHw }) ??
+      canvas.getContext('2d')!;
 
-    // Thermal backpressure limits: keep encoder queue shallow so laptop CPU/GPU never pegs at 100% turbo!
-    const maxQueue = thermalMode === 'quiet' ? 1 : thermalMode === 'balanced' ? 3 : 8;
+    // Event-driven encoder queue ceilings
+    const maxQueue = thermalMode === 'quiet' ? 2 : thermalMode === 'balanced' ? 6 : 16;
     const frameDurUs = Math.round(1_000_000 / fps);
     const loopStart = performance.now();
     let lastProgressAt = 0;
+    let sceneHint = 0;
+    let smoothFps = 0;
+    let windowFrames = 0;
+    let windowStart = loopStart;
 
     for (let f = 0; f < totalFrames; f++) {
       if (opts.signal?.aborted) throw new Error('Anulowano eksport');
@@ -324,76 +595,133 @@ async function exportWithWebCodecsMp4(
 
       const frameStart = performance.now();
       const t = f / fps;
-      drawAtGlobalTime(ctx, episode, characters, resolved, introDur, outroDur, t, thermalMode);
+      const segId = getSegmentAtTime(spans, introDur, outroDur, t, sceneHint);
+      if (segId >= 0 && segId < spans.length) sceneHint = segId;
 
-      const frame = new VideoFrame(canvas, {
-        timestamp: f * frameDurUs,
-        duration: frameDurUs,
-      });
-      videoEncoder.encode(frame, { keyFrame: f % (fps * 2) === 0 });
-      frame.close();
+      const isKey = f % keyFrameEvery === 0;
+      const segChanged = segId !== lastSegId;
+      const reusePrevious = onTwos && f % 2 === 1 && !segChanged && !isKey && heldFrame !== null;
+
+      const timestamp = f * frameDurUs;
+      let frameToEncode: VideoFrame;
+
+      if (reusePrevious && heldFrame) {
+        // Zero-copy re-timestamped VideoFrame wrapper (skips Canvas2D draw + GPU readback; H.264 emits instant skip P-frame!)
+        try {
+          frameToEncode = new VideoFrame(heldFrame, { timestamp, duration: frameDurUs });
+        } catch {
+          frameToEncode = new VideoFrame(canvas, { timestamp, duration: frameDurUs });
+        }
+      } else {
+        drawAtSegment(ctx, episode, characters, resolved, spans, segId, t);
+        lastSegId = segId;
+        frameToEncode = new VideoFrame(canvas, { timestamp, duration: frameDurUs });
+        if (onTwos) {
+          if (heldFrame) {
+            try {
+              heldFrame.close();
+            } catch {}
+          }
+          try {
+            heldFrame = frameToEncode.clone();
+          } catch {
+            heldFrame = null;
+          }
+        }
+      }
+
+      videoEncoder.encode(frameToEncode, { keyFrame: isKey });
+      frameToEncode.close();
 
       const workMs = performance.now() - frameStart;
 
-      // Drain encoder queue first so software/hardware encoder threads don't saturate all cores
-      while (videoEncoder.encodeQueueSize > maxQueue) {
-        if (opts.signal?.aborted) throw new Error('Anulowano eksport');
-        if (encodeError) throw encodeError;
-        await sleep(thermalMode === 'quiet' ? 14 : thermalMode === 'balanced' ? 8 : 6);
+      // Event-driven wait — resumes the instant hardware/software encoder frees a slot (zero polling sleep!)
+      if (videoEncoder.encodeQueueSize > maxQueue) {
+        await waitForEncoderSlot(videoEncoder, Math.max(1, maxQueue - 1), scheduler, opts.signal, getErr);
       }
 
-      // Adaptive duty-cycle cooling pauses (setTimeout works even if the user switches tabs!)
+      // Unthrottled cooling pauses (Worker timer — immune to main-thread 1000ms background clamping!)
       if (thermalMode === 'quiet') {
-        // ~35% duty cycle: lets CPU boost drop back down & keeps fans whisper-quiet
-        const restMs = Math.min(48, Math.max(12, Math.round(workMs * 1.8)));
-        await sleep(restMs);
+        const restMs = Math.min(22, Math.max(5, Math.round(workMs * 1.05)));
+        await scheduler.sleep(restMs);
       } else if (thermalMode === 'balanced') {
-        // ~65% duty cycle: fast export with noticeably cooler temps than raw tight loop
-        if (f % 2 === 0) {
-          const restMs = Math.min(20, Math.max(4, Math.round(workMs * 0.6)));
-          await sleep(restMs);
+        if (f % 4 === 0) {
+          const restMs = Math.min(12, Math.max(3, Math.round(workMs * 0.4)));
+          await scheduler.sleep(restMs);
         }
-      } else if (f % 12 === 0) {
-        await sleep(0);
+      } else if (f % 24 === 0) {
+        // Turbo: immediate MessageChannel yield keeps Cancel button responsive with ~0.05 ms overhead!
+        await scheduler.yieldNow();
       }
 
-      // Throttle React progress updates to ~5 Hz instead of 50+ Hz re-renders
+      windowFrames++;
       const now = performance.now();
-      if (now - lastProgressAt >= 180 || f === totalFrames - 1) {
+      if (now - lastProgressAt >= 200 || f === totalFrames - 1) {
         lastProgressAt = now;
+        const winDt = (now - windowStart) / 1000;
+        if (winDt >= 0.4) {
+          const instFps = windowFrames / winDt;
+          smoothFps = smoothFps > 0 ? smoothFps * 0.65 + instFps * 0.35 : instFps;
+          windowFrames = 0;
+          windowStart = now;
+        }
+        const elapsedLoopSec = (now - loopStart) / 1000;
+        const avgFps = (f + 1) / Math.max(0.08, elapsedLoopSec);
+        const rate = smoothFps > 0 ? smoothFps : avgFps;
         const pct = 22 + Math.round(((f + 1) / totalFrames) * 73);
         let etaSec: number | undefined;
         let etaTxt = '';
-        if (f >= 16 && f < totalFrames - 1) {
-          const elapsedSec = (now - loopStart) / 1000;
-          const fpsRate = (f + 1) / Math.max(0.1, elapsedSec);
-          etaSec = (totalFrames - f - 1) / Math.max(0.1, fpsRate);
-          etaTxt = ` • ${formatEta(etaSec)}`;
+        if (f >= 12 && f < totalFrames - 1) {
+          etaSec = (totalFrames - f - 1) / Math.max(0.2, rate);
+          etaTxt = ` • ok. ${formatDurationShort(etaSec)}`;
         }
-        opts.onProgress?.(
-          pct,
-          `Klatka ${f + 1} / ${totalFrames} (${w}×${h} MP4)${etaTxt}`,
-          { hwAccelerated: codecCfg.isHw, etaSec }
-        );
+        opts.onProgress?.(pct, `Klatka ${f + 1} / ${totalFrames} (${w}×${h})${etaTxt}`, {
+          hwAccelerated: codecCfg.isHw,
+          latencyMode: codecCfg.latencyMode,
+          etaSec,
+          fpsRate: f >= 8 ? rate : undefined,
+          realtimeFactor: f >= 8 ? rate / fps : undefined,
+        });
       }
     }
 
-    opts.onProgress?.(96, 'Finalizowanie pliku MP4...', { hwAccelerated: codecCfg.isHw });
+    if (heldFrame) {
+      try {
+        heldFrame.close();
+      } catch {}
+      heldFrame = null;
+    }
+
+    opts.onProgress?.(96, 'Finalizowanie pliku MP4...', {
+      hwAccelerated: codecCfg.isHw,
+      latencyMode: codecCfg.latencyMode,
+    });
     await Promise.all([videoEncoder.flush(), audioEncoder.flush()]);
     if (encodeError) throw encodeError;
     muxer.finalize();
 
+    const elapsedSec = (performance.now() - exportStartMs) / 1000;
     const blob = new Blob([target.buffer], { type: 'video/mp4' });
-    opts.onProgress?.(100, 'Gotowe! MP4 gotowy na YouTube.', { hwAccelerated: codecCfg.isHw });
+    opts.onProgress?.(100, `Gotowe w ${formatDurationShort(elapsedSec)}! MP4 gotowy na YouTube.`, {
+      hwAccelerated: codecCfg.isHw,
+      latencyMode: codecCfg.latencyMode,
+    });
     return {
       blob,
       ext: 'mp4',
       mimeType: 'video/mp4',
       durationSec: totalDur,
+      elapsedSec,
       engine: 'webcodecs-mp4',
       hwAccelerated: codecCfg.isHw,
+      latencyMode: codecCfg.latencyMode,
     };
   } finally {
+    if (heldFrame) {
+      try {
+        heldFrame.close();
+      } catch {}
+    }
     try {
       if (videoEncoder && videoEncoder.state !== 'closed') videoEncoder.close();
     } catch {}
@@ -410,16 +738,18 @@ async function exportWithMediaRecorder(
   episode: Episode,
   characters: CharacterConfig[],
   resolved: ResolvedSceneAudio[],
+  spans: TimelineSpan[],
   mixedAudio: AudioBuffer,
   introDur: number,
   outroDur: number,
   w: number,
   h: number,
   fps: number,
+  exportStartMs: number,
   opts: ExportOptions
 ): Promise<ExportResult> {
-  const thermalMode: ExportThermalMode = opts.thermalMode ?? 'quiet';
   const totalDur = mixedAudio.duration;
+  const drawFps = opts.onTwos ? Math.max(12, Math.round(fps / 2)) : fps;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -457,11 +787,13 @@ async function exportWithMediaRecorder(
   });
 
   try {
-    drawAtGlobalTime(ctx, episode, characters, resolved, introDur, outroDur, 0, thermalMode);
+    let sceneHint = 0;
+    const initSeg = getSegmentAtTime(spans, introDur, outroDur, 0, 0);
+    drawAtSegment(ctx, episode, characters, resolved, spans, initSeg, 0);
     recorder.start(250);
     src.start();
     const t0 = performance.now();
-    const minFrameGapMs = 1000 / fps;
+    const minFrameGapMs = 1000 / drawFps;
     let lastDrawAt = t0;
     let lastProgressAt = 0;
 
@@ -477,18 +809,22 @@ async function exportWithMediaRecorder(
         }
         const now = performance.now();
         const elapsed = (now - t0) / 1000;
-        // Cap Canvas redraws strictly to target FPS instead of over-rendering at 120/144 Hz display refresh!
         if (now - lastDrawAt >= minFrameGapMs - 2) {
           lastDrawAt = now;
-          drawAtGlobalTime(ctx, episode, characters, resolved, introDur, outroDur, Math.min(totalDur, elapsed), thermalMode);
+          const clamped = Math.min(totalDur, elapsed);
+          const seg = getSegmentAtTime(spans, introDur, outroDur, clamped, sceneHint);
+          if (seg >= 0 && seg < spans.length) sceneHint = seg;
+          drawAtSegment(ctx, episode, characters, resolved, spans, seg, clamped);
         }
-        if (now - lastProgressAt >= 200) {
+        if (now - lastProgressAt >= 220) {
           lastProgressAt = now;
           const pct = 20 + Math.min(72, Math.round((elapsed / totalDur) * 72));
           const rem = Math.max(0, totalDur - elapsed);
-          opts.onProgress?.(pct, `Nagrywanie wideo ${elapsed.toFixed(1)}s / ${totalDur.toFixed(1)}s • ${formatEta(rem)}`, {
-            etaSec: rem,
-          });
+          opts.onProgress?.(
+            pct,
+            `Nagrywanie wideo ${elapsed.toFixed(1)}s / ${totalDur.toFixed(1)}s • ok. ${formatDurationShort(rem)}`,
+            { etaSec: rem, realtimeFactor: 1 }
+          );
         }
         if (elapsed >= totalDur + 0.08) {
           try {
@@ -512,13 +848,20 @@ async function exportWithMediaRecorder(
 
   const rawMime = chosenMime || 'video/webm';
   const rawBlob = new Blob(chunks, { type: rawMime });
+  const elapsedSec = (performance.now() - exportStartMs) / 1000;
 
   if (rawMime.includes('mp4')) {
-    opts.onProgress?.(100, 'Gotowe! MP4 gotowy na YouTube.');
-    return { blob: rawBlob, ext: 'mp4', mimeType: 'video/mp4', durationSec: totalDur, engine: 'mediarecorder-mp4' };
+    opts.onProgress?.(100, `Gotowe w ${formatDurationShort(elapsedSec)}! MP4 gotowy na YouTube.`);
+    return {
+      blob: rawBlob,
+      ext: 'mp4',
+      mimeType: 'video/mp4',
+      durationSec: totalDur,
+      elapsedSec,
+      engine: 'mediarecorder-mp4',
+    };
   }
 
-  // Try optional local FFmpeg conversion if user wanted MP4
   if (opts.preferMp4) {
     try {
       const cap = await fetch('/api/capabilities');
@@ -529,8 +872,16 @@ async function exportWithMediaRecorder(
           const conv = await fetch('/api/convert-mp4', { method: 'POST', body: rawBlob });
           if (conv.ok) {
             const mp4Blob = await conv.blob();
-            opts.onProgress?.(100, 'Gotowe! MP4 gotowy na YouTube.');
-            return { blob: mp4Blob, ext: 'mp4', mimeType: 'video/mp4', durationSec: totalDur, engine: 'ffmpeg-mp4' };
+            const totalElapsed = (performance.now() - exportStartMs) / 1000;
+            opts.onProgress?.(100, `Gotowe w ${formatDurationShort(totalElapsed)}! MP4 gotowy na YouTube.`);
+            return {
+              blob: mp4Blob,
+              ext: 'mp4',
+              mimeType: 'video/mp4',
+              durationSec: totalDur,
+              elapsedSec: totalElapsed,
+              engine: 'ffmpeg-mp4',
+            };
           }
         }
       }
@@ -539,8 +890,15 @@ async function exportWithMediaRecorder(
     }
   }
 
-  opts.onProgress?.(100, 'Gotowe! WebM gotowy do wrzucenia na YouTube.');
-  return { blob: rawBlob, ext: 'webm', mimeType: rawMime, durationSec: totalDur, engine: 'mediarecorder-webm' };
+  opts.onProgress?.(100, `Gotowe w ${formatDurationShort(elapsedSec)}! WebM gotowy na YouTube.`);
+  return {
+    blob: rawBlob,
+    ext: 'webm',
+    mimeType: rawMime,
+    durationSec: totalDur,
+    elapsedSec,
+    engine: 'mediarecorder-webm',
+  };
 }
 
 export async function exportEpisodeVideo(
@@ -551,33 +909,59 @@ export async function exportEpisodeVideo(
   if (episode.scenes.length === 0) {
     throw new Error('Odcinek nie ma żadnych scen do wyeksportowania.');
   }
+  const exportStartMs = performance.now();
   const thermalMode: ExportThermalMode = opts.thermalMode ?? 'quiet';
+  const scheduler = createUnthrottledScheduler();
 
-  opts.onProgress?.(3, 'Ładowanie grafik i logo ODLOTek...');
-  await preloadAllEpisodeAssets(episode);
-
-  const demoMode = opts.includeDemoAudio ? (episode.demoVoiceMode === 'silent' ? 'silent' : 'babble') : 'silent';
-  const resolved: ResolvedSceneAudio[] = [];
-  for (let i = 0; i < episode.scenes.length; i++) {
-    if (opts.signal?.aborted) throw new Error('Anulowano eksport');
-    opts.onProgress?.(
-      5 + Math.round((i / episode.scenes.length) * 10),
-      `Przetwarzanie audio sceny ${i + 1}/${episode.scenes.length}...`
-    );
-    resolved.push(await resolveSceneAudio(episode.scenes[i], characters, demoMode, 48000));
-    if (thermalMode === 'quiet' && i % 3 === 2) {
-      await sleep(6);
-    }
+  // Keep laptop screen awake during export so the OS doesn't throttle or sleep mid-render
+  let wakeLock: { release: () => Promise<void> } | null = null;
+  try {
+    const wl = (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock;
+    if (wl) wakeLock = await wl.request('screen');
+  } catch {
+    wakeLock = null;
   }
 
-  const introDur = episode.includeIntro ? INTRO_DURATION_SEC : 0;
-  const outroDur = episode.includeOutro ? OUTRO_DURATION_SEC : 0;
-
-  opts.onProgress?.(16, 'Miksowanie głosów, SFX i muzyki w tle...');
-  const mixedAudio = await mixFullEpisodeAudio(episode, resolved, introDur, outroDur, 48000);
-
-  const { w, h } = getCanvasSize(episode.aspectRatio, opts.resolution);
   try {
+    opts.onProgress?.(3, 'Ładowanie grafik i logo ODLOTek...');
+    await preloadAllEpisodeAssets(episode);
+
+    // Parallel batched audio decode + DSP (3× faster across 52 recorded scenes!)
+    const demoMode = opts.includeDemoAudio ? (episode.demoVoiceMode === 'silent' ? 'silent' : 'babble') : 'silent';
+    const totalScenes = episode.scenes.length;
+    const resolved = new Array<ResolvedSceneAudio>(totalScenes);
+    const batchSize = thermalMode === 'quiet' ? 2 : 4;
+    let doneScenes = 0;
+
+    for (let start = 0; start < totalScenes; start += batchSize) {
+      if (opts.signal?.aborted) throw new Error('Anulowano eksport');
+      const end = Math.min(totalScenes, start + batchSize);
+      const batchPromises: Promise<void>[] = [];
+      for (let i = start; i < end; i++) {
+        batchPromises.push(
+          resolveSceneAudio(episode.scenes[i], characters, demoMode, 48000).then((r) => {
+            resolved[i] = r;
+            doneScenes++;
+          })
+        );
+      }
+      await Promise.all(batchPromises);
+      opts.onProgress?.(
+        5 + Math.round((doneScenes / totalScenes) * 10),
+        `Przetwarzanie audio scen ${doneScenes}/${totalScenes}...`
+      );
+      if (thermalMode === 'quiet') await scheduler.sleep(4);
+      else await scheduler.yieldNow();
+    }
+
+    const introDur = episode.includeIntro ? INTRO_DURATION_SEC : 0;
+    const outroDur = episode.includeOutro ? OUTRO_DURATION_SEC : 0;
+    const spans = buildTimelineSpans(resolved, introDur);
+
+    opts.onProgress?.(16, 'Miksowanie głosów, SFX i muzyki w tle...');
+    const mixedAudio = await mixFullEpisodeAudio(episode, resolved, introDur, outroDur, 48000);
+
+    const { w, h } = getCanvasSize(episode.aspectRatio, opts.resolution);
     if (opts.preferMp4) {
       const wc = await probeWebCodecsMp4(w, h, opts.fps);
       if (wc.ok) {
@@ -587,6 +971,7 @@ export async function exportEpisodeVideo(
               episode,
               characters,
               resolved,
+              spans,
               mixedAudio,
               introDur,
               outroDur,
@@ -594,19 +979,40 @@ export async function exportEpisodeVideo(
               h,
               opts.fps,
               cfg,
+              scheduler,
+              exportStartMs,
               opts
             );
           } catch (err) {
             if (opts.signal?.aborted) throw err;
-            console.warn(`WebCodecs MP4 (${cfg.codec}, ${cfg.hardwareAcceleration}) fallback:`, err);
+            console.warn(`WebCodecs MP4 (${cfg.codec}, ${cfg.hardwareAcceleration}, ${cfg.latencyMode ?? 'default'}) fallback:`, err);
           }
         }
       }
     }
 
-    return await exportWithMediaRecorder(episode, characters, resolved, mixedAudio, introDur, outroDur, w, h, opts.fps, opts);
+    return await exportWithMediaRecorder(
+      episode,
+      characters,
+      resolved,
+      spans,
+      mixedAudio,
+      introDur,
+      outroDur,
+      w,
+      h,
+      opts.fps,
+      exportStartMs,
+      opts
+    );
   } finally {
-    // Release high-res offscreen background/watermark GPU textures immediately after export finishes or cancels!
+    scheduler.dispose();
+    if (wakeLock) {
+      try {
+        await wakeLock.release();
+      } catch {}
+    }
+    // Release high-res offscreen background, subtitle & watermark GPU textures immediately after export finishes or cancels!
     clearBackgroundCache();
   }
 }

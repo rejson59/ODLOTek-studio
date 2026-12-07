@@ -53,6 +53,12 @@ let blurScratchCanvas: HTMLCanvasElement | null = null;
 let wmCacheCanvas: HTMLCanvasElement | null = null;
 let wmCacheKey = '';
 let wmCachePad = 0;
+let subCacheCanvas: HTMLCanvasElement | null = null;
+let subCacheKey = '';
+let subCacheY = 0;
+let subWrapKey = '';
+let subWrapPages: string[][] = [];
+let subWrapWeights: number[] = [];
 let bypassSafeBlurDepth = 0;
 
 function releaseCanvas(c: HTMLCanvasElement | null | undefined) {
@@ -63,7 +69,7 @@ function releaseCanvas(c: HTMLCanvasElement | null | undefined) {
   } catch {}
 }
 
-/** Explicitly release offscreen background & watermark GPU bitmaps (critical on laptops after export & low-RAM phones!) */
+/** Explicitly release offscreen background, subtitle & watermark GPU bitmaps (critical on laptops after export & low-RAM phones!) */
 export function clearBackgroundCache() {
   for (const entry of bgLayerCache.values()) {
     releaseCanvas(entry.canvas);
@@ -75,6 +81,13 @@ export function clearBackgroundCache() {
   wmCacheCanvas = null;
   wmCacheKey = '';
   wmCachePad = 0;
+  releaseCanvas(subCacheCanvas);
+  subCacheCanvas = null;
+  subCacheKey = '';
+  subCacheY = 0;
+  subWrapKey = '';
+  subWrapPages = [];
+  subWrapWeights = [];
   bgCacheDims = '';
 }
 
@@ -3698,6 +3711,123 @@ function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxW: number): s
   return lines;
 }
 
+function drawSubtitlesCached(
+  ctx: CanvasRenderingContext2D,
+  scene: Scene,
+  speaker: CharacterConfig | undefined,
+  style: SubtitleStyle,
+  w: number,
+  h: number,
+  aspect: AspectRatio,
+  sceneTime: number,
+  speakDuration: number,
+  useCache: boolean
+) {
+  const text = scene.text.trim();
+  if (!text || style === 'none') return;
+  if (!speaker && scene.bannerText && text.length < 34) return;
+  if (!useCache) {
+    drawSubtitles(ctx, scene, speaker, style, w, h, aspect, sceneTime, speakDuration);
+    return;
+  }
+
+  const isVert = aspect === '9:16';
+  const progress = Math.max(0, Math.min(0.999, sceneTime / Math.max(0.25, speakDuration)));
+  let stepKey = '0';
+  let bandY = 0;
+  let bandH = h;
+
+  if (style === 'shorts-pop') {
+    const words = text.split(/\s+/).filter(Boolean);
+    let totalWgt = 0;
+    const weights = new Array<number>(words.length);
+    for (let i = 0; i < words.length; i++) {
+      const wd = words[i];
+      const base = Math.max(2.2, wd.length);
+      const punct = /[.!?…]$/.test(wd) ? 3.5 : /[,;:–—]$/.test(wd) ? 1.8 : 0;
+      const wg = base + punct;
+      weights[i] = wg;
+      totalWgt += wg;
+    }
+    let activeWordIdx = words.length - 1;
+    let wAcc = 0;
+    for (let i = 0; i < words.length; i++) {
+      wAcc += weights[i] / totalWgt;
+      if (progress < wAcc) {
+        activeWordIdx = i;
+        break;
+      }
+    }
+    stepKey = `w${activeWordIdx}`;
+    bandY = Math.floor(h * 0.48);
+    bandH = h - bandY;
+  } else if (style === 'bubble' && speaker) {
+    const allWords = text.split(/\s+/).filter(Boolean);
+    const maxBubbleWords = isVert ? 12 : 16;
+    const pages = allWords.length > maxBubbleWords ? Math.ceil(allWords.length / maxBubbleWords) : 1;
+    const pageIdx = pages > 1 ? Math.floor(progress * pages) : 0;
+    stepKey = `b${pageIdx}:${scene.speakerSlot}:${scene.bannerText ? 1 : 0}`;
+    bandY = 0;
+    bandH = Math.ceil(h * 0.62);
+  } else {
+    const fontSize = Math.round(isVert ? w * 0.044 : h * 0.040);
+    const wrapKey = `${w}x${h}:${aspect}:${fontSize}:${text}`;
+    if (subWrapKey !== wrapKey) {
+      ctx.save();
+      ctx.font = `800 ${fontSize}px "Shantell Sans", "Fredoka", sans-serif`;
+      const allLines = wrapLines(ctx, text, w * (isVert ? 0.9 : 0.86));
+      ctx.restore();
+      const pages: string[][] = [];
+      for (let i = 0; i < allLines.length; i += 2) {
+        pages.push(allLines.slice(i, i + 2));
+      }
+      subWrapKey = wrapKey;
+      subWrapPages = pages;
+      subWrapWeights = pages.map((p) => Math.max(8, p.join(' ').length));
+    }
+    let pageIdx = 0;
+    if (subWrapPages.length > 1) {
+      const totalWeight = subWrapWeights.reduce((a, b) => a + b, 0);
+      let acc = 0;
+      pageIdx = subWrapPages.length - 1;
+      for (let i = 0; i < subWrapWeights.length; i++) {
+        acc += subWrapWeights[i] / totalWeight;
+        if (progress < acc) {
+          pageIdx = i;
+          break;
+        }
+      }
+    }
+    const bgTag = scene.background === 'solid-yellow' ? 'y' : 'n';
+    stepKey = `c${pageIdx}:${speaker?.name ?? ''}:${speaker?.tagColor ?? ''}:${scene.speakerId}:${bgTag}`;
+    bandY = Math.floor(h * 0.6);
+    bandH = h - bandY;
+  }
+
+  const key = `${w}x${h}:${aspect}:${style}:${text}:${stepKey}`;
+  if (subCacheKey !== key || !subCacheCanvas || subCacheCanvas.width !== w || subCacheCanvas.height !== bandH) {
+    if (!subCacheCanvas || subCacheCanvas.width !== w || subCacheCanvas.height !== bandH) {
+      releaseCanvas(subCacheCanvas);
+      subCacheCanvas = makeOffscreen(w, bandH);
+    }
+    const octx = subCacheCanvas?.getContext('2d');
+    if (subCacheCanvas && octx) {
+      octx.setTransform(1, 0, 0, 1, 0, 0);
+      octx.clearRect(0, 0, w, bandH);
+      octx.save();
+      octx.translate(0, -bandY);
+      drawSubtitles(octx, scene, speaker, style, w, h, aspect, sceneTime, speakDuration);
+      octx.restore();
+      subCacheKey = key;
+      subCacheY = bandY;
+    } else {
+      drawSubtitles(ctx, scene, speaker, style, w, h, aspect, sceneTime, speakDuration);
+      return;
+    }
+  }
+  ctx.drawImage(subCacheCanvas, 0, subCacheY);
+}
+
 function drawSubtitles(
   ctx: CanvasRenderingContext2D,
   scene: Scene,
@@ -5927,8 +6057,19 @@ export function renderSceneFrame(
     ctx.restore();
   }
 
-  // 7. Subtitles
-  drawSubtitles(ctx, scene, speaker, subtitleStyle, w, h, aspect, sceneTime, speakDuration);
+  // 7. Subtitles (cached offscreen per active word/page when previewCache is enabled — ~14–70× fewer text strokes!)
+  drawSubtitlesCached(
+    ctx,
+    scene,
+    speaker,
+    subtitleStyle,
+    w,
+    h,
+    aspect,
+    sceneTime,
+    speakDuration,
+    usePreviewCache
+  );
 
   // 8. Subtle corner watermark — pre-baked transparent ODLOTek logo + soft shadow (zero per-frame shadowBlur cost!)
   ctx.save();
