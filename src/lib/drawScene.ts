@@ -34,10 +34,12 @@ export function getCanvasSize(aspectRatio: AspectRatio, resolution: CanvasResolu
 }
 
 export interface RenderFrameOptions {
-  /** Cache rendered room backgrounds offscreen across animation frames for silky live preview */
+  /** Cache rendered room backgrounds offscreen across animation frames for silky live preview & cool video export */
   previewCache?: boolean;
   /** Mobile/low-RAM mode: avoids expensive per-frame CPU ctx.filter blurs & limits GPU cache size */
   fastMode?: boolean;
+  /** Skip expensive per-frame CPU ctx.filter blur on peeking background extras (keeps dim separation & full quality) */
+  skipCharBlur?: boolean;
 }
 
 interface BgCacheEntry {
@@ -48,6 +50,9 @@ interface BgCacheEntry {
 const bgLayerCache = new Map<string, BgCacheEntry>();
 let bgCacheDims = '';
 let blurScratchCanvas: HTMLCanvasElement | null = null;
+let wmCacheCanvas: HTMLCanvasElement | null = null;
+let wmCacheKey = '';
+let wmCachePad = 0;
 let bypassSafeBlurDepth = 0;
 
 function releaseCanvas(c: HTMLCanvasElement | null | undefined) {
@@ -58,7 +63,7 @@ function releaseCanvas(c: HTMLCanvasElement | null | undefined) {
   } catch {}
 }
 
-/** Explicitly release offscreen background GPU bitmaps (critical on 3 GB RAM phones/tablets!) */
+/** Explicitly release offscreen background & watermark GPU bitmaps (critical on laptops after export & low-RAM phones!) */
 export function clearBackgroundCache() {
   for (const entry of bgLayerCache.values()) {
     releaseCanvas(entry.canvas);
@@ -66,6 +71,10 @@ export function clearBackgroundCache() {
   bgLayerCache.clear();
   releaseCanvas(blurScratchCanvas);
   blurScratchCanvas = null;
+  releaseCanvas(wmCacheCanvas);
+  wmCacheCanvas = null;
+  wmCacheKey = '';
+  wmCachePad = 0;
   bgCacheDims = '';
 }
 
@@ -4727,6 +4736,7 @@ export function renderSceneFrame(
 ) {
   const usePreviewCache = !!options?.previewCache;
   const fastMode = !!options?.fastMode;
+  const skipCharBlur = !!options?.skipCharBlur;
   const w = ctx.canvas.width;
   const h = ctx.canvas.height;
   const dur = Math.max(0.4, speakDuration + scene.pauseAfterSec);
@@ -4996,8 +5006,8 @@ export function renderSceneFrame(
       hideShadow: hasFg || behindCounter,
       phaseOffset: (idx + 1) * 1.45,
       entranceProgress: isPlaying ? Math.min(1, Math.max(0, (sceneTime - 0.03 * idx) / 0.22)) : 1,
-      depthBlurPx: isPeek && !behindCounter && !fastMode ? 1.45 * rs : 0,
-      dimAmount: isPeek ? (behindCounter ? 0.05 : fastMode ? 0.14 : 0.1) : ex.slot.startsWith('closeup-') ? 0 : 0.03,
+      depthBlurPx: isPeek && !behindCounter && !fastMode && !skipCharBlur ? 1.45 * rs : 0,
+      dimAmount: isPeek ? (behindCounter ? 0.05 : fastMode || skipCharBlur ? 0.12 : 0.1) : ex.slot.startsWith('closeup-') ? 0 : 0.03,
     });
   };
 
@@ -5920,22 +5930,42 @@ export function renderSceneFrame(
   // 7. Subtitles
   drawSubtitles(ctx, scene, speaker, subtitleStyle, w, h, aspect, sceneTime, speakDuration);
 
-  // 8. Subtle corner watermark — real transparent ODLOTek logo (scaled cleanly for 720p & 1080p, text fallback before preload)
+  // 8. Subtle corner watermark — pre-baked transparent ODLOTek logo + soft shadow (zero per-frame shadowBlur cost!)
   ctx.save();
   const wmScale = Math.min(w, h) / 720;
   const wmLogo = getCachedImage('logo');
   if (wmLogo && wmLogo.width > 0 && wmLogo.height > 0) {
-    const wmH = (aspect === '9:16' ? 50 : 54) * wmScale;
-    const wmW = (wmLogo.width / wmLogo.height) * wmH;
+    const wmH = Math.round((aspect === '9:16' ? 50 : 54) * wmScale);
+    const wmW = Math.round((wmLogo.width / wmLogo.height) * wmH);
     const wmX = w - wmW - (aspect === '9:16' ? 18 : 20) * wmScale;
     const wmY = aspect === '9:16' ? h - wmH - 16 * wmScale : 14 * wmScale;
-    ctx.globalAlpha = 0.5;
-    if (!fastMode) {
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-      ctx.shadowBlur = 8 * wmScale;
-      ctx.shadowOffsetY = 2 * wmScale;
+    const withShadow = !fastMode;
+    const key = `${wmW}x${wmH}:${withShadow ? 1 : 0}`;
+    if (wmCacheKey !== key || !wmCacheCanvas) {
+      const pad = withShadow ? Math.ceil(12 * wmScale) : 0;
+      const off = makeOffscreen(wmW + pad * 2, wmH + pad * 2);
+      const octx = off?.getContext('2d');
+      if (off && octx) {
+        octx.clearRect(0, 0, off.width, off.height);
+        octx.globalAlpha = 0.5;
+        if (withShadow) {
+          octx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+          octx.shadowBlur = 8 * wmScale;
+          octx.shadowOffsetY = 2 * wmScale;
+        }
+        octx.drawImage(wmLogo, pad, pad, wmW, wmH);
+        releaseCanvas(wmCacheCanvas);
+        wmCacheCanvas = off;
+        wmCacheKey = key;
+        wmCachePad = pad;
+      }
     }
-    ctx.drawImage(wmLogo, wmX, wmY, wmW, wmH);
+    if (wmCacheCanvas && wmCacheKey === key) {
+      ctx.drawImage(wmCacheCanvas, wmX - wmCachePad, wmY - wmCachePad);
+    } else {
+      ctx.globalAlpha = 0.5;
+      ctx.drawImage(wmLogo, wmX, wmY, wmW, wmH);
+    }
   } else {
     ctx.globalAlpha = 0.26;
     const wmSize = Math.round(Math.min(w, h) * 0.028);
