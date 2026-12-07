@@ -4946,6 +4946,20 @@ export function renderSceneFrame(
       scale *= isVert ? 0.84 : 0.78;
       y += h * (isVert ? 0.025 : 0.036);
     }
+    // Sushi bar waiting shots (su19/su20/su22): give peek-left buddy + left speaker clean breathing room from left edge & each other!
+    if (scene.background === 'room-sushi-bar' && !slot.startsWith('closeup-')) {
+      const barHasRight =
+        scene.speakerSlot === 'right' ||
+        scene.speakerSlot === 'center' ||
+        scene.extras.some((e) => e.slot === 'right' || e.slot === 'center');
+      if (!barHasRight && !isVert) {
+        if (slot === 'peek-left') x = w * 0.132;
+        else if (slot === 'left') x = w * 0.335;
+      } else if (!barHasRight && isVert) {
+        if (slot === 'peek-left') x = w * 0.135;
+        else if (slot === 'left') x = w * 0.365;
+      }
+    }
     return { x, y, scale };
   };
 

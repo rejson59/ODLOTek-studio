@@ -1751,25 +1751,45 @@ function drawArms(
   }
 
   if (pose === 'crossed') {
-    const cy = ay + 12; // sits comfortably on mid-chest with breathing room under chin/smirk!
-    const drawHandGrip = (hx: number, hy: number, angle: number, rx: number, ry: number, sideDir: -1 | 1) => {
+    // Compact, natural, unmistakable cartoon folded arms ("ręka na rękę"):
+    // Tight elbows hugging the ribs (NEVER long wide sticks poking past the torso!),
+    // clearly stacked upper/lower forearms with depth shading + elbow crease ticks + real curved fingers gripping the opposite upper arm!
+    const cy = ay + 15;
+
+    /** Draw a crisp cartoon gripping hand with 3 rounded stacked fingers wrapping over the opposite bicep! */
+    const drawGrippingHand = (hx: number, hy: number, angle: number, sc: number, dir: -1 | 1) => {
       ctx.save();
       ctx.translate(hx, hy);
       ctx.rotate(angle);
+      ctx.scale(dir * sc, sc);
       ctx.fillStyle = char.bodyColor;
       ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = strokeW * 0.62;
+      ctx.lineWidth = (strokeW * 0.54) / sc;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      // Compact rounded mitten base with 3 scalloped stacked finger bumps on the right (+X in local space)
       ctx.beginPath();
-      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.moveTo(-8, -9.5);
+      ctx.lineTo(4.5, -10.2);
+      // Top finger
+      ctx.bezierCurveTo(12.2, -10.2, 12.6, -3.4, 5.5, -3.2);
+      // Middle finger (slightly longer for instant hand readability!)
+      ctx.bezierCurveTo(13.8, -3.0, 13.8, 3.6, 5.5, 3.6);
+      // Lower finger
+      ctx.bezierCurveTo(11.6, 3.8, 11.2, 10.0, 3.5, 9.8);
+      ctx.lineTo(-8, 9.2);
+      ctx.quadraticCurveTo(-12, 0, -8, -9.5);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      // Subtle short rounded finger creases on the outer curve (reads cleanly as a tucked hand!)
-      ctx.lineWidth = Math.max(2.1, strokeW * 0.19);
+
+      // Tiny crisp knuckle/finger division lines curving cleanly inward
+      ctx.lineWidth = Math.max(1.8, (strokeW * 0.21) / sc);
       ctx.beginPath();
-      ctx.moveTo(sideDir * rx * 0.25, -ry * 0.34);
-      ctx.lineTo(sideDir * rx * 0.72, -ry * 0.26);
-      ctx.moveTo(sideDir * rx * 0.28, ry * 0.24);
-      ctx.lineTo(sideDir * rx * 0.74, ry * 0.22);
+      ctx.moveTo(6.2, -3.2);
+      ctx.lineTo(-0.8, -3.0);
+      ctx.moveTo(6.2, 3.6);
+      ctx.lineTo(-0.5, 3.4);
       ctx.stroke();
       ctx.restore();
     };
@@ -1783,198 +1803,267 @@ function drawArms(
       ctx.save();
       ctx.fillStyle = char.outfitColor;
       ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = strokeW * 0.68;
+      ctx.lineWidth = strokeW * 0.62;
+      ctx.lineJoin = 'round';
       ctx.beginPath();
       ctx.moveTo(sx - px * halfW, sy - py * halfW);
-      ctx.lineTo(ex - px * (halfW * 1.06), ey - py * (halfW * 1.06));
-      ctx.quadraticCurveTo(ex + dx * 4.5, ey + dy * 4.5, ex + px * (halfW * 1.06), ey + py * (halfW * 1.06));
+      ctx.lineTo(ex - px * (halfW * 1.05), ey - py * (halfW * 1.05));
+      ctx.quadraticCurveTo(ex + dx * 3.8, ey + dy * 3.8, ex + px * (halfW * 1.05), ey + py * (halfW * 1.05));
       ctx.lineTo(sx + px * halfW, sy + py * halfW);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       if (isShortSleeveMuscle) {
-        const hx = ex - dx * 6;
-        const hy = ey - dy * 6;
+        const hx = ex - dx * 5.2;
+        const hy = ey - dy * 5.2;
         ctx.strokeStyle = char.outfitAccent;
-        ctx.lineWidth = Math.max(2.4, strokeW * 0.22);
+        ctx.lineWidth = Math.max(2.2, strokeW * 0.2);
         ctx.beginPath();
-        ctx.moveTo(hx - px * (halfW * 0.86), hy - py * (halfW * 0.86));
-        ctx.quadraticCurveTo(hx + dx * 3, hy + dy * 3, hx + px * (halfW * 0.86), hy + py * (halfW * 0.86));
+        ctx.moveTo(hx - px * (halfW * 0.84), hy - py * (halfW * 0.84));
+        ctx.quadraticCurveTo(hx + dx * 2.5, hy + dy * 2.5, hx + px * (halfW * 0.84), hy + py * (halfW * 0.84));
         ctx.stroke();
       }
       ctx.restore();
     };
 
     if (isJacked) {
-      // Iconic, unmistakably readable gym-bro crossed arms (true diagonal X overlap!):
-      // Thick downward upper arms (pumped biceps + angled t-shirt sleeves) -> two clearly diverging forearms crossing in an X -> both hands cleanly placed!
+      // Short, tight, snug folded muscular arms hugging the V-taper chest!
+      // Elbows stay tight right against the ribs with clear vertical stacking between bottom & top forearms!
       const foreFill = isShortSleeveMuscle ? char.bodyColor : armFill;
-      const backFill = isShortSleeveMuscle ? '#e5ebf4' : armFill;
-      const shX = hw * (isBuff ? 0.84 : 0.78);
-      const elbX = hw * (isBuff ? 1.24 : 1.16);
-      const upW = isBuff ? 35 : 30.5;
-      const fW = isBuff ? 26.5 : 23.5;
+      const backFill = isShortSleeveMuscle ? '#cfd9e8' : armFill;
+      const shX = hw * (isBuff ? 0.80 : 0.70);
+      const elbX = hw * (isBuff ? 0.90 : 0.80);
+      const upW = isBuff ? 26.5 : 22.5;
+      const fW = isBuff ? 22.5 : 19.5;
       const shY = cy - 18;
-      const lElbY = cy + 28;
-      const rElbY = cy + 28;
+      const lElbY = cy + 20; // bottom folded elbow sits clearly lower -> full plump bottom forearm visible!
+      const rElbY = cy + 6;  // top folded elbow sits higher -> unmistakable stacked "ręka na rękę"!
 
-      // 1. Both thick muscular UPPER ARMS descending cleanly from shoulders down to wide rounded elbows
+      // 1. Subtle soft cast shadow on the shirt behind the folded arms so arms pop in 3D
+      ctx.save();
+      ctx.strokeStyle = 'rgba(10, 14, 22, 0.25)';
+      ctx.lineWidth = fW + strokeW * 0.95;
+      ctx.beginPath();
+      ctx.moveTo(-elbX + 5, lElbY + 7);
+      ctx.quadraticCurveTo(0, lElbY + 10, elbX - 5, lElbY + 5);
+      ctx.stroke();
+      ctx.restore();
+
+      // 2. BOTH SHORT MUSCULAR UPPER ARMS going snugly down along the sides to tight bent elbows
       for (const side of [-1, 1] as const) {
-        const ex = side * elbX;
-        const ey = side === -1 ? lElbY : rElbY;
         const sx = side * shX;
+        const ex = side * elbX;
+        const ey = side === -1 ? lElbY : rElbY + 3;
         ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = upW + strokeW * 1.44;
+        ctx.lineWidth = upW + strokeW * 1.28;
         ctx.beginPath();
         ctx.moveTo(sx, shY);
-        ctx.quadraticCurveTo(ex + side * 7, (shY + ey) * 0.45, ex, ey);
+        ctx.quadraticCurveTo(ex + side * 3.5, (shY + ey) * 0.48, ex, ey);
         ctx.stroke();
 
         ctx.strokeStyle = side === -1 ? backFill : foreFill;
         ctx.lineWidth = upW;
         ctx.stroke();
 
-        // Fitted angled short-sleeve cuff seamlessly joining the shirt shoulder (zero floating circles!)
-        if (hasSleeves && isShortSleeveMuscle) {
-          const tSl = 0.48;
-          const slEx = sx + (ex - sx) * tSl + side * 2;
-          const slEy = shY + (ey - shY) * tSl;
-          drawSleeveCap(sx - side * 4, shY - 4, slEx, slEy, upW * 0.62);
+        if (hasSleeves && isShortSleeveMuscle && side === -1) {
+          const tSl = 0.56;
+          drawSleeveCap(sx - side * 2, shY - 4, sx + (ex - sx) * tSl + side * 1, shY + (ey - shY) * tSl, upW * 0.62);
         }
       }
 
-      // 2. BACK (UNDER) FOREARM: LEFT elbow (low-left) -> slopes sharply UP-RIGHT tucking UNDER right bicep/armpit!
-      const bStartX = -elbX + 2;
-      const bStartY = lElbY - 1;
-      const bCtrlX = -hw * 0.14;
-      const bCtrlY = cy + 16;
-      const bEndX = hw * (isBuff ? 0.66 : 0.60);
-      const bEndY = cy - 4;
-
+      // 3. BOTTOM (UNDER) ARM: continuous bend from LEFT elbow straight across lower chest, TUCKING UNDER right arm!
+      const bEndX = hw * (isBuff ? 0.52 : 0.46);
+      const bEndY = cy + 18;
       ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = fW + strokeW * 1.4;
+      ctx.lineWidth = fW + strokeW * 1.28;
       ctx.beginPath();
-      ctx.moveTo(bStartX, bStartY);
-      ctx.quadraticCurveTo(bCtrlX, bCtrlY, bEndX, bEndY);
+      ctx.moveTo(-elbX + 1, lElbY);
+      ctx.quadraticCurveTo(-hw * 0.08, cy + 23, bEndX, bEndY);
       ctx.stroke();
 
       ctx.strokeStyle = backFill;
       ctx.lineWidth = fW;
       ctx.stroke();
 
-      // Seamless elbow fill joining left bicep smoothly into left forearm
+      // Seamless elbow fill joining left bicep into left lower forearm
       ctx.fillStyle = backFill;
       ctx.beginPath();
-      ctx.arc(-elbX + 1, lElbY - 2, fW * 0.5, 0, Math.PI * 2);
+      ctx.arc(-elbX + 1, lElbY - 1, fW * 0.49, 0, Math.PI * 2);
       ctx.fill();
 
-      // Left hand gently tucked peeking around inner right bicep
-      drawHandGrip(bEndX + 8, bEndY - 1, 0.25, isBuff ? 13 : 11.5, isBuff ? 10 : 8.8, 1);
-
-      // 3. Re-stroke right outer bicep cap slightly on top of left hand tip so left hand genuinely tucks UNDER right upper arm!
+      // Subtle inner elbow fold tick on left arm (clean, short, never hooks outward!)
       ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = upW + strokeW * 1.4;
+      ctx.lineWidth = Math.max(2.4, strokeW * 0.22);
       ctx.beginPath();
-      ctx.moveTo(shX + (elbX - shX) * 0.55, shY + (rElbY - shY) * 0.55);
-      ctx.lineTo(elbX, rElbY);
+      ctx.moveTo(-elbX + upW * 0.46, lElbY - fW * 0.46);
+      ctx.lineTo(-elbX + upW * 0.34, lElbY - fW * 0.05);
+      ctx.stroke();
+
+      // Subtle shade where lower forearm tucks under the right elbow
+      ctx.save();
+      ctx.strokeStyle = 'rgba(14, 18, 28, 0.18)';
+      ctx.lineWidth = fW * 0.92;
+      ctx.lineCap = 'butt';
+      ctx.beginPath();
+      ctx.moveTo(hw * 0.16, cy + 20);
+      ctx.lineTo(bEndX + 2, bEndY);
+      ctx.stroke();
+      ctx.restore();
+
+      // Subtle tucked left fingertips peeking cleanly below the right forearm/elbow!
+      drawGrippingHand(bEndX + 6, bEndY + 2, 0.14, isBuff ? 0.86 : 0.78, 1);
+
+      // 4. Re-stroke RIGHT outer bicep & elbow over the tucked left fingers so left hand genuinely tucks BEHIND right arm!
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = upW + strokeW * 1.28;
+      ctx.beginPath();
+      ctx.moveTo(shX + (elbX - shX) * 0.38, shY + (rElbY - shY) * 0.38);
+      ctx.lineTo(elbX, rElbY + 3);
       ctx.stroke();
       ctx.strokeStyle = foreFill;
       ctx.lineWidth = upW;
       ctx.stroke();
 
-      // 4. FRONT (OVER) FOREARM: RIGHT elbow (low-right) -> crosses sharply UP-LEFT IN FRONT forming a crisp classic X!
-      const fStartX = elbX - 2;
-      const fStartY = rElbY - 1;
-      const fCtrlX = hw * 0.14;
-      const fCtrlY = cy + 18;
-      const fEndX = -hw * (isBuff ? 0.68 : 0.62);
+      // Matching crisp RIGHT short-sleeve cap drawn ON TOP of re-stroked bicep so BOTH shoulders stay 100% symmetrical!
+      if (hasSleeves && isShortSleeveMuscle) {
+        const tSl = 0.62;
+        drawSleeveCap(shX - 2, shY - 4, shX + (elbX - shX) * tSl + 1, shY + (rElbY - shY) * tSl, upW * 0.62);
+      }
+
+      // 5. TOP (OVER) ARM: rests squarely ON TOP OF the bottom forearm, sweeping gently up-left with shadow & gripping fingers!
+      const fEndX = -hw * (isBuff ? 0.54 : 0.48);
       const fEndY = cy - 4;
 
-      // Subtle soft drop shadow onto the under-forearm where they cross in the middle!
+      // Soft contact shadow directly on top of bottom forearm showing physical "arm on top of arm" overlap!
       ctx.save();
-      ctx.strokeStyle = 'rgba(14, 16, 20, 0.22)';
-      ctx.lineWidth = fW + strokeW * 0.95;
+      ctx.strokeStyle = 'rgba(12, 16, 24, 0.28)';
+      ctx.lineWidth = fW + strokeW * 0.42;
       ctx.beginPath();
-      ctx.moveTo(hw * 0.42, cy + 24);
-      ctx.quadraticCurveTo(0, cy + 16, -hw * 0.42, cy + 5);
+      ctx.moveTo(elbX - 8, rElbY + 7);
+      ctx.quadraticCurveTo(hw * 0.06, cy + 10, fEndX + 10, fEndY + 7);
       ctx.stroke();
       ctx.restore();
 
       ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = fW + strokeW * 1.42;
+      ctx.lineWidth = fW + strokeW * 1.3;
       ctx.beginPath();
-      ctx.moveTo(fStartX, fStartY);
-      ctx.quadraticCurveTo(fCtrlX, fCtrlY, fEndX, fEndY);
+      ctx.moveTo(elbX - 1, rElbY);
+      ctx.quadraticCurveTo(hw * 0.06, cy + 3, fEndX, fEndY);
       ctx.stroke();
 
       ctx.strokeStyle = foreFill;
       ctx.lineWidth = fW;
       ctx.stroke();
 
-      // Seamless elbow fill joining right bicep cleanly into right forearm
+      // Seamless elbow fill joining right bicep smoothly into top right forearm
       ctx.fillStyle = foreFill;
       ctx.beginPath();
-      ctx.arc(elbX - 1, rElbY - 2, fW * 0.5, 0, Math.PI * 2);
+      ctx.arc(elbX - 1, rElbY - 1, fW * 0.49, 0, Math.PI * 2);
       ctx.fill();
 
-      // Right hand wrapping OVER the front of the left bicep!
-      drawHandGrip(fEndX - 10, fEndY - 1, -0.25, isBuff ? 15 : 13, isBuff ? 11.5 : 10, -1);
+      // If non-bare jacket/hoodie (e.g. Seba red hoodie), give the under-forearm subtle shadow tint so both stacked sleeves pop cleanly!
+      if (!isShortSleeveMuscle) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(10, 12, 18, 0.18)';
+        ctx.lineWidth = fW * 0.86;
+        ctx.beginPath();
+        ctx.moveTo(-elbX + 4, lElbY + 1);
+        ctx.quadraticCurveTo(-hw * 0.08, cy + 23, bEndX - 4, bEndY);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Crisp short inner elbow fold tick on right arm separating upper bicep from crossing forearm
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = Math.max(2.4, strokeW * 0.22);
+      ctx.beginPath();
+      ctx.moveTo(elbX - upW * 0.46, rElbY - fW * 0.48);
+      ctx.lineTo(elbX - upW * 0.34, rElbY - fW * 0.04);
+      ctx.stroke();
+
+      // 6. HERO DETAIL: Right hand with 3 clear curved cartoon fingers wrapping snugly around the front of the LEFT bicep!
+      drawGrippingHand(fEndX - 9, fEndY - 1, -0.12, isBuff ? 1.22 : 1.12, -1);
 
       ctx.restore();
       return;
     }
 
-    // Cool composed folded arms for regular characters (true symmetrical X crossover + visible resting hands!)
-    const elbX = hw * 0.96;
-    const shX = hw * 0.72;
-    const fW = 19;
+    // Compact, super-readable stacked folded arms for regular characters (ODLOTek, Policjant, Szef, etc.)!
+    const shX = hw * 0.70;
+    const elbX = hw * 0.80;
+    const fW = 17.5;
     const shY = cy - 14;
-    const elbY = cy + 22;
+    const lElbY = cy + 19;
+    const rElbY = cy + 5;
 
-    // 1. Both outer upper arms descending to elbows
+    // 1. Both short snug outer upper arms descending along sides
     for (const side of [-1, 1] as const) {
+      const ey = side === -1 ? lElbY : rElbY;
       ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = fW + strokeW * 1.44;
+      ctx.lineWidth = fW + strokeW * 1.3;
       ctx.beginPath();
       ctx.moveTo(side * shX, shY);
-      ctx.lineTo(side * elbX, elbY);
+      ctx.lineTo(side * elbX, ey);
       ctx.stroke();
       ctx.strokeStyle = armFill;
       ctx.lineWidth = fW;
       ctx.stroke();
     }
 
-    // 2. Back (under) forearm: LEFT elbow -> slopes UP-RIGHT tucking under right arm
+    // 2. Bottom (under) forearm: LEFT elbow -> gently across lower chest, tucked under right elbow
     ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = fW + strokeW * 1.44;
+    ctx.lineWidth = fW + strokeW * 1.3;
     ctx.beginPath();
-    ctx.moveTo(-elbX + 2, elbY);
-    ctx.quadraticCurveTo(-hw * 0.1, cy + 12, hw * 0.50, cy - 4);
+    ctx.moveTo(-elbX + 1, lElbY);
+    ctx.quadraticCurveTo(-hw * 0.08, cy + 21, hw * 0.44, cy + 17);
     ctx.stroke();
     ctx.strokeStyle = armFill;
     ctx.lineWidth = fW;
     ctx.stroke();
-    drawHandGrip(hw * 0.56, cy - 4, 0.22, 9.5, 7.6, 1);
-
-    // Re-cover right elbow edge slightly so left hand looks tucked behind
-    ctx.strokeStyle = armFill;
-    ctx.lineWidth = fW;
-    ctx.beginPath();
-    ctx.moveTo(shX + (elbX - shX) * 0.6, shY + (elbY - shY) * 0.6);
-    ctx.lineTo(elbX, elbY);
+    // Subtle depth shade on lower folded sleeve
+    ctx.save();
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+    ctx.lineWidth = fW * 0.9;
     ctx.stroke();
+    ctx.restore();
 
-    // 3. Front (over) forearm: RIGHT elbow -> crosses UP-LEFT IN FRONT forming crisp X!
+    // Subtle tucked left hand beneath right elbow
+    drawGrippingHand(hw * 0.50, cy + 18, 0.14, 0.72, 1);
+
+    // Re-cover right outer arm cap so left hand tucks behind cleanly
     ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = fW + strokeW * 1.44;
+    ctx.lineWidth = fW + strokeW * 1.3;
     ctx.beginPath();
-    ctx.moveTo(elbX - 2, elbY);
-    ctx.quadraticCurveTo(hw * 0.1, cy + 14, -hw * 0.50, cy - 4);
+    ctx.moveTo(shX + (elbX - shX) * 0.45, shY + (rElbY - shY) * 0.45);
+    ctx.lineTo(elbX, rElbY + 2);
     ctx.stroke();
     ctx.strokeStyle = armFill;
     ctx.lineWidth = fW;
     ctx.stroke();
-    drawHandGrip(-hw * 0.58, cy - 4, -0.22, 10.5, 8.2, -1);
+
+    // 3. Top (over) forearm: RIGHT elbow -> rests ON TOP gently up-left + white scalloped gripping hand!
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = fW + strokeW * 1.32;
+    ctx.beginPath();
+    ctx.moveTo(elbX - 1, rElbY);
+    ctx.quadraticCurveTo(hw * 0.06, cy + 3, -hw * 0.46, cy - 3);
+    ctx.stroke();
+    ctx.strokeStyle = armFill;
+    ctx.lineWidth = fW;
+    ctx.stroke();
+    // Tiny top-edge sheen so even near-black hoodies clearly show the upper folded arm resting over the lower arm!
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
+    ctx.lineWidth = fW * 0.75;
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = armFill;
+    ctx.beginPath();
+    ctx.arc(elbX - 1, rElbY - 1, fW * 0.48, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Right hand with 3 cute rounded fingers gripping the left upper arm!
+    drawGrippingHand(-hw * 0.54, cy - 3, -0.12, 0.94, -1);
 
     ctx.restore();
     return;
@@ -2057,37 +2146,167 @@ function drawArms(
     drawStub(-hw * 0.82, ay - 6, -hw * 1.24 - pump * 0.2, ay - 64 + pump, -hw * 1.18, ay - 30, 11.5);
     drawStub(hw * 0.82, ay - 6, hw * 1.24 + pump * 0.2, ay - 64 - pump, hw * 1.18, ay - 30, 11.5);
   } else if (pose === 'facepalm') {
-    const rub = Math.sin(time * 4.2) * 3;
-    // Right arm in MATCHING outfit sleeve curving neatly up around the cheek to the FOREHEAD (leaves eyes, nose & mouth readable!)
-    const palmX = hw * 0.14 + rub;
-    const palmY = char.bodyShape === 'buff' ? -H * 0.88 : -H * 0.79;
-    ctx.fillStyle = armFill;
-    ctx.beginPath();
-    ctx.moveTo(hw * 0.90, ay + 14);
-    ctx.quadraticCurveTo(hw * 1.06, ay - 46, palmX + 18, palmY + 6);
-    ctx.lineTo(palmX + 4, palmY + 15);
-    ctx.quadraticCurveTo(hw * 0.76, ay - 30, hw * 0.68, ay + 18);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    // Rounded cartoon white palm gently resting across the forehead!
-    ctx.fillStyle = char.bodyColor;
-    ctx.beginPath();
-    ctx.ellipse(palmX, palmY, 21, 12.5, -0.18, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    // Two tiny subtle finger creases on the palm
-    ctx.save();
-    ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = Math.max(2, strokeW * 0.34);
-    ctx.beginPath();
-    ctx.moveTo(palmX - 9, palmY - 7);
-    ctx.lineTo(palmX - 6, palmY + 2);
-    ctx.moveTo(palmX, palmY - 8);
-    ctx.lineTo(palmX + 2, palmY + 1);
-    ctx.stroke();
-    ctx.restore();
-    ctx.fillStyle = armFill;
+    // 1. LEFT ARM (drawn behind torso when onlySide==='left', clearly visible slumped/tired resting arm — NEVER missing!)
+    if (onlySide !== 'right') {
+      const sighDrop = Math.sin(time * 2.1) * 1.8;
+      if (isJacked) {
+        // Snug muscular resting arm near hip/side so BOTH arms stay 100% visible even in peek-left shots (e.g. su19)!
+        drawStub(
+          -hw * 0.74,
+          ay + 5,
+          -hw * 0.98,
+          ay + 48 + sighDrop,
+          -hw * 1.12,
+          ay + 20 + sighDrop * 0.4,
+          isBuff ? 15 : 13.5
+        );
+      } else {
+        drawStub(
+          -hw * 0.80,
+          ay + 8,
+          -hw * 1.02,
+          ay + 38 + sighDrop,
+          -hw * 1.08,
+          ay + 18 + sighDrop * 0.4
+        );
+      }
+    }
+
+    // 2. RIGHT FACEPALM ARM (drawn in front of torso & face when onlySide==='right'):
+    //    Bent elbow tucked cleanly near right chest + real matching sleeve + expressive open 4-finger palm slapping forehead & eye!
+    if (onlySide !== 'left') {
+      const rub = Math.sin(time * 3.0) * 2.1;
+      const sighY = Math.sin(time * 2.1) * 1.3;
+      const faceW = isBuff ? W * 0.48 : isAthletic ? W * 0.62 : W * 0.84;
+      const fx = faceW * 0.05;
+      const fy = isBuff ? -H * 0.80 : isAthletic ? -H * 0.74 : -H * 0.68;
+
+      // Palm rests RIGHT across the forehead & right eye/brow ridge (leaves far eye peek, nose & mouth hilariously readable!)
+      const palmX = fx + faceW * 0.08 + rub;
+      const palmY = fy - (isBuff ? 6 : isAthletic ? 7 : 8) + sighY;
+      const wristX = palmX + (isJacked ? 8 : 7.5);
+      const wristY = palmY + (isJacked ? 14 : 13);
+
+      const shX = hw * (isBuff ? 0.78 : isAthletic ? 0.72 : 0.78);
+      const shY = ay + 4;
+      // Compact forward-tucked elbow (stays neatly inside character bounds so neighbor characters never hide it!)
+      const elbX = hw * (isBuff ? 0.90 : isAthletic ? 0.85 : 0.88);
+      const elbY = ay + 12 + sighY * 0.4;
+      const armW = isBuff ? 24 : isAthletic ? 21 : 18.5;
+      const upperFill = isShortSleeveMuscle ? char.bodyColor : armFill;
+
+      // Subtle soft drop shadow cast by raised arm onto torso/cheek
+      ctx.save();
+      ctx.strokeStyle = 'rgba(12, 16, 24, 0.19)';
+      ctx.lineWidth = armW + strokeW * 0.55;
+      ctx.beginPath();
+      ctx.moveTo(shX - 2, shY + 4);
+      ctx.quadraticCurveTo(elbX - 2, elbY + 5, wristX - 2, wristY + 3);
+      ctx.stroke();
+      ctx.restore();
+
+      // Continuous clean double-stroked bent arm (shoulder -> bent elbow -> curved smoothly up into wrist under palm!)
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = armW + strokeW * 1.3;
+      ctx.beginPath();
+      ctx.moveTo(shX, shY);
+      ctx.lineTo(elbX, elbY);
+      ctx.quadraticCurveTo(elbX + hw * 0.03, (elbY + wristY) * 0.54, wristX, wristY);
+      ctx.stroke();
+
+      ctx.strokeStyle = upperFill;
+      ctx.lineWidth = armW;
+      ctx.stroke();
+
+      // Fitted angled short-sleeve cuff for muscular t-shirt characters (drawn cleanly on shoulder over elbow root!)
+      if (isShortSleeveMuscle && hasSleeves) {
+        const slEx = shX + (elbX - shX) * 0.86;
+        const slEy = shY + (elbY - shY) * 0.86;
+        const ang = Math.atan2(slEy - shY, slEx - shX);
+        const dx = Math.cos(ang);
+        const dy = Math.sin(ang);
+        const px = -dy;
+        const py = dx;
+        const halfW = armW * 0.65;
+        ctx.fillStyle = char.outfitColor;
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = strokeW * 0.62;
+        ctx.beginPath();
+        ctx.moveTo(shX - px * halfW - dx * 5, shY - py * halfW - dy * 5);
+        ctx.lineTo(slEx - px * (halfW * 1.06), slEy - py * (halfW * 1.06));
+        ctx.quadraticCurveTo(slEx + dx * 4, slEy + dy * 4, slEx + px * (halfW * 1.06), slEy + py * (halfW * 1.06));
+        ctx.lineTo(shX + px * halfW - dx * 5, shY + py * halfW - dy * 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Crisp accent hem stripe
+        const hx = slEx - dx * 5;
+        const hy = slEy - dy * 5;
+        ctx.strokeStyle = char.outfitAccent;
+        ctx.lineWidth = Math.max(2.2, strokeW * 0.2);
+        ctx.beginPath();
+        ctx.moveTo(hx - px * (halfW * 0.84), hy - py * (halfW * 0.84));
+        ctx.quadraticCurveTo(hx + dx * 2.5, hy + dy * 2.5, hx + px * (halfW * 0.84), hy + py * (halfW * 0.84));
+        ctx.stroke();
+      }
+
+      // Expressive CLASSIC OPEN PALM with 4 scalloped splayed fingers + side thumb pressing against forehead/eye!
+      const handSc = isBuff ? 1.10 : isAthletic ? 1.14 : 1.20;
+      ctx.translate(palmX, palmY);
+      ctx.rotate(-0.34);
+      ctx.scale(handSc, handSc);
+
+      // Soft contact shadow under hand against the face so it reads physically slapped onto brow!
+      ctx.fillStyle = 'rgba(14, 16, 22, 0.2)';
+      ctx.beginPath();
+      ctx.ellipse(-2, 3, 19.5, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Open hand + 4 rounded upward-curving fingers + right temple thumb
+      ctx.fillStyle = char.bodyColor;
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = (strokeW * 0.55) / handSc;
+      ctx.beginPath();
+      // Start lower-left wrist heel
+      ctx.moveTo(-10, 17);
+      // Left outer edge curving up to pinky/index finger
+      ctx.quadraticCurveTo(-17.5, 6, -16.5, -10);
+      // Finger 1 (far left)
+      ctx.bezierCurveTo(-16.5, -19.5, -9.2, -20.0, -8.5, -10.8);
+      // Finger 2 (tall middle-left)
+      ctx.bezierCurveTo(-8.2, -22.2, -0.4, -22.5, 0.0, -11.5);
+      // Finger 3 (tall middle-right)
+      ctx.bezierCurveTo(0.4, -22.2, 8.2, -21.8, 8.2, -10.8);
+      // Finger 4 (outer right)
+      ctx.bezierCurveTo(8.8, -19.2, 15.8, -18.5, 15.2, -7.5);
+      // Dip into tucked thumb on right brow side
+      ctx.lineTo(15.2, -1.5);
+      ctx.bezierCurveTo(22.2, -3.5, 23.4, 5.2, 16.0, 9.5);
+      // Smooth curve down to right wrist heel
+      ctx.quadraticCurveTo(13.5, 16.5, 7.5, 18.5);
+      ctx.quadraticCurveTo(-1.5, 21.0, -10, 17);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Clean thin finger creases between the 4 pressed fingers + subtle thumb crease
+      ctx.lineWidth = Math.max(1.8, (strokeW * 0.2) / handSc);
+      ctx.beginPath();
+      ctx.moveTo(-8.5, -10.8);
+      ctx.lineTo(-7.2, -1.5);
+      ctx.moveTo(0.0, -11.5);
+      ctx.lineTo(0.2, -1.0);
+      ctx.moveTo(8.2, -10.8);
+      ctx.lineTo(7.4, -1.5);
+      ctx.moveTo(15.2, -1.5);
+      ctx.quadraticCurveTo(11.5, 2.5, 10.5, 7.2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
   } else if (pose === 'hold') {
     drawStub(-hw * 0.86, ay + 8, -hw * 1.08, ay + 34, -hw * 1.08, ay + 12);
     drawStub(hw * 0.82, ay + 4, hw * 1.38 + jab * 0.3, ay - 10 + talkWiggle * 0.55, hw * 1.15, ay + 8);
@@ -2223,7 +2442,7 @@ export function drawCharacter(
   const isFacepalmPose = !handTargetOverride && armPose === 'facepalm';
 
   // 0. Back/outward arms drawn behind body contour so shoulders join cleanly with zero black stub dots!
-  if (!hideArms && !isFrontTorsoPose && !isFacepalmPose) {
+  if (!hideArms && !isFrontTorsoPose) {
     drawArms(
       ctx,
       renderChar,
@@ -2236,7 +2455,7 @@ export function drawCharacter(
       isSpeaking,
       mouthOpen,
       handTargetOverride,
-      hasFrontHandOverride ? 'left' : undefined
+      hasFrontHandOverride || isFacepalmPose ? 'left' : undefined
     );
   }
 
@@ -2280,9 +2499,9 @@ export function drawCharacter(
   // 6. Iconic clean face + slanted ')' nose + real-time lip-sync
   drawFace(ctx, char, baseW, baseH, emotion, mouthOpen, blink, strokeW, strokeColor, tPh, puffCheeks);
 
-  // 7. Facepalm or keyframed front eating/dipping arm drawn in front of torso/face!
+  // 7. Facepalm (right arm only — left resting arm already drawn cleanly behind torso in step 0!) or keyframed front eating/dipping arm!
   if (!hideArms && isFacepalmPose) {
-    drawArms(ctx, renderChar, baseW, baseH, armPose, strokeW, strokeColor, tPh, isSpeaking, mouthOpen);
+    drawArms(ctx, renderChar, baseW, baseH, armPose, strokeW, strokeColor, tPh, isSpeaking, mouthOpen, undefined, 'right');
   } else if (!hideArms && hasFrontHandOverride && handTargetOverride) {
     drawArms(
       ctx,
