@@ -1,4 +1,4 @@
-import { sendJson, verifySession } from '../_lib/auth.js';
+import { sendJson, verifySessionAsync } from '../_lib/auth.js';
 import { getSupabaseConfig, isSupabaseConfigured } from '../_lib/supabase.js';
 
 const BUCKET = 'odlotek-audio';
@@ -24,7 +24,7 @@ async function readRawBody(req, maxBytes) {
 export default async function handler(req, res) {
   const noIndex = { 'X-Robots-Tag': 'noindex, nofollow, noarchive' };
 
-  if (!verifySession(req)) {
+  if (!(await verifySessionAsync(req))) {
     return sendJson(res, 401, { error: 'Brak autoryzacji.' }, noIndex);
   }
   if (!isSupabaseConfigured()) {

@@ -1,4 +1,4 @@
-import { verifySession } from '../_lib/auth.js';
+import { verifySessionAsync } from '../_lib/auth.js';
 import {
   createOAuthState,
   createPkcePair,
@@ -44,7 +44,7 @@ export default async function handler(req, res) {
   }
 
   // Require active owner session cookie for BOTH start and callback (SameSite=Lax allows top-level OAuth redirects!)
-  if (!verifySession(req)) {
+  if (!(await verifySessionAsync(req))) {
     return redirect(res, '/panel?oauth_error=unauthorized');
   }
 

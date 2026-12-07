@@ -1,4 +1,4 @@
-import { readJsonBody, sendJson, verifySession } from '../_lib/auth.js';
+import { readJsonBody, sendJson, verifySessionAsync } from '../_lib/auth.js';
 import { isSupabaseConfigured, supabaseRest } from '../_lib/supabase.js';
 
 const WORKSPACE_ID = 'main';
@@ -61,7 +61,7 @@ function buildWorkspaceSummary(characters, episodes, activeEpisodeId, noteLabel)
 export default async function handler(req, res) {
   const noIndex = { 'X-Robots-Tag': 'noindex, nofollow, noarchive' };
 
-  if (!verifySession(req)) {
+  if (!(await verifySessionAsync(req))) {
     return sendJson(res, 401, { error: 'Brak autoryzacji. Zaloguj się do studia.' }, noIndex);
   }
 

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { readJsonBody, sendJson, verifySession } from '../_lib/auth.js';
+import { readJsonBody, sendJson, verifySessionAsync } from '../_lib/auth.js';
 import { isSupabaseConfigured, parseTotalFromRange, supabaseRest } from '../_lib/supabase.js';
 import {
   getOAuthCallbackUrl,
@@ -181,7 +181,7 @@ async function buildPanelPayload(req) {
 }
 
 export default async function handler(req, res) {
-  if (!verifySession(req)) {
+  if (!(await verifySessionAsync(req))) {
     return sendJson(res, 401, { error: 'Brak autoryzacji. Zaloguj się ponownie.' });
   }
   if (!isSupabaseConfigured()) {

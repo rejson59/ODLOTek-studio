@@ -2513,21 +2513,14 @@ export function drawCharacter(
   ctx.fillStyle = effectiveBodyColor;
   ctx.fill();
 
-  // 2. Clipped flat outfit + ultra-subtle 2.5D edge rim shading inside body contour!
-  ctx.save();
-  traceBodyPath(ctx, renderChar, baseW, baseH, boilSeed, boilAmp, hideFeet);
-  ctx.clip();
+  // 2. Clipped flat outfit inside body contour (clean uniform face/head fill, no grey side shading!)
   if (renderChar.outfit !== 'none') {
+    ctx.save();
+    traceBodyPath(ctx, renderChar, baseW, baseH, boilSeed, boilAmp, hideFeet);
+    ctx.clip();
     drawOutfit(ctx, renderChar, baseW, baseH, strokeW, strokeColor);
+    ctx.restore();
   }
-  // Soft right-side cartoon volume shadow (preserves flat Paint aesthetic while adding crisp depth!)
-  if (!overrideStrokeColor) {
-    ctx.fillStyle = 'rgba(14, 18, 28, 0.065)';
-    ctx.beginPath();
-    ctx.ellipse(baseW * 0.36, -baseH * 0.45, baseW * 0.28, baseH * 0.62, 0.06, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
 
   // 3. Fat crisp rounded outer marker outline!
   traceBodyPath(ctx, renderChar, baseW, baseH, boilSeed, boilAmp, hideFeet);

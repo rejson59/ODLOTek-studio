@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, Clapperboard, ExternalLink, FileText, Image as ImageIcon, Inbox, LogOut, Palette, RotateCcw, Users } from 'lucide-react';
+import { BarChart3, Clapperboard, ExternalLink, FileText, Image as ImageIcon, Inbox, KeyRound, LogOut, Palette, RotateCcw, Users } from 'lucide-react';
 import {
   DEFAULT_BRANDING,
   DEFAULT_CHARACTERS,
@@ -22,6 +22,7 @@ import { EpisodesTab } from './components/EpisodesTab';
 import { StoriesInboxTab } from './components/StoriesInboxTab';
 import { CloudSyncMenu, type CloudSyncState } from './components/CloudSyncMenu';
 import { TikTokRenameReminder } from './components/TikTokRenameReminder';
+import { ChangePasswordModal } from './components/ChangePasswordModal';
 import {
   collectReferencedAudioIds,
   deleteAudioFromCloud,
@@ -549,6 +550,7 @@ interface AppProps {
 export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
   const [initial] = useState(loadMergedInitialState);
   const [tab, setTab] = useState<StudioTabId>('studio');
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [newStoriesCount, setNewStoriesCount] = useState<number>(0);
   const [characters, setCharacters] = useState<CharacterConfig[]>(initial.characters);
   const [episodes, setEpisodes] = useState<Episode[]>(initial.episodes);
@@ -1083,6 +1085,16 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           >
             <RotateCcw className="h-3.5 w-3.5" />
           </button>
+          {!localDev && (
+            <button
+              onClick={() => setPasswordModalOpen(true)}
+              className="rounded-lg border border-[#2a3040] p-1.5 text-slate-400 hover:border-[#ffe600]/60 hover:bg-[#ffe600]/12 hover:text-[#ffe600] active:scale-95 transition cursor-pointer"
+              title="Zmień hasło do /studio i /panel"
+              aria-label="Zmień hasło"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+            </button>
+          )}
           {onLogout && !localDev && (
             <button
               onClick={() => onLogout()}
@@ -1205,6 +1217,14 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           })}
         </div>
       </nav>
+      <ChangePasswordModal
+        open={passwordModalOpen}
+        onClose={() => setPasswordModalOpen(false)}
+        onUnauthorized={() => {
+          setPasswordModalOpen(false);
+          onLogout?.();
+        }}
+      />
     </div>
   );
 };

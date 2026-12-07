@@ -34,6 +34,7 @@ import { DEFAULT_BRANDING } from '../data/presets';
 import { getSocials } from '../data/socials';
 import type { BrandingConfig } from '../types/studio';
 import { TikTokRenameReminder } from './TikTokRenameReminder';
+import { ChangePasswordModal } from './ChangePasswordModal';
 
 type PlatformId = 'youtube' | 'tiktok' | 'instagram';
 
@@ -350,6 +351,7 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
   // Milestones
   const [goals, setGoals] = useState<PanelGoals>(loadGoals);
   const [editingGoals, setEditingGoals] = useState(false);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
 
   useEffect(() => {
     document.title = 'ODLOTek — Panel analityczny';
@@ -783,6 +785,18 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
               <ExternalLink className="h-3 w-3" />
               Strona
             </a>
+            {!localDev && (
+              <button
+                type="button"
+                onClick={() => setPasswordModalOpen(true)}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#2a3040] px-2 py-1.5 text-[11px] font-bold text-slate-300 hover:border-[#ffe600]/60 hover:bg-[#ffe600]/12 hover:text-[#ffe600] transition cursor-pointer"
+                title="Zmień hasło do /studio i /panel"
+                aria-label="Zmień hasło"
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">Hasło</span>
+              </button>
+            )}
             {onLogout && !localDev && (
               <button
                 type="button"
@@ -2164,6 +2178,14 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
           </div>
         </div>
       )}
+      <ChangePasswordModal
+        open={passwordModalOpen}
+        onClose={() => setPasswordModalOpen(false)}
+        onUnauthorized={() => {
+          setPasswordModalOpen(false);
+          onLogout?.();
+        }}
+      />
     </div>
   );
 };

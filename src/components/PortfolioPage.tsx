@@ -37,63 +37,54 @@ const HERO_MOODS: Array<{ emotion: Emotion; armPose: ArmPose; quote: string; bg:
   {
     emotion: 'ironic',
     armPose: 'wave',
-    quote: 'Siema! Masz jakiś przypał z życia? Wyślij, zrobię z tego odcinek.',
+    quote: 'Siema załoga. Masz jakiś przypał z życia? Wyślij niżej, może zrobię z tego film.',
     bg: '#ffe600',
     label: 'Ironia',
   },
   {
     emotion: 'laugh',
     armPose: 'both-up',
-    quote: 'Tego się nawet nie dało wymyślić... a jednak się wydarzyło XD',
+    quote: 'Pół stołu było w ryżu jak parsknąłem śmiechem XD',
     bg: '#00d8ff',
-    label: 'Beka (XD)',
+    label: 'Beka',
   },
   {
     emotion: 'deadpan',
     armPose: 'shrug',
-    quote: 'Tego się nawet nie smaży. 40 minut czekania na surową rybę.',
+    quote: 'Tego się nawet nie smaży. Co oni, dopiero tę rybę łowią w Wiśle?',
     bg: '#ff9f1c',
     label: 'Deadpan',
   },
   {
     emotion: 'serious',
     armPose: 'point',
-    quote: 'To nie jest żadne laboratorium smaków. To czysta polska codzienność.',
-    bg: '#fffef2',
+    quote: 'Mój żołądek to nie jest żadne laboratorium smaków.',
+    bg: '#e7dec6',
     label: 'Poważny',
   },
   {
     emotion: 'chad',
     armPose: 'crossed',
-    quote: 'Czosnkowy. Zawsze czosnkowy. Bez dyskusji.',
+    quote: 'Kebab. Zawsze kebab.',
     bg: '#22c55e',
     label: 'Pewniak',
   },
   {
     emotion: 'suspicious',
     armPose: 'rest',
-    quote: 'Kabanos patrzy na mnie. Ja patrzę na kabanosa.',
+    quote: 'Dobra, lecę zanim zapadnę się pod ziemię.',
     bg: '#38bdf8',
     label: 'Podejrzliwy',
   },
 ];
 
-const CREW_EMOTIONS: Array<{ id: Emotion; label: string }> = [
-  { id: 'chill', label: 'Luzik' },
-  { id: 'deadpan', label: 'Deadpan' },
-  { id: 'ironic', label: 'Ironia' },
-  { id: 'laugh', label: 'Beka XD' },
-  { id: 'serious', label: 'Poważny' },
-  { id: 'suspicious', label: 'Podejrzliwy' },
-];
-
 const STORY_CATEGORIES: Array<{ id: string; label: string; emoji: string }> = [
-  { id: 'codziennosc', label: 'Codzienność', emoji: '🚌' },
-  { id: 'sklep', label: 'Sklep / kolejka', emoji: '🛒' },
+  { id: 'codziennosc', label: 'Zwykły dzień', emoji: '🚌' },
+  { id: 'sklep', label: 'Sklep / miasto', emoji: '🛒' },
   { id: 'znajomi', label: 'Ze znajomymi', emoji: '🍕' },
   { id: 'szkola_praca', label: 'Szkoła / praca', emoji: '💼' },
-  { id: 'przypal', label: 'Totalny przypał', emoji: '💀' },
-  { id: 'inne', label: 'Inne / absurd', emoji: '🌀' },
+  { id: 'przypal', label: 'Przypał', emoji: '💀' },
+  { id: 'inne', label: 'Inne', emoji: '🌀' },
 ];
 
 /** Live-animated ODLOTek canvas mascot inside the Hero comic panel */
@@ -120,7 +111,7 @@ function HeroMascotCanvas({ emotion, armPose, bg }: { emotion: Emotion; armPose:
         const h = canvas.height;
         ctx.clearRect(0, 0, w, h);
 
-        // Flat narrator card background + subtle halftone comic corners
+        // Flat narrator card background + subtle halftone comic dots
         ctx.fillStyle = bg;
         ctx.fillRect(0, 0, w, h);
 
@@ -133,10 +124,10 @@ function HeroMascotCanvas({ emotion, armPose, bg }: { emotion: Emotion; armPose:
           }
         }
 
-        // Cute subtle comic speed burst rays behind mascot
+        // Subtle comic speed burst rays behind mascot
         ctx.save();
         ctx.translate(w * 0.5, h * 0.58);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
         for (let i = 0; i < 12; i++) {
           const a = (i / 12) * Math.PI * 2 + t * 0.12;
           ctx.beginPath();
@@ -202,7 +193,7 @@ function HeroMascotCanvas({ emotion, armPose, bg }: { emotion: Emotion; armPose:
   );
 }
 
-/** One-shot authentic still frame pulled straight from the ODLOTek scene engine (cached, zero CPU loop!) */
+/** One-shot still frame rendered directly by the ODLOTek scene engine */
 function EpisodeStill({ episode, sceneId }: { episode: Episode; sceneId: string }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const scene = useMemo(
@@ -261,7 +252,6 @@ function EpisodeStill({ episode, sceneId }: { episode: Episode; sceneId: string 
 
 export const PortfolioPage: React.FC = () => {
   const [moodIdx, setMoodIdx] = useState(0);
-  const [crewEmotion, setCrewEmotion] = useState<Emotion>('ironic');
   const [totalStories, setTotalStories] = useState<number | null>(null);
   const [socials, setSocials] = useState(DEFAULT_SOCIALS);
 
@@ -281,7 +271,7 @@ export const PortfolioPage: React.FC = () => {
   const activeMood = HERO_MOODS[moodIdx];
 
   useEffect(() => {
-    document.title = 'ODLOTek — Animowane historie i pasty 2D';
+    document.title = 'ODLOTek | Animowane historie i pasty';
     let cancelled = false;
     fetch('/api/stories')
       .then((r) => (r.ok ? r.json() : null))
@@ -315,15 +305,15 @@ export const PortfolioPage: React.FC = () => {
         sceneId: 'su23',
         badge: 'ODCINEK #1 • 16:9',
         badgeBg: 'bg-[#ffe600] text-[#0e1014]',
-        tagline: 'Dwie koleżanki, jeden za słony sos sojowy i ziomek, który na koniec musiał coś palnąć.',
-        duration: '~2:30 min',
+        tagline: 'Dwie laseczki, sos sojowy jak magi x10 i ziomek, który na sam koniec musiał coś palnąć.',
+        duration: '~3:20 min',
       },
       epZabka && {
         episode: epZabka,
         sceneId: 'z16',
-        badge: 'PILOT • 16:9',
+        badge: 'POMYSŁ • 16:9',
         badgeBg: 'bg-[#22c55e] text-[#0e1014]',
-        tagline: '22:58, kolejka z kuponami, ostatni kabanos na rolkach i nocna solidarność na ławce.',
+        tagline: '22:58, kolejka z kuponami w apce i walka o ostatniego kabanosa na rolkach.',
         duration: '~1:10 min',
       },
       epMic && {
@@ -331,7 +321,7 @@ export const PortfolioPage: React.FC = () => {
         sceneId: 'm7',
         badge: 'SHORTS • 9:16',
         badgeBg: 'bg-[#00d8ff] text-[#0e1014]',
-        tagline: 'Test nowego mikrofonu o 23:14 w bloku, który zakończył się wizytą policji pod drzwiami.',
+        tagline: 'Test nowego mikrofonu po 23 w bloku. Sąsiedzi średnio docenili.',
         duration: '~0:45 min',
       },
     ].filter(Boolean) as Array<{
@@ -349,19 +339,19 @@ export const PortfolioPage: React.FC = () => {
     setSubmitError(null);
 
     if (title.trim().length < 3) {
-      setSubmitError('Wpisz krótki tytuł historii (min. 3 znaki).');
+      setSubmitError('Daj jakiś krótki tytuł (min. 3 znaki).');
       return;
     }
     if (!isAnonymous && authorName.trim().length < 2) {
-      setSubmitError('Podaj podpis (min. 2 znaki) albo przełącz na „Anonimowo”.');
+      setSubmitError('Wpisz swój nick albo przełącz na „Anonimowo”.');
       return;
     }
     if (content.trim().length < 30) {
-      setSubmitError('Napisz trochę więcej — minimum 30 znaków, żebym miał co zanimować!');
+      setSubmitError('Trochę za krótko, napisz chociaż 30 znaków żebym miał co nagrać.');
       return;
     }
     if (!consentYoutube) {
-      setSubmitError('Zaznacz zgodę na wykorzystanie historii w odcinku na kanale ODLOTek.');
+      setSubmitError('Zaznacz jeszcze zgodę żebym mógł to wrzucić na kanał.');
       return;
     }
 
@@ -383,7 +373,7 @@ export const PortfolioPage: React.FC = () => {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setSubmitError(data?.error || 'Coś poszło nie tak podczas wysyłania. Spróbuj ponownie.');
+        setSubmitError(data?.error || 'Coś nie poszło przy wysyłaniu, spróbuj jeszcze raz.');
         return;
       }
       setSubmittedOk(true);
@@ -393,7 +383,7 @@ export const PortfolioPage: React.FC = () => {
       setAuthorName('');
       setConsentYoutube(false);
     } catch {
-      setSubmitError('Brak połączenia z serwerem. Sprawdź internet i spróbuj jeszcze raz.');
+      setSubmitError('Nie da się połączyć z serwerem. Sprawdź neta i kliknij jeszcze raz.');
     } finally {
       setSubmitting(false);
     }
@@ -403,7 +393,7 @@ export const PortfolioPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#121417] text-[#f4f5f7] bg-odlot-dots overflow-x-hidden">
-      {/* Subtle sticky comic navbar — strictly public, ZERO links to /studio */}
+      {/* Strictly public navbar — ZERO links to /studio or /panel */}
       <header className="sticky top-0 z-40 border-b-[3px] border-[#0e1014] bg-[#121417]/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
           <a href="#top" className="flex items-center gap-2.5 group focus:outline-none">
@@ -419,19 +409,13 @@ export const PortfolioPage: React.FC = () => {
               href="#o-kanale"
               className="rounded-xl px-3 py-1.5 hover:bg-[#1e232e] hover:text-[#ffe600] transition"
             >
-              O kanale
-            </a>
-            <a
-              href="#ekipa"
-              className="rounded-xl px-3 py-1.5 hover:bg-[#1e232e] hover:text-[#00d8ff] transition"
-            >
-              Ekipa
+              O co tu chodzi
             </a>
             <a
               href="#zapowiedzi"
               className="rounded-xl px-3 py-1.5 hover:bg-[#1e232e] hover:text-[#ffe600] transition"
             >
-              Zapowiedzi
+              Co wleci
             </a>
           </nav>
 
@@ -479,7 +463,6 @@ export const PortfolioPage: React.FC = () => {
 
       {/* ================= HERO ================= */}
       <section id="top" className="relative mx-auto max-w-6xl px-4 pt-10 pb-14 sm:px-6 sm:pt-14 sm:pb-20">
-        {/* Soft comic ambient glow blobs */}
         <div className="pointer-events-none absolute -top-8 left-1/4 h-64 w-64 rounded-full bg-[#ffe600]/10 blur-3xl" />
         <div className="pointer-events-none absolute top-24 right-10 h-64 w-64 rounded-full bg-[#00d8ff]/10 blur-3xl" />
 
@@ -489,12 +472,12 @@ export const PortfolioPage: React.FC = () => {
             <div className="inline-flex flex-wrap items-center gap-2">
               <span className="comic-card-sm inline-flex items-center gap-1.5 rounded-full bg-[#ff3d1f] px-3.5 py-1 text-xs font-black uppercase tracking-wide text-white -rotate-1">
                 <span className="h-2 w-2 rounded-full bg-[#ffe600] animate-rec" />
-                Kanały już działają • Premiera wkrótce
+                Dopiero startuję • Pierwszy film niedługo
               </span>
               {totalStories !== null && totalStories > 0 && (
                 <span className="comic-card-sm inline-flex items-center gap-1.5 rounded-full bg-[#00d8ff] px-3 py-1 text-xs font-black text-[#0e1014]">
                   <Mail className="h-3.5 w-3.5" />
-                  {totalStories} {totalStories === 1 ? 'historia' : totalStories < 5 ? 'historie' : 'historii'} od widzów
+                  {totalStories} {totalStories === 1 ? 'historia' : totalStories < 5 ? 'historie' : 'historii'} w skrzynce
                 </span>
               )}
             </div>
@@ -508,21 +491,21 @@ export const PortfolioPage: React.FC = () => {
             </div>
 
             <h1
-              className="text-3xl sm:text-5xl lg:text-[52px] font-black leading-[1.06] tracking-tight text-white"
+              className="text-3xl sm:text-5xl lg:text-[52px] font-black leading-[1.07] tracking-tight text-white"
               style={{ fontFamily: 'var(--font-display)' }}
             >
-              Prawdziwe przypały i pasty,{' '}
+              Przypały z życia i pasty,{' '}
               <span className="inline-block rounded-xl bg-[#ffe600] px-2.5 py-0.5 text-[#0e1014] border-[3px] border-[#0e1014] -rotate-1">
-                animowane w 2D
+                w prostych animacjach
               </span>{' '}
-              bez zbędnego nadęcia.
+              bez spinania się.
             </h1>
 
             <p className="max-w-xl text-base sm:text-lg leading-relaxed text-slate-300">
-              Siema, tu <strong className="text-[#ffe600]">ODLOTek</strong>! Robię krótkie i dłuższe
-              animowane historie w prostym, memicznym stylu Paint — o niezręcznych wyjściach na sushi,
-              kolejkach w Żabce o 22:58 i absurdach polskiej codzienności. Masz własną historię?
-              Podeślij ją poniżej — anonimowo albo z podpisem!
+              Siema załoga, tu <strong className="text-[#ffe600]">ODLOTek</strong>. Robię krótkie i
+              trochę dłuższe animacje 2D o dziwnych akcjach z życia, jakichś krzywych wyjściach na
+              miasto i zmyślonych pastach. Jak przydarzyło Ci się coś głupiego albo masz fajną
+              historię w głowie, to podeślij ją niżej. Można anonimowo albo normalnie z nickiem.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -531,7 +514,7 @@ export const PortfolioPage: React.FC = () => {
                 className="comic-btn inline-flex items-center gap-2 rounded-2xl bg-[#ffe600] px-6 py-3.5 text-base font-black text-[#0e1014]"
               >
                 <PenLine className="h-5 w-5" />
-                Wyślij swoją historię
+                Podeślij historię
               </a>
               <a
                 href={socials.youtube.url}
@@ -540,7 +523,7 @@ export const PortfolioPage: React.FC = () => {
                 className="comic-btn inline-flex items-center gap-2 rounded-2xl bg-[#1f2430] px-5 py-3.5 text-sm sm:text-base font-extrabold text-white hover:bg-[#272d3d]"
               >
                 <Youtube className="h-5 w-5 text-[#ff3d1f]" />
-                Subskrybuj {socials.youtube.handle}
+                YouTube {socials.youtube.handle}
                 <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
               </a>
             </div>
@@ -570,36 +553,36 @@ export const PortfolioPage: React.FC = () => {
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs font-bold text-slate-400">
               <span className="inline-flex items-center gap-1.5">
                 <Film className="h-4 w-4 text-[#ffe600]" />
-                Odcinki 16:9 + Shortsy 9:16
+                Odcinki na YT + Shortsy i TikToki
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Mic className="h-4 w-4 text-[#00d8ff]" />
-                100% własny głos i montaż
+                Sam nagrywam i składam
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Laugh className="h-4 w-4 text-[#ff3d1f]" />
-                Gruba kreska, suchy humor
+                Proste ludziki, luźne gadanie
               </span>
             </div>
           </div>
 
-          {/* Right column: interactive live comic frame with ODLOTek! */}
+          {/* Right column: interactive live comic frame with ODLOTek */}
           <div className="lg:col-span-5">
             <div className="relative mx-auto max-w-md">
-              {/* Hand-drawn speech bubble */}
+              {/* Speech bubble */}
               <div
-                className="comic-card-sm relative mb-3 rounded-2xl bg-[#fffef5] px-4 py-3 text-sm sm:text-[15px] font-bold text-[#0e1014] leading-snug"
+                className="comic-card-sm relative mb-3 rounded-2xl bg-[#efe9d8] px-4 py-3 text-sm sm:text-[15px] font-bold text-[#0e1014] leading-snug"
                 style={{ fontFamily: 'var(--font-comic)' }}
               >
                 „{activeMood.quote}”
-                <div className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 h-4 w-4 rotate-45 bg-[#fffef5] border-r-[2.5px] border-b-[2.5px] border-[#0e1014]" />
+                <div className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 h-4 w-4 rotate-45 bg-[#efe9d8] border-r-[2.5px] border-b-[2.5px] border-[#0e1014]" />
               </div>
 
               {/* Clickable animated mascot frame */}
               <button
                 type="button"
                 onClick={() => setMoodIdx((i) => (i + 1) % HERO_MOODS.length)}
-                title="Kliknij, żeby zmienić minę ODLOTka!"
+                title="Kliknij żeby zmienić minę"
                 className="group relative w-full overflow-hidden rounded-3xl comic-card bg-[#ffe600] cursor-pointer focus:outline-none focus:ring-4 focus:ring-[#00d8ff]/50"
               >
                 <div className="aspect-[440/380] w-full">
@@ -615,11 +598,11 @@ export const PortfolioPage: React.FC = () => {
                       Mina: {activeMood.label}
                     </p>
                     <p className="text-[11px] font-semibold text-slate-300">
-                      Kliknij ludzika, żeby zmienić reakcję!
+                      Kliknij na ludzika, to zmieni minę
                     </p>
                   </div>
                   <span className="rounded-lg border-2 border-[#0e1014] bg-[#ffe600] px-2.5 py-1 text-[11px] font-black text-[#0e1014] group-hover:scale-105 transition">
-                    TAP! 👆
+                    KLIK
                   </span>
                 </div>
               </button>
@@ -634,52 +617,52 @@ export const PortfolioPage: React.FC = () => {
           <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
             <div>
               <span className="inline-block rounded-lg border-2 border-[#0e1014] bg-[#00d8ff] px-2.5 py-0.5 text-xs font-black uppercase text-[#0e1014] mb-2">
-                Klimat kanału
+                W skrócie
               </span>
               <h2
                 className="text-2xl sm:text-4xl font-black text-white"
                 style={{ fontFamily: 'var(--font-display)' }}
               >
-                O co tu właściwie chodzi?
+                Co tu w ogóle jest?
               </h2>
             </div>
             <p className="max-w-md text-sm text-slate-300">
-              Prosta forma, zero udawania — liczy się dobra historia, tempo puenty i krzywa mina w odpowiedniej sekundzie.
+              Żaden Disney ani wielkie studio. Biorę jakąś akcję, nagrywam głos, wrzucam proste ludziki i tyle.
             </p>
           </div>
 
           <div className="grid gap-5 md:grid-cols-3">
             <article className="comic-card rounded-3xl bg-[#ffe600] p-6 text-[#0e1014] bg-odlot-dots-dark flex flex-col justify-between">
               <div>
-                <div className="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-2xl border-[3px] border-[#0e1014] bg-white text-2xl">
+                <div className="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-2xl border-[3px] border-[#0e1014] bg-[#f4efe1] text-2xl">
                   🔥
                 </div>
                 <h3 className="text-xl font-black mb-2" style={{ fontFamily: 'var(--font-display)' }}>
-                  Z życia wzięte &amp; pasty
+                  Akcje z życia i pasty
                 </h3>
                 <p className="text-sm font-semibold leading-relaxed text-[#1f2430]">
-                  Od krępujących randek i nocnych wypraw do Żabki po kompletnie zmyślone, absurdalne historie z twistem na końcu.
+                  Rzeczy, które serio się odwaliły (np. wyjście na sushi, gdzie sos sojowy smakował jak magi x10), ale też zmyślone pasty, byle było śmiesznie.
                 </p>
               </div>
               <span className="mt-5 inline-block text-xs font-black uppercase tracking-wider opacity-75">
-                Retrospektywna narracja
+                Bez udawania
               </span>
             </article>
 
             <article className="comic-card rounded-3xl bg-[#00d8ff] p-6 text-[#0e1014] bg-odlot-dots-dark flex flex-col justify-between">
               <div>
-                <div className="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-2xl border-[3px] border-[#0e1014] bg-white text-2xl">
+                <div className="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-2xl border-[3px] border-[#0e1014] bg-[#f4efe1] text-2xl">
                   🖍️
                 </div>
                 <h3 className="text-xl font-black mb-2" style={{ fontFamily: 'var(--font-display)' }}>
-                  Surowy styl 2D Paint
+                  Proste rysunki 2D
                 </h3>
                 <p className="text-sm font-semibold leading-relaxed text-[#10202b]">
-                  Grube czarne kontury, kolorowe karty narratora, białe ludziki, przewrócone XD i lekko drgająca kreska jak z klasycznych polskich animacji.
+                  Białe ludziki, gruba kreska, krzywe miny i luźny klimat jak w starych animacjach z Painta. W każdym odcinku mogą być inne postacie, zależnie od historii.
                 </p>
               </div>
               <span className="mt-5 inline-block text-xs font-black uppercase tracking-wider opacity-75">
-                Prosto, czytelnie, śmiesznie
+                Prosto i na luzie
               </span>
             </article>
 
@@ -689,113 +672,41 @@ export const PortfolioPage: React.FC = () => {
                   ✉️
                 </div>
                 <h3 className="text-xl font-black mb-2" style={{ fontFamily: 'var(--font-display)' }}>
-                  Twoje historie na YouTube
+                  Historie od was
                 </h3>
                 <p className="text-sm font-semibold leading-relaxed text-white/90">
-                  Najlepsze zgłoszenia od widzów zamieniam w pełne odcinki z głosem i postaciami. Chcesz pełnej anonimowości? Żaden problem. Chcesz pozdro z nickiem? Zrobione!
+                  Możesz wysłać swój przypał albo pastę przez formularz niżej. Jak mi się spodoba, to ją nagram i wrzucę na kanał. Anonimowo albo z Twoim nickiem.
                 </p>
               </div>
               <a
                 href="#wyslij-historie"
                 className="mt-5 inline-flex items-center gap-1 text-xs font-black uppercase tracking-wider text-[#ffe600] underline underline-offset-4"
               >
-                Przejdź do formularza →
+                Idź do formularza →
               </a>
             </article>
           </div>
         </div>
       </section>
 
-      {/* ================= POZNAJ EKIPĘ ================= */}
-      <section id="ekipa" className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-18">
-        <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <span className="inline-block rounded-lg border-2 border-[#0e1014] bg-[#ffe600] px-2.5 py-0.5 text-xs font-black uppercase text-[#0e1014] mb-2">
-              Obsada odcinków
-            </span>
-            <h2
-              className="text-2xl sm:text-4xl font-black text-white"
-              style={{ fontFamily: 'var(--font-display)' }}
-            >
-              Poznaj ekipę ODLOTka
-            </h2>
-          </div>
-
-          {/* Interactive mood switcher for ALL 8 characters */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {CREW_EMOTIONS.map((em) => {
-              const active = crewEmotion === em.id;
-              return (
-                <button
-                  key={em.id}
-                  type="button"
-                  onClick={() => setCrewEmotion(em.id)}
-                  className={`rounded-xl border-2 border-[#0e1014] px-3 py-1.5 text-xs font-black transition cursor-pointer ${
-                    active
-                      ? 'bg-[#ffe600] text-[#0e1014] shadow-[3px_3px_0_#0e1014] -translate-y-0.5'
-                      : 'bg-[#1f2430] text-slate-200 hover:bg-[#2a3040]'
-                  }`}
-                >
-                  {em.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4 sm:gap-4">
-          {DEFAULT_CHARACTERS.map((char) => (
-            <div
-              key={char.id}
-              className="comic-card-sm overflow-hidden rounded-2xl bg-[#1b1f29] transition-transform hover:-translate-y-1"
-            >
-              <div
-                className="flex items-center justify-center p-3 border-b-[2.5px] border-[#0e1014] bg-odlot-dots-dark"
-                style={{ backgroundColor: `${char.tagColor}28` }}
-              >
-                <CharacterPreview
-                  character={char}
-                  emotion={crewEmotion}
-                  size={122}
-                  bgColor={char.id === 'odlotek' ? '#ffe600' : '#fffef5'}
-                  className="rounded-xl border-2 border-[#0e1014]"
-                />
-              </div>
-              <div className="p-3">
-                <div className="flex items-center gap-1.5">
-                  <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-full border border-[#0e1014]"
-                    style={{ backgroundColor: char.tagColor }}
-                  />
-                  <h3 className="truncate text-sm font-black text-white">{char.name}</h3>
-                </div>
-                <p className="mt-0.5 truncate text-[11px] font-medium text-slate-400">
-                  {char.role}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
       {/* ================= ZAPOWIEDZI ODCINKÓW ================= */}
-      <section id="zapowiedzi" className="border-y-[3px] border-[#0e1014] bg-[#171a22] py-14 sm:py-18">
+      <section id="zapowiedzi" className="border-b-[3px] border-[#0e1014] bg-[#14171f] py-14 sm:py-18">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
             <div>
               <span className="inline-block rounded-lg border-2 border-[#0e1014] bg-[#ff3d1f] px-2.5 py-0.5 text-xs font-black uppercase text-white mb-2">
-                W produkcji
+                Robi się
               </span>
               <h2
                 className="text-2xl sm:text-4xl font-black text-white"
                 style={{ fontFamily: 'var(--font-display)' }}
               >
-                Pierwsze odcinki w drodze
+                Co niedługo wleci
               </h2>
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#2d3446] bg-[#121417] px-3.5 py-1.5 text-xs font-bold text-slate-300">
               <Clock className="h-3.5 w-3.5 text-[#ffe600]" />
-              Nagrywanie głosu trwa • Premiera wkrótce
+              Pierwszy odcinek prawie gotowy
             </span>
           </div>
 
@@ -836,7 +747,7 @@ export const PortfolioPage: React.FC = () => {
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-[#ffe600] hover:underline"
                     >
-                      Wkrótce na {socials.youtube.handle}
+                      Wpadnie na {socials.youtube.handle}
                       <ExternalLink className="h-3 w-3" />
                     </a>
                   </div>
@@ -849,24 +760,23 @@ export const PortfolioPage: React.FC = () => {
 
       {/* ================= FORMULARZ: WYŚLIJ HISTORIĘ ================= */}
       <section id="wyslij-historie" className="mx-auto max-w-4xl px-4 py-14 sm:px-6 sm:py-20">
-        <div className="comic-card overflow-hidden rounded-[2rem] bg-[#fffef5] text-[#0e1014]">
+        <div className="comic-card overflow-hidden rounded-[2rem] bg-[#ede7d7] text-[#0e1014]">
           {/* Yellow comic top banner */}
           <div className="border-b-[3px] border-[#0e1014] bg-[#ffe600] px-6 py-6 sm:px-9 sm:py-7 bg-odlot-dots-dark">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <span className="inline-flex items-center gap-1.5 rounded-lg border-2 border-[#0e1014] bg-white px-2.5 py-0.5 text-[11px] font-black uppercase text-[#0e1014] mb-2">
+                <span className="inline-flex items-center gap-1.5 rounded-lg border-2 border-[#0e1014] bg-[#f4efe1] px-2.5 py-0.5 text-[11px] font-black uppercase text-[#0e1014] mb-2">
                   <Sparkles className="h-3.5 w-3.5 text-[#ff3d1f]" />
-                  Skrzynka na odcinki
+                  Skrzynka
                 </span>
                 <h2
                   className="text-2xl sm:text-4xl font-black leading-tight text-[#0e1014]"
                   style={{ fontFamily: 'var(--font-display)' }}
                 >
-                  Wyślij swoją historię!
+                  Wyślij swoją historię
                 </h2>
                 <p className="mt-1.5 max-w-xl text-sm sm:text-base font-semibold text-[#1f2430]">
-                  Przydarzyło Ci się coś absurdalnego albo masz w głowie genialną zmyśloną pastę?
-                  Wrzuć ją tutaj — może wpadnie do kolejnego filmu ODLOTek!
+                  Stało Ci się coś głupiego albo masz dobrą zmyśloną pastę? Wrzuć tutaj, czytam wszystko. Może trafi do następnego odcinka.
                 </p>
               </div>
               <div className="hidden sm:block shrink-0">
@@ -874,7 +784,7 @@ export const PortfolioPage: React.FC = () => {
                   character={DEFAULT_CHARACTERS[0]}
                   emotion={submittedOk ? 'laugh' : 'chad'}
                   size={92}
-                  bgColor="#ffffff"
+                  bgColor="#efe9d8"
                   className="rounded-2xl border-[3px] border-[#0e1014] shadow-[4px_4px_0_#0e1014] rotate-2"
                 />
               </div>
@@ -891,11 +801,11 @@ export const PortfolioPage: React.FC = () => {
                   className="text-2xl sm:text-3xl font-black text-[#0e1014]"
                   style={{ fontFamily: 'var(--font-display)' }}
                 >
-                  Historia poleciała do skrzynki!
+                  Poszło!
                 </h3>
-                <p className="max-w-md text-sm sm:text-base font-semibold text-slate-700">
-                  Wielkie dzięki! Twoja historia jest już bezpiecznie zapisana i widoczna tylko dla mnie.
-                  Jeśli trafi do odcinka, {isAnonymous ? 'zostanie w pełni anonimowa.' : 'pojawi się z Twoim podpisem!'}
+                <p className="max-w-md text-sm sm:text-base font-semibold text-slate-800">
+                  Dzięki wielkie, mam to już w skrzynce. Poza mną nikt tego nie widzi. Jak wrzucę to kiedyś do filmu, to{' '}
+                  {isAnonymous ? 'poleci anonimowo.' : 'podpiszę Cię tak jak podałeś.'}
                 </p>
                 <button
                   type="button"
@@ -903,7 +813,7 @@ export const PortfolioPage: React.FC = () => {
                   className="comic-btn mt-2 inline-flex items-center gap-2 rounded-2xl bg-[#ffe600] px-6 py-3 text-sm font-black text-[#0e1014] cursor-pointer"
                 >
                   <PenLine className="h-4 w-4" />
-                  Wyślij kolejną historię
+                  Wyślij kolejną
                 </button>
               </div>
             ) : (
@@ -925,8 +835,8 @@ export const PortfolioPage: React.FC = () => {
                 {/* Row 1: Story type + Anonymity toggles */}
                 <div className="grid gap-5 sm:grid-cols-2">
                   <div>
-                    <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-2">
-                      1. Rodzaj historii
+                    <label className="block text-xs font-black uppercase tracking-wider text-slate-800 mb-2">
+                      1. Prawda czy zmyślone?
                     </label>
                     <div className="grid grid-cols-2 gap-2.5">
                       <button
@@ -935,11 +845,11 @@ export const PortfolioPage: React.FC = () => {
                         className={`flex flex-col items-center justify-center gap-1 rounded-2xl border-[2.5px] border-[#0e1014] px-3 py-3 text-xs sm:text-sm font-black transition cursor-pointer ${
                           storyType === 'real'
                             ? 'bg-[#ffe600] text-[#0e1014] shadow-[3px_3px_0_#0e1014] -translate-y-0.5'
-                            : 'bg-white text-slate-700 hover:bg-slate-100'
+                            : 'bg-[#f6f1e4] text-slate-800 hover:bg-[#e5decb]'
                         }`}
                       >
                         <Flame className="h-5 w-5 text-[#ff3d1f]" />
-                        Z życia wzięta
+                        Z życia
                       </button>
                       <button
                         type="button"
@@ -947,18 +857,18 @@ export const PortfolioPage: React.FC = () => {
                         className={`flex flex-col items-center justify-center gap-1 rounded-2xl border-[2.5px] border-[#0e1014] px-3 py-3 text-xs sm:text-sm font-black transition cursor-pointer ${
                           storyType === 'fiction'
                             ? 'bg-[#00d8ff] text-[#0e1014] shadow-[3px_3px_0_#0e1014] -translate-y-0.5'
-                            : 'bg-white text-slate-700 hover:bg-slate-100'
+                            : 'bg-[#f6f1e4] text-slate-800 hover:bg-[#e5decb]'
                         }`}
                       >
                         <Sparkles className="h-5 w-5 text-[#0e1014]" />
-                        Wymyślona / pasta
+                        Pasta / wymyślone
                       </button>
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-2">
-                      2. Jak Cię podpisać?
+                    <label className="block text-xs font-black uppercase tracking-wider text-slate-800 mb-2">
+                      2. Podpisać Cię?
                     </label>
                     <div className="grid grid-cols-2 gap-2.5">
                       <button
@@ -967,7 +877,7 @@ export const PortfolioPage: React.FC = () => {
                         className={`flex flex-col items-center justify-center gap-1 rounded-2xl border-[2.5px] border-[#0e1014] px-3 py-3 text-xs sm:text-sm font-black transition cursor-pointer ${
                           isAnonymous
                             ? 'bg-[#121417] text-[#ffe600] shadow-[3px_3px_0_#0e1014] -translate-y-0.5'
-                            : 'bg-white text-slate-700 hover:bg-slate-100'
+                            : 'bg-[#f6f1e4] text-slate-800 hover:bg-[#e5decb]'
                         }`}
                       >
                         <UserX className="h-5 w-5" />
@@ -979,11 +889,11 @@ export const PortfolioPage: React.FC = () => {
                         className={`flex flex-col items-center justify-center gap-1 rounded-2xl border-[2.5px] border-[#0e1014] px-3 py-3 text-xs sm:text-sm font-black transition cursor-pointer ${
                           !isAnonymous
                             ? 'bg-[#22c55e] text-[#0e1014] shadow-[3px_3px_0_#0e1014] -translate-y-0.5'
-                            : 'bg-white text-slate-700 hover:bg-slate-100'
+                            : 'bg-[#f6f1e4] text-slate-800 hover:bg-[#e5decb]'
                         }`}
                       >
                         <UserCheck className="h-5 w-5" />
-                        Z podpisem
+                        Z nickiem
                       </button>
                     </div>
                   </div>
@@ -991,29 +901,29 @@ export const PortfolioPage: React.FC = () => {
 
                 {/* Author signature input when signed */}
                 {!isAnonymous && (
-                  <div className="rounded-2xl border-2 border-[#0e1014] bg-[#ecfdf5] p-4">
+                  <div className="rounded-2xl border-2 border-[#0e1014] bg-[#dcefe2] p-4">
                     <label
                       htmlFor="story-author"
                       className="block text-xs font-black uppercase tracking-wider text-[#0e1014] mb-1.5"
                     >
-                      Twój nick, imię lub @kanał
+                      Nick, imię albo @kanał
                     </label>
                     <input
                       id="story-author"
                       type="text"
                       maxLength={50}
-                      placeholder="np. Kuba z Krakowa albo @twojnick"
+                      placeholder="np. @twojnick"
                       value={authorName}
                       onChange={(e) => setAuthorName(e.target.value)}
-                      className="w-full rounded-xl border-2 border-[#0e1014] bg-white px-3.5 py-2.5 text-sm font-bold text-[#0e1014] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#22c55e]"
+                      className="w-full rounded-xl border-2 border-[#0e1014] bg-[#f6f1e4] px-3.5 py-2.5 text-sm font-bold text-[#0e1014] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#22c55e]"
                     />
                   </div>
                 )}
 
                 {/* Category pills */}
                 <div>
-                  <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-2">
-                    3. Klimat / kategoria
+                  <label className="block text-xs font-black uppercase tracking-wider text-slate-800 mb-2">
+                    3. O czym to mniej więcej?
                   </label>
                   <div className="flex flex-wrap gap-2">
                     {STORY_CATEGORIES.map((cat) => {
@@ -1026,7 +936,7 @@ export const PortfolioPage: React.FC = () => {
                           className={`rounded-xl border-2 border-[#0e1014] px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
                             active
                               ? 'bg-[#ffe600] text-[#0e1014] shadow-[2px_2px_0_#0e1014]'
-                              : 'bg-white text-slate-700 hover:bg-slate-100'
+                              : 'bg-[#f6f1e4] text-slate-800 hover:bg-[#e5decb]'
                           }`}
                         >
                           {cat.emoji} {cat.label}
@@ -1041,11 +951,11 @@ export const PortfolioPage: React.FC = () => {
                   <div className="flex items-center justify-between mb-1.5">
                     <label
                       htmlFor="story-title"
-                      className="text-xs font-black uppercase tracking-wider text-slate-700"
+                      className="text-xs font-black uppercase tracking-wider text-slate-800"
                     >
-                      4. Tytuł historii
+                      4. Tytuł
                     </label>
-                    <span className="text-[11px] font-mono font-bold text-slate-500">
+                    <span className="text-[11px] font-mono font-bold text-slate-600">
                       {title.trim().length}/120
                     </span>
                   </div>
@@ -1054,10 +964,10 @@ export const PortfolioPage: React.FC = () => {
                     type="text"
                     required
                     maxLength={120}
-                    placeholder="np. Jak niechcący zamówiłem 40 pierogów na pierwszą randkę"
+                    placeholder="np. Jak wyszedłem na sushi i zrobiłem sobie wstyd"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    className="w-full rounded-2xl border-[2.5px] border-[#0e1014] bg-white px-4 py-3 text-sm sm:text-base font-bold text-[#0e1014] placeholder:text-slate-400 focus:outline-none focus:ring-3 focus:ring-[#ffe600]"
+                    className="w-full rounded-2xl border-[2.5px] border-[#0e1014] bg-[#f6f1e4] px-4 py-3 text-sm sm:text-base font-bold text-[#0e1014] placeholder:text-slate-500 focus:outline-none focus:ring-3 focus:ring-[#ffe600]"
                   />
                 </div>
 
@@ -1066,13 +976,13 @@ export const PortfolioPage: React.FC = () => {
                   <div className="flex items-center justify-between mb-1.5">
                     <label
                       htmlFor="story-content"
-                      className="text-xs font-black uppercase tracking-wider text-slate-700"
+                      className="text-xs font-black uppercase tracking-wider text-slate-800"
                     >
-                      5. Twoja historia
+                      5. Historia
                     </label>
                     <span
                       className={`text-[11px] font-mono font-bold ${
-                        charCount > 0 && charCount < 30 ? 'text-[#ff3d1f]' : 'text-slate-500'
+                        charCount > 0 && charCount < 30 ? 'text-[#ff3d1f]' : 'text-slate-600'
                       }`}
                     >
                       {charCount}/6000 {charCount > 0 && charCount < 30 ? '(min. 30)' : ''}
@@ -1083,38 +993,38 @@ export const PortfolioPage: React.FC = () => {
                     required
                     rows={7}
                     maxLength={6000}
-                    placeholder="Opisz sytuację swoimi słowami — może być luźno, z dialogami albo jak klasyczna pasta. Nie przejmuj się interpunkcją, i tak wszystko przeczytam i przerobię pod animację!"
+                    placeholder="Pisz normalnie po swojemu, mogą być dialogi albo zwykły tekst. Przecinkami i błędami się nie przejmuj, i tak sobie to dopasuję przy nagrywaniu."
                     value={content}
                     onChange={(e) => setContent(e.target.value)}
-                    className="w-full resize-y rounded-2xl border-[2.5px] border-[#0e1014] bg-white px-4 py-3 text-sm sm:text-base font-medium leading-relaxed text-[#0e1014] placeholder:text-slate-400 focus:outline-none focus:ring-3 focus:ring-[#ffe600]"
+                    className="w-full resize-y rounded-2xl border-[2.5px] border-[#0e1014] bg-[#f6f1e4] px-4 py-3 text-sm sm:text-base font-medium leading-relaxed text-[#0e1014] placeholder:text-slate-500 focus:outline-none focus:ring-3 focus:ring-[#ffe600]"
                   />
                 </div>
 
                 {/* Consent checkbox */}
-                <label className="flex items-start gap-3 rounded-2xl border-2 border-[#0e1014]/25 bg-slate-100/80 p-3.5 cursor-pointer select-none">
+                <label className="flex items-start gap-3 rounded-2xl border-2 border-[#0e1014]/25 bg-[#e2dbc7] p-3.5 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={consentYoutube}
                     onChange={(e) => setConsentYoutube(e.target.checked)}
                     className="mt-0.5 h-5 w-5 shrink-0 accent-[#0e1014] cursor-pointer"
                   />
-                  <span className="text-xs sm:text-sm font-semibold leading-snug text-slate-700">
-                    Zgadzam się na przeczytanie, lekką redakcję i zanimowanie tej historii w odcinku
-                    lub Shortsie na kanale <strong className="text-[#0e1014]">ODLOTek</strong>{' '}
-                    ({isAnonymous ? 'jako zgłoszenie anonimowe' : 'z podanym wyżej podpisem'}).
+                  <span className="text-xs sm:text-sm font-semibold leading-snug text-slate-800">
+                    Ok, możesz to przeczytać, lekko przerobić pod nagranie i wrzucić w odcinku albo Shortsie na{' '}
+                    <strong className="text-[#0e1014]">ODLOTek</strong>{' '}
+                    ({isAnonymous ? 'anonimowo' : 'z moim podpisem'}).
                   </span>
                 </label>
 
                 {submitError && (
-                  <div className="rounded-xl border-2 border-[#0e1014] bg-[#fee2e2] px-4 py-3 text-sm font-bold text-[#991b1b]">
+                  <div className="rounded-xl border-2 border-[#0e1014] bg-[#f8d0d0] px-4 py-3 text-sm font-bold text-[#881616]">
                     ⚠️ {submitError}
                   </div>
                 )}
 
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
-                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-                    <ShieldCheck className="h-4 w-4 text-[#16a34a] shrink-0" />
-                    Zgłoszenia są prywatne — trafiają wyłącznie do twórcy.
+                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                    <ShieldCheck className="h-4 w-4 text-[#15803d] shrink-0" />
+                    Trafia tylko do mnie, nigdzie się samo nie wrzuca.
                   </p>
                   <button
                     type="submit"
@@ -1122,7 +1032,7 @@ export const PortfolioPage: React.FC = () => {
                     className="comic-btn inline-flex items-center justify-center gap-2 rounded-2xl bg-[#ff3d1f] px-7 py-3.5 text-base font-black text-white disabled:opacity-60 cursor-pointer"
                   >
                     <Send className="h-4 w-4" />
-                    {submitting ? 'Wysyłanie...' : 'Wyślij historię'}
+                    {submitting ? 'Wysyłam...' : 'Wyślij'}
                   </button>
                 </div>
               </form>
@@ -1131,7 +1041,7 @@ export const PortfolioPage: React.FC = () => {
         </div>
       </section>
 
-      {/* ================= STOPKA (zero linków do /studio!) ================= */}
+      {/* ================= STOPKA (zero linków do /studio i /panel!) ================= */}
       <footer className="border-t-[3px] border-[#0e1014] bg-[#0d0f13] py-8">
         <div className="mx-auto flex max-w-6xl flex-col sm:flex-row items-center justify-between gap-4 px-4 sm:px-6 text-xs font-bold text-slate-400">
           <div className="flex items-center gap-3">
@@ -1140,7 +1050,7 @@ export const PortfolioPage: React.FC = () => {
               alt="ODLOTek"
               className="h-8 w-auto object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]"
             />
-            <span>© {new Date().getFullYear()} ODLOTek • Animowane historie 2D</span>
+            <span>© {new Date().getFullYear()} ODLOTek • Trzymajcie się, załoga!</span>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-4">
             <a
@@ -1172,10 +1082,10 @@ export const PortfolioPage: React.FC = () => {
             </a>
             <span className="hidden sm:inline text-slate-600">•</span>
             <a href="#o-kanale" className="hover:text-[#ffe600] transition">
-              O kanale
+              O co tu chodzi
             </a>
-            <a href="#ekipa" className="hover:text-[#00d8ff] transition">
-              Ekipa
+            <a href="#zapowiedzi" className="hover:text-[#00d8ff] transition">
+              Co wleci
             </a>
             <a href="#wyslij-historie" className="hover:text-[#ffe600] transition">
               Wyślij historię
