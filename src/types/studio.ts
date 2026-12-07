@@ -347,6 +347,9 @@ export interface BrandingConfig {
   bannerShowChar: boolean;
   bannerCharSide: 'left' | 'right' | 'both';
   bannerShowSafeZones: boolean;
+  youtubeHandle?: string;
+  tiktokHandle?: string;
+  instagramHandle?: string;
 }
 
 export type StudioTabId = 'studio' | 'characters' | 'thumbnail' | 'branding' | 'episodes' | 'stories';

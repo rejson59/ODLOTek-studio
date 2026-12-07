@@ -28,11 +28,20 @@ export interface ExportProgressMeta {
   realtimeFactor?: number;
 }
 
+export interface ExportSceneRange {
+  startIdx: number;
+  endIdx: number;
+  includeIntro?: boolean;
+  includeOutro?: boolean;
+}
+
 export interface ExportOptions {
   resolution: '720p' | '1080p';
   fps: 24 | 30 | 60;
   preferMp4: boolean;
   includeDemoAudio: boolean;
+  /** Optional 0-based inclusive scene slice (for quick 3-second test renders or exporting a clip!) */
+  sceneRange?: ExportSceneRange;
   /** Render unique drawings "on twos" (every 2nd frame, exact scene cuts preserved) — classic cartoon feel, ~2× faster & cooler! */
   onTwos?: boolean;
   /** Controls CPU/GPU cooling pauses & queue depth so laptop fans stay calm without losing video quality */
@@ -902,12 +911,26 @@ async function exportWithMediaRecorder(
 }
 
 export async function exportEpisodeVideo(
-  episode: Episode,
+  rawEpisode: Episode,
   characters: CharacterConfig[],
   opts: ExportOptions
 ): Promise<ExportResult> {
-  if (episode.scenes.length === 0) {
+  if (rawEpisode.scenes.length === 0) {
     throw new Error('Odcinek nie ma żadnych scen do wyeksportowania.');
+  }
+
+  // Optional partial scene-range slice (does not mutate original episode!)
+  let episode = rawEpisode;
+  if (opts.sceneRange) {
+    const n = rawEpisode.scenes.length;
+    const s = Math.max(0, Math.min(n - 1, opts.sceneRange.startIdx));
+    const e = Math.max(s, Math.min(n - 1, opts.sceneRange.endIdx));
+    episode = {
+      ...rawEpisode,
+      scenes: rawEpisode.scenes.slice(s, e + 1),
+      includeIntro: opts.sceneRange.includeIntro ?? false,
+      includeOutro: opts.sceneRange.includeOutro ?? false,
+    };
   }
   const exportStartMs = performance.now();
   const thermalMode: ExportThermalMode = opts.thermalMode ?? 'quiet';

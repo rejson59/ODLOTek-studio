@@ -2,8 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
+  ExternalLink,
   Film,
   Flame,
+  Instagram,
   Laugh,
   Mail,
   Mic,
@@ -16,11 +18,20 @@ import {
   Youtube,
 } from 'lucide-react';
 import { DEFAULT_CHARACTERS, DEFAULT_EPISODES } from '../data/presets';
+import { getSocials } from '../data/socials';
 import { preloadStaticImage } from '../lib/audioStore';
 import { drawCharacter } from '../lib/drawCharacter';
 import { renderSceneFrame } from '../lib/drawScene';
 import { CharacterPreview } from './CharacterPreview';
 import type { ArmPose, Emotion, Episode } from '../types/studio';
+
+const TikTokIcon: React.FC<{ className?: string }> = ({ className = 'h-4 w-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
+    <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z" />
+  </svg>
+);
+
+const DEFAULT_SOCIALS = getSocials();
 
 const HERO_MOODS: Array<{ emotion: Emotion; armPose: ArmPose; quote: string; bg: string; label: string }> = [
   {
@@ -252,7 +263,7 @@ export const PortfolioPage: React.FC = () => {
   const [moodIdx, setMoodIdx] = useState(0);
   const [crewEmotion, setCrewEmotion] = useState<Emotion>('ironic');
   const [totalStories, setTotalStories] = useState<number | null>(null);
-  const [ytToast, setYtToast] = useState(false);
+  const [socials, setSocials] = useState(DEFAULT_SOCIALS);
 
   // Story submission form state
   const [storyType, setStoryType] = useState<'real' | 'fiction'>('real');
@@ -275,8 +286,17 @@ export const PortfolioPage: React.FC = () => {
     fetch('/api/stories')
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (!cancelled && d && typeof d.totalCount === 'number') {
-          setTotalStories(d.totalCount);
+        if (!cancelled && d) {
+          if (typeof d.totalCount === 'number') setTotalStories(d.totalCount);
+          if (d.socials && typeof d.socials === 'object') {
+            setSocials(
+              getSocials({
+                youtubeHandle: d.socials.youtubeHandle || undefined,
+                tiktokHandle: d.socials.tiktokHandle || undefined,
+                instagramHandle: d.socials.instagramHandle || undefined,
+              })
+            );
+          }
         }
       })
       .catch(() => {});
@@ -323,11 +343,6 @@ export const PortfolioPage: React.FC = () => {
       duration: string;
     }>;
   }, []);
-
-  const handleYoutubeClick = () => {
-    setYtToast(true);
-    window.setTimeout(() => setYtToast(false), 3200);
-  };
 
   const handleSubmitStory = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -420,15 +435,37 @@ export const PortfolioPage: React.FC = () => {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleYoutubeClick}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border-2 border-[#2e3545] bg-[#1b1f29] px-3 py-1.5 text-xs font-extrabold text-slate-200 hover:border-[#ff3d1f] hover:text-white transition cursor-pointer"
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <a
+              href={socials.youtube.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border-2 border-[#2e3545] bg-[#1b1f29] px-3 py-1.5 text-xs font-extrabold text-slate-200 hover:border-[#ff3d1f] hover:text-white transition"
+              title={`YouTube ${socials.youtube.handle}`}
             >
               <Youtube className="h-4 w-4 text-[#ff3d1f]" />
-              Wkrótce na YouTube
-            </button>
+              <span>{socials.youtube.handle}</span>
+            </a>
+            <a
+              href={socials.tiktok.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden md:inline-flex items-center justify-center rounded-xl border-2 border-[#2e3545] bg-[#1b1f29] p-1.5 text-slate-200 hover:border-[#00f2ea] hover:text-[#00f2ea] transition"
+              title={`TikTok ${socials.tiktok.handle}`}
+              aria-label={`TikTok ${socials.tiktok.handle}`}
+            >
+              <TikTokIcon className="h-4 w-4" />
+            </a>
+            <a
+              href={socials.instagram.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden md:inline-flex items-center justify-center rounded-xl border-2 border-[#2e3545] bg-[#1b1f29] p-1.5 text-slate-200 hover:border-[#e1306c] hover:text-[#f472b6] transition"
+              title={`Instagram ${socials.instagram.handle}`}
+              aria-label={`Instagram ${socials.instagram.handle}`}
+            >
+              <Instagram className="h-4 w-4" />
+            </a>
             <a
               href="#wyslij-historie"
               className="comic-btn inline-flex items-center gap-1.5 rounded-xl bg-[#ffe600] px-3.5 py-2 text-xs sm:text-sm font-extrabold text-[#0e1014]"
@@ -439,14 +476,6 @@ export const PortfolioPage: React.FC = () => {
           </div>
         </div>
       </header>
-
-      {/* YouTube "coming soon" toast */}
-      {ytToast && (
-        <div className="fixed bottom-5 right-4 left-4 sm:left-auto sm:right-6 z-50 mx-auto max-w-sm rounded-2xl comic-card-sm bg-[#ffe600] px-4 py-3 text-sm font-extrabold text-[#0e1014] flex items-center gap-2.5">
-          <Youtube className="h-5 w-5 shrink-0 text-[#ff3d1f]" />
-          <span>Pierwsze odcinki są właśnie nagrywane! Wkrótce start na YouTube.</span>
-        </div>
-      )}
 
       {/* ================= HERO ================= */}
       <section id="top" className="relative mx-auto max-w-6xl px-4 pt-10 pb-14 sm:px-6 sm:pt-14 sm:pb-20">
@@ -460,7 +489,7 @@ export const PortfolioPage: React.FC = () => {
             <div className="inline-flex flex-wrap items-center gap-2">
               <span className="comic-card-sm inline-flex items-center gap-1.5 rounded-full bg-[#ff3d1f] px-3.5 py-1 text-xs font-black uppercase tracking-wide text-white -rotate-1">
                 <span className="h-2 w-2 rounded-full bg-[#ffe600] animate-rec" />
-                Startujemy wkrótce na YouTube
+                Kanały już działają • Premiera wkrótce
               </span>
               {totalStories !== null && totalStories > 0 && (
                 <span className="comic-card-sm inline-flex items-center gap-1.5 rounded-full bg-[#00d8ff] px-3 py-1 text-xs font-black text-[#0e1014]">
@@ -504,14 +533,38 @@ export const PortfolioPage: React.FC = () => {
                 <PenLine className="h-5 w-5" />
                 Wyślij swoją historię
               </a>
-              <button
-                type="button"
-                onClick={handleYoutubeClick}
-                className="comic-btn inline-flex items-center gap-2 rounded-2xl bg-[#1f2430] px-5 py-3.5 text-sm sm:text-base font-extrabold text-white hover:bg-[#272d3d] cursor-pointer"
+              <a
+                href={socials.youtube.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="comic-btn inline-flex items-center gap-2 rounded-2xl bg-[#1f2430] px-5 py-3.5 text-sm sm:text-base font-extrabold text-white hover:bg-[#272d3d]"
               >
                 <Youtube className="h-5 w-5 text-[#ff3d1f]" />
-                Wkrótce na YouTube
-              </button>
+                Subskrybuj {socials.youtube.handle}
+                <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
+              </a>
+            </div>
+
+            {/* Direct social links */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <a
+                href={socials.tiktok.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#2a3142] bg-[#171b24] px-3 py-1.5 text-xs font-extrabold text-slate-200 hover:border-[#00f2ea] hover:text-[#00f2ea] transition"
+              >
+                <TikTokIcon className="h-3.5 w-3.5 text-[#00f2ea]" />
+                TikTok: {socials.tiktok.handle}
+              </a>
+              <a
+                href={socials.instagram.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#2a3142] bg-[#171b24] px-3 py-1.5 text-xs font-extrabold text-slate-200 hover:border-[#e1306c] hover:text-[#f472b6] transition"
+              >
+                <Instagram className="h-3.5 w-3.5 text-[#e1306c]" />
+                Instagram: {socials.instagram.handle}
+              </a>
             </div>
 
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs font-bold text-slate-400">
@@ -777,7 +830,15 @@ export const PortfolioPage: React.FC = () => {
                   </div>
                   <div className="mt-4 flex items-center justify-between border-t border-[#2e3545] pt-3 text-xs font-bold text-slate-400">
                     <span>{card.episode.scenes.length} scen</span>
-                    <span className="text-[#ffe600]">Wkrótce na YouTube</span>
+                    <a
+                      href={socials.youtube.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[#ffe600] hover:underline"
+                    >
+                      Wkrótce na {socials.youtube.handle}
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
                   </div>
                 </div>
               </article>
@@ -1081,7 +1142,35 @@ export const PortfolioPage: React.FC = () => {
             />
             <span>© {new Date().getFullYear()} ODLOTek • Animowane historie 2D</span>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <a
+              href={socials.youtube.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-slate-300 hover:text-[#ff3d1f] transition"
+            >
+              <Youtube className="h-3.5 w-3.5 text-[#ff3d1f]" />
+              {socials.youtube.handle}
+            </a>
+            <a
+              href={socials.tiktok.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-slate-300 hover:text-[#00f2ea] transition"
+            >
+              <TikTokIcon className="h-3.5 w-3.5 text-[#00f2ea]" />
+              {socials.tiktok.handle}
+            </a>
+            <a
+              href={socials.instagram.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-slate-300 hover:text-[#f472b6] transition"
+            >
+              <Instagram className="h-3.5 w-3.5 text-[#e1306c]" />
+              {socials.instagram.handle}
+            </a>
+            <span className="hidden sm:inline text-slate-600">•</span>
             <a href="#o-kanale" className="hover:text-[#ffe600] transition">
               O kanale
             </a>

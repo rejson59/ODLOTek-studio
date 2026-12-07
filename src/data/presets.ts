@@ -2213,4 +2213,7 @@ export const DEFAULT_BRANDING: BrandingConfig = {
   bannerShowChar: true,
   bannerCharSide: 'right',
   bannerShowSafeZones: true,
+  youtubeHandle: '@ODLOTek-yt',
+  tiktokHandle: '@rejson059',
+  instagramHandle: '@odlotek_yt',
 };

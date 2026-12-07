@@ -1,6 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Download, Eye } from 'lucide-react';
+import { CalendarClock, Check, Copy, Download, ExternalLink, Eye, Instagram, Youtube } from 'lucide-react';
 import { EMOTIONS } from '../data/presets';
+import {
+  DEFAULT_INSTAGRAM_HANDLE,
+  DEFAULT_TIKTOK_HANDLE,
+  DEFAULT_YOUTUBE_HANDLE,
+  getDaysUntilTikTokRename,
+  getSocials,
+  SITE_URL,
+  TIKTOK_SUGGESTED_HANDLE,
+} from '../data/socials';
 import { preloadStaticImage } from '../lib/audioStore';
 import { renderAvatar, renderWatermark, renderYouTubeBanner } from '../lib/drawScene';
 import type { BrandingConfig, CharacterConfig, Emotion } from '../types/studio';
@@ -10,12 +19,6 @@ interface BrandingTabProps {
   onChange: (next: BrandingConfig) => void;
   characters: CharacterConfig[];
 }
-
-const CHANNEL_DESCRIPTION = `Siemanko! To jest ODLOTek ✈️
-Krótkie, proste animowane pasty, codzienne absurdy i historie, które wydarzyły się (prawie) naprawdę. Zero budżetu na Disneya, 100% głupawki i suchego humoru.
-
-🔔 Subskrybuj i wpadaj po nowe odcinki i Shortsy!
-📩 Masz swoją odlotową historię? Napisz w komentarzu — najlepsze animujemy!`;
 
 const CHANNEL_TAGS =
   'odlotek, animowane historie, animowana pasta, pasty, copypasta, śmieszne animacje, kreskówki, polski youtube, załoga, krótkie animacje, shortsy, humor, absurd, śmieszne historie, paint animacja';
@@ -29,6 +32,25 @@ export const BrandingTab: React.FC<BrandingTabProps> = ({ config, onChange, char
 
   const patch = (p: Partial<BrandingConfig>) => onChange({ ...config, ...p });
   const char = characters.find((c) => c.id === config.avatarCharId) ?? characters[0];
+  const socials = getSocials(config);
+  const ttDaysLeft = getDaysUntilTikTokRename();
+
+  const channelDescription = `Siemanko! To jest ODLOTek ✈️
+Krótkie, proste animowane pasty, codzienne absurdy i historie, które wydarzyły się (prawie) naprawdę. Zero budżetu na Disneya, 100% głupawki i suchego humoru.
+
+📩 Masz swoją odlotową historię? Wyślij ją tutaj (można anonimowo!) — najlepsze animuję:
+👉 ${SITE_URL}
+
+🌐 Inne kanały:
+• TikTok: ${socials.tiktok.url}
+• Instagram: ${socials.instagram.url}
+
+🔔 Subskrybuj i wpadaj po nowe odcinki i Shortsy!`;
+
+  const shortSocialBio = `Animowane historie i pasty 2D ✈️😭
+🎬 Pełne odcinki: YT ${socials.youtube.handle}
+📩 Wyślij swoją historię 👇
+${SITE_URL}`;
 
   useEffect(() => {
     preloadStaticImage('logo', '/branding/odlotek-logo.png').then(() => setLogoReady(true));
@@ -292,10 +314,102 @@ export const BrandingTab: React.FC<BrandingTabProps> = ({ config, onChange, char
           </div>
 
           <div className="space-y-3 rounded-2xl border border-[#2a3040] bg-[#14171e] p-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-white">Twoje kanały & linki social</span>
+              {socials.isTempTikTok && (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    ttDaysLeft <= 0
+                      ? 'bg-[#ffe600] text-[#0e1014]'
+                      : 'border border-[#00d8ff]/40 bg-[#00d8ff]/10 text-[#7cecff]'
+                  }`}
+                >
+                  <CalendarClock className="h-3 w-3" />
+                  {ttDaysLeft <= 0
+                    ? 'Zmień nick TikTok!'
+                    : `Zmiana TikTok za ${ttDaysLeft} ${ttDaysLeft === 1 ? 'dzień' : 'dni'} (12.12)`}
+                </span>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#ff3d1f]/15 text-[#ff3d1f]">
+                  <Youtube className="h-4 w-4" />
+                </span>
+                <input
+                  value={config.youtubeHandle ?? DEFAULT_YOUTUBE_HANDLE}
+                  onChange={(e) => patch({ youtubeHandle: e.target.value })}
+                  placeholder={DEFAULT_YOUTUBE_HANDLE}
+                  className="min-w-0 flex-1 rounded-lg border border-[#2d3446] bg-[#101319] px-2.5 py-1.5 font-mono text-xs text-white focus:border-[#ffe600] focus:outline-none"
+                />
+                <a
+                  href={socials.youtube.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="shrink-0 rounded-lg border border-[#2d3446] bg-[#1b1f29] p-1.5 text-slate-300 hover:text-white transition"
+                  title={socials.youtube.url}
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#00f2ea]/15 text-[#00f2ea] text-xs font-black">
+                  TT
+                </span>
+                <input
+                  value={config.tiktokHandle ?? DEFAULT_TIKTOK_HANDLE}
+                  onChange={(e) => patch({ tiktokHandle: e.target.value })}
+                  placeholder={DEFAULT_TIKTOK_HANDLE}
+                  className="min-w-0 flex-1 rounded-lg border border-[#2d3446] bg-[#101319] px-2.5 py-1.5 font-mono text-xs text-white focus:border-[#00f2ea] focus:outline-none"
+                />
+                <a
+                  href={socials.tiktok.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="shrink-0 rounded-lg border border-[#2d3446] bg-[#1b1f29] p-1.5 text-slate-300 hover:text-[#00f2ea] transition"
+                  title={socials.tiktok.url}
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+
+              {socials.isTempTikTok && (
+                <p className="pl-10 text-[10.5px] leading-snug text-slate-400">
+                  Gdy 12 grudnia zmienisz nick na TikToku (np. na{' '}
+                  <span className="font-mono text-[#00d8ff]">{TIKTOK_SUGGESTED_HANDLE}</span>), wpisz go tu — wszystkie opisy i pakiet publikacji zaktualizują się automatycznie.
+                </p>
+              )}
+
+              <div className="flex items-center gap-2">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#e1306c]/15 text-[#f472b6]">
+                  <Instagram className="h-4 w-4" />
+                </span>
+                <input
+                  value={config.instagramHandle ?? DEFAULT_INSTAGRAM_HANDLE}
+                  onChange={(e) => patch({ instagramHandle: e.target.value })}
+                  placeholder={DEFAULT_INSTAGRAM_HANDLE}
+                  className="min-w-0 flex-1 rounded-lg border border-[#2d3446] bg-[#101319] px-2.5 py-1.5 font-mono text-xs text-white focus:border-[#f472b6] focus:outline-none"
+                />
+                <a
+                  href={socials.instagram.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="shrink-0 rounded-lg border border-[#2d3446] bg-[#1b1f29] p-1.5 text-slate-300 hover:text-[#f472b6] transition"
+                  title={socials.instagram.url}
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-3 rounded-2xl border border-[#2a3040] bg-[#14171e] p-4">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-white">Gotowy opis kanału na YouTube</span>
               <button
-                onClick={() => copyText('desc', CHANNEL_DESCRIPTION)}
+                onClick={() => copyText('desc', channelDescription)}
                 className="flex items-center gap-1 rounded-lg bg-[#1b1f29] px-2.5 py-1 text-[11px] font-semibold text-[#ffe600] hover:bg-[#252b3b] cursor-pointer"
               >
                 {copiedKey === 'desc' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
@@ -303,7 +417,21 @@ export const BrandingTab: React.FC<BrandingTabProps> = ({ config, onChange, char
               </button>
             </div>
             <pre className="whitespace-pre-wrap rounded-xl bg-[#101319] p-3 font-sans text-[11px] leading-relaxed text-slate-300">
-              {CHANNEL_DESCRIPTION}
+              {channelDescription}
+            </pre>
+
+            <div className="flex items-center justify-between pt-1">
+              <span className="text-xs font-bold text-white">Krótkie BIO (TikTok / Instagram)</span>
+              <button
+                onClick={() => copyText('bio', shortSocialBio)}
+                className="flex items-center gap-1 rounded-lg bg-[#1b1f29] px-2.5 py-1 text-[11px] font-semibold text-[#f472b6] hover:bg-[#252b3b] cursor-pointer"
+              >
+                {copiedKey === 'bio' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedKey === 'bio' ? 'Skopiowano!' : 'Kopiuj bio'}
+              </button>
+            </div>
+            <pre className="whitespace-pre-wrap rounded-xl bg-[#101319] p-2.5 font-sans text-[11px] leading-relaxed text-slate-300">
+              {shortSocialBio}
             </pre>
 
             <div className="flex items-center justify-between pt-1">

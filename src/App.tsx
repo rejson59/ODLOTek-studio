@@ -21,6 +21,7 @@ import { BrandingTab } from './components/BrandingTab';
 import { EpisodesTab } from './components/EpisodesTab';
 import { StoriesInboxTab } from './components/StoriesInboxTab';
 import { CloudSyncMenu, type CloudSyncState } from './components/CloudSyncMenu';
+import { TikTokRenameReminder } from './components/TikTokRenameReminder';
 import {
   collectReferencedAudioIds,
   deleteAudioFromCloud,
@@ -900,6 +901,14 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
   }, []);
 
   const handleAudioDeleted = useCallback((audioId: string) => {
+    // Reference-count across all episodes (protects shared audio in cloned Shorts & duplicated scenes!)
+    let refs = 0;
+    for (const ep of latestPayloadRef.current.episodes) {
+      for (const sc of ep.scenes) {
+        if (sc.audioId === audioId) refs++;
+      }
+    }
+    if (refs > 1) return;
     deleteAudioFromCloud(audioId).catch(() => {});
     setCloudAudioCount((c) => Math.max(0, c - 1));
   }, []);
@@ -1079,6 +1088,15 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
         </div>
       </header>
 
+      {/* Private creator reminder: TikTok rename unlock on 2026-12-12 (never shown on public /) */}
+      <TikTokRenameReminder
+        branding={branding}
+        onOpenBranding={() => {
+          setTab('branding');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
+
       {/* Main Active Tab */}
       <main className={isStudio ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : 'flex-1 pb-20 lg:pb-6'}>
         {tab === 'studio' && activeEpisode && (
@@ -1086,8 +1104,13 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
             episodes={episodes}
             episode={activeEpisode}
             characters={characters}
+            branding={branding}
             onSelectEpisode={setActiveEpisodeId}
             onUpdateEpisode={handleUpdateEpisode}
+            onCreateEpisode={(newEp) => {
+              setEpisodes((prev) => [newEp, ...prev]);
+              setActiveEpisodeId(newEp.id);
+            }}
             onAudioSaved={handleAudioSaved}
             onAudioDeleted={handleAudioDeleted}
           />

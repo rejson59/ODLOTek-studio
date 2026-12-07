@@ -94,6 +94,7 @@ import type {
   ArmPose,
   BackgroundId,
   BgmId,
+  BrandingConfig,
   BuiltinPropId,
   CameraMove,
   CharacterConfig,
@@ -118,8 +119,10 @@ interface StudioTabProps {
   episodes: Episode[];
   episode: Episode;
   characters: CharacterConfig[];
+  branding?: BrandingConfig;
   onSelectEpisode: (id: string) => void;
   onUpdateEpisode: (ep: Episode) => void;
+  onCreateEpisode?: (ep: Episode) => void;
   onAudioSaved?: (audioId: string, blob: Blob) => void;
   onAudioDeleted?: (audioId: string) => void;
 }
@@ -226,8 +229,10 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   episodes,
   episode,
   characters,
+  branding,
   onSelectEpisode,
   onUpdateEpisode,
+  onCreateEpisode,
   onAudioSaved,
   onAudioDeleted,
 }) => {
@@ -1587,8 +1592,15 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const handleDeleteAudio = async () => {
     if (!selectedScene?.audioId) return;
     const oldId = selectedScene.audioId;
-    await removeAudioBlob(oldId).catch(() => {});
-    onAudioDeleted?.(oldId);
+    const usedElsewhere = episodes.some((ep) =>
+      ep.scenes.some(
+        (sc) => sc.audioId === oldId && !(ep.id === episode.id && sc.id === selectedScene.id)
+      )
+    );
+    if (!usedElsewhere) {
+      await removeAudioBlob(oldId).catch(() => {});
+      onAudioDeleted?.(oldId);
+    }
     updateScene(selectedScene.id, {
       audioId: undefined,
       audioDurationSec: undefined,
@@ -4058,6 +4070,9 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         onClose={() => setExportOpen(false)}
         episode={episode}
         characters={characters}
+        branding={branding}
+        selectedSceneId={selectedScene?.id}
+        onCreateShortEpisode={onCreateEpisode}
       />
     </div>
   );

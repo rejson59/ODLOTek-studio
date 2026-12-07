@@ -27,20 +27,37 @@ function cleanMultiline(str, maxLen) {
     .slice(0, maxLen);
 }
 
+function cleanPublicHandle(raw) {
+  const s = String(raw ?? '').trim().replace(/^@+/, '');
+  if (!/^[a-zA-Z0-9._-]{2,40}$/.test(s)) return null;
+  return `@${s}`;
+}
+
 export default async function handler(req, res) {
-  // Public GET exposes ONLY total submission count (NEVER any story text or author names!)
+  // Public GET exposes ONLY total submission count + 3 public social handles (NEVER story text, author names, or private workspace!)
   if (req.method === 'GET') {
     if (!isSupabaseConfigured()) {
       return sendJson(res, 200, { totalCount: 0, configured: false });
     }
     try {
-      const { contentRange } = await supabaseRest(
-        'odlotek_stories?select=id&status=neq.rejected&limit=1',
-        { prefer: 'count=exact' }
-      );
+      const [storiesRes, wsRes] = await Promise.all([
+        supabaseRest('odlotek_stories?select=id&status=neq.rejected&limit=1', {
+          prefer: 'count=exact',
+        }),
+        supabaseRest('odlotek_workspace?id=eq.main&select=branding&limit=1').catch(() => null),
+      ]);
+      const br = Array.isArray(wsRes?.data) && wsRes.data[0]?.branding ? wsRes.data[0].branding : null;
+      const socials = br
+        ? {
+            youtubeHandle: cleanPublicHandle(br.youtubeHandle),
+            tiktokHandle: cleanPublicHandle(br.tiktokHandle),
+            instagramHandle: cleanPublicHandle(br.instagramHandle),
+          }
+        : undefined;
       return sendJson(res, 200, {
-        totalCount: parseTotalFromRange(contentRange),
+        totalCount: parseTotalFromRange(storiesRes.contentRange),
         configured: true,
+        ...(socials ? { socials } : {}),
       });
     } catch (err) {
       console.error('Stories count error:', err?.message);
