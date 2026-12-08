@@ -607,7 +607,7 @@ function drawFace(
 
   // ---- EYES ----
   const drawOneEye = (cx: number, side: -1 | 1) => {
-    if (blink && emotion !== 'shock' && emotion !== 'panic' && emotion !== 'fake-smile' && emotion !== 'sick' && emotion !== 'laugh') {
+    if (blink && emotion !== 'shock' && emotion !== 'panic' && emotion !== 'fake-smile' && emotion !== 'sick' && emotion !== 'laugh' && emotion !== 'drunk') {
       ctx.lineWidth = Math.max(4, strokeW * 0.44);
       ctx.beginPath();
       ctx.moveTo(cx - eyeR * 1.4, 0);

@@ -4041,6 +4041,23 @@ function drawMmaDirectionLayer(
 
   if (layer === 'behind') {
     ctx.save();
+    if (id === 'mma04-impreza') {
+      // Small warm sway lines make the return from the party read as tipsy and unsteady — no text, no purple marker dot.
+      ctx.save();
+      ctx.strokeStyle = 'rgba(241, 190, 83, 0.72)';
+      ctx.lineWidth = Math.max(2.2, 3.4 * unit);
+      ctx.lineCap = 'round';
+      const cx = w * 0.5;
+      const cy = h * 0.285;
+      [-1, 1].forEach((side) => {
+        ctx.beginPath();
+        ctx.moveTo(cx + side * w * 0.105, cy + h * 0.045);
+        ctx.quadraticCurveTo(cx + side * w * 0.132, cy + h * 0.01, cx + side * w * 0.104, cy - h * 0.022);
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
+
     if (id === 'mma05-odpływa') {
       // The hero's face is pressed toward the night window: fogged glass, sleepy breath and a restrained Z trail.
       const gx = w * (isVert ? 0.67 : 0.69);

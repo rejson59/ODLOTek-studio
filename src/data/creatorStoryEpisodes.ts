@@ -371,8 +371,8 @@ export function createMmaNaAutobusEpisode(): Episode {
         overlay: 'spotlight',
         emotion: 'chad',
         armPose: 'both-up',
-        extras: [cast('mma-ziomek', 'center', 'chad', 'both-up', false, 1.03), cast('mma-menel-1', 'right', 'serious', 'shrug', true, 0.86)],
-        prop: { id: 'kartonowa-korona', x: 0.5, y: 0.25, scale: 0.76, rotation: 0, stickerOutline: true, anchor: 'free' },
+        // Crown is actually on the hero's head while the raised hands sell the ceremonial placement — never a floating logo-like sticker.
+        extras: [cast('mma-ziomek-crowned', 'center', 'chad', 'both-up', false, 1.03), cast('mma-menel-1', 'right', 'serious', 'both-up', true, 0.86)],
         sfx: [cue('mma-sfx-19', 'tada', 'end', 0.38)],
       }),
       makeShot({
