@@ -127,6 +127,15 @@ const DOCS: Record<
   },
 };
 
+const TIKTOK_APP_SETUP = {
+  description: 'A private creator studio for managing and uploading original animated videos to the owner’s TikTok account.',
+  terms: 'https://odlotek.vercel.app/terms',
+  privacy: 'https://odlotek.vercel.app/privacy',
+  review:
+    'ODLOTek is a private web studio used only by the owner of the @rejson059 TikTok account. It helps create and manage original 2D animated videos. Login Kit connects only the owner’s TikTok account. Content Posting API is triggered only after the owner selects a queued video in the private panel. The integration sends the selected MP4 to TikTok as a draft for the owner to review. ODLOTek does not auto-post, publish content without an explicit owner action, or manage third-party accounts.',
+  scopes: ['user.info.basic', 'user.info.profile', 'user.info.stats', 'video.list', 'video.upload'],
+};
+
 function safeCopy(text: string): void {
   if (navigator.clipboard?.writeText) {
     navigator.clipboard.writeText(text).catch(() => {});
@@ -149,6 +158,7 @@ export const OAuthConnectModal: React.FC<OAuthConnectModalProps> = ({
   const [saving, setSaving] = useState<'save' | 'connect' | 'apikey' | 'clear' | null>(null);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [copiedCb, setCopiedCb] = useState(false);
+  const [copiedSetup, setCopiedSetup] = useState<string | null>(null);
   const [jsonLoaded, setJsonLoaded] = useState<string | null>(null);
 
   useEffect(() => {
@@ -157,6 +167,7 @@ export const OAuthConnectModal: React.FC<OAuthConnectModalProps> = ({
     setYtApiKey('');
     setMsg(null);
     setJsonLoaded(null);
+    setCopiedSetup(null);
   }, [platform]);
 
   if (!platform) return null;
@@ -173,6 +184,11 @@ export const OAuthConnectModal: React.FC<OAuthConnectModalProps> = ({
       : Boolean(readiness?.instagram);
   const info = masked?.[platform];
   const PlatformIcon = platform === 'youtube' ? Youtube : platform === 'instagram' ? Instagram : TikTokIcon;
+  const copySetup = (key: string, value: string) => {
+    safeCopy(value);
+    setCopiedSetup(key);
+    window.setTimeout(() => setCopiedSetup((current) => (current === key ? null : current)), 1600);
+  };
 
   const handleGoogleJsonFile = async (file: File) => {
     try {
@@ -403,6 +419,40 @@ export const OAuthConnectModal: React.FC<OAuthConnectModalProps> = ({
             <p className="min-w-0 flex-1 truncate font-mono text-[9.5px] text-[#7cecff] select-all">{cbUrl}</p>
             <button type="button" onClick={() => { safeCopy(cbUrl); setCopiedCb(true); window.setTimeout(() => setCopiedCb(false), 1500); }} className="shrink-0 rounded-lg border border-[#354158] bg-[#1b2231] px-2 py-1 text-[10px] font-black text-white hover:border-[#ffe600] cursor-pointer">{copiedCb ? 'Skopiowane' : 'Adres'}</button>
           </div>
+
+          {/* TikTok requires these public app details before its products can be configured. */}
+          {platform === 'tiktok' && (
+            <section className="overflow-hidden rounded-2xl border border-[#00f2ea]/45 bg-[#07191b] p-3.5 sm:p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#00f2ea] text-[#071012]">🎬</span><div><h5 className="text-[12px] font-black text-white">TikTok Dev: wypełnij apkę</h5><p className="text-[9.5px] text-[#b8faf7]/70">Zapisz. Review i demo zostaw na sam koniec.</p></div></div>
+                <span className="rounded-full border border-[#00f2ea]/35 bg-[#00f2ea]/10 px-2 py-0.5 text-[9px] font-black text-[#6dfaf4]">PRODUCTION</span>
+              </div>
+
+              <div className="grid gap-2.5 sm:grid-cols-[132px_1fr]">
+                <div className="rounded-xl border border-[#00f2ea]/35 bg-[#0d1219] p-2">
+                  <img src="/branding/odlotek-tiktok-app-icon.png" alt="Ikona aplikacji ODLOTek do TikTok Dev" className="aspect-square w-full rounded-lg object-cover" />
+                  <a href="/branding/odlotek-tiktok-app-icon.png" download className="mt-2 flex items-center justify-center gap-1 rounded-lg bg-[#00f2ea] px-2 py-1.5 text-[9.5px] font-black text-[#071012] hover:bg-[#8cfff9]"><FileUp className="h-3 w-3" /> Pobierz PNG</a>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="rounded-xl border border-[#2a4950] bg-[#0d1219] p-3"><div className="text-[9px] font-black uppercase tracking-wide text-[#6dfaf4]">Basic info</div><div className="mt-1 text-[11px] font-bold text-white">Kategoria: Entertainment</div><div className="text-[10px] text-slate-400">Platforma: tylko Web</div></div>
+                  <div className="rounded-xl border border-[#2a4950] bg-[#0d1219] p-3"><div className="text-[9px] font-black uppercase tracking-wide text-[#6dfaf4]">Następnie</div><div className="mt-1 text-[11px] font-bold text-white">Products</div><div className="text-[10px] text-slate-400">Login Kit + Content Posting API</div></div>
+                  <button type="button" onClick={() => copySetup('tt-description', TIKTOK_APP_SETUP.description)} className="relative min-h-[72px] rounded-xl border border-[#2a4950] bg-[#0d1219] p-3 text-left hover:border-[#00f2ea]/70 cursor-pointer"><div className="text-[9px] font-black uppercase tracking-wide text-[#6dfaf4]">Opis aplikacji</div><div className="mt-1 pr-8 text-[10px] leading-snug text-slate-300">{TIKTOK_APP_SETUP.description}</div><span className="absolute right-2 top-2 rounded bg-[#00f2ea] px-1.5 py-0.5 text-[8px] font-black text-[#071012]">{copiedSetup === 'tt-description' ? 'OK' : 'KOPIUJ'}</span></button>
+                  <button type="button" onClick={() => copySetup('tt-review', TIKTOK_APP_SETUP.review)} className="relative min-h-[72px] rounded-xl border border-[#2a4950] bg-[#0d1219] p-3 text-left hover:border-[#00f2ea]/70 cursor-pointer"><div className="text-[9px] font-black uppercase tracking-wide text-[#6dfaf4]">App review</div><div className="mt-1 pr-8 text-[10px] leading-snug text-slate-300">Gotowy angielski opis działania — wklej niżej w TikTok Dev.</div><span className="absolute right-2 top-2 rounded bg-[#00f2ea] px-1.5 py-0.5 text-[8px] font-black text-[#071012]">{copiedSetup === 'tt-review' ? 'OK' : 'KOPIUJ'}</span></button>
+                </div>
+              </div>
+
+              <div className="grid gap-2 sm:grid-cols-2">
+                {[
+                  { key: 'tt-terms', label: 'Terms URL', value: TIKTOK_APP_SETUP.terms },
+                  { key: 'tt-privacy', label: 'Privacy URL', value: TIKTOK_APP_SETUP.privacy },
+                ].map((item) => (
+                  <button key={item.key} type="button" onClick={() => copySetup(item.key, item.value)} className="flex items-center gap-2 rounded-xl border border-[#2a4950] bg-[#0d1219] p-2.5 text-left hover:border-[#00f2ea]/70 cursor-pointer"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#00f2ea]/15 text-[#6dfaf4]"><Copy className="h-3.5 w-3.5" /></span><span className="min-w-0 flex-1"><span className="block text-[9px] font-black uppercase tracking-wide text-slate-400">{item.label}</span><span className="block truncate font-mono text-[9.5px] text-white">{item.value}</span></span><span className="text-[8px] font-black text-[#6dfaf4]">{copiedSetup === item.key ? 'OK' : 'KOPIUJ'}</span></button>
+                ))}
+              </div>
+
+              <div className="rounded-xl border border-[#2a4950] bg-[#0d1219] p-3"><div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[10px] font-black text-white">Scopes do zaznaczenia</span><span className="text-[9px] font-bold text-slate-500">Redirect URI skopiujesz z żółtej karty wyżej</span></div><div className="mt-2 flex flex-wrap gap-1.5">{TIKTOK_APP_SETUP.scopes.map((scope) => <span key={scope} className="rounded-md border border-[#00f2ea]/30 bg-[#00f2ea]/10 px-1.5 py-1 font-mono text-[9px] font-bold text-[#a7fffb]">{scope}</span>)}</div></div>
+            </section>
+          )}
 
           {/* Credentials form right inside /panel */}
           <section className="relative overflow-hidden rounded-2xl border border-[#35405a] bg-[#101621] p-3.5 sm:p-4 space-y-3">
