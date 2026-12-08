@@ -74,6 +74,18 @@ async function buildPanelPayload(req) {
   const totalScenes = studioEpisodes.reduce((a, e) => a + e.sceneCount, 0);
   const recordedScenes = studioEpisodes.reduce((a, e) => a + e.recordedCount, 0);
 
+  // API video rows can arrive before (or independently from) an account-level total.
+  // Never hide real per-video views just because the account record is still empty/stale.
+  const videoMetrics = new Map();
+  for (const row of Array.isArray(vidRes.data) ? vidRes.data : []) {
+    const current = videoMetrics.get(row.platform) || { views: 0, likes: 0, comments: 0, count: 0 };
+    current.views += Number(row.views || 0);
+    current.likes += Number(row.likes || 0);
+    current.comments += Number(row.comments || 0);
+    current.count += 1;
+    videoMetrics.set(row.platform, current);
+  }
+
   const accounts = PLATFORMS.map((p) => {
     const existing = rawAccounts.get(p);
     if (existing) return sanitizeAccountForClient(existing);
@@ -96,6 +108,15 @@ async function buildPanelPayload(req) {
       lastError: null,
     };
   });
+
+  for (const account of accounts) {
+    const fromVideos = videoMetrics.get(account.platform);
+    if (!fromVideos) continue;
+    account.totalViews = Math.max(Number(account.totalViews || 0), fromVideos.views);
+    account.totalLikes = Math.max(Number(account.totalLikes || 0), fromVideos.likes);
+    account.totalComments = Math.max(Number(account.totalComments || 0), fromVideos.comments);
+    account.videoCount = Math.max(Number(account.videoCount || 0), fromVideos.count);
+  }
 
   const totals = accounts.reduce(
     (acc, item) => ({

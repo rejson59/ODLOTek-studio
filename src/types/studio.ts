@@ -141,6 +141,7 @@ export type BackgroundId =
   | 'room-night'
   | 'room-night-bench'
   | 'room-bus-night'
+  | 'room-bus-morning'
   | 'room-doorstep'
   | 'room-odlot'
   | 'room-studio'

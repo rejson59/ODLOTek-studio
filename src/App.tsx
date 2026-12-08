@@ -48,7 +48,7 @@ const STORAGE_KEYS = {
   polishRev: 'odlotek_v1_polish_rev',
 };
 
-const CURRENT_POLISH_REV = 17;
+const CURRENT_POLISH_REV = 18;
 
 /** One-time non-destructive Rev 14 upgrade: swap casual friendly 'laugh' (XD) smiles to new 'smile' (:D), keeping su50 mega-laugh XD and NEVER touching user recordings/pitch/text! */
 function applyRev14SmileMigration(eps: Episode[]): Episode[] {
@@ -567,21 +567,38 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           const remotePolishRev = Number(remote.polish_rev || 0);
           let remoteEpisodes = removeRetiredDemoEpisodes(remote.episodes);
           const remoteHadRetiredDemos = remoteEpisodes.length !== remote.episodes.length;
+          let remoteCharacters = remote.characters;
           // The creator asked for the MMA story to breathe as a proper animated sequence.
           // Upgrade only the unrecorded first cut, never overwrite any later mic work.
           const latestMmaEpisode = createMmaNaAutobusEpisode();
-          const needsMmaAnimationUpgrade = remoteEpisodes.some(
-            (episode) =>
-              episode.id === latestMmaEpisode.id &&
-              episode.scenes.length < latestMmaEpisode.scenes.length &&
-              !episode.scenes.some((scene) => Boolean(scene.audioId))
-          );
+          const needsMmaAnimationUpgrade = remoteEpisodes.some((episode) => {
+            if (episode.id !== latestMmaEpisode.id || episode.scenes.some((scene) => Boolean(scene.audioId))) {
+              return false;
+            }
+            const hasOldMmaCastingOrNightStaging = episode.scenes.some((scene) =>
+              (scene.background === 'room-bus-night' && /^mma(?:0[5-9]|1\d|2[0-4])-/.test(scene.id)) ||
+              scene.extras.some((extra) => ['ziomek', 'seba', 'szef'].includes(extra.characterId))
+            );
+            return episode.scenes.length < latestMmaEpisode.scenes.length || hasOldMmaCastingOrNightStaging;
+          });
           if (needsMmaAnimationUpgrade) {
             remoteEpisodes = remoteEpisodes.map((episode) =>
               episode.id === latestMmaEpisode.id ? latestMmaEpisode : episode
             );
+            // The factory has MMA-only performers. Carry just those definitions across,
+            // while leaving every existing cloud character and recorded episode intact.
+            const mmaCharacterIds = new Set(
+              latestMmaEpisode.scenes.flatMap((scene) => [
+                ...(scene.speakerId === 'narrator' ? [] : [scene.speakerId]),
+                ...scene.extras.map((extra) => extra.characterId),
+              ])
+            );
+            const byId = new Map((remoteCharacters || []).map((character) => [character.id, character]));
+            DEFAULT_CHARACTERS
+              .filter((character) => mmaCharacterIds.has(character.id))
+              .forEach((character) => byId.set(character.id, character));
+            remoteCharacters = [...byId.values()];
           }
-          let remoteCharacters = remote.characters;
           let remoteThumbnail = remote.thumbnail;
           const needsPolishUpgrade =
             remotePolishRev < CURRENT_POLISH_REV || remoteHadRetiredDemos || needsMmaAnimationUpgrade;
@@ -597,6 +614,14 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           }
           if (remotePolishRev < 16) {
             remoteEpisodes = applyRev16EpisodesMigration(remoteEpisodes);
+          }
+          if (remotePolishRev < 18) {
+            // Keep Ziomek's established look clearly muscular without touching a creator's other styling choices.
+            remoteCharacters = remoteCharacters.map((character) =>
+              character.id === 'ziomek'
+                ? { ...character, bodyShape: 'buff', widthScale: Math.max(character.widthScale || 0, 1.03) }
+                : character
+            );
           }
           // Pull remote whenever cloud has a newer revision OR needs a one-time non-destructive polish upgrade
           const shouldApplyRemote = remoteRev > localRev || (needsPolishUpgrade && remoteRev >= localRev);

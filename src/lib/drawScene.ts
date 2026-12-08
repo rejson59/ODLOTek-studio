@@ -123,7 +123,7 @@ function getBgTimeBucket(bg: BackgroundId, time: number, fastMode: boolean): num
   if (bg === 'room-rice-chaos' || bg === 'room-odlot') return Math.floor(time * (fastMode ? 4 : 10));
   if (bg === 'room-sushi-bar' || bg === 'room-zabka-rollers') return Math.floor(time * (fastMode ? 3 : 8));
   if (bg === 'room-sushi-street' || bg === 'room-street') return fastMode ? 0 : Math.floor(time * 4);
-  if (bg === 'room-studio' || bg === 'room-night' || bg === 'room-night-bench' || bg === 'room-bus-night') return fastMode ? 0 : Math.floor(time * 2);
+  if (bg === 'room-studio' || bg === 'room-night' || bg === 'room-night-bench' || bg === 'room-bus-night' || bg === 'room-bus-morning') return fastMode ? 0 : Math.floor(time * 2);
   // Static/near-static rooms & solid-* flat backdrops: draw ONCE and reuse every frame!
   return 0;
 }
@@ -1431,6 +1431,56 @@ export function drawBackground(
       ctx.moveTo(0, busFloorY);
       ctx.lineTo(w, busFloorY);
       ctx.stroke();
+      break;
+    }
+
+    case 'room-bus-morning': {
+      // Same bus, but the actual fight now plays after dawn: cool blue morning light, never a blown-out white card.
+      const isVert = h > w;
+      const busFloorY = isVert ? h * 0.765 : h * 0.79;
+      const wallBottom = busFloorY - h * 0.02;
+      const interior = ctx.createLinearGradient(0, 0, 0, wallBottom);
+      interior.addColorStop(0, '#314967');
+      interior.addColorStop(0.55, '#6f98bd');
+      interior.addColorStop(1, '#9fc2d9');
+      ctx.fillStyle = interior;
+      ctx.fillRect(0, 0, w, wallBottom);
+      ctx.fillStyle = '#24384f';
+      ctx.fillRect(0, 0, w, h * 0.105);
+      [0.23, 0.5, 0.77].forEach((x) => {
+        ctx.fillStyle = 'rgba(224, 244, 250, 0.62)';
+        ctx.fillRect(w * (x - 0.075), h * 0.066, w * 0.15, Math.max(5, h * 0.014));
+      });
+      const winY = h * 0.18;
+      const winH = h * (isVert ? 0.27 : 0.31);
+      const count = isVert ? 2 : 4;
+      const gap = w * 0.034;
+      const winW = (w - gap * (count + 1)) / count;
+      for (let i = 0; i < count; i++) {
+        const x = gap + i * (winW + gap);
+        const sky = ctx.createLinearGradient(0, winY, 0, winY + winH);
+        sky.addColorStop(0, '#78bae4'); sky.addColorStop(1, '#d5e8ed');
+        ctx.fillStyle = sky; ctx.strokeStyle = '#233345'; ctx.lineWidth = sw * 0.75;
+        ctx.beginPath(); ctx.roundRect(x, winY, winW, winH, Math.max(6, sw)); ctx.fill(); ctx.stroke();
+        if (i === count - 1) { ctx.fillStyle = '#ffd769'; ctx.beginPath(); ctx.arc(x + winW * .74, winY + winH * .23, Math.min(winW, winH) * .12, 0, Math.PI * 2); ctx.fill(); }
+        ctx.fillStyle = '#58758c';
+        ctx.fillRect(x + winW*.04, winY+winH*.64, winW*.24, winH*.36);
+        ctx.fillRect(x + winW*.35, winY+winH*.50, winW*.2, winH*.5);
+        ctx.fillRect(x + winW*.62, winY+winH*.58, winW*.3, winH*.42);
+      }
+      const seatTop = h * (isVert ? .51 : .54), seatW = w*(isVert?.23:.16), seatH=h*.22;
+      (isVert?[.03,.74]:[.025,.205,.615,.795]).forEach((ratio, i) => {
+        const sx=w*ratio; ctx.fillStyle='#142637'; ctx.strokeStyle='#0b1420'; ctx.lineWidth=sw*.58;
+        ctx.beginPath(); ctx.roundRect(sx,seatTop,seatW,seatH,[12,12,3,3]); ctx.fill(); ctx.stroke();
+        ctx.fillStyle=i%2?'#2a5b80':'#326b91'; ctx.beginPath(); ctx.roundRect(sx+seatW*.1,seatTop+seatH*.12,seatW*.8,seatH*.72,[8,8,2,2]); ctx.fill();
+      });
+      ctx.strokeStyle='#f2bf20'; ctx.lineWidth=Math.max(6,sw*1.05);
+      [0.12,.88].forEach(x=>{ctx.beginPath();ctx.moveTo(w*x,h*.1);ctx.lineTo(w*x,busFloorY);ctx.stroke();});
+      ctx.beginPath();ctx.moveTo(w*.08,h*.125);ctx.lineTo(w*.92,h*.125);ctx.stroke();
+      // Validators remain visible as the physical "octagon" markers.
+      [.225,.775].forEach((x,i)=>{ const vy=busFloorY-h*(isVert?.12:.14), bw=w*(isVert?.085:.064), bh=h*(isVert?.14:.16); ctx.fillStyle='#31455a';ctx.strokeStyle='#101b28';ctx.lineWidth=Math.max(3,sw*.56);ctx.beginPath();ctx.roundRect(w*x-bw/2,vy,bw,bh,7);ctx.fill();ctx.stroke();ctx.fillStyle=Math.sin(time*5+i*Math.PI)>0?'#7ee787':'#f6c945';ctx.beginPath();ctx.arc(w*x,vy+bh*.29,Math.max(3,bw*.085),0,Math.PI*2);ctx.fill();ctx.strokeStyle='#718da3';ctx.lineWidth=Math.max(3,sw*.42);ctx.beginPath();ctx.moveTo(w*x,vy+bh);ctx.lineTo(w*x,busFloorY);ctx.stroke();});
+      drawPerspectiveFloor(ctx,w,h,busFloorY,'#506271','#263440','rgba(220,237,244,.18)',8,4);
+      ctx.strokeStyle='#0d1721';ctx.lineWidth=sw*.8;ctx.beginPath();ctx.moveTo(0,busFloorY);ctx.lineTo(w,busFloorY);ctx.stroke();
       break;
     }
 
@@ -3473,7 +3523,7 @@ export function drawProp(
       }
 
       case 'kartonowa-korona': {
-        // Rough cardboard crown: intentionally handmade, with torn folds and a small beer-box-style checkered detail.
+        // Rough cardboard crown: intentionally handmade with torn folds and plain corrugated detail.
         ctx.fillStyle = '#bd8a47';
         ctx.beginPath();
         ctx.moveTo(-58, 50);
@@ -3510,11 +3560,29 @@ export function drawProp(
         ctx.moveTo(-12, 13);
         ctx.lineTo(10, 13);
         ctx.stroke();
-        ctx.fillStyle = '#f5df94';
-        [-36, -16, 4, 24].forEach((x, index) => {
-          ctx.fillRect(x, 21, 10, 10);
-          if (index % 2 === 0) ctx.fillStyle = '#7a4b21';
-          else ctx.fillStyle = '#f5df94';
+        ctx.strokeStyle = 'rgba(91, 55, 25, 0.52)';
+        ctx.lineWidth = 2;
+        [-38, -20, -2, 16, 34].forEach((x) => {
+          ctx.beginPath();
+          ctx.moveTo(x, 22);
+          ctx.lineTo(x + 5, 36);
+          ctx.stroke();
+        });
+        // A plain cardboard crown: no brand wording and no alcohol-can motif.
+        ctx.fillStyle = '#c98b4a';
+        ctx.beginPath();
+        ctx.roundRect(-31, 26, 62, 19, 4);
+        ctx.fill();
+        ctx.strokeStyle = '#0e1014';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(91, 55, 25, 0.52)';
+        ctx.lineWidth = 2;
+        [-20, -8, 8, 20].forEach((x) => {
+          ctx.beginPath();
+          ctx.moveTo(x, 29);
+          ctx.lineTo(x + 5, 41);
+          ctx.stroke();
         });
         break;
       }
@@ -5376,7 +5444,7 @@ export function renderSceneFrame(
       scale *= isVert ? 0.78 : 0.80;
     }
     // Bus interior: lock the cast to the rubber aisle so everybody reads as standing between seats, not floating in the windows.
-    if (scene.background === 'room-bus-night' && !slot.startsWith('closeup-')) {
+    if ((scene.background === 'room-bus-night' || scene.background === 'room-bus-morning') && !slot.startsWith('closeup-')) {
       y = h * (isVert ? 0.76 : 0.81);
       if (slot === 'left') x = w * (isVert ? 0.30 : 0.31);
       else if (slot === 'center') x = w * 0.5;
