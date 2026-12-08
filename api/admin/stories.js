@@ -34,8 +34,11 @@ export default async function handler(req, res) {
   if (req.method === 'PATCH') {
     let body;
     try {
-      body = await readJsonBody(req, 8192);
-    } catch {
+      body = await readJsonBody(req, 32 * 1024);
+    } catch (err) {
+      if (err?.message === 'PAYLOAD_TOO_LARGE') {
+        return sendJson(res, 413, { error: 'Historia jest za długa (maks. 6000 znaków).' }, noIndex);
+      }
       return sendJson(res, 400, { error: 'Nieprawidłowe dane.' }, noIndex);
     }
 
@@ -54,13 +57,30 @@ export default async function handler(req, res) {
     if (body?.adminNote !== undefined) {
       patch.admin_note = String(body.adminNote || '').trim().slice(0, 500) || null;
     }
+    if (body?.title !== undefined) {
+      const title = String(body.title || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+      if (title.length < 3) {
+        return sendJson(res, 400, { error: 'Tytuł musi mieć co najmniej 3 znaki.' }, noIndex);
+      }
+      patch.title = title;
+    }
+    if (body?.content !== undefined) {
+      const content = String(body.content || '')
+        .replace(/\r\n/g, '\n')
+        .trim()
+        .slice(0, 6000);
+      if (content.length < 30) {
+        return sendJson(res, 400, { error: 'Treść historii musi mieć co najmniej 30 znaków.' }, noIndex);
+      }
+      patch.content = content;
+    }
     if (Object.keys(patch).length === 0) {
       return sendJson(res, 400, { error: 'Brak zmian do zapisania.' }, noIndex);
     }
 
     try {
       const { data } = await supabaseRest(
-        `odlotek_stories?id=eq.${encodeURIComponent(id)}&select=id,status,admin_note`,
+        `odlotek_stories?id=eq.${encodeURIComponent(id)}&select=id,status,admin_note,title,content`,
         { method: 'PATCH', prefer: 'return=representation', body: patch }
       );
       return sendJson(res, 200, { ok: true, story: Array.isArray(data) ? data[0] : data }, noIndex);

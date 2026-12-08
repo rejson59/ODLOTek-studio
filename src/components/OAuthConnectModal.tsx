@@ -432,6 +432,7 @@ export const OAuthConnectModal: React.FC<OAuthConnectModalProps> = ({
                 <div className="rounded-xl border border-[#00f2ea]/35 bg-[#0d1219] p-2">
                   <img src="/branding/odlotek-tiktok-app-icon.png" alt="Ikona aplikacji ODLOTek do TikTok Dev" className="aspect-square w-full rounded-lg object-cover" />
                   <a href="/branding/odlotek-tiktok-app-icon.png" download className="mt-2 flex items-center justify-center gap-1 rounded-lg bg-[#00f2ea] px-2 py-1.5 text-[9.5px] font-black text-[#071012] hover:bg-[#8cfff9]"><FileUp className="h-3 w-3" /> Pobierz PNG</a>
+                  <a href="/review/ODLOTek-TikTok-sandbox-review-demo.mp4" download className="mt-1.5 flex items-center justify-center gap-1 rounded-lg border border-[#00f2ea]/45 bg-[#00f2ea]/10 px-2 py-1.5 text-[9.5px] font-black text-[#a7fffb] hover:bg-[#00f2ea]/18"><FileUp className="h-3 w-3" /> Pobierz demo MP4</a>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#2a4950] bg-[#0d1219] p-3"><div className="text-[9px] font-black uppercase tracking-wide text-[#6dfaf4]">Basic info</div><div className="mt-1 text-[11px] font-bold text-white">Kategoria: Entertainment</div><div className="text-[10px] text-slate-400">Platforma: tylko Web</div></div>
