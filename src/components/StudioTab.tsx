@@ -1837,6 +1837,14 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   };
 
   const recordedCount = episode.scenes.filter((s) => Boolean(s.audioId)).length;
+  const episodeRuntimeSec = useMemo(
+    () => episode.scenes.reduce((total, scene) => total + (scene.audioDurationSec || scene.durationSec) + scene.pauseAfterSec, 0),
+    [episode.scenes]
+  );
+  const recordingProgress = episode.scenes.length ? Math.round((recordedCount / episode.scenes.length) * 100) : 0;
+  const selectedSceneRuntime = selectedScene
+    ? (selectedScene.audioId && selectedScene.audioDurationSec ? selectedScene.audioDurationSec : selectedScene.durationSec) + selectedScene.pauseAfterSec
+    : 0;
 
   const goPrevScene = () => {
     if (selectedSceneIndex > 0) {
@@ -2154,6 +2162,43 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             <Film className="h-4 w-4" />
             Eksportuj MP4
           </button>
+        </div>
+      </div>
+
+      {/* Desktop production HUD: the essentials stay visible while the canvas and inspector change. */}
+      <div className="hidden lg:flex shrink-0 items-center gap-2 border-b border-[#202635] bg-[#10141d] px-3 py-1.5">
+        <div className="flex min-w-0 items-center gap-2 rounded-xl border border-[#30394d] bg-[#171c27] px-2.5 py-1.5">
+          <span className="flex h-5 min-w-5 items-center justify-center rounded-md bg-[#ffe600] px-1 font-mono text-[10px] font-black text-[#101319]">
+            {selectedSceneIndex + 1}
+          </span>
+          <div className="min-w-0">
+            <div className="truncate text-[10px] font-extrabold text-white">
+              {selectedScene ? `Scena ${selectedSceneIndex + 1}: ${selectedScene.text || 'bez kwestii'}` : 'Brak sceny'}
+            </div>
+            <div className="mt-0.5 flex items-center gap-2 text-[9px] font-semibold text-slate-500">
+              <span>{selectedSceneRuntime.toFixed(1)}s</span>
+              <span className="text-[#00d8ff]">{selectedScene?.background?.replace('room-', '') || 'tło'}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex min-w-[165px] items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/[.07] px-2.5 py-1.5">
+          <Mic className={`h-3.5 w-3.5 ${recordingProgress === 100 ? 'text-emerald-300' : 'text-amber-300'}`} />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2 text-[9px] font-bold text-slate-300">
+              <span>Nagrania</span><span className="font-mono text-emerald-300">{recordedCount}/{episode.scenes.length}</span>
+            </div>
+            <div className="mt-1 h-1 overflow-hidden rounded-full bg-[#0b1017]">
+              <div className="h-full rounded-full bg-emerald-400 transition-all" style={{ width: `${recordingProgress}%` }} />
+            </div>
+          </div>
+        </div>
+
+        <div className="ml-auto flex items-center gap-1.5 text-[10px] font-bold text-slate-400">
+          <span className="rounded-lg border border-[#30394d] bg-[#171c27] px-2 py-1 font-mono text-slate-300">{formatTime(episodeRuntimeSec)}</span>
+          <span className={`rounded-lg border px-2 py-1 ${liteMode ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300' : 'border-[#00d8ff]/30 bg-[#00d8ff]/10 text-[#7ceeff]'}`}>
+            {liteMode ? 'Lekki podgląd' : 'HD podgląd'}
+          </span>
         </div>
       </div>
 
@@ -2996,12 +3041,24 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                     />
                   </div>
 
-                  {/* Collaboration note synced to Supabase so the agent sees per-scene instructions! */}
+                  {/* Short cloud-synced handoff note — clear it as soon as the request is done. */}
                   <div className="rounded-xl border border-violet-500/30 bg-violet-500/8 p-2.5 space-y-1">
-                    <label className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wide text-violet-300">
-                      <MessageSquareText className="h-3 w-3" />
-                      Notatka do współpracy (widoczna w chmurze)
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wide text-violet-300">
+                        <MessageSquareText className="h-3 w-3" />
+                        Notatka do współpracy
+                      </label>
+                      {selectedScene.collabNote?.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => updateScene(selectedScene.id, { collabNote: undefined })}
+                          title="Zmiana jest zrobiona — usuń zamkniętą notatkę z chmury"
+                          className="rounded-md border border-emerald-400/35 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-extrabold text-emerald-300 transition hover:bg-emerald-500/20 cursor-pointer"
+                        >
+                          ✓ Zrobione — usuń
+                        </button>
+                      )}
+                    </div>
                     <input
                       type="text"
                       maxLength={350}
@@ -3011,7 +3068,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                           collabNote: e.target.value || undefined,
                         })
                       }
-                      placeholder="np. tu zrób większe zbliżenie albo ciemniejsze tło..."
+                      placeholder="Krótka rzecz do poprawy w tej scenie…"
                       className="w-full rounded-lg border border-violet-500/30 bg-[#12151f] px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-violet-400 focus:outline-none"
                     />
                   </div>

@@ -23,7 +23,6 @@ export function hasProducedStoryEpisode(storyId: string): boolean {
 type MmaShot = {
   id: string;
   text: string;
-  direction: string;
   delivery: string;
   background: BackgroundId;
   camera: CameraMove;
@@ -78,38 +77,29 @@ const makeShot = (shot: MmaShot): Scene => ({
   durationSec: shotDuration(shot.text),
   pauseAfterSec: shot.pauseAfterSec ?? 0.16,
   voiceEffects: cloneVoicePreset('clean'),
-  // The creator's production notes stay verbatim on every split beat, never replaced by generated script text.
   voiceNote: shot.delivery,
-  collabNote: shot.direction,
 });
 
 const SOURCE = {
   one: {
-    direction: '[SCENA 1: Intro – postać ODLOTka i w tle postać ziomka z podbitym okiem i przekrzywioną koroną z kartonu po piwie tyskim na głowie]',
     delivery: '(Mówisz konspiracyjnym, lekko zszokowanym tonem)',
   },
   two: {
-    direction: '[SCENA 2: Wnętrze pustego nocnego autobusu, postać śpi z głową przyklejoną do szyby]',
     delivery: '(Spokojnie, narracyjnie)',
   },
   three: {
-    direction: '[SCENA 3: Zbliżenie na tył autobusu – grupka żuli stoi w idealnym kółku, w środku dym i kurz jak w kreskówce]',
     delivery: '(Przyspieszasz, ton pełen niedowierzania)',
   },
   four: {
-    direction: '[SCENA 4: Menele odwracają głowy w stronę bohatera, wskazują na niego palcami, zaciągają go za bluzę do środka]',
     delivery: '(Dramatycznie, z lekką paniką)',
   },
   five: {
-    direction: '[SCENA 5: Postać w gardzie bokserskiej naprzeciwko wkurzonego kierowcy w czapce z daszkiem]',
     delivery: '(Dynamicznie, jak komentator sportowy)',
   },
   six: {
-    direction: '[SCENA 6: Cisza w autobusie, menele klękają, jeden z nich uroczyście nakłada mu na głowę karton po czteropaku Tyskiego]',
     delivery: '(Podniosły, patetyczny głos – jak na koronacji króla)',
   },
   seven: {
-    direction: '[SCENA 7: Postać w kartonowej koronie siedzi w budce z kebabem otoczona świtą meneli, każdy trzyma gigantyczne rollo]',
     delivery: '(Normalny, luźny ton na puentę)',
   },
 } as const;

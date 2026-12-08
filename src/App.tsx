@@ -48,7 +48,7 @@ const STORAGE_KEYS = {
   polishRev: 'odlotek_v1_polish_rev',
 };
 
-const CURRENT_POLISH_REV = 18;
+const CURRENT_POLISH_REV = 19;
 
 /** One-time non-destructive Rev 14 upgrade: swap casual friendly 'laugh' (XD) smiles to new 'smile' (:D), keeping su50 mega-laugh XD and NEVER touching user recordings/pitch/text! */
 function applyRev14SmileMigration(eps: Episode[]): Episode[] {
@@ -222,6 +222,15 @@ function applyRev16EpisodesMigration(eps: Episode[]): Episode[] {
   });
 }
 
+/** Rev 19: collaboration notes are actionable inbox items, not permanent episode content. */
+function clearCompletedMmaCollabNotes(eps: Episode[]): Episode[] {
+  return eps.map((ep) =>
+    ep.id === 'ep-mma-autobus'
+      ? { ...ep, scenes: ep.scenes.map(({ collabNote: _doneNote, ...scene }) => scene) }
+      : ep
+  );
+}
+
 /** One-time non-destructive Rev 15 thumbnail boost: upgrade untouched flat purple Sushi default to high-CTR Burst + badge + focus circle (preserving user's custom tweaks/titleSize!). */
 function applyRev15ThumbnailMigration(thumb: ThumbnailConfig): ThumbnailConfig {
   const isDefaultSushiFlat =
@@ -266,6 +275,8 @@ function loadMergedInitialState() {
   const mergedSeen = new Set<string>(readStorage<string[]>(STORAGE_KEYS.mergedIds, []));
 
   const prevPolishRev = readStorage<number>(STORAGE_KEYS.polishRev, 0);
+  const cleanedSavedEps =
+    savedEps && prevPolishRev < 19 ? clearCompletedMmaCollabNotes(savedEps) : savedEps;
 
   // Merge any newly added built-in characters without overwriting user edits;
   // One-time upgrades: rev 3 fixes horizontal double-mouth noses; rev 7 migrates legacy default hero label to ODLOTek!
@@ -349,8 +360,8 @@ function loadMergedInitialState() {
 
   // One-time non-destructive polish refresh for unrecorded built-in episodes (preserves ANY mic audio or custom episodes!)
   const refreshedSavedEps =
-    savedEps && prevPolishRev < CURRENT_POLISH_REV
-      ? savedEps.map((se) => {
+    cleanedSavedEps && prevPolishRev < CURRENT_POLISH_REV
+      ? cleanedSavedEps.map((se) => {
           const builtIn = DEFAULT_EPISODES.find((de) => de.id === se.id);
           if (!builtIn) return se;
           const hasAnyRecording = se.scenes.some((sc) => Boolean(sc.audioId));
@@ -418,7 +429,7 @@ function loadMergedInitialState() {
             demoVoiceMode: se.demoVoiceMode,
           };
         })
-      : savedEps;
+      : cleanedSavedEps;
 
   // Merge newly added built-in episodes once, preserving user deletions & recordings
   const newBuiltInEps = refreshedSavedEps
@@ -622,6 +633,9 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
                 ? { ...character, bodyShape: 'buff', widthScale: Math.max(character.widthScale || 0, 1.03) }
                 : character
             );
+          }
+          if (remotePolishRev < 19) {
+            remoteEpisodes = clearCompletedMmaCollabNotes(remoteEpisodes);
           }
           // Pull remote whenever cloud has a newer revision OR needs a one-time non-destructive polish upgrade
           const shouldApplyRemote = remoteRev > localRev || (needsPolishUpgrade && remoteRev >= localRev);
