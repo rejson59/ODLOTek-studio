@@ -2490,6 +2490,8 @@ export function drawCharacter(
       ? Math.sin(time * 28) * 1.45
       : emotion === 'sick'
       ? Math.sin(time * 22) * 0.9 + Math.sin(time * 2.6) * 2.0
+      : emotion === 'drunk'
+      ? Math.sin(tPh * 1.35) * 3.6 + Math.sin(tPh * 0.67) * 1.4
       : 0;
 
   let bodyTilt = 0;
@@ -2506,8 +2508,9 @@ export function drawCharacter(
   } else if (emotion === 'sick') {
     bodyTilt = Math.sin(tPh * 2.5) * 0.025;
   } else if (emotion === 'drunk') {
-    // A slow, off-balance sway communicates "after a party" without turning the face green or confident.
-    bodyTilt = Math.sin(tPh * 1.35) * 0.075 + 0.035;
+    // A deliberately readable but slow off-balance sway: the party-return beat must play at phone size,
+    // while the face stays clean (no purple mark, green nausea, or smug expression).
+    bodyTilt = Math.sin(tPh * 1.35) * 0.108 + 0.052;
   } else if (emotion === 'sad' || emotion === 'awkward') {
     bodyTilt = -0.02 + Math.sin(tPh * 1.5) * 0.009;
   } else if (emotion === 'shock' || emotion === 'panic') {

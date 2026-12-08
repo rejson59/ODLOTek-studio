@@ -115,6 +115,7 @@ import { CharacterPreview } from './CharacterPreview';
 import { ExportModal } from './ExportModal';
 import { DesktopTimeline, type TimelineLayout } from './DesktopTimeline';
 import { TeleprompterModal } from './TeleprompterModal';
+import { ProductionReviewBoard } from './ProductionReviewBoard';
 
 interface StudioTabProps {
   episodes: Episode[];
@@ -2967,6 +2968,14 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
           {selectedScene && (
             <div className="flex-1 space-y-3.5 overflow-y-auto p-3 lg:p-3.5 pb-6">
+              <ProductionReviewBoard
+                episode={episode}
+                selectedSceneId={selectedScene.id}
+                onSelectScene={(id) => {
+                  selectSceneAndSnap(id);
+                  if (isPlaying) startPlayback('episode', id);
+                }}
+              />
               {/* TAB 1: VOICE & SCRIPT */}
               {inspectorTab === 'voice' && (
                 <>

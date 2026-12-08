@@ -13,6 +13,7 @@ import type {
   ThumbnailConfig,
 } from '../types/studio';
 import { getCachedImage } from './audioStore';
+import { getMmaShotPlan, type MmaSetVariant } from '../data/mmaShotPlan';
 import { drawCharacter, getCharacterHandPosition, getCharacterMouthLocal } from './drawCharacter';
 
 export const INTRO_DURATION_SEC = 1.65;
@@ -4029,6 +4030,30 @@ function drawMmaShotSetDressing(ctx: CanvasRenderingContext2D, scene: Scene, w: 
   };
 
   ctx.save();
+  if (id === 'mma01-hook') {
+    // The creator-selected cyan opening stays a flat background, but gets a physical transit-stage treatment:
+    // receding floor seams, a lit route portal and rail shadows establish the world before the first bus cut.
+    const horizon = h * (isVert ? .57 : .59);
+    const floor = ctx.createLinearGradient(0, horizon, 0, h);
+    floor.addColorStop(0, 'rgba(8,50,73,.24)');
+    floor.addColorStop(1, 'rgba(4,22,38,.58)');
+    ctx.fillStyle = floor;
+    ctx.beginPath(); ctx.moveTo(w*.24,horizon);ctx.lineTo(w*.76,horizon);ctx.lineTo(w*.98,h);ctx.lineTo(w*.02,h);ctx.closePath();ctx.fill();
+    ctx.strokeStyle='rgba(2,37,54,.42)';ctx.lineWidth=Math.max(1.2,1.8*u);
+    for(let i=1;i<6;i++){const t=i/6;const y=horizon+(h-horizon)*t*t;ctx.beginPath();ctx.moveTo(w*(.24-t*.22),y);ctx.lineTo(w*(.76+t*.22),y);ctx.stroke();}
+    const portal=ctx.createRadialGradient(w*.54,h*.37,4,w*.54,h*.37,Math.min(w,h)*.24);
+    portal.addColorStop(0,'rgba(236,255,241,.44)');portal.addColorStop(.42,'rgba(114,242,255,.22)');portal.addColorStop(1,'rgba(0,216,255,0)');
+    ctx.fillStyle=portal;ctx.fillRect(w*.25,h*.08,w*.55,h*.52);
+    ctx.strokeStyle='rgba(5,64,87,.68)';ctx.lineWidth=Math.max(2,3*u);
+    ctx.beginPath();ctx.roundRect(w*.39,h*.19,w*.30,h*.19,10*u);ctx.stroke();
+    ctx.fillStyle='rgba(3,49,69,.72)';ctx.beginPath();ctx.roundRect(w*.415,h*.235,w*.25,h*.075,5*u);ctx.fill();
+    ctx.fillStyle='#eaffff';ctx.font=`800 ${Math.max(9,Math.round(14*u))}px "JetBrains Mono", monospace`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('NOCNY KURS',w*.54,h*.273,w*.21);
+    ctx.strokeStyle='rgba(5,54,73,.52)';ctx.lineWidth=Math.max(3,4.5*u);
+    [[.17,.13,.17,.75],[.83,.13,.83,.75],[.17,.16,.83,.16]].forEach(([x1,y1,x2,y2])=>{ctx.beginPath();ctx.moveTo(w*x1,h*y1);ctx.lineTo(w*x2,h*y2);ctx.stroke();});
+    ctx.strokeStyle='rgba(224,255,254,.48)';ctx.lineWidth=Math.max(1.4,2*u);
+    [0.25,.75].forEach(x=>{ctx.beginPath();ctx.arc(w*x,h*.35,Math.min(w,h)*.026,0,Math.PI*2);ctx.stroke();});
+  }
+
   if (bus && id === 'mma02-rule') {
     // A tiny all-night route card and two occupied-looking distant seats make the warning feel grounded in a real last service.
     const bx = w * (isVert ? .48 : .44);
@@ -4271,26 +4296,31 @@ function drawMmaDirectionLayer(
     }
 
     if (id === 'mma17-bilet-po-kontroli') {
-      // The driver is now visibly down on the bus floor, rather than simply standing sick at the edge of frame.
-      const x = w * (isVert ? .7 : .7);
-      const y = floorY + h * .005;
-      ctx.fillStyle = '#26374f';
-      ctx.strokeStyle = '#111923';
-      ctx.lineWidth = Math.max(2, 3 * unit);
-      ctx.beginPath();
-      ctx.roundRect(x - w * .115, y - h * .035, w * .17, h * .055, h * .02);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#f1d7bd';
-      ctx.beginPath();
-      ctx.arc(x + w * .075, y - h * .033, Math.min(w, h) * .023, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#1f2937';
-      ctx.beginPath();
-      ctx.roundRect(x + w * .052, y - h * .064, w * .052, h * .022, 4 * unit);
-      ctx.fill();
-      ctx.stroke();
+      // The driver is unmistakably horizontal on the actual aisle floor: uniform torso, cap, face and a dropped arm
+      // turn the aftermath into a readable character beat instead of a dark shape near the subtitle.
+      const x = w * (isVert ? .67 : .68);
+      const y = floorY - h * .012;
+      const headR = Math.min(w, h) * .034;
+      ctx.fillStyle = 'rgba(8,16,27,.26)';
+      ctx.beginPath(); ctx.ellipse(x, y + h*.026, w*.17, h*.022, 0, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#314866'; ctx.strokeStyle = '#111923'; ctx.lineWidth = Math.max(2, 3 * unit);
+      ctx.beginPath(); ctx.roundRect(x - w * .15, y - h * .075, w * .205, h * .09, h * .022); ctx.fill(); ctx.stroke();
+      // The bent jacket seam and yellow transit lanyard keep the prone figure legible at phone size.
+      ctx.strokeStyle = 'rgba(11,22,34,.72)'; ctx.lineWidth = Math.max(1.5, 2.2 * unit);
+      ctx.beginPath(); ctx.moveTo(x-w*.075,y-h*.070);ctx.lineTo(x-w*.045,y+h*.005);ctx.moveTo(x-w*.035,y-h*.070);ctx.lineTo(x-w*.006,y+h*.005);ctx.stroke();
+      ctx.strokeStyle = '#e7b91b'; ctx.lineWidth = Math.max(1.5, 2.4 * unit);
+      ctx.beginPath(); ctx.moveTo(x-w*.058,y-h*.065);ctx.lineTo(x-w*.045,y-h*.022);ctx.stroke();
+      // A slack arm is physically down on the floor, not posed as another standing extra.
+      ctx.strokeStyle = '#18283a'; ctx.lineWidth = Math.max(6, 8 * unit);ctx.lineCap='round';
+      ctx.beginPath();ctx.moveTo(x-w*.10,y-h*.030);ctx.lineTo(x-w*.18,y+h*.008);ctx.stroke();
+      ctx.fillStyle='#f1d7bd';ctx.strokeStyle='#111923';ctx.lineWidth=Math.max(1.5,2.3*unit);
+      ctx.beginPath();ctx.arc(x-w*.185,y+h*.010,headR*.38,0,Math.PI*2);ctx.fill();ctx.stroke();
+      // Face and bus-driver cap rise just enough above the aisle to read, while still lying under the hero's eyeline.
+      ctx.fillStyle = '#f1d7bd'; ctx.strokeStyle = '#111923';ctx.lineWidth=Math.max(2,3*unit);
+      ctx.beginPath();ctx.arc(x+w*.082,y-h*.062,headR,0,Math.PI*2);ctx.fill();ctx.stroke();
+      ctx.fillStyle='#202c40';ctx.beginPath();ctx.roundRect(x+w*.044,y-h*.108,w*.078,h*.027,5*unit);ctx.fill();ctx.stroke();
+      ctx.fillStyle='#e7b91b';ctx.fillRect(x+w*.070,y-h*.100,w*.028,h*.006);
+      ctx.strokeStyle='#26313c';ctx.lineWidth=Math.max(1.4,2*unit);ctx.beginPath();ctx.moveTo(x+w*.066,y-h*.056);ctx.lineTo(x+w*.075,y-h*.051);ctx.moveTo(x+w*.091,y-h*.051);ctx.lineTo(x+w*.100,y-h*.056);ctx.stroke();
     }
 
     if (['mma18-cisza', 'mma19-koronacja', 'mma20-król'].includes(id)) {
@@ -5582,7 +5612,8 @@ function drawMmaBusScenery(
   w: number,
   h: number,
   time: number,
-  mode: 'night' | 'morning'
+  mode: 'night' | 'morning',
+  variant: MmaSetVariant
 ) {
   const isVert = h > w;
   const unit = Math.min(w, h) / 720;
@@ -5844,9 +5875,60 @@ function drawMmaBusScenery(
     ctx.strokeStyle = dark ? '#7e9bb0' : '#668296'; ctx.lineWidth = Math.max(2, unit*2.2);
     ctx.beginPath(); ctx.moveTo(w*x, y+bodyH); ctx.lineTo(w*x, floorY); ctx.stroke();
   });
+
+  // Set variants: the same bus has a different visual function in each act.
+  // These are low in the depth stack; cast and subtitles always stay readable above them.
+  if (variant === 'night-route') {
+    const routeGlow = ctx.createRadialGradient(w * .50, h * .40, 4, w * .50, h * .40, w * .16);
+    routeGlow.addColorStop(0, 'rgba(96,188,255,.16)'); routeGlow.addColorStop(1, 'rgba(96,188,255,0)');
+    ctx.fillStyle = routeGlow; ctx.fillRect(w * .33, h * .22, w * .34, h * .36);
+  }
+  if (variant === 'night-party') {
+    // Passing club colour reflects very softly in the aisle; it supports the line without becoming a disco overlay.
+    ['rgba(216,79,108,.12)', 'rgba(76,163,226,.10)', 'rgba(246,192,69,.10)'].forEach((color, i) => {
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.ellipse(w * (.34 + i * .16), floorY + h * .09, w * .12, h * .035, 0, 0, Math.PI * 2); ctx.fill();
+    });
+  }
+  if (variant === 'night-window') {
+    // One row of window-side seat headrests is deliberately foregrounded to give the sleeping shot somewhere to live.
+    [0.73, 0.85].forEach((x, i) => {
+      ctx.fillStyle = '#0b1726'; ctx.strokeStyle = '#06101b'; ctx.lineWidth = Math.max(2, 2.8 * unit);
+      ctx.beginPath(); ctx.roundRect(w * x, h * (.55 + i * .018), w * .12, h * .17, 8 * unit); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#204d73'; ctx.beginPath(); ctx.roundRect(w * x + w * .012, h * (.57 + i * .018), w * .096, h * .115, 6 * unit); ctx.fill();
+    });
+  }
+  if (variant === 'dawn-dizzy') {
+    // A faint double-image in the floor reflection is reserved for the hangover shot only.
+    ctx.fillStyle = 'rgba(238,242,225,.10)';
+    ctx.beginPath(); ctx.ellipse(w * .50, floorY + h * .105, w * .13, h * .026, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  if (variant === 'dawn-ring' || variant === 'dawn-ambush' || variant === 'dawn-fight') {
+    // Rear safety doors, red emergency hammer and calmer outer seats make the central aisle read as an arena.
+    ctx.fillStyle = '#c7372e'; ctx.strokeStyle = '#59231f'; ctx.lineWidth = Math.max(1.2, 1.8 * unit);
+    ctx.beginPath(); ctx.roundRect(w * .83, h * .33, w * .04, h * .075, 4 * unit); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff0cf'; ctx.fillRect(w * .843, h * .347, w * .013, h * .025);
+    if (variant === 'dawn-fight') {
+      const alert = .12 + .07 * (.5 + .5 * Math.sin(time * 5));
+      ctx.fillStyle = `rgba(233,74,55,${alert.toFixed(3)})`; ctx.fillRect(0, h * .12, w, h * .62);
+    }
+  }
+  if (variant === 'dawn-aftermath') {
+    // After the hit, window city movement nearly stops and an empty aisle reflection buys the gag some silence.
+    const hush = ctx.createLinearGradient(0, horizonY, 0, floorY);
+    hush.addColorStop(0, 'rgba(34,54,71,.06)'); hush.addColorStop(1, 'rgba(7,13,20,.25)');
+    ctx.fillStyle = hush; ctx.fillRect(w * .34, horizonY, w * .32, floorY - horizonY);
+  }
+  if (variant === 'dawn-ceremony') {
+    // Pennant anchors at the rail joints, so ceremonial fabric belongs to the bus set rather than floating over it.
+    ctx.fillStyle = 'rgba(110,37,45,.62)'; ctx.strokeStyle = '#d8ae3b'; ctx.lineWidth = Math.max(1.4, 2 * unit);
+    [[.15,.125],[.85,.125]].forEach(([x,y], i) => {
+      ctx.beginPath(); ctx.moveTo(w * x, h * y); ctx.lineTo(w * (x + (i ? -.07 : .07)), h * .22); ctx.lineTo(w * x, h * .205); ctx.closePath(); ctx.fill(); ctx.stroke();
+    });
+  }
 }
 
-function drawMmaKebabStreetScenery(ctx: CanvasRenderingContext2D, w: number, h: number, time: number) {
+function drawMmaKebabStreetScenery(ctx: CanvasRenderingContext2D, w: number, h: number, time: number, variant: MmaSetVariant) {
   const isVert = h > w;
   const unit = Math.min(w, h) / 720;
   const floorY = h * (isVert ? 0.755 : 0.775);
@@ -5927,15 +6009,40 @@ function drawMmaKebabStreetScenery(ctx: CanvasRenderingContext2D, w: number, h: 
   const spill=ctx.createRadialGradient(bx+bw*.42,floorY+h*.045,4,bx+bw*.42,floorY+h*.045,bw*.62);spill.addColorStop(0,'rgba(255,203,99,.32)');spill.addColorStop(1,'rgba(255,203,99,0)');ctx.fillStyle=spill;ctx.fillRect(0,floorY-h*.08,w,h-floorY+h*.08);
   ctx.fillStyle='#34404a';ctx.strokeStyle=stroke;ctx.lineWidth=Math.max(2,unit*2.3);ctx.beginPath();ctx.roundRect(w*.055,floorY-h*.105,w*.075,h*.115,5*unit);ctx.fill();ctx.stroke();ctx.fillStyle='#1d2429';ctx.fillRect(w*.063,floorY-h*.13,w*.059,h*.025);
   ctx.strokeStyle=stroke;ctx.lineWidth=Math.max(2,unit*2.5);ctx.beginPath();ctx.moveTo(0,floorY);ctx.lineTo(w,floorY);ctx.stroke();
+
+  // Four ending-shot variants make the location evolve from arrival to the author credit.
+  if (variant === 'kebab-arrival') {
+    ctx.strokeStyle = 'rgba(255,234,164,.62)'; ctx.lineWidth = Math.max(1.5, 2.2 * unit); ctx.setLineDash([6*unit, 6*unit]);
+    ctx.beginPath(); ctx.moveTo(w*.18, floorY-h*.015); ctx.lineTo(bx+bw*.38, floorY-h*.015); ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (variant === 'kebab-service') {
+    // A modest queue rail and a warmer interior reflection tighten the meal-reveal framing.
+    ctx.strokeStyle = '#3d4348'; ctx.lineWidth = Math.max(2.5, 3.6 * unit);
+    ctx.beginPath(); ctx.moveTo(bx+bw*.70, floorY); ctx.lineTo(bx+bw*.70, floorY-h*.09); ctx.lineTo(bx+bw*.86, floorY-h*.09); ctx.stroke();
+    const windowGlow=ctx.createRadialGradient(wx+ww*.48,wy+wh*.52,4,wx+ww*.48,wy+wh*.52,ww*.72);
+    windowGlow.addColorStop(0,'rgba(255,233,167,.17)');windowGlow.addColorStop(1,'rgba(255,233,167,0)');ctx.fillStyle=windowGlow;ctx.fillRect(wx-ww*.16,wy-wh*.16,ww*1.32,wh*1.34);
+  }
+  if (variant === 'kebab-victory') {
+    // Short outdoor festoon, attached to buildings, not free-floating confetti.
+    ctx.strokeStyle='rgba(53,42,35,.72)';ctx.lineWidth=Math.max(1,1.5*unit);ctx.beginPath();ctx.moveTo(w*.05,h*.18);ctx.quadraticCurveTo(w*.5,h*.27,w*.95,h*.16);ctx.stroke();
+    [0.18,.32,.47,.61,.76].forEach((x,i)=>{ctx.fillStyle=i%2?'#f3c23d':'#bf4330';ctx.beginPath();ctx.moveTo(w*x,h*(.22+Math.sin(i)*.012));ctx.lineTo(w*(x+.015),h*.255);ctx.lineTo(w*(x+.03),h*(.22+Math.sin(i)*.012));ctx.closePath();ctx.fill();});
+  }
+  if (variant === 'kebab-credit') {
+    // Quieter end frame: lower the visual temperature with an amber vignette, leaving subtitles/credit space untouched.
+    const endG=ctx.createRadialGradient(w*.50,h*.47,w*.12,w*.50,h*.50,Math.hypot(w,h)*.55);
+    endG.addColorStop(0,'rgba(255,214,134,0)');endG.addColorStop(1,'rgba(40,29,29,.22)');ctx.fillStyle=endG;ctx.fillRect(0,0,w,h);
+  }
 }
 
 function drawMmaScenicBackdrop(ctx: CanvasRenderingContext2D, scene: Scene, w: number, h: number, time: number) {
+  const plan = getMmaShotPlan(scene.id);
+  const variant = plan?.set ?? 'flat-hook';
   if (scene.background === 'room-bus-night') {
-    drawMmaBusScenery(ctx, w, h, time, 'night');
+    drawMmaBusScenery(ctx, w, h, time, 'night', variant);
   } else if (scene.background === 'room-bus-morning') {
-    drawMmaBusScenery(ctx, w, h, time, 'morning');
+    drawMmaBusScenery(ctx, w, h, time, 'morning', variant);
   } else if (scene.background === 'room-sushi-street') {
-    drawMmaKebabStreetScenery(ctx, w, h, time);
+    drawMmaKebabStreetScenery(ctx, w, h, time, variant);
   } else {
     drawBackground(ctx, scene.background, w, h, time, scene.customBgColor, scene.customBgImageId);
   }
