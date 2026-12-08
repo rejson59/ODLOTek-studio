@@ -3991,6 +3991,167 @@ function resolveSlotTransform(slot: StageSlot, w: number, h: number, aspect: Asp
 }
 
 /**
+ * Per-shot scenic beats for MMA. They deliberately live in the physical set rather
+ * than as full-screen stickers: the bus and the kebab stop keep telling the story
+ * even when dialogue changes or a character is momentarily off screen.
+ */
+function drawMmaShotSetDressing(ctx: CanvasRenderingContext2D, scene: Scene, w: number, h: number, time: number) {
+  if (!scene.id.startsWith('mma')) return;
+  const id = scene.id;
+  const isVert = h > w;
+  const u = Math.min(w, h) / 720;
+  const floorY = h * (isVert ? 0.765 : 0.79);
+  const bus = scene.background === 'room-bus-night' || scene.background === 'room-bus-morning';
+  const street = scene.background === 'room-sushi-street';
+
+  const drawStar = (x: number, y: number, r: number, fill: string, alpha = 1) => {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = '#17202c';
+    ctx.lineWidth = Math.max(1.2, 1.8 * u);
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 4;
+      const rr = i % 2 ? r * 0.38 : r;
+      const px = x + Math.cos(a) * rr;
+      const py = y + Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+  };
+
+  const drawMotionArc = (x: number, y: number, radius: number, a0: number, a1: number, color: string, width: number) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(1.5, width * u);
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(x, y, radius, a0, a1); ctx.stroke();
+  };
+
+  ctx.save();
+  if (bus && id === 'mma02-rule') {
+    // A tiny all-night route card and two occupied-looking distant seats make the warning feel grounded in a real last service.
+    const bx = w * (isVert ? .48 : .44);
+    const by = h * .285;
+    ctx.fillStyle = 'rgba(6,13,24,.72)';
+    ctx.strokeStyle = '#e4ba35';
+    ctx.lineWidth = Math.max(1.6, 2.4 * u);
+    ctx.beginPath(); ctx.roundRect(bx, by, w * .12, h * .045, 4 * u); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f6d35b';
+    ctx.font = `800 ${Math.max(8, Math.round(13*u))}px "JetBrains Mono", monospace`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('NOCNY', bx + w * .06, by + h * .023, w * .10);
+  }
+
+  if (id === 'mma03-monarch') {
+    // Restrained royal light from the ceiling — foreshadows rather than replaces the later coronation.
+    const g = ctx.createRadialGradient(w*.5,h*.25,4,w*.5,h*.43,w*.27);
+    g.addColorStop(0,'rgba(255,218,103,.24)'); g.addColorStop(1,'rgba(255,218,103,0)');
+    ctx.fillStyle=g;ctx.fillRect(w*.2,h*.08,w*.6,h*.58);
+    [0.42,0.58].forEach((x,i)=>drawStar(w*x,h*(.31+i*.01),9*u,'#f8d556',.68));
+  }
+
+  if (id === 'mma06-zegarek') {
+    // Daybreak streaks at the far windshield cue the transition from night without needing a new background image.
+    ctx.strokeStyle='rgba(255,226,154,.55)';ctx.lineWidth=Math.max(1.5,2.2*u);
+    for(let i=0;i<6;i++){
+      const x=w*(.37+i*.052);ctx.beginPath();ctx.moveTo(w*.5,h*.45);ctx.lineTo(x,h*(.31-(i%2)*.025));ctx.stroke();
+    }
+    ctx.fillStyle='rgba(255,225,148,.18)';ctx.beginPath();ctx.arc(w*.5,h*.45,w*.10,0,Math.PI*2);ctx.fill();
+  }
+
+  if (id === 'mma07-helikopter') {
+    // Not a literal helicopter sticker: a subtle spinning dizziness trace in the overhead lights.
+    const cx=w*.62, cy=h*.275, spin=time*3.4;
+    for(let i=0;i<3;i++) drawMotionArc(cx,cy,(22+i*9)*u,spin+i*2.08,spin+i*2.08+1.25,'rgba(213,239,252,.48)',2.2);
+    ctx.strokeStyle='rgba(245,199,50,.55)';ctx.lineWidth=Math.max(2,3*u);
+    ctx.beginPath();ctx.moveTo(cx-22*u,cy);ctx.lineTo(cx+22*u,cy);ctx.moveTo(cx,cy-12*u);ctx.lineTo(cx,cy+12*u);ctx.stroke();
+  }
+
+  if (id === 'mma09-bójka') {
+    // Thin converging floor strokes direct the eye to the legal-fight-club centre.
+    ctx.strokeStyle='rgba(246,184,45,.30)';ctx.lineWidth=Math.max(1.2,1.7*u);
+    [-.31,-.20,.20,.31].forEach((offset)=>{ctx.beginPath();ctx.moveTo(w*(.5+offset),floorY);ctx.lineTo(w*.5,h*.57);ctx.stroke();});
+  }
+
+  if (id === 'mma10-kasowniki') {
+    // A painted octagon boundary lives on the rubber floor and locks the punchline to the validators.
+    const cx=w*.5,cy=floorY-h*.015,rx=w*(isVert?.19:.17),ry=h*.055;
+    ctx.strokeStyle='rgba(244,191,37,.78)';ctx.lineWidth=Math.max(1.5,2.3*u);ctx.setLineDash([6*u,6*u]);
+    ctx.beginPath();
+    for(let i=0;i<8;i++){const a=Math.PI/8+i*Math.PI/4;const x=cx+Math.cos(a)*rx;const y=cy+Math.sin(a)*ry;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.closePath();ctx.stroke();ctx.setLineDash([]);
+  }
+
+  if (id === 'mma11-namierzony') {
+    // Two grounded red sightlines from the rear seats create an ambush feeling without covering faces.
+    ctx.strokeStyle='rgba(243,89,71,.57)';ctx.lineWidth=Math.max(1.8,2.8*u);ctx.setLineDash([7*u,6*u]);
+    [[.20,.55],[.80,.55]].forEach(([x,y])=>{ctx.beginPath();ctx.moveTo(w*x,h*y);ctx.lineTo(w*.50,h*.64);ctx.stroke();});ctx.setLineDash([]);
+    drawStar(w*.50,h*.625,9*u,'#ef5d49',.72);
+  }
+
+  if (id === 'mma13-brak-odwrotu') {
+    // Validator scan cone gives the ticket beat a physical source.
+    const x=w*.72, y=h*.58;
+    const scan=0.42+0.38*(.5+.5*Math.sin(time*4));
+    ctx.fillStyle=`rgba(104,226,143,${(scan*.24).toFixed(3)})`;
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-w*.13,y+h*.20);ctx.lineTo(x+w*.025,y+h*.20);ctx.closePath();ctx.fill();
+    ctx.strokeStyle='rgba(129,239,165,.68)';ctx.lineWidth=Math.max(1.4,2*u);ctx.beginPath();ctx.moveTo(x-w*.095,y+h*.16);ctx.lineTo(x-w*.015,y+h*.16);ctx.stroke();
+  }
+
+  if (id === 'mma14-tryb-przetrwania') {
+    // Small scuff marks on the floor make the stance shift read as a committed response.
+    ctx.strokeStyle='rgba(28,45,60,.55)';ctx.lineWidth=Math.max(2,3*u);ctx.lineCap='round';
+    [[.43,.76,.39,.79],[.58,.76,.62,.79],[.48,.78,.45,.80]].forEach(([x1,y1,x2,y2])=>{ctx.beginPath();ctx.moveTo(w*x1,h*y1);ctx.lineTo(w*x2,h*y2);ctx.stroke();});
+  }
+
+  if (id === 'mma15-lewy-prawy') {
+    // Impact halo sits behind the collision, leaving the subtitle and faces clear.
+    const cx=w*.58,cy=h*.53;
+    for(let i=0;i<10;i++){
+      const a=(i/10)*Math.PI*2+time*.12;const r0=34*u,r1=(56+(i%3)*8)*u;
+      ctx.strokeStyle=i%2?'rgba(255,218,78,.78)':'rgba(247,86,57,.72)';ctx.lineWidth=Math.max(2,3*u);
+      ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*r0,cy+Math.sin(a)*r0);ctx.lineTo(cx+Math.cos(a)*r1,cy+Math.sin(a)*r1);ctx.stroke();
+    }
+  }
+
+  if (id === 'mma16-nokaut') {
+    // Debris stays behind the hero, so the flash-invert remains the dominant hit.
+    for(let i=0;i<7;i++){
+      const a=-2.7+i*.65;const r=(70+(i%3)*18)*u;drawStar(w*.62+Math.cos(a)*r,h*.54+Math.sin(a)*r,5*u,i%2?'#f2c43c':'#ed7454',.74);
+    }
+  }
+
+  if (id === 'mma18-cisza') {
+    // The stop display dims and the floating dust is deliberately sparse: a visual pause after the knockout.
+    ctx.fillStyle='rgba(9,17,27,.30)';ctx.fillRect(w*.41,h*.33,w*.18,h*.07);
+    for(let i=0;i<7;i++){ctx.fillStyle=`rgba(230,241,244,${(.12+.09*Math.sin(time*1.2+i)).toFixed(3)})`;ctx.beginPath();ctx.arc(w*(.29+i*.065),h*(.35+(i%3)*.07),Math.max(1.2,2*u),0,Math.PI*2);ctx.fill();}
+  }
+
+  if (id === 'mma19-koronacja' || id === 'mma20-król') {
+    // Fabric banner is tied to the bus rails rather than floating in empty space.
+    const bx=w*.37,by=h*.175,bw=w*.26,bh=h*.052;
+    ctx.fillStyle='rgba(103,35,40,.90)';ctx.strokeStyle='#e6ba3c';ctx.lineWidth=Math.max(1.5,2.3*u);
+    ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(bx+bw,by);ctx.lineTo(bx+bw-w*.012,by+bh);ctx.lineTo(bx+w*.012,by+bh);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle='#f8dc72';ctx.font=`800 ${Math.max(9,Math.round(13*u))}px "Fredoka", sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('KRÓL LINII',bx+bw*.5,by+bh*.52,bw*.83);
+    [0.37,.63].forEach(x=>drawStar(w*x,h*.275,9*u,'#f4ca4d',.82));
+  }
+
+  if (street && id === 'mma21-władca') {
+    // Warm shop spill, a tiny doormat and a waiting stool turn the exterior into a destination before the meal reveal.
+    const g=ctx.createRadialGradient(w*.50,floorY,4,w*.50,floorY,w*.30);g.addColorStop(0,'rgba(255,201,92,.25)');g.addColorStop(1,'rgba(255,201,92,0)');ctx.fillStyle=g;ctx.fillRect(w*.18,floorY-h*.12,w*.64,h*.27);
+    ctx.fillStyle='#5b3823';ctx.strokeStyle='#1b1720';ctx.lineWidth=Math.max(1.5,2*u);ctx.beginPath();ctx.roundRect(w*.70,floorY-h*.10,w*.065,h*.025,3*u);ctx.fill();ctx.stroke();ctx.strokeStyle='#5b3823';ctx.lineWidth=Math.max(2,3*u);ctx.beginPath();ctx.moveTo(w*.715,floorY-h*.075);ctx.lineTo(w*.705,floorY);ctx.moveTo(w*.75,floorY-h*.075);ctx.lineTo(w*.76,floorY);ctx.stroke();
+  }
+
+  if (street && ['mma22-rollo','mma23-szacunek','mma24-dzięki'].includes(id)) {
+    // Hot food steam and discrete glints keep the finale moving without turning it into a particle effect.
+    ctx.strokeStyle='rgba(255,246,218,.56)';ctx.lineWidth=Math.max(1.3,2*u);
+    [0.34,.47,.62].forEach((x,i)=>{const sway=Math.sin(time*2.2+i)*w*.008;ctx.beginPath();ctx.moveTo(w*x,floorY-h*.22);ctx.quadraticCurveTo(w*x+sway,floorY-h*.30,w*x-sway*.4,floorY-h*.37);ctx.stroke();});
+    if(id !== 'mma22-rollo') [0.25,.76].forEach((x,i)=>drawStar(w*x,h*(.37+i*.07),8*u,'#f7d257',.72));
+  }
+  ctx.restore();
+}
+
+/**
  * The submitted MMA treatment is staged with visual beats, not new dialogue.
  * These layers are intentionally tied to the creator's original shot IDs.
  */
@@ -4041,6 +4202,7 @@ function drawMmaDirectionLayer(
 
   if (layer === 'behind') {
     ctx.save();
+    drawMmaShotSetDressing(ctx, scene, w, h, time);
     if (id === 'mma04-impreza') {
       // Small warm sway lines make the return from the party read as tipsy and unsteady — no text, no purple marker dot.
       ctx.save();
@@ -6021,6 +6183,25 @@ export function renderSceneFrame(
       else if (slot === 'peek-left') x = w * (isVert ? 0.15 : 0.13);
       else if (slot === 'peek-right') x = w * (isVert ? 0.85 : 0.87);
       scale *= isVert ? 0.86 : 0.91;
+    }
+    // MMA action blocking: changes the actual spatial relationship of the fighters rather than relying only on an overlay.
+    if (scene.id === 'mma04-impreza' && charId === 'mma-ziomek') {
+      x += Math.sin(sceneTime * 2.25) * w * 0.018;
+      y += Math.abs(Math.sin(sceneTime * 2.25)) * h * 0.010;
+    }
+    if (['mma09-bójka', 'mma14-tryb-przetrwania', 'mma15-lewy-prawy', 'mma16-nokaut'].includes(scene.id)) {
+      const beat = Math.sin(sceneTime * (scene.id === 'mma15-lewy-prawy' ? 8.5 : 5.2));
+      if (charId === 'mma-ziomek') {
+        x -= w * 0.026 + Math.max(0, beat) * w * 0.012;
+        y += Math.max(0, -beat) * h * 0.008;
+      }
+      if (charId === 'mma-kierowca' || charId === 'mma-menel-1') {
+        x += w * 0.018 - Math.max(0, beat) * w * 0.014;
+        y += Math.max(0, beat) * h * 0.007;
+      }
+    }
+    if (scene.id === 'mma12-do-pętli' && charId === 'mma-ziomek') {
+      x -= w * (0.020 + 0.011 * Math.sin(sceneTime * 7));
     }
     // Macro close-up onto Żabka hot-dog rollers: tuck peeking viewer cleanly on far edge staring at the lone kabanos!
     if (isRollersInsert && slot === 'peek-left') {
