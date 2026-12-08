@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CalendarClock, Check, Copy, Download, ExternalLink, Eye, Instagram, Youtube } from 'lucide-react';
+import { CalendarClock, Download, ExternalLink, Eye, Instagram, Youtube } from 'lucide-react';
 import { EMOTIONS } from '../data/presets';
 import {
   DEFAULT_INSTAGRAM_HANDLE,
@@ -7,12 +7,12 @@ import {
   DEFAULT_YOUTUBE_HANDLE,
   getDaysUntilTikTokRename,
   getSocials,
-  SITE_URL,
   TIKTOK_SUGGESTED_HANDLE,
 } from '../data/socials';
 import { preloadStaticImage } from '../lib/audioStore';
 import { renderAvatar, renderWatermark, renderYouTubeBanner } from '../lib/drawScene';
 import type { BrandingConfig, CharacterConfig, Emotion } from '../types/studio';
+import { TemplatesKit } from './TemplatesKit';
 
 interface BrandingTabProps {
   config: BrandingConfig;
@@ -20,37 +20,16 @@ interface BrandingTabProps {
   characters: CharacterConfig[];
 }
 
-const CHANNEL_TAGS =
-  'odlotek, animowane historie, animowana pasta, pasty, copypasta, śmieszne animacje, kreskówki, polski youtube, załoga, krótkie animacje, shortsy, humor, absurd, śmieszne historie, paint animacja';
-
 export const BrandingTab: React.FC<BrandingTabProps> = ({ config, onChange, characters }) => {
   const bannerRef = useRef<HTMLCanvasElement | null>(null);
   const avatarRef = useRef<HTMLCanvasElement | null>(null);
   const wmRef = useRef<HTMLCanvasElement | null>(null);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [logoReady, setLogoReady] = useState(false);
 
   const patch = (p: Partial<BrandingConfig>) => onChange({ ...config, ...p });
   const char = characters.find((c) => c.id === config.avatarCharId) ?? characters[0];
   const socials = getSocials(config);
   const ttDaysLeft = getDaysUntilTikTokRename();
-
-  const channelDescription = `Siemanko! To jest ODLOTek ✈️
-Krótkie, proste animowane pasty, codzienne absurdy i historie, które wydarzyły się (prawie) naprawdę. Zero budżetu na Disneya, 100% głupawki i suchego humoru.
-
-📩 Masz swoją odlotową historię? Wyślij ją tutaj (można anonimowo!) — najlepsze animuję:
-👉 ${SITE_URL}
-
-🌐 Inne kanały:
-• TikTok: ${socials.tiktok.url}
-• Instagram: ${socials.instagram.url}
-
-🔔 Subskrybuj i wpadaj po nowe odcinki i Shortsy!`;
-
-  const shortSocialBio = `Animowane historie i pasty 2D ✈️😭
-🎬 Pełne odcinki: YT ${socials.youtube.handle}
-📩 Wyślij swoją historię 👇
-${SITE_URL}`;
 
   useEffect(() => {
     preloadStaticImage('logo', '/branding/odlotek-logo.png').then(() => setLogoReady(true));
@@ -105,12 +84,6 @@ ${SITE_URL}`;
     a.href = out.toDataURL('image/png');
     a.download = 'ODLOTek-watermark-150x150.png';
     a.click();
-  };
-
-  const copyText = (key: string, txt: string) => {
-    navigator.clipboard.writeText(txt).catch(() => {});
-    setCopiedKey(key);
-    setTimeout(() => setCopiedKey(null), 1800);
   };
 
   return (
@@ -404,51 +377,12 @@ ${SITE_URL}`;
               </div>
             </div>
           </div>
-
-          <div className="space-y-3 rounded-2xl border border-[#2a3040] bg-[#14171e] p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-white">Gotowy opis kanału na YouTube</span>
-              <button
-                onClick={() => copyText('desc', channelDescription)}
-                className="flex items-center gap-1 rounded-lg bg-[#1b1f29] px-2.5 py-1 text-[11px] font-semibold text-[#ffe600] hover:bg-[#252b3b] cursor-pointer"
-              >
-                {copiedKey === 'desc' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                {copiedKey === 'desc' ? 'Skopiowano!' : 'Kopiuj'}
-              </button>
-            </div>
-            <pre className="whitespace-pre-wrap rounded-xl bg-[#101319] p-3 font-sans text-[11px] leading-relaxed text-slate-300">
-              {channelDescription}
-            </pre>
-
-            <div className="flex items-center justify-between pt-1">
-              <span className="text-xs font-bold text-white">Krótkie BIO (TikTok / Instagram)</span>
-              <button
-                onClick={() => copyText('bio', shortSocialBio)}
-                className="flex items-center gap-1 rounded-lg bg-[#1b1f29] px-2.5 py-1 text-[11px] font-semibold text-[#f472b6] hover:bg-[#252b3b] cursor-pointer"
-              >
-                {copiedKey === 'bio' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                {copiedKey === 'bio' ? 'Skopiowano!' : 'Kopiuj bio'}
-              </button>
-            </div>
-            <pre className="whitespace-pre-wrap rounded-xl bg-[#101319] p-2.5 font-sans text-[11px] leading-relaxed text-slate-300">
-              {shortSocialBio}
-            </pre>
-
-            <div className="flex items-center justify-between pt-1">
-              <span className="text-xs font-bold text-white">Tagi kanału (SEO)</span>
-              <button
-                onClick={() => copyText('tags', CHANNEL_TAGS)}
-                className="flex items-center gap-1 rounded-lg bg-[#1b1f29] px-2.5 py-1 text-[11px] font-semibold text-[#00d8ff] hover:bg-[#252b3b] cursor-pointer"
-              >
-                {copiedKey === 'tags' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                {copiedKey === 'tags' ? 'Skopiowano!' : 'Kopiuj tagi'}
-              </button>
-            </div>
-            <p className="rounded-xl bg-[#101319] p-2.5 font-mono text-[10px] leading-relaxed text-slate-400">
-              {CHANNEL_TAGS}
-            </p>
-          </div>
         </div>
+      </div>
+
+      {/* Pełny zestaw opisów, linków i szablonów do kopiowania (ten sam co w /panel) */}
+      <div className="pt-2">
+        <TemplatesKit branding={config} compact />
       </div>
     </div>
   );

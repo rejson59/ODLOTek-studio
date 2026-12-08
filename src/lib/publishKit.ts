@@ -322,27 +322,27 @@ export function buildPublishKit(
 
   const titleIdeas = isShort
     ? [
-        `${cleanTitle} 😭✈️ #shorts`,
-        `Kiedy wszystko idzie nie tak… (${cleanTitle}) #shorts`,
-        `${cleanTitle} — animowana historia ODLOTek #shorts`,
+        `${cleanTitle} 😭 #shorts`,
+        `${cleanTitle} XD #shorts`,
+        `${cleanTitle} | ODLOTek #shorts`,
       ]
     : [
-        `${cleanTitle} | Animowana Historia (ODLOTek)`,
-        `Nigdy więcej… ${cleanTitle} 😭 [Animacja 2D]`,
-        `${cleanTitle} — prawdziwy przypał w 2D ✈️`,
+        `${cleanTitle} | ODLOTek`,
+        `${cleanTitle} (animowana historia)`,
+        `${cleanTitle} 😭 [animacja 2D]`,
       ];
 
   const descParts: string[] = [
     episode.description?.trim()
       ? episode.description.trim()
-      : `${cleanTitle} — animowana historia z życia wzięta w stylu 2D Paint od ODLOTek! ✈️`,
+      : `${cleanTitle} — krótka animacja 2D na kanale ODLOTek.`,
     '',
-    `📩 MASZ SWOJĄ HISTORIĘ LUB PASTĘ? Wyślij tutaj (można anonimowo!) — najlepsze animuję w kolejnych odcinkach:`,
-    `👉 ${SITE_URL}`,
+    'Masz własny przypał albo dobrą pastę? Podeślij tutaj (anonimowo albo z nickiem), może wpadnie do odcinka:',
+    SITE_URL,
   ];
 
   if (chapters.length >= 3) {
-    descParts.push('', '⏱️ Rozdziały:');
+    descParts.push('', 'Rozdziały:');
     for (const ch of chapters) {
       descParts.push(`${ch.timestamp} ${ch.label}`);
     }
@@ -350,18 +350,17 @@ export function buildPublishKit(
 
   descParts.push(
     '',
-    '🌐 Znajdziesz mnie też tutaj:',
-    `• YouTube: ${socials.youtube.url}`,
-    `• TikTok: ${socials.tiktok.url}`,
-    `• Instagram: ${socials.instagram.url}`,
+    'Socialki:',
+    `TikTok: ${socials.tiktok.url}`,
+    `Instagram: ${socials.instagram.url}`,
     '',
-    '🔔 Zostaw suba i łapkę w górę, jeśli się uśmiechnąłeś — to mega pomaga na starcie kanału!',
+    'Dzięki za oglądanie, trzymajcie się załoga!',
     '',
     [
       '#odlotek',
       '#animacja',
-      '#animowanahistoria',
-      '#polskiyoutube',
+      '#storytime',
+      '#pasty',
       '#humor',
       ...(isShort ? ['#shorts'] : []),
       ...ctxTags.slice(0, 3).map((t) => `#${t}`),
@@ -400,11 +399,11 @@ export function buildPublishKit(
   ].join(' ');
 
   const ttCaption = [
-    `${cleanTitle} 😭✈️`,
-    shortHook ? `„${shortHook}”` : '',
+    `${cleanTitle} 😭`,
+    shortHook ? `${shortHook}` : '',
     '',
-    `🎬 Cały odcinek na YouTube: ${socials.youtube.handle}`,
-    `📩 Wyślij swoją historię do odcinka → ${SITE_DOMAIN} (link w bio)`,
+    `Cały odcinek na YT: ${socials.youtube.handle}`,
+    `Twoja historia do animacji (można anonimowo): ${SITE_DOMAIN}`,
     '',
     ttHash,
   ]
@@ -414,23 +413,19 @@ export function buildPublishKit(
   const igHash = [
     '#odlotek',
     '#animacja',
-    '#animacja2d',
     '#storytime',
-    '#polskireels',
+    '#reels',
     '#reelspl',
     '#humor',
-    '#smieszne',
-    '#kreskowka',
     ...ctxTags.slice(0, 3).map((t) => `#${t}`),
   ].join(' ');
 
   const igCaption = [
-    `${cleanTitle} ✈️`,
-    episode.description?.trim() || (shortHook ? `„${shortHook}”` : ''),
+    `${cleanTitle}`,
+    episode.description?.trim() || (shortHook ? `${shortHook}` : ''),
     '',
-    `Który moment rozwalił Cię najbardziej? Daj znać w komentarzu 👇`,
-    `🎬 Pełne odcinki na YouTube: ${socials.youtube.handle}`,
-    `📩 Masz własny przypał do zanimowania? Link w bio (${SITE_DOMAIN})!`,
+    `Cały odcinek na YT: ${socials.youtube.handle}`,
+    `Masz własny przypał do animacji? Link w bio (${SITE_DOMAIN})`,
     '',
     igHash,
   ]

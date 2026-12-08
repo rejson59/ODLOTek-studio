@@ -9,6 +9,7 @@ import {
   Edit3,
   ExternalLink,
   Eye,
+  FileText,
   Film,
   Heart,
   HelpCircle,
@@ -35,6 +36,7 @@ import { getSocials } from '../data/socials';
 import type { BrandingConfig } from '../types/studio';
 import { TikTokRenameReminder } from './TikTokRenameReminder';
 import { ChangePasswordModal } from './ChangePasswordModal';
+import { TemplatesKit } from './TemplatesKit';
 
 type PlatformId = 'youtube' | 'tiktok' | 'instagram';
 
@@ -352,6 +354,9 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
   const [goals, setGoals] = useState<PanelGoals>(loadGoals);
   const [editingGoals, setEditingGoals] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [panelTab, setPanelTab] = useState<'stats' | 'templates'>(() =>
+    typeof window !== 'undefined' && window.location.hash === '#szablony' ? 'templates' : 'stats'
+  );
 
   useEffect(() => {
     document.title = 'ODLOTek — Panel analityczny';
@@ -850,6 +855,47 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
             </button>
           </div>
         </div>
+
+        {/* Section switcher: Statystyki | Opisy i szablony */}
+        <div className="inline-flex rounded-xl border border-[#2a3040] bg-[#14171e] p-1 gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              setPanelTab('stats');
+              if (window.location.hash === '#szablony') {
+                window.history.replaceState(null, '', '/panel');
+              }
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-black transition cursor-pointer ${
+              panelTab === 'stats'
+                ? 'bg-[#ffe600] text-[#0e1014]'
+                : 'text-slate-300 hover:bg-[#1e2330] hover:text-white'
+            }`}
+          >
+            <BarChart3 className="h-3.5 w-3.5" />
+            Statystyki
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPanelTab('templates');
+              window.history.replaceState(null, '', '/panel#szablony');
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-black transition cursor-pointer ${
+              panelTab === 'templates'
+                ? 'bg-[#00d8ff] text-[#0e1014]'
+                : 'text-slate-300 hover:bg-[#1e2330] hover:text-white'
+            }`}
+          >
+            <FileText className="h-3.5 w-3.5" />
+            Opisy, linki i szablony
+          </button>
+        </div>
+
+        {panelTab === 'templates' ? (
+          <TemplatesKit branding={mergedBranding} />
+        ) : (
+        <>
 
         {/* Status Toast / Feedback Banner */}
         {banner && (
@@ -1782,6 +1828,8 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
               )}
             </section>
           </>
+        )}
+        </>
         )}
       </main>
 
