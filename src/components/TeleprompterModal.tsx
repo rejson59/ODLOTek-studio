@@ -11,10 +11,11 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { EMOTIONS } from '../data/presets';
+import { EMOTIONS, estimatePolishDuration } from '../data/presets';
 import {
   AUTO_TRIM_REC_STORAGE_KEY,
   RAW_MIC_STORAGE_KEY,
+  audioBufferToWavBlob,
   computeWaveformBars,
   decodeBlobToAudioBuffer,
   detectSpeechBounds,
@@ -22,16 +23,25 @@ import {
   getStudioMicConstraints,
   getStudioRecorderConfig,
   processVoiceBuffer,
+  sliceAudioBuffer,
+  splitContinuousNarration,
 } from '../lib/audioEngine';
 import { loadAudioBlob, removeAudioBlob, saveAudioBlob } from '../lib/audioStore';
 import type { CharacterConfig, Episode, Scene } from '../types/studio';
 import { CharacterPreview } from './CharacterPreview';
+
+export interface ContinuousTakeScenePatch {
+  sceneId: string;
+  patch: Partial<Scene>;
+}
 
 interface TeleprompterModalProps {
   episode: Episode;
   characters: CharacterConfig[];
   initialSceneId?: string;
   onUpdateScene: (sceneId: string, patch: Partial<Scene>) => void;
+  /** Atomically applies all clips created from one uninterrupted narration take. */
+  onApplyContinuousTake: (patches: ContinuousTakeScenePatch[]) => void;
   onAudioSaved?: (audioId: string, blob: Blob) => void;
   onAudioDeleted?: (audioId: string) => void;
   onClose: () => void;
@@ -42,11 +52,15 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
   characters,
   initialSceneId,
   onUpdateScene,
+  onApplyContinuousTake,
   onAudioSaved,
   onAudioDeleted,
   onClose,
 }) => {
   const [onlyUnrecorded, setOnlyUnrecorded] = useState(false);
+  const [continuousStoryMode, setContinuousStoryMode] = useState(false);
+  const [isApplyingContinuousTake, setIsApplyingContinuousTake] = useState(false);
+  const [continuousTakeSummary, setContinuousTakeSummary] = useState<string | null>(null);
   const [useCountdown, setUseCountdown] = useState(false);
   const [rawMicMode, setRawMicMode] = useState<boolean>(() => {
     try {
@@ -108,6 +122,20 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
     () => episode.scenes.filter((s) => Boolean(s.audioId)).length,
     [episode.scenes]
   );
+  const storyCue = useMemo(() => {
+    const estimates = episode.scenes.map((item) => Math.max(0.55, estimatePolishDuration(item.text)));
+    const total = estimates.reduce((sum, value) => sum + value, 0);
+    let elapsed = 0;
+    let activeIndex = 0;
+    for (let index = 0; index < estimates.length; index++) {
+      elapsed += estimates[index];
+      if (recSec <= elapsed || index === estimates.length - 1) {
+        activeIndex = index;
+        break;
+      }
+    }
+    return { estimates, total, activeIndex };
+  }, [episode.scenes, recSec]);
 
   const char = useMemo(
     () => characters.find((c) => c.id === scene?.speakerId) ?? characters[0],
@@ -158,8 +186,68 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
     };
   }, [stopRecording, stopPreviewAudio]);
 
+  const applyContinuousTake = useCallback(
+    async (blob: Blob) => {
+      setIsApplyingContinuousTake(true);
+      setContinuousTakeSummary(null);
+      try {
+        const decoded = await decodeBlobToAudioBuffer(blob);
+        if (decoded.duration < 0.55) throw new Error('Nagranie jest za krótkie.');
+        const ranges = splitContinuousNarration(decoded, episode.scenes.map((item) => item.text));
+        if (ranges.length !== episode.scenes.length) throw new Error('Nie udało się podzielić nagrania na sceny.');
+
+        const patches: ContinuousTakeScenePatch[] = [];
+        const savedAudio: Array<{ audioId: string; blob: Blob }> = [];
+        for (let index = 0; index < episode.scenes.length; index++) {
+          const targetScene = episode.scenes[index];
+          const range = ranges[index];
+          const clip = sliceAudioBuffer(decoded, range.startSec, range.endSec);
+          const clipBlob = audioBufferToWavBlob(clip);
+          const audioId = `story-${targetScene.id}-${Date.now()}-${index}`;
+          await saveAudioBlob(audioId, clipBlob);
+          savedAudio.push({ audioId, blob: clipBlob });
+          const trim = autoTrimRec ? detectSpeechBounds(clip) : { trimStart: 0, trimEnd: 0, savedSec: 0 };
+          const trimEnd = trim.trimEnd > trim.trimStart ? trim.trimEnd : clip.duration;
+          const spokenSec = Math.max(0.45, trimEnd - trim.trimStart);
+          const playbackSec = spokenSec / Math.max(0.65, Math.min(1.6, targetScene.voiceEffects.speed || 1));
+          patches.push({
+            sceneId: targetScene.id,
+            patch: {
+              audioId,
+              audioDurationSec: Number(clip.duration.toFixed(2)),
+              audioTrimStart: trim.trimStart,
+              audioTrimEnd: trim.trimEnd,
+              audioWaveform: computeWaveformBars(clip, 44),
+              // The edit follows the natural delivery instead of forcing narration back into the old estimated duration.
+              durationSec: Number(Math.max(0.6, playbackSec).toFixed(2)),
+              voiceEffects: {
+                ...targetScene.voiceEffects,
+                noiseGate: true,
+                compressor: true,
+                normalize: true,
+                studioEnhance: true,
+                deEsser: true,
+              },
+            },
+          });
+        }
+        // One episode update prevents stale React state from dropping all but the final scene in a 24-clip import.
+        onApplyContinuousTake(patches);
+        savedAudio.forEach(({ audioId, blob: savedBlob }) => onAudioSaved?.(audioId, savedBlob));
+        setCurrentSceneId(episode.scenes[0]?.id ?? '');
+        const pauseCount = ranges.filter((range) => range.usesDetectedPause).length;
+        setContinuousTakeSummary(`Gotowe: ${patches.length} scen • ${pauseCount} cięć na wykrytej pauzie • długości scen dopasowane do Twojej narracji.`);
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : 'Nie udało się automatycznie podzielić nagrania.');
+      } finally {
+        setIsApplyingContinuousTake(false);
+      }
+    },
+    [episode.scenes, autoTrimRec, onApplyContinuousTake, onAudioSaved]
+  );
+
   const startCaptureNow = useCallback(
-    async (targetSceneId: string) => {
+    async (targetSceneId: string, isContinuousTake = false) => {
       setError(null);
       stopPreviewAudio();
       try {
@@ -187,6 +275,10 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
           const blob = new Blob(chunks, { type: mime || 'audio/webm' });
           if (blob.size < 200) return;
           try {
+            if (isContinuousTake) {
+              await applyContinuousTake(blob);
+              return;
+            }
             const decoded = await decodeBlobToAudioBuffer(blob);
             const audioId = `rec-${targetSceneId}-${Date.now()}`;
             await saveAudioBlob(audioId, blob);
@@ -232,15 +324,17 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
         setError('Brak dostępu do mikrofonu. Zezwól przeglądarce na nagrywanie.');
       }
     },
-    [onUpdateScene, onAudioSaved, stopPreviewAudio, rawMicMode, autoTrimRec]
+    [onUpdateScene, onAudioSaved, stopPreviewAudio, rawMicMode, autoTrimRec, applyContinuousTake]
   );
 
   const toggleRecord = useCallback(() => {
-    if (!scene) return;
+    if (!scene || isApplyingContinuousTake) return;
     if (isRecording || countdown !== null) {
       stopRecording();
       return;
     }
+    const targetSceneId = continuousStoryMode ? '__continuous_story__' : scene.id;
+    const begin = () => startCaptureNow(targetSceneId, continuousStoryMode);
     if (useCountdown) {
       let c = 3;
       setCountdown(c);
@@ -250,15 +344,15 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
           if (countdownRef.current) clearInterval(countdownRef.current);
           countdownRef.current = null;
           setCountdown(null);
-          startCaptureNow(scene.id);
+          begin();
         } else {
           setCountdown(c);
         }
       }, 550);
     } else {
-      startCaptureNow(scene.id);
+      begin();
     }
-  }, [scene, isRecording, countdown, useCountdown, stopRecording, startCaptureNow]);
+  }, [scene, isRecording, countdown, useCountdown, stopRecording, startCaptureNow, continuousStoryMode, isApplyingContinuousTake]);
 
   const handlePlayTake = useCallback(async () => {
     if (!scene?.audioId || isRecording) return;
@@ -311,12 +405,14 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
   }, [scene, isRecording, stopPreviewAudio, onUpdateScene, onAudioDeleted]);
 
   const goPrev = useCallback(() => {
+    if (continuousStoryMode) return;
     if (isRecording) stopRecording();
     stopPreviewAudio();
     if (queueIdx > 0) setCurrentSceneId(queue[queueIdx - 1].id);
-  }, [isRecording, stopRecording, stopPreviewAudio, queueIdx, queue]);
+  }, [isRecording, stopRecording, stopPreviewAudio, queueIdx, queue, continuousStoryMode]);
 
   const goNext = useCallback(() => {
+    if (continuousStoryMode) return;
     if (isRecording) stopRecording();
     stopPreviewAudio();
     if (onlyUnrecorded) {
@@ -327,7 +423,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
       return;
     }
     if (queueIdx < queue.length - 1) setCurrentSceneId(queue[queueIdx + 1].id);
-  }, [isRecording, stopRecording, stopPreviewAudio, onlyUnrecorded, episode.scenes, fullSceneNumber, scene?.id, queueIdx, queue]);
+  }, [isRecording, stopRecording, stopPreviewAudio, onlyUnrecorded, episode.scenes, fullSceneNumber, scene?.id, queueIdx, queue, continuousStoryMode]);
 
   // Fast keyboard-driven recording controls
   useEffect(() => {
@@ -351,7 +447,9 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
         handlePlayTake();
       } else if (e.code === 'KeyR') {
         e.preventDefault();
-        if (!isRecording && scene) startCaptureNow(scene.id);
+        if (!isRecording && scene && !isApplyingContinuousTake) {
+          startCaptureNow(continuousStoryMode ? '__continuous_story__' : scene.id, continuousStoryMode);
+        }
       } else if (e.code === 'Escape') {
         e.preventDefault();
         stopRecording();
@@ -361,7 +459,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [toggleRecord, goNext, goPrev, handlePlayTake, isRecording, scene, startCaptureNow, stopRecording, stopPreviewAudio, onClose]);
+  }, [toggleRecord, goNext, goPrev, handlePlayTake, isRecording, scene, startCaptureNow, stopRecording, stopPreviewAudio, onClose, continuousStoryMode, isApplyingContinuousTake]);
 
   if (!scene) return null;
 
@@ -390,13 +488,40 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                   style={{ width: `${pct}%` }}
                 />
               </div>
+              {continuousStoryMode && (
+                <span className="rounded bg-[#00d8ff]/15 px-1.5 py-0.5 font-bold text-[#7ceeff]">JEDEN DUBEL • AUTO-PODZIAŁ</span>
+              )}
             </div>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
+          <div className="flex overflow-hidden rounded-xl border border-[#2c3345] bg-[#10151f] text-xs font-bold">
+            <button
+              type="button"
+              disabled={isRecording || isApplyingContinuousTake}
+              onClick={() => setContinuousStoryMode(false)}
+              className={`px-2.5 py-1.5 transition disabled:opacity-45 ${!continuousStoryMode ? 'bg-[#ffe600] text-[#0e1014]' : 'text-slate-400 hover:text-white'}`}
+            >
+              Po scenie
+            </button>
+            <button
+              type="button"
+              disabled={isRecording || isApplyingContinuousTake}
+              onClick={() => {
+                setContinuousStoryMode(true);
+                setOnlyUnrecorded(false);
+                setContinuousTakeSummary(null);
+              }}
+              className={`px-2.5 py-1.5 transition disabled:opacity-45 ${continuousStoryMode ? 'bg-[#00d8ff] text-[#0e1014]' : 'text-slate-400 hover:text-white'}`}
+              title="Jedno nagranie całej historii. Po STOP aplikacja dzieli je na sceny według pauz i tekstu."
+            >
+              Cała historia
+            </button>
+          </div>
           <button
             type="button"
+            disabled={continuousStoryMode || isRecording}
             onClick={() => setOnlyUnrecorded((v) => !v)}
             className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
               onlyUnrecorded
@@ -463,7 +588,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
       </header>
 
       {/* Main Centered Script Card */}
-      <main className="flex-1 flex flex-col items-center justify-center overflow-y-auto px-4 py-6 sm:px-8">
+      <main className={`flex-1 flex flex-col items-center overflow-y-auto px-4 py-6 sm:px-8 ${continuousStoryMode ? 'justify-start' : 'justify-center'}`}>
         <div className="w-full max-w-3xl space-y-5">
           {/* Speaker + Emotion Badge Row */}
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -480,9 +605,9 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
               <div>
                 <div className="flex items-center gap-2">
                   <span className="rounded-lg bg-[#ffe600] px-2 py-0.5 font-mono text-xs font-black text-[#0e1014]">
-                    SCENA #{fullSceneNumber} / {episode.scenes.length}
+                    {continuousStoryMode ? `CAŁA HISTORIA • ${episode.scenes.length} SCEN` : `SCENA #${fullSceneNumber} / ${episode.scenes.length}`}
                   </span>
-                  {scene.audioId ? (
+                  {!continuousStoryMode && (scene.audioId ? (
                     <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-extrabold text-emerald-300">
                       <Check className="h-3 w-3" />
                       {justSavedId === scene.id ? 'Zapisano!' : `Nagrane (${(scene.audioDurationSec ?? scene.durationSec).toFixed(1)}s)`}
@@ -491,11 +616,11 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                     <span className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-bold text-amber-300">
                       Do nagrania (~{scene.durationSec.toFixed(1)}s)
                     </span>
-                  )}
+                  ))}
                 </div>
                 <p className="mt-1 text-base font-black text-white flex items-center gap-2">
-                  <span>{isIntertitle ? 'Plansza narratora' : char?.name}</span>
-                  {emotionMeta && (
+                  <span>{continuousStoryMode ? 'Czytasz cały odcinek bez przerywania' : isIntertitle ? 'Plansza narratora' : char?.name}</span>
+                  {!continuousStoryMode && emotionMeta && (
                     <span className="rounded-md bg-[#1f2534] px-2 py-0.5 text-xs font-semibold text-slate-300">
                       {emotionMeta.badge} {emotionMeta.label}
                     </span>
@@ -504,7 +629,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
               </div>
             </div>
 
-            {scene.voiceEffects.pitchSemitones !== 0 && (
+            {!continuousStoryMode && scene.voiceEffects.pitchSemitones !== 0 && (
               <span className="rounded-lg border border-[#00d8ff]/40 bg-[#00d8ff]/10 px-2.5 py-1 text-[11px] font-bold text-[#7de7ff]">
                 Pitch: {scene.voiceEffects.pitchSemitones > 0 ? '+' : ''}
                 {scene.voiceEffects.pitchSemitones} półtonów
@@ -530,21 +655,48 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
               </div>
             )}
 
-            <p
-              className="text-2xl sm:text-4xl font-bold leading-snug text-white text-center"
-              style={{ fontFamily: 'var(--font-comic)' }}
-            >
-              „{scene.text}”
-            </p>
+            {continuousStoryMode ? (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-3 text-xs font-bold text-[#7ceeff]">
+                  <span>{isRecording ? '● NAGRYWANIE CAŁEJ HISTORII — czytaj normalnie, pauza między zdaniami pomaga w podziale.' : 'Jedno nagranie zostanie po STOP automatycznie podzielone na sceny.'}</span>
+                  <span className="shrink-0 font-mono text-slate-400">~{storyCue.total.toFixed(0)} s tekstu</span>
+                </div>
+                <ol className="max-h-[44vh] space-y-2 overflow-y-auto pr-2 text-left">
+                  {episode.scenes.map((item, index) => (
+                    <li
+                      key={item.id}
+                      className={`rounded-xl border px-4 py-3 transition ${
+                        isRecording && index === storyCue.activeIndex
+                          ? 'border-[#ffe600] bg-[#ffe600]/15 text-white shadow-[0_0_18px_rgba(255,230,0,.12)]'
+                          : 'border-[#2b3445] bg-[#10151f] text-slate-300'
+                      }`}
+                    >
+                      <div className="mb-1 flex items-center justify-between gap-3 text-[10px] font-extrabold uppercase tracking-wide text-slate-500">
+                        <span>{String(index + 1).padStart(2, '0')} · {characters.find((candidate) => candidate.id === item.speakerId)?.name ?? 'Narrator'}</span>
+                        <span>~{storyCue.estimates[index].toFixed(1)} s</span>
+                      </div>
+                      <p className="text-base leading-snug sm:text-lg">„{item.text}”</p>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ) : (
+              <p
+                className="text-2xl sm:text-4xl font-bold leading-snug text-white text-center"
+                style={{ fontFamily: 'var(--font-comic)' }}
+              >
+                „{scene.text}”
+              </p>
+            )}
 
             {/* Director note */}
-            {scene.voiceNote && (
+            {!continuousStoryMode && scene.voiceNote && (
               <div className="mt-5 rounded-2xl border border-[#ffe600]/35 bg-[#ffe600]/10 px-4 py-2.5 text-xs sm:text-sm font-semibold text-amber-100 text-center">
                 🎬 <strong className="text-[#ffe600]">Jak zagrać:</strong> {scene.voiceNote}
               </div>
             )}
 
-            {scene.collabNote && (
+            {!continuousStoryMode && scene.collabNote && (
               <div className="mt-2.5 rounded-2xl border border-violet-400/35 bg-violet-500/12 px-4 py-2 text-xs font-semibold text-violet-200 flex items-center justify-center gap-1.5">
                 <MessageSquareText className="h-3.5 w-3.5 shrink-0" />
                 <span>Notatka: {scene.collabNote}</span>
@@ -563,8 +715,8 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
               />
             </div>
             <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
-              <span>{isRecording ? `● NAGRYWANIE: ${recSec.toFixed(1)}s` : 'Gotowy do nagrania'}</span>
-              <span>Auto-sync nagrania do Supabase włączony ☁️</span>
+              <span>{isApplyingContinuousTake ? '✦ Dzielę historię na sceny…' : isRecording ? `${continuousStoryMode ? '● CAŁA HISTORIA' : '● NAGRYWANIE'}: ${recSec.toFixed(1)}s` : 'Gotowy do nagrania'}</span>
+              <span>Auto-master: poziom • odszumianie • de-esser • limiter</span>
             </div>
           </div>
 
@@ -573,29 +725,41 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
               {error}
             </div>
           )}
+          {continuousTakeSummary && (
+            <div className="rounded-xl border border-emerald-400/45 bg-emerald-400/10 px-4 py-2.5 text-xs font-bold text-emerald-100 text-center">
+              ✓ {continuousTakeSummary}
+            </div>
+          )}
 
           {/* Action Controls */}
           <div className="flex flex-wrap items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={goPrev}
-              disabled={queueIdx <= 0}
-              className="inline-flex items-center gap-1.5 rounded-2xl border border-[#2d3548] bg-[#191e2a] px-4 py-3 text-sm font-bold text-slate-200 hover:bg-[#232a3b] disabled:opacity-35 cursor-pointer"
-            >
-              <ChevronLeft className="h-4 w-4" />
-              Poprzednia
-            </button>
+            {!continuousStoryMode && (
+              <button
+                type="button"
+                onClick={goPrev}
+                disabled={queueIdx <= 0}
+                className="inline-flex items-center gap-1.5 rounded-2xl border border-[#2d3548] bg-[#191e2a] px-4 py-3 text-sm font-bold text-slate-200 hover:bg-[#232a3b] disabled:opacity-35 cursor-pointer"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                Poprzednia
+              </button>
+            )}
 
             <button
               type="button"
               onClick={toggleRecord}
-              className={`inline-flex items-center gap-2.5 rounded-2xl px-7 py-3.5 text-base font-black transition active:scale-95 cursor-pointer shadow-lg ${
+              disabled={isApplyingContinuousTake}
+              className={`inline-flex items-center gap-2.5 rounded-2xl px-7 py-3.5 text-base font-black transition active:scale-95 cursor-pointer shadow-lg disabled:cursor-wait disabled:opacity-55 ${
                 isRecording
                   ? 'bg-[#ff3d1f] text-white shadow-[#ff3d1f]/30'
+                  : continuousStoryMode
+                  ? 'bg-[#00d8ff] text-[#0e1014] hover:bg-[#6ce8ff] shadow-[#00d8ff]/20'
                   : 'bg-[#ffe600] text-[#0e1014] hover:bg-[#ffed4a] shadow-[#ffe600]/20'
               }`}
             >
-              {isRecording ? (
+              {isApplyingContinuousTake ? (
+                <>✦ DZIELĘ NA SCENY…</>
+              ) : isRecording ? (
                 <>
                   <Square className="h-5 w-5 fill-current" />
                   STOP ({recSec.toFixed(1)}s)
@@ -603,12 +767,12 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
               ) : (
                 <>
                   <Mic className="h-5 w-5" />
-                  {scene.audioId ? 'Nagraj dubel' : 'NAGRAJ'}
+                  {continuousStoryMode ? 'NAGRAJ CAŁY ODCINEK' : scene.audioId ? 'Nagraj dubel' : 'NAGRAJ'}
                 </>
               )}
             </button>
 
-            {scene.audioId && !isRecording && (
+            {!continuousStoryMode && scene.audioId && !isRecording && (
               <>
                 <button
                   type="button"
@@ -633,19 +797,21 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
               </>
             )}
 
-            <button
-              type="button"
-              onClick={goNext}
-              disabled={!onlyUnrecorded && queueIdx >= queue.length - 1}
-              className="inline-flex items-center gap-1.5 rounded-2xl border border-emerald-500/45 bg-emerald-500 px-5 py-3 text-sm font-black text-[#0e1014] hover:bg-emerald-400 disabled:opacity-35 cursor-pointer"
-            >
-              {scene.audioId ? 'Zatwierdź i dalej' : 'Następna'}
-              <ChevronRight className="h-4 w-4" />
-            </button>
+            {!continuousStoryMode && (
+              <button
+                type="button"
+                onClick={goNext}
+                disabled={!onlyUnrecorded && queueIdx >= queue.length - 1}
+                className="inline-flex items-center gap-1.5 rounded-2xl border border-emerald-500/45 bg-emerald-500 px-5 py-3 text-sm font-black text-[#0e1014] hover:bg-emerald-400 disabled:opacity-35 cursor-pointer"
+              >
+                {scene.audioId ? 'Zatwierdź i dalej' : 'Następna'}
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            )}
           </div>
 
           {/* Next line preview */}
-          {nextScene && (
+          {!continuousStoryMode && nextScene && (
             <div className="rounded-2xl border border-[#222838] bg-[#11151e]/80 px-4 py-3 text-center">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
                 Następna kwestia ({characters.find((c) => c.id === nextScene.speakerId)?.name ?? 'Narrator'}):
@@ -661,10 +827,19 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
       {/* Bottom Keyboard Legend */}
       <footer className="hidden sm:flex items-center justify-center gap-4 border-t border-[#1e2432] bg-[#10131b] px-4 py-2 text-[11px] text-slate-400">
         <span><kbd className="rounded bg-[#1f2534] px-1.5 py-0.5 font-mono text-slate-200">Spacja</kbd> Nagraj / Stop</span>
-        <span><kbd className="rounded bg-[#1f2534] px-1.5 py-0.5 font-mono text-slate-200">Enter</kbd> Zatwierdź i dalej</span>
-        <span><kbd className="rounded bg-[#1f2534] px-1.5 py-0.5 font-mono text-slate-200">P</kbd> Odsłuchaj z efektem</span>
-        <span className="inline-flex items-center gap-1"><RotateCcw className="h-3 w-3" /><kbd className="rounded bg-[#1f2534] px-1.5 py-0.5 font-mono text-slate-200">R</kbd> Powtórz dubel</span>
-        <span><kbd className="rounded bg-[#1f2534] px-1.5 py-0.5 font-mono text-slate-200">← / →</kbd> Zmień scenę</span>
+        {continuousStoryMode ? (
+          <>
+            <span className="text-[#7ceeff]">Czytaj ciągiem — naturalna pauza między zdaniami daje najpewniejszy podział.</span>
+            <span><kbd className="rounded bg-[#1f2534] px-1.5 py-0.5 font-mono text-slate-200">R</kbd> Start bez odliczania</span>
+          </>
+        ) : (
+          <>
+            <span><kbd className="rounded bg-[#1f2534] px-1.5 py-0.5 font-mono text-slate-200">Enter</kbd> Zatwierdź i dalej</span>
+            <span><kbd className="rounded bg-[#1f2534] px-1.5 py-0.5 font-mono text-slate-200">P</kbd> Odsłuchaj z efektem</span>
+            <span className="inline-flex items-center gap-1"><RotateCcw className="h-3 w-3" /><kbd className="rounded bg-[#1f2534] px-1.5 py-0.5 font-mono text-slate-200">R</kbd> Powtórz dubel</span>
+            <span><kbd className="rounded bg-[#1f2534] px-1.5 py-0.5 font-mono text-slate-200">← / →</kbd> Zmień scenę</span>
+          </>
+        )}
         <span><kbd className="rounded bg-[#1f2534] px-1.5 py-0.5 font-mono text-slate-200">Esc</kbd> Zamknij</span>
       </footer>
     </div>

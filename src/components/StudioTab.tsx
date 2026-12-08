@@ -494,6 +494,24 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     [episode, onUpdateEpisode, pushUndoSnapshot]
   );
 
+  const applyContinuousNarrationTake = useCallback(
+    (patches: Array<{ sceneId: string; patch: Partial<Scene> }>) => {
+      const bySceneId = new Map(patches.map((entry) => [entry.sceneId, entry.patch]));
+      pushUndoSnapshot();
+      onUpdateEpisode({
+        ...episode,
+        updatedAt: Date.now(),
+        scenes: episode.scenes.map((item) => {
+          const patch = bySceneId.get(item.id);
+          return patch ? { ...item, ...patch } : item;
+        }),
+      });
+      audioMixCacheRef.current = null;
+      clearVoiceProcessingCache();
+    },
+    [episode, onUpdateEpisode, pushUndoSnapshot]
+  );
+
   const updateVoiceFx = (patch: Partial<VoiceEffectSettings>) => {
     if (!selectedScene) return;
     updateScene(selectedScene.id, {
@@ -4080,6 +4098,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           characters={characters}
           initialSceneId={teleprompterStartId}
           onUpdateScene={updateScene}
+          onApplyContinuousTake={applyContinuousNarrationTake}
           onAudioSaved={onAudioSaved}
           onAudioDeleted={onAudioDeleted}
           onClose={() => setTeleprompterOpen(false)}

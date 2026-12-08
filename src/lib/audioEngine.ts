@@ -93,8 +93,8 @@ export function computeTextLipSync(text: string, timeInScene: number, speakDurat
   return Math.min(1, isLoud ? base * 1.2 : base * 0.92);
 }
 
-/** Slice and speed-trim raw AudioBuffer */
-function sliceAudioBuffer(
+/** Copy an exact time range to a standalone AudioBuffer (used by both the per-scene processor and continuous-story capture). */
+export function sliceAudioBuffer(
   buffer: AudioBuffer,
   trimStart = 0,
   trimEnd = 0
@@ -240,6 +240,103 @@ export function detectSpeechBounds(
     trimEnd: endSec >= totalSec - 0.02 ? 0 : Number(endSec.toFixed(2)),
     savedSec: Number(savedSec.toFixed(2)),
   };
+}
+
+/** A scene-range generated from one uninterrupted teleprompter take. */
+export interface ContinuousNarrationRange {
+  startSec: number;
+  endSec: number;
+  /** True when a natural silence was used instead of the text-cadence fallback. */
+  usesDetectedPause: boolean;
+}
+
+/**
+ * Align a single uninterrupted narration recording to the episode's scene order.
+ *
+ * It prefers audible pauses close to the expected Polish-text cadence, but always has
+ * a deterministic weighted fallback. That means a creator can speak naturally without
+ * tapping Stop 24 times, while a pause-free take still yields usable scene clips.
+ */
+export function splitContinuousNarration(
+  buffer: AudioBuffer,
+  texts: readonly string[]
+): ContinuousNarrationRange[] {
+  if (texts.length === 0) return [];
+  const sr = buffer.sampleRate;
+  const mono = new Float32Array(buffer.length);
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    const source = buffer.getChannelData(channel);
+    for (let i = 0; i < mono.length; i++) mono[i] += source[i] / buffer.numberOfChannels;
+  }
+  const bounds = detectSpeechBounds(buffer, 0.02, 0.03);
+  const startSec = bounds.trimStart;
+  const endSec = bounds.trimEnd > startSec ? bounds.trimEnd : buffer.duration;
+  const usableSec = Math.max(0.4 * texts.length, endSec - startSec);
+  const frameSec = 0.02;
+  const frameSamples = Math.max(128, Math.round(sr * frameSec));
+  const rms: number[] = [];
+  let peak = 0;
+  for (let base = 0; base < mono.length; base += frameSamples) {
+    const end = Math.min(mono.length, base + frameSamples);
+    let power = 0;
+    for (let i = base; i < end; i++) power += mono[i] * mono[i];
+    const value = Math.sqrt(power / Math.max(1, end - base));
+    rms.push(value);
+    peak = Math.max(peak, value);
+  }
+  const ordered = [...rms].sort((a, b) => a - b);
+  const roomFloor = ordered[Math.min(ordered.length - 1, Math.floor(ordered.length * 0.15))] ?? 0;
+  const silenceThreshold = Math.max(0.008, Math.min(peak * 0.15, roomFloor * 2.2));
+  const pauses: Array<{ at: number; length: number }> = [];
+  let quietStart = -1;
+  const firstFrame = Math.max(0, Math.floor(startSec / frameSec));
+  const lastFrame = Math.min(rms.length - 1, Math.ceil(endSec / frameSec));
+  for (let frame = firstFrame; frame <= lastFrame + 1; frame++) {
+    const isQuiet = frame <= lastFrame && rms[frame] <= silenceThreshold;
+    if (isQuiet && quietStart < 0) quietStart = frame;
+    if ((!isQuiet || frame === lastFrame + 1) && quietStart >= 0) {
+      const length = (frame - quietStart) * frameSec;
+      if (length >= 0.18) {
+        pauses.push({ at: (quietStart + (frame - quietStart) / 2) * frameSec, length });
+      }
+      quietStart = -1;
+    }
+  }
+
+  // Words carry the main cadence; punctuation gets extra room so a narrator's natural phrasing wins over character count.
+  const weights = texts.map((text) => {
+    const words = text.trim().split(/\s+/).filter(Boolean).length;
+    const punctuation = (text.match(/[,.!?;:—–-]/g) ?? []).length;
+    return Math.max(1, words + punctuation * 1.45 + Math.min(8, text.length / 32));
+  });
+  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+  const ranges: ContinuousNarrationRange[] = [];
+  let cursor = startSec;
+  let usedWeight = 0;
+  for (let index = 0; index < texts.length; index++) {
+    usedWeight += weights[index];
+    if (index === texts.length - 1) {
+      ranges.push({ startSec: cursor, endSec, usesDetectedPause: false });
+      break;
+    }
+    const expected = startSec + usableSec * (usedWeight / totalWeight);
+    const minimumEnd = cursor + 0.32;
+    const remainingMinimum = (texts.length - index - 1) * 0.32;
+    const maximumEnd = endSec - remainingMinimum;
+    // The window grows on long takes, but not enough to jump into a different story beat.
+    const tolerance = Math.min(2.8, Math.max(0.55, usableSec * 0.075));
+    const candidate = pauses
+      .filter((pause) => pause.at > minimumEnd && pause.at < maximumEnd && Math.abs(pause.at - expected) <= tolerance)
+      .sort((a, b) => {
+        const scoreA = Math.abs(a.at - expected) - Math.min(0.35, a.length) * 0.25;
+        const scoreB = Math.abs(b.at - expected) - Math.min(0.35, b.length) * 0.25;
+        return scoreA - scoreB;
+      })[0];
+    const splitAt = Math.max(minimumEnd, Math.min(maximumEnd, candidate?.at ?? expected));
+    ranges.push({ startSec: cursor, endSec: splitAt, usesDetectedPause: Boolean(candidate) });
+    cursor = splitAt;
+  }
+  return ranges;
 }
 
 /** Remove electrical DC offset + apply micro anti-click fades at clip boundaries */
@@ -670,9 +767,10 @@ export async function processVoiceBuffer(
   src.start(0);
   const rendered = await offline.startRendering();
 
-  // Active-speech RMS loudness leveling (~-15.5 dBFS / YouTube -14 LUFS) + smooth soft-knee limiter!
-  // Much more consistent across 52 scenes than raw peak normalization (one loud "P!" won't make the whole line quiet).
-  if (fx.normalize) {
+  // Mandatory final voice master: active-speech loudness leveling + a transparent soft limiter.
+  // This sits AFTER the creative gain/preset chain, so an accidental low or high Gain control still resolves
+  // to a clean, intelligible scene level instead of making the episode jump between lines.
+  {
     const ch0 = rendered.getChannelData(0);
     let peak = 0;
     const win = Math.max(128, Math.floor(sr * 0.025));
@@ -697,12 +795,13 @@ export async function processVoiceBuffer(
         for (let i = 0; i < framePowers.length; i++) pSum += framePowers[i];
         activeRms = Math.sqrt(pSum / framePowers.length);
       }
-      const targetRms = Math.min(0.24, (isStudioPro ? 0.19 : 0.17) * Math.max(0.55, Math.min(1.45, fx.gain)));
+      // Deliberately independent from fx.gain: Gain may colour the dynamics before this point, but cannot make one line louder than another.
+      const targetRms = isStudioPro ? 0.18 : 0.165;
       const rmsScale = activeRms > 0.004 ? targetRms / activeRms : 1;
-      // Cap total makeup gain so quiet silence never blows up hiss
-      const scale = Math.max(0.35, Math.min(4.8, rmsScale));
-      const knee = 0.80;
-      const ceiling = 0.94; // -0.5 dBFS true-peak headroom
+      // Wide but safe makeup range lets a quiet USB take recover, while the gate prevents room hiss from being promoted.
+      const scale = Math.max(0.22, Math.min(7.5, rmsScale));
+      const knee = 0.74;
+      const ceiling = 0.92; // conservative headroom for BGM/SFX mixing and lossy export
       const range = ceiling - knee;
 
       for (let c = 0; c < rendered.numberOfChannels; c++) {

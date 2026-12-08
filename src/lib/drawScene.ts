@@ -5978,6 +5978,144 @@ function drawMmaBusScenery(
   }
 }
 
+/**
+ * Consistent, front-facing bus cutaway for MMA. Sushi's sets read because they own stable wall, furniture and foreground planes;
+ * this deliberately uses the same illustrated 2D grammar instead of a different vanishing-point bus in every shot.
+ */
+function drawMmaBusInterior2D(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  time: number,
+  mode: 'night' | 'morning',
+  variant: MmaSetVariant
+) {
+  const isVert = h > w;
+  const unit = Math.min(w, h) / 720;
+  const dark = mode === 'night';
+  const floorY = h * (isVert ? 0.782 : 0.795);
+  const stroke = dark ? '#0a1420' : '#182b3a';
+  const rail = dark ? '#e7b91b' : '#e6b326';
+  const wallTop = dark ? '#1b3047' : '#97c5dc';
+  const wallBottom = dark ? '#314d63' : '#d5e8ef';
+  const seatShell = dark ? '#0d1b29' : '#203746';
+  const seatTop = dark ? '#24537a' : '#4d88a7';
+  const seatBottom = dark ? '#173957' : '#2e6789';
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Plane A: one stable, crisp illustrated wall and ceiling shell through the whole route.
+  const wall = ctx.createLinearGradient(0, h * .11, 0, floorY);
+  wall.addColorStop(0, wallTop); wall.addColorStop(1, wallBottom);
+  ctx.fillStyle = wall; ctx.fillRect(0, 0, w, floorY);
+  ctx.fillStyle = dark ? '#101f31' : '#517a92'; ctx.fillRect(0, 0, w, h * .115);
+  ctx.strokeStyle = stroke; ctx.lineWidth = Math.max(2.2, unit * 3.2);
+  ctx.beginPath(); ctx.moveTo(0, h * .115); ctx.lineTo(w, h * .115); ctx.stroke();
+  // Long soft ceiling lights are deliberately flat and repeated, like Sushi's shoji grid.
+  [0.20, 0.50, 0.80].forEach((x, index) => {
+    ctx.fillStyle = dark && index === 1 ? 'rgba(160,211,244,.38)' : dark ? 'rgba(210,237,251,.56)' : 'rgba(255,255,249,.75)';
+    ctx.strokeStyle = dark ? 'rgba(5,13,23,.55)' : 'rgba(48,81,97,.38)';
+    ctx.lineWidth = Math.max(1.1, unit * 1.7);
+    ctx.beginPath(); ctx.roundRect(w * x - w * .105, h * .037, w * .21, h * .035, 5 * unit); ctx.fill(); ctx.stroke();
+  });
+
+  // Plane A continued: paired rectangular windows are a fixed set wall, with city movement only inside the glass.
+  const drawWindow = (x: number, width: number, side: -1 | 1) => {
+    const y = h * .175;
+    const height = h * .285;
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(x, y, width, height, 6 * unit); ctx.clip();
+    const sky = ctx.createLinearGradient(0, y, 0, y + height);
+    if (dark) { sky.addColorStop(0, '#071429'); sky.addColorStop(1, '#315a7b'); }
+    else { sky.addColorStop(0, '#75bee5'); sky.addColorStop(1, '#f0c8a7'); }
+    ctx.fillStyle = sky; ctx.fillRect(x, y, width, height);
+    const move = ((time * (dark ? 16 : 5) + (side < 0 ? 44 : 0)) % (width * .62));
+    [0, .30, .60, .90, 1.2].forEach((relative, index) => {
+      const bx = x + relative * width - move;
+      const bh = height * (.22 + (index % 3) * .13);
+      ctx.fillStyle = dark ? (index % 2 ? '#142b43' : '#0b2137') : (index % 2 ? '#87999a' : '#a59c8e');
+      ctx.fillRect(bx, y + height - bh, width * .22, bh);
+      if (dark) {
+        ctx.fillStyle = index % 2 ? '#f6cf62' : '#ff9961';
+        for (let light = y + height - bh + height * .13; light < y + height - height * .06; light += height * .18) {
+          ctx.fillRect(bx + width * .045, light, width * .030, height * .055);
+        }
+      }
+    });
+    ctx.fillStyle = 'rgba(239,250,255,.16)';
+    ctx.beginPath(); ctx.moveTo(x + width*.08, y); ctx.lineTo(x + width*.22, y); ctx.lineTo(x + width*.08, y + height); ctx.lineTo(x, y + height); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = dark ? '#172a3b' : '#5b788a'; ctx.strokeStyle = stroke; ctx.lineWidth = Math.max(2.3, unit * 3.1);
+    ctx.beginPath(); ctx.roundRect(x, y, width, height, 6 * unit); ctx.fill(); ctx.stroke();
+    // Re-draw glass inset over the shell so the window stays a framed 2D panel.
+    ctx.save(); ctx.globalCompositeOperation = 'source-atop'; ctx.restore();
+    ctx.strokeStyle = dark ? 'rgba(194,225,241,.28)' : 'rgba(255,255,255,.48)'; ctx.lineWidth = Math.max(1, unit * 1.4);
+    ctx.beginPath(); ctx.moveTo(x + width * .5, y + h*.012); ctx.lineTo(x + width * .5, y + height - h*.012); ctx.stroke();
+  };
+  // Paint glass first, then a narrow shell border; fixed window positions make cuts feel like one vehicle.
+  const windowWidth = w * (isVert ? .235 : .21);
+  drawWindow(w * .035, windowWidth, -1);
+  drawWindow(w * (1 - .035) - windowWidth, windowWidth, 1);
+
+  // Rear wall, route display and emergency hammer lock the stage centre without competing with the performers.
+  const rearW = w * (isVert ? .25 : .19);
+  const rearX = w * .5 - rearW * .5;
+  const rearY = h * .17;
+  ctx.fillStyle = dark ? '#243b50' : '#8daebc'; ctx.strokeStyle = stroke; ctx.lineWidth = Math.max(2, unit * 3);
+  ctx.beginPath(); ctx.roundRect(rearX, rearY, rearW, h * .26, 8 * unit); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = dark ? '#07111d' : '#345464'; ctx.beginPath(); ctx.roundRect(rearX + rearW*.11, rearY + h*.035, rearW*.78, h*.052, 4*unit); ctx.fill();
+  ctx.fillStyle = dark ? '#f6ca46' : '#fff1a2'; ctx.font = `800 ${Math.max(9, Math.round(Math.min(w,h)*.020))}px "JetBrains Mono", monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(dark ? 'NOCNY 03:42' : 'PĘTLA 06:00', w*.5, rearY+h*.061, rearW*.72);
+  ctx.fillStyle = '#c83c35'; ctx.strokeStyle = '#6d2925'; ctx.lineWidth = Math.max(1.3, unit*1.8); ctx.beginPath(); ctx.roundRect(w*.708, h*.305, w*.030, h*.058, 3*unit); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fff0ce'; ctx.fillRect(w*.718, h*.318, w*.010, h*.019);
+
+  // Plane B: two upholstered seat banks. Their backs stay behind the cast; bottom cushions make every bus shot physically seated.
+  const drawSeatBank = (side: -1 | 1) => {
+    const bankW = w * (isVert ? .225 : .205);
+    const bankX = side < 0 ? w * .015 : w - w*.015 - bankW;
+    const bankY = h * .495;
+    const bankH = floorY - bankY + h * .018;
+    ctx.fillStyle = 'rgba(7,15,23,.19)'; ctx.beginPath(); ctx.ellipse(bankX+bankW*.5, floorY+h*.018, bankW*.58, h*.025, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = seatShell; ctx.strokeStyle = stroke; ctx.lineWidth = Math.max(2.4, unit*3.3);
+    ctx.beginPath(); ctx.roundRect(bankX, bankY, bankW, bankH, [10*unit,10*unit,3*unit,3*unit]); ctx.fill(); ctx.stroke();
+    const cushion = ctx.createLinearGradient(0,bankY,0,floorY);
+    cushion.addColorStop(0,seatTop); cushion.addColorStop(1,seatBottom);
+    ctx.fillStyle=cushion; ctx.beginPath(); ctx.roundRect(bankX+bankW*.075,bankY+h*.018,bankW*.85,bankH*.67,[7*unit,7*unit,3*unit,3*unit]);ctx.fill();
+    ctx.strokeStyle=dark?'rgba(216,239,251,.23)':'rgba(243,251,254,.42)';ctx.lineWidth=Math.max(1,unit*1.35);
+    for(let seam=1;seam<=2;seam++){const xx=bankX+bankW*(seam/3);ctx.beginPath();ctx.moveTo(xx,bankY+h*.035);ctx.lineTo(xx,bankY+bankH*.62);ctx.stroke();}
+    ctx.beginPath();ctx.moveTo(bankX+bankW*.11,bankY+bankH*.42);ctx.lineTo(bankX+bankW*.89,bankY+bankH*.42);ctx.stroke();
+    ctx.fillStyle=dark?'rgba(6,15,23,.32)':'rgba(12,31,42,.17)';ctx.fillRect(bankX+bankW*.08,bankY+bankH*.69,bankW*.84,bankH*.19);
+    // Small armrests establish the seat orientation without any 3D perspective trick.
+    ctx.strokeStyle=stroke;ctx.lineWidth=Math.max(5,unit*7);[.08,.92].forEach((ratio)=>{const ax=bankX+bankW*ratio;ctx.beginPath();ctx.moveTo(ax,bankY+bankH*.35);ctx.lineTo(ax,bankY+bankH*.72);ctx.stroke();});
+  };
+  drawSeatBank(-1); drawSeatBank(1);
+
+  // Plane B floor: a simple illustrated rubber aisle whose seams converge only lightly, matching Sushi's floor grammar.
+  ctx.fillStyle = dark ? '#192c3b' : '#65808b'; ctx.beginPath(); ctx.moveTo(w*.245,h*.52);ctx.lineTo(w*.755,h*.52);ctx.lineTo(w*.82,floorY+h*.20);ctx.lineTo(w*.18,floorY+h*.20);ctx.closePath();ctx.fill();
+  ctx.strokeStyle=stroke;ctx.lineWidth=Math.max(2,unit*2.7);ctx.stroke();
+  ctx.strokeStyle=dark?'rgba(206,231,244,.18)':'rgba(252,255,255,.38)';ctx.lineWidth=Math.max(1,unit*1.25);
+  for(let row=1;row<5;row++){const t=row/5;const yy=h*.52+(floorY-h*.52)*t;ctx.beginPath();ctx.moveTo(w*(.245-t*.06),yy);ctx.lineTo(w*(.755+t*.06),yy);ctx.stroke();}
+
+  // Plane B rails and loops: fixed comic construction lines, not a separate dynamic overlay.
+  ctx.strokeStyle='#79600f';ctx.lineWidth=Math.max(7,unit*9);[[.255,.115,.255,floorY],[.745,.115,.745,floorY],[.11,.115,.89,.115]].forEach(([x1,y1,x2,y2])=>{ctx.beginPath();ctx.moveTo(w*x1,h*y1);ctx.lineTo(w*x2,h*y2);ctx.stroke();});
+  ctx.strokeStyle=rail;ctx.lineWidth=Math.max(3.8,unit*5.2);[[.255,.115,.255,floorY],[.745,.115,.745,floorY],[.11,.115,.89,.115]].forEach(([x1,y1,x2,y2])=>{ctx.beginPath();ctx.moveTo(w*x1,h*y1);ctx.lineTo(w*x2,h*y2);ctx.stroke();});
+  [0.34,.45,.55,.66].forEach((x,index)=>{const sway=Math.sin(time*1.75+index)*w*.003;ctx.strokeStyle='#79600f';ctx.lineWidth=Math.max(3.4,unit*4.5);ctx.beginPath();ctx.moveTo(w*x,h*.12);ctx.lineTo(w*x+sway,h*.19);ctx.stroke();ctx.strokeStyle=rail;ctx.lineWidth=Math.max(2,unit*2.7);ctx.beginPath();ctx.ellipse(w*x+sway,h*.217,w*.014,h*.030,0,0,Math.PI*2);ctx.stroke();});
+
+  // Validators are recurring physical set props placed at the edge of the playing lane.
+  [0.285,.715].forEach((x,index)=>{const pw=w*(isVert?.065:.052),ph=h*.125,py=floorY-ph*.73;ctx.fillStyle=dark?'#263d50':'#496673';ctx.strokeStyle=stroke;ctx.lineWidth=Math.max(1.8,unit*2.6);ctx.beginPath();ctx.roundRect(w*x-pw*.5,py,pw,ph,5*unit);ctx.fill();ctx.stroke();ctx.fillStyle='#0d1720';ctx.beginPath();ctx.roundRect(w*x-pw*.27,py+ph*.14,pw*.54,ph*.25,3*unit);ctx.fill();ctx.fillStyle=Math.sin(time*3.4+index)>0?'#76e08f':'#f1bf38';ctx.beginPath();ctx.arc(w*x,py+ph*.265,Math.max(2.5,pw*.08),0,Math.PI*2);ctx.fill();});
+
+  // Only lighting/ceremonial details vary per shot; the actual bus geometry remains identical across the episode.
+  if (variant === 'night-party') {
+    ['rgba(218,74,108,.11)','rgba(76,163,226,.10)','rgba(246,192,69,.10)'].forEach((color,index)=>{ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(w*(.34+index*.16),floorY+h*.04,w*.12,h*.035,0,0,Math.PI*2);ctx.fill();});
+  }
+  if (variant === 'dawn-dizzy') { ctx.fillStyle='rgba(255,247,212,.12)';ctx.beginPath();ctx.ellipse(w*.5,floorY+h*.055,w*.17,h*.028,0,0,Math.PI*2);ctx.fill(); }
+  if (variant === 'dawn-fight') { const flash=.045+.035*(.5+.5*Math.sin(time*5));ctx.fillStyle=`rgba(226,69,52,${flash.toFixed(3)})`;ctx.fillRect(0,h*.115,w,floorY-h*.115); }
+  if (variant === 'dawn-ceremony') { ctx.fillStyle='rgba(100,30,41,.64)';ctx.strokeStyle='#d9ae39';ctx.lineWidth=Math.max(1.2,unit*1.8);[[.12,.115,.20],[.88,.115,.80]].forEach(([x,y,tip])=>{ctx.beginPath();ctx.moveTo(w*x,h*y);ctx.lineTo(w*tip,h*.22);ctx.lineTo(w*x,h*.20);ctx.closePath();ctx.fill();ctx.stroke();}); }
+  ctx.restore();
+}
+
 function drawMmaKebabStreetScenery(ctx: CanvasRenderingContext2D, w: number, h: number, time: number, variant: MmaSetVariant) {
   const isVert = h > w;
   const unit = Math.min(w, h) / 720;
@@ -6141,9 +6279,9 @@ function drawMmaScenicBackdrop(ctx: CanvasRenderingContext2D, scene: Scene, w: n
   const plan = getMmaShotPlan(scene.id);
   const variant = plan?.set ?? 'flat-hook';
   if (scene.background === 'room-bus-night') {
-    drawMmaBusScenery(ctx, w, h, time, 'night', variant);
+    drawMmaBusInterior2D(ctx, w, h, time, 'night', variant);
   } else if (scene.background === 'room-bus-morning') {
-    drawMmaBusScenery(ctx, w, h, time, 'morning', variant);
+    drawMmaBusInterior2D(ctx, w, h, time, 'morning', variant);
   } else if (scene.background === 'room-sushi-street') {
     drawMmaKebabStreetScenery(ctx, w, h, time, variant);
   } else {
