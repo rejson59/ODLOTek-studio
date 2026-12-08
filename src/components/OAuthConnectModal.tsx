@@ -173,9 +173,11 @@ export const OAuthConnectModal: React.FC<OAuthConnectModalProps> = ({
   if (!platform) return null;
 
   const doc = DOCS[platform];
-  const cbUrl =
-    callbacks?.[platform] ||
-    `https://odlotek.vercel.app/api/admin/social-oauth?action=callback&platform=${platform}`;
+  const fallbackCallback =
+    platform === 'tiktok'
+      ? 'https://odlotek.vercel.app/api/tiktok/callback'
+      : `https://odlotek.vercel.app/api/admin/social-oauth?action=callback&platform=${platform}`;
+  const cbUrl = callbacks?.[platform] || fallbackCallback;
   const isReady =
     platform === 'youtube'
       ? Boolean(readiness?.youtube)

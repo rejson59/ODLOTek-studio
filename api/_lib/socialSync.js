@@ -13,7 +13,11 @@ export function getPublicOrigin(req) {
 }
 
 export function getOAuthCallbackUrl(req, platform) {
-  return `${getPublicOrigin(req)}/api/admin/social-oauth?action=callback&platform=${platform}`;
+  const origin = getPublicOrigin(req);
+  // TikTok Developer Portal rejects query parameters in Web Redirect URIs.
+  // Vercel internally rewrites this clean public path to the shared OAuth callback handler.
+  if (platform === 'tiktok') return `${origin}/api/tiktok/callback`;
+  return `${origin}/api/admin/social-oauth?action=callback&platform=${platform}`;
 }
 
 const OAUTH_APPS_SETTINGS_KEY = 'social_oauth_apps';

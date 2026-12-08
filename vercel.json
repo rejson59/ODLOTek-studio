@@ -38,6 +38,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/api/tiktok/callback",
+      "destination": "/api/admin/social-oauth?action=callback&platform=tiktok"
+    },
     { "source": "/api/(.*)", "destination": "/api/$1" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
