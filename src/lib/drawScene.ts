@@ -123,7 +123,7 @@ function getBgTimeBucket(bg: BackgroundId, time: number, fastMode: boolean): num
   if (bg === 'room-rice-chaos' || bg === 'room-odlot') return Math.floor(time * (fastMode ? 4 : 10));
   if (bg === 'room-sushi-bar' || bg === 'room-zabka-rollers') return Math.floor(time * (fastMode ? 3 : 8));
   if (bg === 'room-sushi-street' || bg === 'room-street') return fastMode ? 0 : Math.floor(time * 4);
-  if (bg === 'room-studio' || bg === 'room-night' || bg === 'room-night-bench') return fastMode ? 0 : Math.floor(time * 2);
+  if (bg === 'room-studio' || bg === 'room-night' || bg === 'room-night-bench' || bg === 'room-bus-night') return fastMode ? 0 : Math.floor(time * 2);
   // Static/near-static rooms & solid-* flat backdrops: draw ONCE and reuse every frame!
   return 0;
 }
@@ -1260,6 +1260,148 @@ export function drawBackground(
       ctx.beginPath();
       ctx.moveTo(0, floorY);
       ctx.lineTo(w, floorY);
+      ctx.stroke();
+      break;
+    }
+
+    case 'room-bus-night': {
+      // Night bus interior: readable aisle, blue seats, yellow rails and moving city light outside.
+      const isVert = h > w;
+      const busFloorY = isVert ? h * 0.765 : h * 0.79;
+      const wallBottom = busFloorY - h * 0.02;
+      const ceiling = ctx.createLinearGradient(0, 0, 0, wallBottom);
+      ceiling.addColorStop(0, '#0d1626');
+      ceiling.addColorStop(0.55, '#253754');
+      ceiling.addColorStop(1, '#405878');
+      ctx.fillStyle = ceiling;
+      ctx.fillRect(0, 0, w, wallBottom);
+
+      // Rounded ceiling panels plus soft fluorescent strips (kept cool, never white-blinding).
+      ctx.fillStyle = '#111c2e';
+      ctx.fillRect(0, 0, w, h * 0.105);
+      ctx.strokeStyle = '#080d16';
+      ctx.lineWidth = sw * 0.7;
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.105);
+      ctx.lineTo(w, h * 0.105);
+      ctx.stroke();
+      [0.23, 0.5, 0.77].forEach((x, index) => {
+        const glow = ctx.createRadialGradient(w * x, h * 0.09, 4, w * x, h * 0.09, w * 0.16);
+        glow.addColorStop(0, `rgba(152, 218, 255, ${0.18 + (index % 2) * 0.05})`);
+        glow.addColorStop(1, 'rgba(152, 218, 255, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(w * (x - 0.16), 0, w * 0.32, h * 0.24);
+        ctx.fillStyle = '#c9e7f2';
+        ctx.fillRect(w * (x - 0.075), h * 0.066, w * 0.15, Math.max(5, h * 0.014));
+      });
+
+      // Tall night windows: moon, block silhouettes and moving warm city lights.
+      const winY = h * 0.18;
+      const winH = h * (isVert ? 0.27 : 0.31);
+      const winCount = isVert ? 2 : 4;
+      const winGap = w * 0.034;
+      const winW = (w - winGap * (winCount + 1)) / winCount;
+      for (let i = 0; i < winCount; i++) {
+        const x = winGap + i * (winW + winGap);
+        const sky = ctx.createLinearGradient(0, winY, 0, winY + winH);
+        sky.addColorStop(0, '#071126');
+        sky.addColorStop(1, '#19325a');
+        ctx.fillStyle = sky;
+        ctx.strokeStyle = '#0a111e';
+        ctx.lineWidth = sw * 0.75;
+        ctx.beginPath();
+        ctx.roundRect(x, winY, winW, winH, Math.max(6, sw));
+        ctx.fill();
+        ctx.stroke();
+        if (i === winCount - 1) {
+          const moonR = Math.min(winW, winH) * 0.12;
+          ctx.fillStyle = '#ffe37e';
+          ctx.beginPath();
+          ctx.arc(x + winW * 0.73, winY + winH * 0.24, moonR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#0d1b33';
+        ctx.fillRect(x + winW * 0.05, winY + winH * 0.58, winW * 0.22, winH * 0.42);
+        ctx.fillRect(x + winW * 0.32, winY + winH * 0.42, winW * 0.18, winH * 0.58);
+        ctx.fillRect(x + winW * 0.56, winY + winH * 0.52, winW * 0.34, winH * 0.48);
+        for (let light = 0; light < 4; light++) {
+          const progress = (time * (0.34 + light * 0.07) + i * 0.27 + light * 0.21) % 1;
+          const lx = x + (1 - progress) * (winW + w * 0.08) - w * 0.04;
+          const ly = winY + winH * (0.72 + (light % 2) * 0.13);
+          ctx.fillStyle = light % 2 === 0 ? '#ffd45d' : '#ff754e';
+          ctx.fillRect(lx, ly, Math.max(5, w * 0.011), Math.max(3, h * 0.008));
+        }
+        ctx.fillStyle = 'rgba(215, 239, 255, 0.10)';
+        ctx.beginPath();
+        ctx.moveTo(x + winW * 0.08, winY + h * 0.02);
+        ctx.lineTo(x + winW * 0.24, winY + h * 0.02);
+        ctx.lineTo(x + winW * 0.06, winY + winH - h * 0.025);
+        ctx.lineTo(x, winY + winH - h * 0.025);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Back row of upholstered bus seats gives the aisle real depth behind the cast.
+      const seatTop = h * (isVert ? 0.51 : 0.54);
+      const seatW = w * (isVert ? 0.23 : 0.16);
+      const seatH = h * 0.22;
+      const seatXs = isVert ? [0.03, 0.74] : [0.025, 0.205, 0.615, 0.795];
+      seatXs.forEach((ratio, index) => {
+        const sx = w * ratio;
+        const shade = index % 2 === 0 ? '#21486f' : '#1c3c5d';
+        ctx.fillStyle = '#101a29';
+        ctx.strokeStyle = '#080d16';
+        ctx.lineWidth = sw * 0.58;
+        ctx.beginPath();
+        ctx.roundRect(sx, seatTop, seatW, seatH, [12, 12, 3, 3]);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = shade;
+        ctx.beginPath();
+        ctx.roundRect(sx + seatW * 0.1, seatTop + seatH * 0.12, seatW * 0.8, seatH * 0.72, [8, 8, 2, 2]);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(168, 220, 248, 0.22)';
+        ctx.lineWidth = Math.max(2, sw * 0.22);
+        ctx.beginPath();
+        ctx.moveTo(sx + seatW * 0.18, seatTop + seatH * 0.22);
+        ctx.lineTo(sx + seatW * 0.82, seatTop + seatH * 0.22);
+        ctx.stroke();
+      });
+
+      // Yellow grab rails frame the action without covering the centre aisle.
+      ctx.strokeStyle = '#f5c823';
+      ctx.lineWidth = Math.max(6, sw * 1.05);
+      [0.12, 0.88].forEach((x) => {
+        ctx.beginPath();
+        ctx.moveTo(w * x, h * 0.10);
+        ctx.lineTo(w * x, busFloorY);
+        ctx.stroke();
+      });
+      ctx.strokeStyle = '#e9b914';
+      ctx.lineWidth = Math.max(5, sw * 0.86);
+      ctx.beginPath();
+      ctx.moveTo(w * 0.08, h * 0.125);
+      ctx.lineTo(w * 0.92, h * 0.125);
+      ctx.stroke();
+      [0.34, 0.66].forEach((x) => {
+        ctx.beginPath();
+        ctx.moveTo(w * x, h * 0.125);
+        ctx.lineTo(w * x, h * 0.34);
+        ctx.stroke();
+      });
+
+      // Wide, dark rubber aisle floor with perspective seams and a subtle passing-light reflection.
+      drawPerspectiveFloor(ctx, w, h, busFloorY, '#263142', '#111925', 'rgba(180, 209, 232, 0.13)', 8, 4);
+      const aisleGlow = ctx.createLinearGradient(0, busFloorY, 0, h);
+      aisleGlow.addColorStop(0, 'rgba(255, 225, 121, 0.13)');
+      aisleGlow.addColorStop(1, 'rgba(255, 225, 121, 0)');
+      ctx.fillStyle = aisleGlow;
+      ctx.fillRect(w * 0.36, busFloorY, w * 0.28, h - busFloorY);
+      ctx.strokeStyle = '#080d16';
+      ctx.lineWidth = sw * 0.8;
+      ctx.beginPath();
+      ctx.moveTo(0, busFloorY);
+      ctx.lineTo(w, busFloorY);
       ctx.stroke();
       break;
     }
@@ -2625,6 +2767,7 @@ export const PROP_METRICS: Record<BuiltinPropId | 'custom', PropMetric> = {
   kot: { bottomY: 50, shadowRx: 46, gripX: 0, gripY: 26, badgeR: 74 },
   policja: { bottomY: 46, shadowRx: 50, gripX: 0, gripY: 32, badgeR: 82 },
   kebab: { bottomY: 62, shadowRx: 40, gripX: 0, gripY: 26, badgeR: 86 },
+  'kartonowa-korona': { bottomY: 54, shadowRx: 52, gripX: 0, gripY: 40, badgeR: 92 },
   'sushi-menu': { bottomY: 58, shadowRx: 78, gripX: -54, gripY: 16, badgeR: 92 },
   zegarek: { bottomY: 68, shadowRx: 30, gripX: 0, gripY: 0, badgeR: 80, hideThumb: true },
   'sushi-plate': { bottomY: 42, shadowRx: 88, gripX: 0, gripY: 30, badgeR: 98 },
@@ -3255,6 +3398,53 @@ export function drawProp(
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('KEBAB', 0, 20);
+        break;
+      }
+
+      case 'kartonowa-korona': {
+        // Rough cardboard crown: intentionally handmade, with torn folds and a small beer-box-style checkered detail.
+        ctx.fillStyle = '#bd8a47';
+        ctx.beginPath();
+        ctx.moveTo(-58, 50);
+        ctx.lineTo(-58, -18);
+        ctx.lineTo(-32, -56);
+        ctx.lineTo(-4, -18);
+        ctx.lineTo(22, -62);
+        ctx.lineTo(48, -18);
+        ctx.lineTo(58, -48);
+        ctx.lineTo(58, 50);
+        ctx.closePath();
+        outline(8);
+        ctx.fill();
+        ctx.stroke();
+        // Creased cardboard facets keep the crown visibly handmade rather than metallic.
+        ctx.fillStyle = '#d8a65a';
+        ctx.beginPath();
+        ctx.moveTo(-50, 38);
+        ctx.lineTo(-28, -16);
+        ctx.lineTo(-4, 38);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(4, 38);
+        ctx.lineTo(22, -18);
+        ctx.lineTo(44, 38);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(65, 39, 14, 0.48)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-45, 2);
+        ctx.lineTo(46, 2);
+        ctx.moveTo(-12, 13);
+        ctx.lineTo(10, 13);
+        ctx.stroke();
+        ctx.fillStyle = '#f5df94';
+        [-36, -16, 4, 24].forEach((x, index) => {
+          ctx.fillRect(x, 21, 10, 10);
+          if (index % 2 === 0) ctx.fillStyle = '#7a4b21';
+          else ctx.fillStyle = '#f5df94';
+        });
         break;
       }
 
@@ -5087,6 +5277,16 @@ export function renderSceneFrame(
       else if (slot === 'peek-left') x = w * (isVert ? 0.24 : 0.32);
       else if (slot === 'peek-right') x = w * (isVert ? 0.76 : 0.68);
       scale *= isVert ? 0.78 : 0.80;
+    }
+    // Bus interior: lock the cast to the rubber aisle so everybody reads as standing between seats, not floating in the windows.
+    if (scene.background === 'room-bus-night' && !slot.startsWith('closeup-')) {
+      y = h * (isVert ? 0.76 : 0.81);
+      if (slot === 'left') x = w * (isVert ? 0.30 : 0.31);
+      else if (slot === 'center') x = w * 0.5;
+      else if (slot === 'right') x = w * (isVert ? 0.70 : 0.69);
+      else if (slot === 'peek-left') x = w * (isVert ? 0.15 : 0.13);
+      else if (slot === 'peek-right') x = w * (isVert ? 0.85 : 0.87);
+      scale *= isVert ? 0.86 : 0.91;
     }
     // Macro close-up onto Żabka hot-dog rollers: tuck peeking viewer cleanly on far edge staring at the lone kabanos!
     if (isRollersInsert && slot === 'peek-left') {
