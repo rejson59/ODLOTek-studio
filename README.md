@@ -10,7 +10,7 @@ Jednoosobowe studio webowe do tworzenia polskich **animowanych historii i Shorts
 - **Kreator ODLOTka i Ekipy** — 6 gotowych, ogarniętych stylów postaci + 8 postaci startowych, edycja sylwetki, grubości kreski, twarzy, ubrań i nakryć głowy, podgląd 15 min na żywo.
 - **Generator Miniaturek YT (`1280×720`)** i **Branding Kanału** (Baner `2560×1440` z liniami bezpiecznymi, Avatar `800×800`, Watermark `150×150`, opis i tagi SEO).
 - **Eksport wideo `.mp4` / `.webm`** — szybki eksport H.264/AAC (WebCodecs + `mp4-muxer`) z automatycznym fallbackiem `MediaRecorder` / lokalny `ffmpeg`.
-- **3 gotowe odcinki** (*Śliskie wyjście na sushi* `16:9`, *Nowy mikrofon* `9:16` oraz *ODLOTek w Żabce o 22:58* `16:9`) + szybki generator odcinków z tekstu scenariusza i pełny backup `.json` (z nagraniami z IndexedDB).
+- **Projekt startowy** (*Śliskie wyjście na sushi* `16:9`) + tworzenie scen z własnego tekstu autora (bez dopisywania fabuły lub dialogów) i pełny backup `.json` z nagraniami z IndexedDB.
 
 ## Uruchomienie lokalne
 ```bash

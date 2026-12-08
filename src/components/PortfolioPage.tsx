@@ -297,8 +297,6 @@ export const PortfolioPage: React.FC = () => {
 
   const upcomingCards = useMemo(() => {
     const epSushi = DEFAULT_EPISODES.find((e) => e.id === 'ep-sushi-main');
-    const epZabka = DEFAULT_EPISODES.find((e) => e.id === 'ep-pilot-zabka');
-    const epMic = DEFAULT_EPISODES.find((e) => e.id === 'ep-pilot-mic');
     return [
       epSushi && {
         episode: epSushi,
@@ -307,22 +305,6 @@ export const PortfolioPage: React.FC = () => {
         badgeBg: 'bg-[#ffe600] text-[#0e1014]',
         tagline: 'Dwie laseczki, sos sojowy jak magi x10 i ziomek, który na sam koniec musiał coś palnąć.',
         duration: '~3:20 min',
-      },
-      epZabka && {
-        episode: epZabka,
-        sceneId: 'z16',
-        badge: 'POMYSŁ • 16:9',
-        badgeBg: 'bg-[#22c55e] text-[#0e1014]',
-        tagline: '22:58, kolejka z kuponami w apce i walka o ostatniego kabanosa na rolkach.',
-        duration: '~1:10 min',
-      },
-      epMic && {
-        episode: epMic,
-        sceneId: 'm7',
-        badge: 'SHORTS • 9:16',
-        badgeBg: 'bg-[#00d8ff] text-[#0e1014]',
-        tagline: 'Test nowego mikrofonu po 23 w bloku. Sąsiedzi średnio docenili.',
-        duration: '~0:45 min',
       },
     ].filter(Boolean) as Array<{
       episode: Episode;
@@ -776,7 +758,7 @@ export const PortfolioPage: React.FC = () => {
             </span>
           </div>
 
-          <div className="grid gap-6 md:grid-cols-3">
+          <div className="grid max-w-xl gap-6">
             {upcomingCards.map((card) => (
               <article
                 key={card.episode.id}

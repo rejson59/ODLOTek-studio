@@ -1,5 +1,6 @@
 import type { BrandingConfig, CharacterConfig, Episode, ThumbnailConfig } from '../types/studio';
 import { listAudioKeys, loadAudioBlob, saveAudioBlob } from './audioStore';
+import { getSafeActiveEpisodeId, removeRetiredDemoEpisodes } from './episodePolicy';
 
 export interface WorkspacePayload {
   activeEpisodeId: string;
@@ -73,7 +74,7 @@ export function setLastSyncedRevision(rev: number): void {
 
 export function collectReferencedAudioIds(episodes: Episode[]): string[] {
   const set = new Set<string>();
-  for (const ep of episodes) {
+  for (const ep of removeRetiredDemoEpisodes(episodes)) {
     for (const sc of ep.scenes) {
       if (sc.audioId) set.add(sc.audioId);
     }
@@ -114,13 +115,20 @@ export async function pushCloudWorkspace(
   updatedAt?: string;
   remoteRevision?: number;
 }> {
-  const audioManifest = collectReferencedAudioIds(payload.episodes);
+  // Guard against stale tabs/backups putting retired sample projects back in the cloud.
+  const episodes = removeRetiredDemoEpisodes(payload.episodes);
+  const safePayload: WorkspacePayload = {
+    ...payload,
+    episodes,
+    activeEpisodeId: getSafeActiveEpisodeId(episodes, payload.activeEpisodeId),
+  };
+  const audioManifest = collectReferencedAudioIds(episodes);
   const res = await fetch('/api/admin/workspace', {
     method: 'PUT',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      ...payload,
+      ...safePayload,
       clientId: getCloudClientId(),
       audioManifest,
       label: opts?.label || 'Auto-zapis',
@@ -157,7 +165,14 @@ export async function fetchWorkspaceSnapshot(snapshotId: string): Promise<Worksp
   );
   if (!res.ok) return null;
   const data = await res.json().catch(() => ({}));
-  return (data?.snapshot?.payload as WorkspacePayload) ?? null;
+  const payload = (data?.snapshot?.payload as WorkspacePayload | undefined) ?? null;
+  if (!payload || !Array.isArray(payload.episodes)) return null;
+  const episodes = removeRetiredDemoEpisodes(payload.episodes);
+  return {
+    ...payload,
+    episodes,
+    activeEpisodeId: getSafeActiveEpisodeId(episodes, payload.activeEpisodeId),
+  };
 }
 
 export async function listCloudAudioIds(): Promise<string[]> {

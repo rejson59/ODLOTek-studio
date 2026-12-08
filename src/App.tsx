@@ -23,6 +23,7 @@ import { StoriesInboxTab } from './components/StoriesInboxTab';
 import { CloudSyncMenu, type CloudSyncState } from './components/CloudSyncMenu';
 import { TikTokRenameReminder } from './components/TikTokRenameReminder';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
+import { getSafeActiveEpisodeId, removeRetiredDemoEpisodes } from './lib/episodePolicy';
 import {
   collectReferencedAudioIds,
   deleteAudioFromCloud,
@@ -46,7 +47,7 @@ const STORAGE_KEYS = {
   polishRev: 'odlotek_v1_polish_rev',
 };
 
-const CURRENT_POLISH_REV = 16;
+const CURRENT_POLISH_REV = 17;
 
 /** One-time non-destructive Rev 14 upgrade: swap casual friendly 'laugh' (XD) smiles to new 'smile' (:D), keeping su50 mega-laugh XD and NEVER touching user recordings/pitch/text! */
 function applyRev14SmileMigration(eps: Episode[]): Episode[] {
@@ -77,16 +78,6 @@ function applyRev14SmileMigration(eps: Episode[]): Episode[] {
           }
           return changed ? { ...sc, emotion, voiceNote, extras } : sc;
         }),
-      };
-    }
-    if (ep.id === 'ep-pilot-zabka') {
-      return {
-        ...ep,
-        scenes: ep.scenes.map((sc) =>
-          sc.speakerId === 'seba' && sc.emotion === 'laugh'
-            ? { ...sc, emotion: 'smile' as Emotion }
-            : sc
-        ),
       };
     }
     return ep;
@@ -207,27 +198,6 @@ function applyRev15EpisodesMigration(eps: Episode[]): Episode[] {
         }),
       };
     }
-    if (ep.id === 'ep-pilot-mic') {
-      return {
-        ...ep,
-        scenes: ep.scenes.map((sc) => {
-          const noProp = !sc.prop || sc.prop.id === 'none';
-          if (sc.id === 'm3' && sc.background === 'room-studio' && noProp) {
-            return {
-              ...sc,
-              prop: { id: 'mikrofon', x: 0.74, y: 0.74, scale: 0.88, rotation: -4, stickerOutline: false, anchor: 'surface' },
-            };
-          }
-          if (sc.id === 'm5' && sc.background === 'room-studio' && noProp) {
-            return {
-              ...sc,
-              prop: { id: 'mikrofon', x: 0.74, y: 0.74, scale: 0.9, rotation: 3, stickerOutline: false, anchor: 'surface' },
-            };
-          }
-          return sc;
-        }),
-      };
-    }
     return ep;
   });
 }
@@ -289,7 +259,8 @@ function readStorage<T>(key: string, fallback: T): T {
 
 function loadMergedInitialState() {
   const savedChars = readStorage<CharacterConfig[] | null>(STORAGE_KEYS.characters, null);
-  const savedEps = readStorage<Episode[] | null>(STORAGE_KEYS.episodes, null);
+  const savedEpsRaw = readStorage<Episode[] | null>(STORAGE_KEYS.episodes, null);
+  const savedEps = savedEpsRaw ? removeRetiredDemoEpisodes(savedEpsRaw) : null;
   const savedActive = readStorage<string | null>(STORAGE_KEYS.activeEp, null);
   const mergedSeen = new Set<string>(readStorage<string[]>(STORAGE_KEYS.mergedIds, []));
 
@@ -384,9 +355,6 @@ function loadMergedInitialState() {
           const hasAnyRecording = se.scenes.some((sc) => Boolean(sc.audioId));
           if (hasAnyRecording) {
             let nextEp = se;
-            if (prevPolishRev < 7 && se.id === 'ep-pilot-zabka' && /\banon\b/i.test(se.title)) {
-              nextEp = { ...nextEp, title: builtIn.title };
-            }
             if (prevPolishRev < 8) {
               // Rev 8: anchor legacy un-anchored built-in props to tables/hands/badges without touching recordings or text!
               nextEp = {
@@ -402,80 +370,21 @@ function loadMergedInitialState() {
                 }),
               };
             }
-            if (prevPolishRev < 9 && se.id === 'ep-pilot-zabka') {
-              // Rev 9: place Żabka customers on the customer floor side (in front/right of left checkout counter!)
-              nextEp = {
-                ...nextEp,
-                scenes: nextEp.scenes.map((sc) => {
-                  const bSc = builtIn.scenes.find((bs) => bs.id === sc.id);
-                  if (!bSc) return sc;
-                  if (sc.id === 'z1' && sc.prop?.id === 'hotdog' && bSc.prop) {
-                    return { ...sc, prop: { ...bSc.prop } };
-                  }
-                  if (sc.id === 'z3' || sc.id === 'z11' || sc.id === 'z15') {
-                    return { ...sc, extras: bSc.extras.map((ex) => ({ ...ex })) };
-                  }
-                  return sc;
-                }),
-              };
-            }
             if (prevPolishRev < 10) {
-              // Rev 10: calm harsh red-alert/flash-invert, soften su21 joke, seat Żabka z16 on night bench, float narrator solid-* stickers!
+              // Rev 10: soften the sushi scene cue and float narrator solid-* stickers.
               nextEp = {
                 ...nextEp,
                 scenes: nextEp.scenes.map((sc) => {
                   const bSc = builtIn.scenes.find((bs) => bs.id === sc.id);
                   if (!bSc) return sc;
                   let updated = sc;
-                  if ((sc.id === 'z14' || sc.id === 'm5') && (updated.overlay === 'red-alert' || updated.camera === 'flash-invert')) {
-                    updated = { ...updated, camera: 'punch-zoom', overlay: 'vignette' };
-                  }
                   if (sc.id === 'su21' && updated.emotion === 'angry') {
                     updated = { ...updated, emotion: 'deadpan', armPose: 'shrug', camera: 'static', overlay: 'none' };
-                  }
-                  if (sc.id === 'z16' && updated.background === 'room-night') {
-                    updated = {
-                      ...updated,
-                      background: 'room-night-bench',
-                      extras: bSc.extras.map((ex) => ({ ...ex })),
-                      prop: bSc.prop ? { ...bSc.prop } : updated.prop,
-                    };
                   }
                   if (updated.background.startsWith('solid-') && updated.prop?.anchor === 'badge' && bSc.prop?.anchor === 'free') {
                     updated = { ...updated, prop: { ...updated.prop, anchor: 'free', stickerOutline: true } };
                   }
                   return updated;
-                }),
-              };
-            }
-            if (prevPolishRev < 11 && se.id === 'ep-pilot-mic') {
-              // Rev 11: m4 cyan without coffee, m7-m10 grounded on apartment hallway doorstep (preserving all mic recordings!)
-              nextEp = {
-                ...nextEp,
-                scenes: nextEp.scenes.map((sc) => {
-                  const bSc = builtIn.scenes.find((bs) => bs.id === sc.id);
-                  if (!bSc) return sc;
-                  if (sc.id === 'm4') {
-                    return {
-                      ...sc,
-                      background: sc.background === 'solid-white' ? 'solid-cyan' : sc.background,
-                      prop: sc.prop?.id === 'kawa' ? undefined : sc.prop,
-                    };
-                  }
-                  if (sc.id === 'm7' || sc.id === 'm8' || sc.id === 'm9' || sc.id === 'm10') {
-                    return {
-                      ...sc,
-                      background: 'room-doorstep',
-                      speakerScale: bSc.speakerScale,
-                      extras: bSc.extras.map((ex) => ({ ...ex })),
-                      prop: sc.id === 'm7' && sc.prop?.id === 'policja'
-                        ? undefined
-                        : sc.id === 'm10' && sc.prop?.id === 'mikrofon'
-                        ? undefined
-                        : sc.prop,
-                    };
-                  }
-                  return sc;
                 }),
               };
             }
@@ -510,7 +419,7 @@ function loadMergedInitialState() {
         })
       : savedEps;
 
-  // Merge newly added built-in episodes (e.g. user's "Śliskie wyjście na sushi") once, preserving user deletions & recordings
+  // Merge newly added built-in episodes once, preserving user deletions & recordings
   const newBuiltInEps = refreshedSavedEps
     ? DEFAULT_EPISODES.filter(
         (de) => !refreshedSavedEps.some((se) => se.id === de.id) && !mergedSeen.has(`ep:${de.id}`)
@@ -522,9 +431,7 @@ function loadMergedInitialState() {
   const hasNewSushi = newBuiltInEps.some((e) => e.id === 'ep-sushi-main');
   const activeEpisodeId = hasNewSushi
     ? 'ep-sushi-main'
-    : savedActive && episodes.some((e) => e.id === savedActive)
-    ? savedActive
-    : episodes[0].id;
+    : getSafeActiveEpisodeId(episodes, savedActive);
 
   // Record all current built-in IDs & polish revision so later edits/deletions stay untouched
   try {
@@ -624,13 +531,12 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
       if (Array.isArray(data.characters) && data.characters.length > 0) {
         setCharacters(data.characters);
       }
-      if (Array.isArray(data.episodes) && data.episodes.length > 0) {
-        setEpisodes(data.episodes);
-        const nextActive =
-          data.activeEpisodeId && data.episodes.some((e) => e.id === data.activeEpisodeId)
-            ? data.activeEpisodeId
-            : data.episodes[0].id;
-        setActiveEpisodeId(nextActive);
+      if (Array.isArray(data.episodes)) {
+        const safeEpisodes = removeRetiredDemoEpisodes(data.episodes);
+        if (safeEpisodes.length > 0) {
+          setEpisodes(safeEpisodes);
+          setActiveEpisodeId(getSafeActiveEpisodeId(safeEpisodes, data.activeEpisodeId));
+        }
       }
       if (data.thumbnail && typeof data.thumbnail === 'object' && 'titleLine1' in data.thumbnail) {
         setThumbnail(data.thumbnail);
@@ -658,10 +564,11 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           const localRev = getLastSyncedRevision();
           const remoteRev = Number(remote.revision || 1);
           const remotePolishRev = Number(remote.polish_rev || 0);
-          let remoteEpisodes = remote.episodes;
+          let remoteEpisodes = removeRetiredDemoEpisodes(remote.episodes);
+          const remoteHadRetiredDemos = remoteEpisodes.length !== remote.episodes.length;
           let remoteCharacters = remote.characters;
           let remoteThumbnail = remote.thumbnail;
-          const needsPolishUpgrade = remotePolishRev < CURRENT_POLISH_REV;
+          const needsPolishUpgrade = remotePolishRev < CURRENT_POLISH_REV || remoteHadRetiredDemos;
           if (remotePolishRev < 14) {
             remoteEpisodes = applyRev14SmileMigration(remoteEpisodes);
           }
@@ -693,13 +600,16 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           setCloudError(null);
           await runAudioSync(shouldApplyRemote ? remoteEpisodes : latestPayloadRef.current.episodes);
 
-          // Persist one silent non-destructive auto-migration snapshot so Supabase bumps cleanly to polish_rev 15!
+          // Persist one silent migration snapshot so Supabase keeps the current studio revision.
           if (!cancelled && needsPolishUpgrade) {
             const payloadToSave = shouldApplyRemote
               ? {
                   characters: remoteCharacters,
                   episodes: remoteEpisodes,
-                  activeEpisodeId: remote.active_episode_id || remoteEpisodes[0]?.id || latestPayloadRef.current.activeEpisodeId,
+                  activeEpisodeId: getSafeActiveEpisodeId(
+                    remoteEpisodes,
+                    remote.active_episode_id || latestPayloadRef.current.activeEpisodeId
+                  ),
                   thumbnail: remoteThumbnail ?? latestPayloadRef.current.thumbnail,
                   branding: remote.branding ?? latestPayloadRef.current.branding,
                   polishRev: CURRENT_POLISH_REV,
@@ -834,9 +744,10 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
         return;
       }
       const remote = res.workspace;
+      const safeRemoteEpisodes = removeRetiredDemoEpisodes(remote.episodes);
       applyRemoteWorkspace({
         characters: remote.characters,
-        episodes: remote.episodes,
+        episodes: safeRemoteEpisodes,
         activeEpisodeId: remote.active_episode_id,
         thumbnail: remote.thumbnail,
         branding: remote.branding,
@@ -846,7 +757,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
       cloudRevRef.current = rev;
       setCloudRevision(rev);
       setCloudSavedAt(remote.updated_at);
-      await runAudioSync(remote.episodes);
+      await runAudioSync(safeRemoteEpisodes);
       setCloudState('saved');
     } catch (err: any) {
       setCloudState('error');
@@ -861,15 +772,21 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
       try {
         const payload = await fetchWorkspaceSnapshot(snapshotId);
         if (!payload) throw new Error('Nie znaleziono wybranej kopii.');
-        applyRemoteWorkspace(payload);
+        const safeEpisodes = removeRetiredDemoEpisodes(payload.episodes);
+        const safePayload = {
+          ...payload,
+          episodes: safeEpisodes,
+          activeEpisodeId: getSafeActiveEpisodeId(safeEpisodes, payload.activeEpisodeId),
+        };
+        applyRemoteWorkspace(safePayload);
         // Save restored state as a new revision so history stays intact!
         const pushed = await pushCloudWorkspace(
           {
-            characters: payload.characters,
-            episodes: payload.episodes,
-            activeEpisodeId: payload.activeEpisodeId,
-            thumbnail: payload.thumbnail,
-            branding: payload.branding,
+            characters: safePayload.characters,
+            episodes: safePayload.episodes,
+            activeEpisodeId: safePayload.activeEpisodeId,
+            thumbnail: safePayload.thumbnail,
+            branding: safePayload.branding,
             polishRev: CURRENT_POLISH_REV,
           },
           { label: `Przywrócono z v${rev}`, createSnapshot: true, force: true }
@@ -879,7 +796,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           setCloudRevision(pushed.revision);
           setCloudSavedAt(pushed.updatedAt || new Date().toISOString());
         }
-        await runAudioSync(payload.episodes);
+        await runAudioSync(safePayload.episodes);
         setCloudState('saved');
       } catch (err: any) {
         setCloudState('error');
@@ -960,7 +877,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
   };
 
   const handleResetDefaults = () => {
-    if (!window.confirm('Przywrócić domyślne postacie i wszystkie gotowe odcinki (w tym „Śliskie wyjście na sushi”)?')) {
+    if (!window.confirm('Przywrócić domyślne postacie i projekt „Śliskie wyjście na sushi”?')) {
       return;
     }
     setCharacters(DEFAULT_CHARACTERS);
@@ -1087,7 +1004,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           <button
             onClick={handleResetDefaults}
             className="hidden lg:inline-flex rounded-lg border border-[#2a3040] p-1.5 text-slate-400 hover:bg-[#1e2330] hover:text-white active:scale-95 transition cursor-pointer"
-            title="Przywróć domyślne piloty i postacie"
+            title="Przywróć domyślne postacie i projekt"
             aria-label="Przywróć domyślne"
           >
             <RotateCcw className="h-3.5 w-3.5" />

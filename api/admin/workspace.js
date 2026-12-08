@@ -4,7 +4,30 @@ import { isSupabaseConfigured, supabaseRest } from '../_lib/supabase.js';
 const WORKSPACE_ID = 'main';
 const MAX_SNAPSHOTS = 20;
 const AUTO_SNAPSHOT_INTERVAL_MS = 5 * 60 * 1000;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const RETIRED_DEMO_EPISODE_IDS = new Set(['ep-pilot-mic', 'ep-pilot-zabka']);
+
+function removeRetiredDemoEpisodes(episodes) {
+  return Array.isArray(episodes)
+    ? episodes.filter((episode) => episode && !RETIRED_DEMO_EPISODE_IDS.has(episode.id))
+    : [];
+}
+
+function getSafeActiveEpisodeId(episodes, activeEpisodeId) {
+  const requested = typeof activeEpisodeId === 'string' ? activeEpisodeId : '';
+  return episodes.some((episode) => episode.id === requested) ? requested : episodes[0]?.id || null;
+}
+
+function collectAudioManifest(episodes) {
+  const ids = new Set();
+  episodes.forEach((episode) => {
+    const scenes = Array.isArray(episode?.scenes) ? episode.scenes : [];
+    scenes.forEach((scene) => {
+      if (typeof scene?.audioId === 'string' && scene.audioId) ids.add(scene.audioId);
+    });
+  });
+  return [...ids].slice(0, 1000);
+}
 
 function buildWorkspaceSummary(characters, episodes, activeEpisodeId, noteLabel) {
   const safeChars = Array.isArray(characters) ? characters : [];
@@ -84,7 +107,16 @@ export default async function handler(req, res) {
         );
         const snap = Array.isArray(data) ? data[0] : null;
         if (!snap) return sendJson(res, 404, { error: 'Nie znaleziono wersji.' }, noIndex);
-        return sendJson(res, 200, { snapshot: snap }, noIndex);
+        const snapshotEpisodes = removeRetiredDemoEpisodes(snap?.payload?.episodes);
+        const safeSnapshot = {
+          ...snap,
+          payload: {
+            ...snap.payload,
+            episodes: snapshotEpisodes,
+            activeEpisodeId: getSafeActiveEpisodeId(snapshotEpisodes, snap?.payload?.activeEpisodeId),
+          },
+        };
+        return sendJson(res, 200, { snapshot: safeSnapshot }, noIndex);
       }
 
       if (wantSnapshots) {
@@ -101,7 +133,14 @@ export default async function handler(req, res) {
       if (!row) {
         return sendJson(res, 200, { exists: false, workspace: null }, noIndex);
       }
-      return sendJson(res, 200, { exists: true, workspace: row }, noIndex);
+      const episodes = removeRetiredDemoEpisodes(row.episodes);
+      const workspace = {
+        ...row,
+        episodes,
+        active_episode_id: getSafeActiveEpisodeId(episodes, row.active_episode_id),
+        audio_manifest: collectAudioManifest(episodes),
+      };
+      return sendJson(res, 200, { exists: true, workspace }, noIndex);
     } catch (err) {
       console.error('Workspace GET error:', err?.message);
       return sendJson(res, 500, { error: 'Nie udało się pobrać projektu z chmury.' }, noIndex);
@@ -123,6 +162,10 @@ export default async function handler(req, res) {
       return sendJson(res, 400, { error: 'Brak wymaganych pól characters/episodes.' }, noIndex);
     }
 
+    // An old offline tab or backup cannot resurrect the two retired sample projects.
+    // This is ID-only and never deletes any recorded audio object from Storage.
+    const episodes = removeRetiredDemoEpisodes(body.episodes);
+    const activeEpisodeId = getSafeActiveEpisodeId(episodes, body.activeEpisodeId);
     const label = String(body?.label || 'Auto-zapis').trim().slice(0, 120) || 'Auto-zapis';
     const forceSnapshot = body?.createSnapshot === true;
     const forceOverwrite = body?.force === true;
@@ -162,13 +205,11 @@ export default async function handler(req, res) {
 
       const nextRevision = currentRev + 1;
       const nowIso = new Date().toISOString();
-      const audioManifest = Array.isArray(body?.audioManifest)
-        ? body.audioManifest.filter((x) => typeof x === 'string').slice(0, 1000)
-        : [];
+      const audioManifest = collectAudioManifest(episodes);
       const summary = buildWorkspaceSummary(
         body.characters,
-        body.episodes,
-        body.activeEpisodeId,
+        episodes,
+        activeEpisodeId,
         label
       );
 
@@ -179,9 +220,9 @@ export default async function handler(req, res) {
         updated_by: String(body?.updatedBy || 'studio').slice(0, 40),
         client_id: body?.clientId ? String(body.clientId).slice(0, 64) : null,
         polish_rev: typeof body?.polishRev === 'number' ? Math.floor(body.polishRev) : 13,
-        active_episode_id: body?.activeEpisodeId ? String(body.activeEpisodeId).slice(0, 120) : null,
+        active_episode_id: activeEpisodeId,
         characters: body.characters,
-        episodes: body.episodes,
+        episodes,
         thumbnail: body.thumbnail && typeof body.thumbnail === 'object' ? body.thumbnail : {},
         branding: body.branding && typeof body.branding === 'object' ? body.branding : {},
         audio_manifest: audioManifest,

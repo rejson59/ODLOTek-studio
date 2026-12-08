@@ -6,12 +6,12 @@ import {
   Film,
   Mic,
   Plus,
-  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
 import { blobToDataUrl, dataUrlToBlob, loadAudioBlob, saveAudioBlob } from '../lib/audioStore';
-import { parseScriptToScenes, SCRIPT_TEMPLATES } from '../lib/scriptParser';
+import { parseScriptToScenes } from '../lib/scriptParser';
+import { removeRetiredDemoEpisodes } from '../lib/episodePolicy';
 import type { AspectRatio, CharacterConfig, Episode } from '../types/studio';
 
 interface EpisodesTabProps {
@@ -35,7 +35,7 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
 }) => {
   const [newTitle, setNewTitle] = useState('');
   const [newAspect, setNewAspect] = useState<AspectRatio>('9:16');
-  const [rawScript, setRawScript] = useState(SCRIPT_TEMPLATES[0].script);
+  const [rawScript, setRawScript] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const importRef = useRef<HTMLInputElement | null>(null);
 
@@ -54,7 +54,7 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
     const ep: Episode = {
       id,
       title: newTitle.trim() || `Nowy odcinek (${newAspect})`,
-      description: 'Wygenerowano z tekstu scenariusza',
+      description: 'Sceny z własnego tekstu twórcy',
       aspectRatio: newAspect,
       subtitleStyle: newAspect === '9:16' ? 'shorts-pop' : 'classic',
       bgmId: 'elevator',
@@ -126,9 +126,12 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
       if (Array.isArray(data.characters) && data.characters.length > 0) {
         onChangeCharacters(data.characters);
       }
-      if (Array.isArray(data.episodes) && data.episodes.length > 0) {
-        onChangeEpisodes(data.episodes);
-        onSelectEpisode(data.episodes[0].id);
+      if (Array.isArray(data.episodes)) {
+        const importedEpisodes = removeRetiredDemoEpisodes(data.episodes);
+        if (importedEpisodes.length > 0) {
+          onChangeEpisodes(importedEpisodes);
+          onSelectEpisode(importedEpisodes[0].id);
+        }
       }
       flash('Wczytano kopię zapasową studia!');
     } catch {
@@ -246,7 +249,7 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
               'Ustaw wygląd swojego ODLOTka w zakładce „Postacie” i pobierz Avatar PNG',
               'Pobierz Baner 2560×1440 (z Twoim logo ODLOTek) z zakładki „Branding”',
               'Mów ok. 15–20 cm od nowego mikrofonu, lekko z boku (zero dmuchania w P/B)',
-              'Dograj kwestie pilota — włączone są automatycznie: bramka szumów, kompresor i normalizacja',
+              'Dograj swoje kwestie — automatycznie włączone są: bramka szumów, kompresor i normalizacja',
               'Dla Szefa / Seby / Pani nie musisz zmieniać głosu na siłę — kliknij gotowy preset w zmieniaczu!',
               'Na start wrzuć 1 Shorta (9:16) co 2–3 dni + 1 dłuższy odcinek (16:9) w weekend',
             ].map((item, i) => (
@@ -263,30 +266,11 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
           <div>
             <h2 className="flex items-center gap-2 text-base font-bold text-white">
               <FileText className="h-5 w-5 text-[#ffe600]" />
-              Szybki generator odcinka z tekstu pasty
+              Utwórz odcinek z własnego tekstu
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Wklej scenariusz po jednej linijce. Studio samo rozpozna postacie, emocje w nawiasach <code className="rounded bg-[#101319] px-1 text-[#ffe600]">[szok]</code>, krzyki WIELKIMI LITERAMI (automatycznie dodaje trzęsienie kamery!) oraz dźwięki <code className="rounded bg-[#101319] px-1 text-[#00d8ff]">(sfx:boom)</code>.
+              Wklej swój scenariusz po jednej linijce. Studio tylko ustawi technikę scen: postacie, emocje w nawiasach <code className="rounded bg-[#101319] px-1 text-[#ffe600]">[szok]</code>, krzyki WIELKIMI LITERAMI i dźwięki <code className="rounded bg-[#101319] px-1 text-[#00d8ff]">(sfx:boom)</code>. Nie dopisuje fabuły ani dialogów.
             </p>
-          </div>
-
-          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1 lg:flex-wrap lg:overflow-visible lg:pb-0">
-            <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-slate-400">
-              <Sparkles className="h-3.5 w-3.5 text-[#ffe600]" /> Szablony:
-            </span>
-            {SCRIPT_TEMPLATES.map((tpl) => (
-              <button
-                key={tpl.title}
-                onClick={() => {
-                  setNewTitle(tpl.title.replace(/^(Short|Pasta):\s*/, ''));
-                  setNewAspect(tpl.format);
-                  setRawScript(tpl.script);
-                }}
-                className="shrink-0 rounded-lg border border-[#2d3446] bg-[#1b1f29] px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:border-[#ffe600] hover:text-[#ffe600] active:scale-95 cursor-pointer"
-              >
-                {tpl.title}
-              </button>
-            ))}
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -312,11 +296,11 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
           </div>
 
           <textarea
-            rows={10}
+            rows={13}
             value={rawScript}
             onChange={(e) => setRawScript(e.target.value)}
             className="w-full rounded-xl border border-[#2d3446] bg-[#0f1218] p-3 lg:p-3.5 font-mono text-xs leading-relaxed text-slate-100 focus:border-[#ffe600] focus:outline-none"
-            placeholder="ODLOTEK [chill]: Wchodzę do sklepu...&#10;SZEF [wkurzony]: ZAMYKAMY! (sfx:boom)"
+            placeholder="ODLOTEK [ironiczny]: Twoja kwestia...&#10;NARRATOR: Twój opis sceny..."
           />
 
           <div className="rounded-xl bg-[#101319] p-3 text-[11px] text-slate-400 space-y-1">
@@ -339,7 +323,7 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#ffe600] py-3 text-sm font-extrabold text-[#0e1014] hover:bg-[#ffed4a] transition cursor-pointer"
           >
             <Plus className="h-4 w-4" />
-            Zamień scenariusz w gotowy odcinek i otwórz w Studio
+            Utwórz sceny z mojego tekstu i otwórz w Studio
           </button>
         </div>
       </div>
