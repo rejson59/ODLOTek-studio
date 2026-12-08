@@ -1,6 +1,16 @@
 {
   "headers": [
     {
+      "source": "/review/ODLOTek-TikTok-sandbox-review-demo.mp4",
+      "headers": [
+        {
+          "key": "Content-Disposition",
+          "value": "attachment; filename=ODLOTek-TikTok-sandbox-review-demo.mp4"
+        },
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },
