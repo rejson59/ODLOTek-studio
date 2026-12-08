@@ -220,8 +220,8 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
   };
 
   const handleImportEpisode = async (story: SubmittedStory) => {
-    // This one creator-approved story has a hand-built production treatment. Every other
-    // submission still gets the neutral, non-authoring scene formatter below.
+    // Only stories read and explicitly adapted from the real inbox have a hand-built production.
+    // Every other submission still gets the neutral, non-authoring scene formatter below.
     const producedEpisode = getProducedStoryEpisode(story.id);
     const authorLabel = story.is_anonymous ? 'anonimowy widz' : story.author_name || 'widz';
     const typeLabel = story.story_type === 'real' ? 'Z życia wzięta' : 'Wymyślona / pasta';
@@ -530,7 +530,7 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
                       className="inline-flex items-center gap-1.5 rounded-xl bg-[#ffe600] px-3.5 py-2 text-xs font-black text-[#0e1014] hover:bg-[#ffed4a] active:scale-95 transition cursor-pointer"
                     >
                       <Film className="h-3.5 w-3.5" />
-                      {hasProducedEpisode ? 'Otwórz gotowy filmik' : `Zamień w odcinek (${st.content.length} zn.)`}
+                      {hasProducedEpisode ? 'Otwórz realizację zgłoszenia' : `Zamień w odcinek (${st.content.length} zn.)`}
                     </button>
                   )}
                 </div>

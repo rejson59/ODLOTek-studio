@@ -21,8 +21,8 @@ import { BrandingTab } from './components/BrandingTab';
 import { EpisodesTab } from './components/EpisodesTab';
 import { StoriesInboxTab } from './components/StoriesInboxTab';
 import {
-  createMmaPierwszyDzwonekEpisode,
-  createPajaczekWspollokatorEpisode,
+  createMmaZuliAutobusEpisode,
+  createPajaczekLopataEpisode,
 } from './data/featuredEpisodes';
 import { CloudSyncMenu, type CloudSyncState } from './components/CloudSyncMenu';
 import { TikTokRenameReminder } from './components/TikTokRenameReminder';
@@ -51,8 +51,12 @@ const STORAGE_KEYS = {
   polishRev: 'odlotek_v1_polish_rev',
 };
 
-const CURRENT_POLISH_REV = 23;
-const RETIRED_MMA_CAST_IDS = new Set(['mma-ziomek', 'mma-ziomek-crowned', 'mma-kierowca', 'mma-menel-1']);
+const CURRENT_POLISH_REV = 24;
+const RETIRED_MMA_CAST_IDS = new Set([
+  'mma-ziomek', 'mma-ziomek-crowned', 'mma-kierowca', 'mma-menel-1',
+  'mma-maks', 'mma-trenerka-nela', 'mma-dawid',
+]);
+const SUPERSEDED_AUTHORED_EPISODE_IDS = new Set(['ep-mma-pierwszy-dzwonek', 'ep-pajaczek-wspollokator']);
 
 function episodeCharacterIds(episodes: Episode[]): Set<string> {
   return new Set(
@@ -65,11 +69,12 @@ function episodeCharacterIds(episodes: Episode[]): Set<string> {
   );
 }
 
-/** Add the two new authored projects once, and clean retired MMA-only cast only when no remaining project uses it. */
-function applyRev23EpisodeLibrary(episodes: Episode[], characters: CharacterConfig[]) {
-  const freshEpisodes = [createMmaPierwszyDzwonekEpisode(), createPajaczekWspollokatorEpisode()];
-  const missing = freshEpisodes.filter((fresh) => !episodes.some((episode) => episode.id === fresh.id));
-  const nextEpisodes = missing.length ? [...missing, ...episodes] : episodes;
+/** Rev 24 is deliberately source-grounded: replace the two earlier invented productions with the real submitted stories. */
+function applyRev24EpisodeLibrary(episodes: Episode[], characters: CharacterConfig[]) {
+  const withoutSuperseded = episodes.filter((episode) => !SUPERSEDED_AUTHORED_EPISODE_IDS.has(episode.id));
+  const freshEpisodes = [createMmaZuliAutobusEpisode(), createPajaczekLopataEpisode()];
+  const missing = freshEpisodes.filter((fresh) => !withoutSuperseded.some((episode) => episode.id === fresh.id));
+  const nextEpisodes = missing.length ? [...missing, ...withoutSuperseded] : withoutSuperseded;
   const referenced = episodeCharacterIds(nextEpisodes);
   const nextCharacters = characters.filter(
     (character) => !RETIRED_MMA_CAST_IDS.has(character.id) || referenced.has(character.id)
@@ -78,7 +83,11 @@ function applyRev23EpisodeLibrary(episodes: Episode[], characters: CharacterConf
   DEFAULT_CHARACTERS
     .filter((character) => referenced.has(character.id) && !existing.has(character.id))
     .forEach((character) => nextCharacters.push(character));
-  return { episodes: nextEpisodes, characters: nextCharacters, changed: missing.length > 0 || nextCharacters.length !== characters.length };
+  return {
+    episodes: nextEpisodes,
+    characters: nextCharacters,
+    changed: missing.length > 0 || withoutSuperseded.length !== episodes.length || nextCharacters.length !== characters.length,
+  };
 }
 
 /** One-time non-destructive Rev 14 upgrade: swap casual friendly 'laugh' (XD) smiles to new 'smile' (:D), keeping su50 mega-laugh XD and NEVER touching user recordings/pitch/text! */
@@ -458,13 +467,13 @@ function loadMergedInitialState() {
       )
     : [];
   const mergedEpisodes = refreshedSavedEps ? [...newBuiltInEps, ...refreshedSavedEps] : DEFAULT_EPISODES;
-  // Rev 23 is intentionally one-way: remove the retired bus cut and its now-orphaned cast, then insert the two new authored projects.
+  // Rev 24 replaces the ungrounded prior projects with productions tied to their submitted stories.
   // Later user deletions remain respected because this runs only while crossing the revision boundary.
-  const rev23Library = prevPolishRev < 23
-    ? applyRev23EpisodeLibrary(mergedEpisodes, baseCharacters)
+  const rev24Library = prevPolishRev < CURRENT_POLISH_REV
+    ? applyRev24EpisodeLibrary(mergedEpisodes, baseCharacters)
     : { episodes: mergedEpisodes, characters: baseCharacters };
-  const episodes = rev23Library.episodes;
-  const characters = rev23Library.characters;
+  const episodes = rev24Library.episodes;
+  const characters = rev24Library.characters;
 
   // Auto-open the brand-new imported sushi episode on first refresh so user sees it right away
   const hasNewSushi = newBuiltInEps.some((e) => e.id === 'ep-sushi-main');
@@ -606,10 +615,10 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           let remoteEpisodes = removeRetiredDemoEpisodes(remote.episodes);
           const remoteHadRetiredDemos = remoteEpisodes.length !== remote.episodes.length;
           let remoteCharacters = remote.characters || [];
-          // Rev 23 intentionally retires the old MMA/bus cut, then introduces two separate fresh projects:
-          // a coherent gym story and a minimal vertical spider Short. Existing unrelated episodes and recordings stay intact.
-          const libraryRefresh = remotePolishRev < 23
-            ? applyRev23EpisodeLibrary(remoteEpisodes, remoteCharacters)
+          // Rev 24 removes the two prior ungrounded projects and adds productions based on their actual inbox submissions.
+          // Existing unrelated episodes and recordings stay intact.
+          const libraryRefresh = remotePolishRev < CURRENT_POLISH_REV
+            ? applyRev24EpisodeLibrary(remoteEpisodes, remoteCharacters)
             : { episodes: remoteEpisodes, characters: remoteCharacters, changed: false };
           remoteEpisodes = libraryRefresh.episodes;
           remoteCharacters = libraryRefresh.characters;

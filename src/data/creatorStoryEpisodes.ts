@@ -1,14 +1,20 @@
+import {
+  createMmaZuliAutobusEpisode,
+  createPajaczekLopataEpisode,
+  MMA_ZULI_AUTOBUS_STORY_ID,
+  PAJACZEK_LOPATA_STORY_ID,
+} from './featuredEpisodes';
 import type { Episode } from '../types/studio';
 
-/**
- * The previously pinned creator submission was retired at the creator's direction.
- * Inbox submissions now stay editable/importable as their own current text instead
- * of silently recreating the deleted bus episode.
- */
-export function hasProducedStoryEpisode(_storyId: string): boolean {
-  return false;
+/** Current hand-built productions are explicitly bound to the submitted inbox stories they realise. */
+export { MMA_ZULI_AUTOBUS_STORY_ID, PAJACZEK_LOPATA_STORY_ID };
+
+export function hasProducedStoryEpisode(storyId: string): boolean {
+  return storyId === MMA_ZULI_AUTOBUS_STORY_ID || storyId === PAJACZEK_LOPATA_STORY_ID;
 }
 
-export function getProducedStoryEpisode(_storyId: string): Episode | null {
+export function getProducedStoryEpisode(storyId: string): Episode | null {
+  if (storyId === MMA_ZULI_AUTOBUS_STORY_ID) return createMmaZuliAutobusEpisode();
+  if (storyId === PAJACZEK_LOPATA_STORY_ID) return createPajaczekLopataEpisode();
   return null;
 }

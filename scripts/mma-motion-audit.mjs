@@ -13,7 +13,7 @@ globalThis.document = { createElement: (tag) => {
 } };
 
 const episodeKey = process.argv.find((arg) => arg.startsWith('--episode='))?.slice('--episode='.length) === 'spider' ? 'spider' : 'mma';
-const reviewTitle = episodeKey === 'spider' ? 'Pajączek i drzwi' : 'MMA: pierwszy dzwonek';
+const reviewTitle = episodeKey === 'spider' ? 'Tajemniczy pajączek' : 'MMA żuli w autobusie';
 const bundleDir = path.resolve('tmp/mma-motion-bundle');
 await build({
   entryPoints: ['src/lib/drawScene.ts', 'src/data/featuredEpisodes.ts', 'src/data/presets.ts'],
@@ -25,8 +25,8 @@ const renderer = await import(path.join(bundleDir, 'lib/drawScene.js'));
 const featured = await import(path.join(bundleDir, 'data/featuredEpisodes.js'));
 const presets = await import(path.join(bundleDir, 'data/presets.js'));
 const episode = episodeKey === 'spider'
-  ? featured.createPajaczekWspollokatorEpisode()
-  : featured.createMmaPierwszyDzwonekEpisode();
+  ? featured.createPajaczekLopataEpisode()
+  : featured.createMmaZuliAutobusEpisode();
 const fps = 30;
 const output = process.argv.find((arg) => arg.startsWith('--out='))?.slice('--out='.length) || `tmp/${episodeKey}-motion-audit`;
 const audits = [
