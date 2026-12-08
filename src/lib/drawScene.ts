@@ -5410,6 +5410,67 @@ function drawForegroundLayer(
 }
 
 // ============================================================
+// MMA CINEMATIC IMAGE BACKDROPS
+// ============================================================
+type MmaBackdropKey = 'night-bus' | 'morning-bus' | 'kebab-street';
+
+const MMA_BACKDROP_SOURCES: Record<MmaBackdropKey, string> = {
+  'night-bus': '/assets/mma-night-bus-cinematic.jpg',
+  'morning-bus': '/assets/mma-morning-bus-cinematic.jpg',
+  'kebab-street': '/assets/mma-kebab-street-cinematic.jpg',
+};
+const mmaBackdropImages = new Map<MmaBackdropKey, HTMLImageElement>();
+
+function getMmaBackdropKey(scene: Scene): MmaBackdropKey | null {
+  if (!scene.id.startsWith('mma')) return null;
+  if (['mma04-impreza', 'mma05-odpływa'].includes(scene.id)) return 'night-bus';
+  if (/^mma(?:0[6-9]|1\d|20)-/.test(scene.id)) return 'morning-bus';
+  if (/^mma2[1-4]-/.test(scene.id)) return 'kebab-street';
+  return null;
+}
+
+/**
+ * Image-first backdrops are original project assets, not remote hotlinks.
+ * They load once, then draw as a single GPU-friendly frame, so exports stay cool and fast.
+ */
+function getLoadedMmaBackdrop(scene: Scene): HTMLImageElement | null {
+  const key = getMmaBackdropKey(scene);
+  if (!key || typeof Image === 'undefined') return null;
+  let img = mmaBackdropImages.get(key);
+  if (!img) {
+    img = new Image();
+    img.decoding = 'async';
+    img.onload = () => clearBackgroundCache();
+    img.src = MMA_BACKDROP_SOURCES[key];
+    mmaBackdropImages.set(key, img);
+  }
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
+
+function drawMmaCinematicBackdrop(ctx: CanvasRenderingContext2D, img: HTMLImageElement, w: number, h: number) {
+  // Tiny source inset removes the intentionally rough generated paper edge while preserving the illustrated depth.
+  const inset = Math.max(2, Math.round(Math.min(img.naturalWidth, img.naturalHeight) * 0.014));
+  const sw = img.naturalWidth - inset * 2;
+  const sh = img.naturalHeight - inset * 2;
+  const srcAspect = sw / sh;
+  const destAspect = w / h;
+  let sx = inset;
+  let sy = inset;
+  let cw = sw;
+  let ch = sh;
+  if (srcAspect > destAspect) {
+    cw = sh * destAspect;
+    sx += (sw - cw) / 2;
+  } else {
+    ch = sw / destAspect;
+    sy += (sh - ch) / 2;
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, sx, sy, cw, ch, 0, 0, w, h);
+}
+
+// ============================================================
 // RENDER SINGLE SCENE FRAME (3-layer 2.5D parallax: BG -> Characters -> Foreground!)
 // ============================================================
 export function renderSceneFrame(
@@ -5513,9 +5574,12 @@ export function renderSceneFrame(
 
   // 1. Background layer (subtle damped parallax + automatic cinematic shallow DOF blur on closeups in real rooms!)
   const shouldBlurBg = isCloseup && scene.background.startsWith('room-');
+  const mmaCinematicBackdrop = getLoadedMmaBackdrop(scene);
   ctx.save();
   applyCamera(0.76);
-  if (usePreviewCache) {
+  if (mmaCinematicBackdrop) {
+    drawMmaCinematicBackdrop(ctx, mmaCinematicBackdrop, w, h);
+  } else if (usePreviewCache) {
     if (shouldBlurBg) {
       ctx.translate(w / 2, h / 2);
       ctx.scale(1.03, 1.03);
