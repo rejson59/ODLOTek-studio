@@ -10,7 +10,7 @@ interface LegalPageProps {
 const UpdatedStamp: React.FC = () => (
   <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#0e1014] bg-[#f4efe1] px-3 py-1 text-[10px] font-black uppercase tracking-wide text-[#0e1014] shadow-[2px_2px_0_#0e1014]">
     <Sparkles className="h-3.5 w-3.5 text-[#ff3d1f]" />
-    Aktualne: 8 grudnia 2026
+    Aktualne: 6 grudnia 2026
   </span>
 );
 
