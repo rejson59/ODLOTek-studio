@@ -206,6 +206,59 @@ async function patchQueueRow(id, patch) {
   });
 }
 
+async function getQueueMediaForTikTok(queueId, requestedPath) {
+  if (!queueId) throw new Error('Brak wpisu kolejki TikTok.');
+  const { data } = await supabaseRest(
+    `odlotek_publish_queue?id=eq.${encodeURIComponent(queueId)}&select=media_path,media_size_bytes&limit=1`
+  );
+  const row = data?.[0];
+  const mediaPath = sanitizeStoragePath(row?.media_path || '');
+  const requested = sanitizeStoragePath(requestedPath);
+  const mediaSizeBytes = Number(row?.media_size_bytes || 0);
+  if (!mediaPath || !requested || mediaPath !== requested) {
+    throw new Error('Nie znaleziono przypiętego MP4 dla tego wpisu kolejki.');
+  }
+  if (!Number.isFinite(mediaSizeBytes) || mediaSizeBytes < 1) {
+    throw new Error('Brak rozmiaru MP4. Podepnij plik ponownie przed wysyłką.');
+  }
+  return { mediaPath, mediaSizeBytes };
+}
+
+async function uploadStoredVideoToTikTok(uploadUrl, signedVideoUrl, videoSizeBytes) {
+  // FILE_UPLOAD avoids verifying the private Supabase storage hostname. The owner file never travels through
+  // the browser again: Vercel pulls a small range at a time and forwards it to TikTok's upload endpoint.
+  const chunkSize = 5 * 1024 * 1024;
+  const totalChunks = Math.ceil(videoSizeBytes / chunkSize);
+  for (let index = 0; index < totalChunks; index += 1) {
+    const start = index * chunkSize;
+    const end = Math.min(videoSizeBytes - 1, start + chunkSize - 1);
+    const sourceRes = await fetch(signedVideoUrl, {
+      headers: { Range: `bytes=${start}-${end}` },
+    });
+    if (!sourceRes.ok) {
+      throw new Error(`Nie udało się odczytać MP4 z prywatnego magazynu (HTTP ${sourceRes.status}).`);
+    }
+    const chunk = Buffer.from(await sourceRes.arrayBuffer());
+    const expectedBytes = end - start + 1;
+    if (chunk.length !== expectedBytes) {
+      throw new Error('Prywatny magazyn zwrócił niepełny fragment MP4. Podepnij plik ponownie i spróbuj jeszcze raz.');
+    }
+    const uploadRes = await fetch(uploadUrl, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'video/mp4',
+        'Content-Length': String(chunk.length),
+        'Content-Range': `bytes ${start}-${end}/${videoSizeBytes}`,
+      },
+      body: chunk,
+    });
+    if (!uploadRes.ok) {
+      const detail = await uploadRes.text().catch(() => '');
+      throw new Error(`TikTok nie przyjął fragmentu ${index + 1}/${totalChunks} (HTTP ${uploadRes.status})${detail ? `: ${detail.slice(0, 160)}` : ''}`);
+    }
+  }
+}
+
 function mapQueueRow(r) {
   return {
     id: r.id,
@@ -630,7 +683,9 @@ export default async function handler(req, res) {
           error: 'Konto TikTok ma teraz tylko statystyki. Kliknij „Połącz pełny dostęp” (video.upload).',
         });
       }
-      const signedVideoUrl = await createSignedDownloadUrl(mediaPath, 1200);
+      const { mediaPath: trustedMediaPath, mediaSizeBytes } = await getQueueMediaForTikTok(queueId, mediaPath);
+      const chunkSize = 5 * 1024 * 1024;
+      const totalChunkCount = Math.ceil(mediaSizeBytes / chunkSize);
       const ttRes = await fetch(
         'https://open.tiktokapis.com/v2/post/publish/inbox/video/init/',
         {
@@ -641,8 +696,10 @@ export default async function handler(req, res) {
           },
           body: JSON.stringify({
             source_info: {
-              source: 'PULL_FROM_URL',
-              video_url: signedVideoUrl,
+              source: 'FILE_UPLOAD',
+              video_size: mediaSizeBytes,
+              chunk_size: chunkSize,
+              total_chunk_count: totalChunkCount,
             },
           }),
         }
@@ -659,13 +716,28 @@ export default async function handler(req, res) {
       }
 
       const publishId = ttJson?.data?.publish_id || '';
-      if (queueId) {
-        await patchQueueRow(queueId, {
-          status: 'sent_draft',
-          remote_id: publishId || null,
-          last_error: null,
-        });
+      const uploadUrl = ttJson?.data?.upload_url || '';
+      if (!uploadUrl) {
+        const msg = 'TikTok nie zwrócił bezpiecznego adresu do wysłania MP4.';
+        if (queueId) await patchQueueRow(queueId, { status: 'failed', last_error: msg });
+        return sendJson(res, 502, { error: msg });
       }
+
+      try {
+        await patchQueueRow(queueId, { status: 'uploading', last_error: null });
+        const signedVideoUrl = await createSignedDownloadUrl(trustedMediaPath, 1200);
+        await uploadStoredVideoToTikTok(uploadUrl, signedVideoUrl, mediaSizeBytes);
+      } catch (err) {
+        const msg = err?.message || 'Wysyłka MP4 do TikToka nie powiodła się.';
+        await patchQueueRow(queueId, { status: 'failed', last_error: msg });
+        return sendJson(res, 502, { error: msg });
+      }
+
+      await patchQueueRow(queueId, {
+        status: 'sent_draft',
+        remote_id: publishId || null,
+        last_error: null,
+      });
       return sendJson(res, 200, {
         ok: true,
         publishId,
