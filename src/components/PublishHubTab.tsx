@@ -616,7 +616,7 @@ export const PublishHubTab: React.FC<PublishHubTabProps> = ({ localDev, onOpenSe
                   </span>
                 ) : (
                   <span className="rounded-full border border-[#2f3649] bg-[#1b202d] px-2 py-0.5 text-[9.5px] font-bold text-slate-400">
-                    {envReady ? 'Gotowe do połączenia' : 'Brak kluczy Vercel'}
+                    {envReady ? 'Gotowe do połączenia' : 'Brak kluczy — dodaj w panelu'}
                   </span>
                 )}
               </div>
@@ -637,7 +637,7 @@ export const PublishHubTab: React.FC<PublishHubTabProps> = ({ localDev, onOpenSe
                     className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#00d8ff]/45 bg-[#00d8ff]/12 px-2.5 py-1.5 text-[11px] font-extrabold text-[#7cecff] hover:bg-[#00d8ff]/20 cursor-pointer"
                   >
                     <KeyRound className="h-3.5 w-3.5" />
-                    Dodaj klucze w Vercel
+                    Podłącz konto bez Vercela
                   </button>
                 )}
                 {cap?.callbackUrl && (

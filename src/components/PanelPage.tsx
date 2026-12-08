@@ -39,6 +39,7 @@ import { TikTokRenameReminder } from './TikTokRenameReminder';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import { TemplatesKit } from './TemplatesKit';
 import { PublishHubTab } from './PublishHubTab';
+import { OAuthConnectModal, type OAuthMaskedMap } from './OAuthConnectModal';
 
 type PlatformId = 'youtube' | 'tiktok' | 'instagram';
 
@@ -128,6 +129,7 @@ interface PanelPayload {
     tiktok: boolean;
     instagram: boolean;
   };
+  oauthMasked?: Partial<OAuthMaskedMap>;
   callbacks: Record<PlatformId, string>;
 }
 
@@ -242,67 +244,6 @@ function fmtDelta(val: number): string {
   return '0';
 }
 
-const API_SETUP_DOCS: Record<
-  PlatformId,
-  {
-    title: string;
-    portalName: string;
-    portalUrl: string;
-    envVars: Array<{ key: string; desc: string }>;
-    shortcut?: { key: string; desc: string };
-    steps: string[];
-  }
-> = {
-  youtube: {
-    title: 'Połącz YouTube (@ODLOTek-yt)',
-    portalName: 'Google Cloud Console',
-    portalUrl: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com',
-    shortcut: {
-      key: 'YOUTUBE_API_KEY',
-      desc: 'Najszybsza opcja (1 min, bez OAuth!): sam darmowy klucz API pobiera suby, łączne wyświetlenia i statystyki wszystkich publicznych filmów.',
-    },
-    envVars: [
-      { key: 'YOUTUBE_CLIENT_ID', desc: 'ID klienta OAuth 2.0 (aplikacja webowa)' },
-      { key: 'YOUTUBE_CLIENT_SECRET', desc: 'Sekret klienta OAuth 2.0' },
-    ],
-    steps: [
-      'Otwórz Google Cloud Console → utwórz projekt „ODLOTek” i włącz „YouTube Data API v3”.',
-      'Szybka opcja: Credentials → Create API Key → wklej w Vercel jako YOUTUBE_API_KEY i gotowe!',
-      'Opcja OAuth (pełne połączenie konta): Credentials → OAuth client ID (Web app) → wklej poniższy Redirect URI → dodaj YOUTUBE_CLIENT_ID i YOUTUBE_CLIENT_SECRET w Vercel → redeploy.',
-    ],
-  },
-  tiktok: {
-    title: 'Połącz TikTok',
-    portalName: 'TikTok for Developers',
-    portalUrl: 'https://developers.tiktok.com/',
-    envVars: [
-      { key: 'TIKTOK_CLIENT_KEY', desc: 'Client Key z aplikacji TikTok Login Kit' },
-      { key: 'TIKTOK_CLIENT_SECRET', desc: 'Client Secret z aplikacji TikTok' },
-    ],
-    steps: [
-      'Wejdź na developers.tiktok.com → utwórz aplikację i dodaj produkt „Login Kit”.',
-      'Dodaj uprawnienia (scopes): user.info.basic, user.info.profile, user.info.stats, video.list.',
-      'Wklej poniższy Redirect URI w ustawieniach Login Kit (PKCE S256 jest już wbudowane!).',
-      'Wpisz TIKTOK_CLIENT_KEY i TIKTOK_CLIENT_SECRET w zmiennych środowiskowych Vercel → redeploy i kliknij „Połącz konto”.',
-    ],
-  },
-  instagram: {
-    title: 'Połącz Instagram (@odlotek_yt)',
-    portalName: 'Meta for Developers',
-    portalUrl: 'https://developers.facebook.com/apps/',
-    envVars: [
-      { key: 'META_APP_ID', desc: 'App ID aplikacji Meta' },
-      { key: 'META_APP_SECRET', desc: 'App Secret aplikacji Meta' },
-    ],
-    steps: [
-      'Przełącz @odlotek_yt na darmowe konto Twórcy (Creator) w ustawieniach Instagrama i podepnij pod swoją stronę na Facebooku.',
-      'Na developers.facebook.com utwórz aplikację i dodaj Facebook Login + Instagram Graph API.',
-      'Dodaj poniższy Valid OAuth Redirect URI oraz zgody: instagram_basic, instagram_manage_insights, pages_show_list.',
-      'Dodaj META_APP_ID i META_APP_SECRET w Vercel → redeploy i kliknij „Połącz konto”.',
-    ],
-  },
-};
-
 export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
   const [data, setData] = useState<PanelPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -416,7 +357,7 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
         setSetupPlatform(plat);
         setBanner({
           kind: 'info',
-          text: `Brakuje jeszcze kluczy API dla ${PLATFORM_META[plat].name} w Vercel — poniżej masz krótką instrukcję krok po kroku.`,
+          text: `Brakuje jeszcze kluczy API dla ${PLATFORM_META[plat].name} — wklej je prosto w panelu, bez Vercela.`,
         });
       } else {
         setBanner({
@@ -2287,158 +2228,19 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
         </div>
       )}
 
-      {/* ================= MODAL: API / OAUTH SETUP GUIDE ================= */}
-      {setupPlatform && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-xl max-h-[90dvh] flex flex-col rounded-2xl border border-[#2d3446] bg-[#14171e] shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between border-b border-[#252a38] px-5 py-3.5">
-              <div className="flex items-center gap-2">
-                <KeyRound className="h-4 w-4 text-[#00d8ff]" />
-                <h3 className="text-sm font-black text-white">Konfiguracja połączeń API / OAuth</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSetupPlatform(null)}
-                className="text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-3 gap-1.5 border-b border-[#252a38] bg-[#10131a] px-5 py-2.5">
-              {(['youtube', 'tiktok', 'instagram'] as const).map((p) => {
-                const meta = PLATFORM_META[p];
-                const isReady =
-                  p === 'youtube'
-                    ? Boolean(data?.oauthReady.youtube || data?.oauthReady.youtubeApiKey)
-                    : p === 'tiktok'
-                    ? Boolean(data?.oauthReady.tiktok)
-                    : Boolean(data?.oauthReady.instagram);
-                return (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => setSetupPlatform(p)}
-                    className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-extrabold transition cursor-pointer ${
-                      setupPlatform === p
-                        ? 'border-[#ffe600] bg-[#ffe600]/15 text-white'
-                        : 'border-[#262c3b] bg-[#181c26] text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    <span style={{ color: meta.color }}>{meta.icon('h-3.5 w-3.5')}</span>
-                    {meta.name}
-                    {isReady && <Check className="h-3 w-3 text-emerald-400" />}
-                  </button>
-                );
-              })}
-            </div>
-
-            {(() => {
-              const doc = API_SETUP_DOCS[setupPlatform];
-              const cbUrl =
-                data?.callbacks?.[setupPlatform] ||
-                `https://odlotek.vercel.app/api/admin/social-oauth?action=callback&platform=${setupPlatform}`;
-              const oauthReady =
-                setupPlatform === 'youtube'
-                  ? Boolean(data?.oauthReady.youtube)
-                  : setupPlatform === 'tiktok'
-                  ? Boolean(data?.oauthReady.tiktok)
-                  : Boolean(data?.oauthReady.instagram);
-              return (
-                <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="text-sm font-black text-white">{doc.title}</h4>
-                    <a
-                      href={doc.portalUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#1d2332] px-2.5 py-1 text-[11px] font-bold text-[#00d8ff] hover:bg-[#262e42]"
-                    >
-                      {doc.portalName}
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                  </div>
-
-                  {doc.shortcut && (
-                    <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3 space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-emerald-300">⚡ Droga na skróty (1 zmienna):</span>
-                        <span className="font-mono text-[10.5px] font-bold text-white">{doc.shortcut.key}</span>
-                      </div>
-                      <p className="text-[11px] text-emerald-100/90 leading-relaxed">{doc.shortcut.desc}</p>
-                    </div>
-                  )}
-
-                  <ol className="list-decimal pl-5 space-y-1.5 text-slate-300 leading-relaxed">
-                    {doc.steps.map((st, idx) => (
-                      <li key={idx}>{st}</li>
-                    ))}
-                  </ol>
-
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
-                        Redirect URI (OAuth Callback)
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => copyText(`cb-${setupPlatform}`, cbUrl)}
-                        className="inline-flex items-center gap-1 rounded bg-[#1f2533] px-2 py-0.5 text-[10px] font-bold text-[#ffe600] cursor-pointer"
-                      >
-                        {copiedKey === `cb-${setupPlatform}` ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                        {copiedKey === `cb-${setupPlatform}` ? 'Skopiowano' : 'Kopiuj'}
-                      </button>
-                    </div>
-                    <p className="break-all rounded-xl border border-[#2a3142] bg-[#0e1117] px-3 py-2 font-mono text-[10.5px] text-[#7cecff]">
-                      {cbUrl}
-                    </p>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
-                      Zmienne środowiskowe w Vercel (Production)
-                    </span>
-                    <div className="space-y-1.5">
-                      {doc.envVars.map((ev) => (
-                        <div
-                          key={ev.key}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-[#242b3c] bg-[#0e1117] px-3 py-2"
-                        >
-                          <div>
-                            <div className="font-mono font-bold text-[#ffe600]">{ev.key}</div>
-                            <div className="text-[10.5px] text-slate-400">{ev.desc}</div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => copyText(ev.key, ev.key)}
-                            className="shrink-0 rounded bg-[#1f2533] px-2 py-1 text-[10px] font-bold text-slate-200 hover:text-[#ffe600] cursor-pointer"
-                          >
-                            {copiedKey === ev.key ? 'OK' : 'Kopiuj'}
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <p className="text-[10.5px] text-slate-500">
-                    🔒 Wszystkie tokeny OAuth są szyfrowane po stronie serwera algorytmem <strong>AES-256-GCM</strong> i nigdy nie są wysyłane do przeglądarki.
-                  </p>
-
-                  {oauthReady && (
-                    <a
-                      href={`/api/admin/social-oauth?action=start&platform=${setupPlatform}`}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#ffe600] py-2.5 text-xs font-black text-[#0e1014] hover:bg-[#ffed4a] transition"
-                    >
-                      <Link2 className="h-4 w-4" />
-                      Klucze wykryte — połącz konto {PLATFORM_META[setupPlatform].name} teraz!
-                    </a>
-                  )}
-                </div>
-              );
-            })()}
-          </div>
-        </div>
-      )}
+      <OAuthConnectModal
+        platform={setupPlatform}
+        onChangePlatform={setSetupPlatform}
+        onClose={() => setSetupPlatform(null)}
+        readiness={data?.oauthReady}
+        masked={data?.oauthMasked}
+        callbacks={data?.callbacks}
+        onSaved={({ readiness, masked }) => {
+          setData((prev) => (prev ? { ...prev, oauthReady: readiness, oauthMasked: masked } : prev));
+          setBanner({ kind: 'ok', text: 'Klucze zapisane bezpośrednio w panelu — Vercel nie jest potrzebny.' });
+        }}
+        onSyncYouTube={() => handleSync('youtube')}
+      />
       <ChangePasswordModal
         open={passwordModalOpen}
         onClose={() => setPasswordModalOpen(false)}

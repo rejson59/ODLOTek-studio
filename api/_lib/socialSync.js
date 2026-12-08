@@ -16,6 +16,164 @@ export function getOAuthCallbackUrl(req, platform) {
   return `${getPublicOrigin(req)}/api/admin/social-oauth?action=callback&platform=${platform}`;
 }
 
+const OAUTH_APPS_SETTINGS_KEY = 'social_oauth_apps';
+let oauthAppsCache = null;
+
+function maskHint(val) {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  if (s.length <= 8) return `${s.slice(0, 2)}•••${s.slice(-2)}`;
+  return `${s.slice(0, 6)}…${s.slice(-4)}`;
+}
+
+export function clearOAuthAppsCache() {
+  oauthAppsCache = null;
+}
+
+/** Loads decrypted OAuth app keys stored in Supabase `odlotek_admin_settings` (never leaves server). */
+async function loadStoredOAuthApps(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && oauthAppsCache && now < oauthAppsCache.expiresAt) {
+    return oauthAppsCache.value;
+  }
+  const empty = {
+    youtubeClientId: '',
+    youtubeClientSecret: '',
+    youtubeApiKey: '',
+    tiktokClientKey: '',
+    tiktokClientSecret: '',
+    metaAppId: '',
+    metaAppSecret: '',
+  };
+  try {
+    const { data } = await supabaseRest(
+      `odlotek_admin_settings?key=eq.${encodeURIComponent(OAUTH_APPS_SETTINGS_KEY)}&select=value_json&limit=1`
+    );
+    const enc = data?.[0]?.value_json?.enc;
+    const dec = enc ? decryptSecretJson(enc) : null;
+    const value = dec && typeof dec === 'object' ? { ...empty, ...dec } : empty;
+    oauthAppsCache = { value, expiresAt: now + 30_000 };
+    return value;
+  } catch {
+    return empty;
+  }
+}
+
+/** Returns merged OAuth app credentials: panel-saved (encrypted in Supabase) take priority over process.env. */
+export async function getOAuthAppConfig(forceRefresh = false) {
+  const saved = await loadStoredOAuthApps(forceRefresh);
+  return {
+    youtubeClientId: (saved.youtubeClientId || process.env.YOUTUBE_CLIENT_ID || '').trim(),
+    youtubeClientSecret: (saved.youtubeClientSecret || process.env.YOUTUBE_CLIENT_SECRET || '').trim(),
+    youtubeApiKey: (saved.youtubeApiKey || process.env.YOUTUBE_API_KEY || '').trim(),
+    tiktokClientKey: (saved.tiktokClientKey || process.env.TIKTOK_CLIENT_KEY || '').trim(),
+    tiktokClientSecret: (saved.tiktokClientSecret || process.env.TIKTOK_CLIENT_SECRET || '').trim(),
+    metaAppId: (saved.metaAppId || process.env.META_APP_ID || '').trim(),
+    metaAppSecret: (saved.metaAppSecret || process.env.META_APP_SECRET || '').trim(),
+    _saved: saved,
+  };
+}
+
+/** Safe, masked summary for /panel UI (NEVER exposes raw secrets!). */
+export async function getOAuthConfigSummary(forceRefresh = false) {
+  const cfg = await getOAuthAppConfig(forceRefresh);
+  const s = cfg._saved;
+  const src = (savedVal, envVal) => (savedVal ? 'panel' : envVal ? 'env' : 'none');
+  return {
+    readiness: {
+      youtube: Boolean(cfg.youtubeClientId && cfg.youtubeClientSecret),
+      youtubeApiKey: Boolean(cfg.youtubeApiKey),
+      tiktok: Boolean(cfg.tiktokClientKey && cfg.tiktokClientSecret),
+      instagram: Boolean(cfg.metaAppId && cfg.metaAppSecret),
+    },
+    masked: {
+      youtube: {
+        hasClientId: Boolean(cfg.youtubeClientId),
+        hasClientSecret: Boolean(cfg.youtubeClientSecret),
+        hasApiKey: Boolean(cfg.youtubeApiKey),
+        clientIdHint: maskHint(cfg.youtubeClientId),
+        apiKeyHint: maskHint(cfg.youtubeApiKey),
+        source: src(s.youtubeClientId && s.youtubeClientSecret, process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET),
+        apiKeySource: src(s.youtubeApiKey, process.env.YOUTUBE_API_KEY),
+      },
+      tiktok: {
+        hasClientId: Boolean(cfg.tiktokClientKey),
+        hasClientSecret: Boolean(cfg.tiktokClientSecret),
+        clientIdHint: maskHint(cfg.tiktokClientKey),
+        source: src(s.tiktokClientKey && s.tiktokClientSecret, process.env.TIKTOK_CLIENT_KEY && process.env.TIKTOK_CLIENT_SECRET),
+      },
+      instagram: {
+        hasClientId: Boolean(cfg.metaAppId),
+        hasClientSecret: Boolean(cfg.metaAppSecret),
+        clientIdHint: maskHint(cfg.metaAppId),
+        source: src(s.metaAppId && s.metaAppSecret, process.env.META_APP_ID && process.env.META_APP_SECRET),
+      },
+    },
+  };
+}
+
+/** Saves (or clears) encrypted OAuth app credentials for one platform inside Supabase `odlotek_admin_settings`. */
+export async function saveOAuthAppConfig(platform, patch = {}, { clear = false } = {}) {
+  const prev = await loadStoredOAuthApps(true);
+  const next = { ...prev };
+  const clean = (v) => String(v ?? '').trim().slice(0, 400);
+
+  if (platform === 'youtube') {
+    if (clear) {
+      next.youtubeClientId = '';
+      next.youtubeClientSecret = '';
+      next.youtubeApiKey = '';
+    } else {
+      if (patch.clientId !== undefined && clean(patch.clientId)) next.youtubeClientId = clean(patch.clientId);
+      if (patch.clientSecret !== undefined && clean(patch.clientSecret)) next.youtubeClientSecret = clean(patch.clientSecret);
+      if (patch.apiKey !== undefined) {
+        if (clean(patch.apiKey)) next.youtubeApiKey = clean(patch.apiKey);
+        else if (patch.clearApiKey) next.youtubeApiKey = '';
+      }
+    }
+  } else if (platform === 'tiktok') {
+    if (clear) {
+      next.tiktokClientKey = '';
+      next.tiktokClientSecret = '';
+    } else {
+      if (patch.clientId !== undefined && clean(patch.clientId)) next.tiktokClientKey = clean(patch.clientId);
+      if (patch.clientSecret !== undefined && clean(patch.clientSecret)) next.tiktokClientSecret = clean(patch.clientSecret);
+    }
+  } else if (platform === 'instagram') {
+    if (clear) {
+      next.metaAppId = '';
+      next.metaAppSecret = '';
+    } else {
+      if (patch.clientId !== undefined && clean(patch.clientId)) next.metaAppId = clean(patch.clientId);
+      if (patch.clientSecret !== undefined && clean(patch.clientSecret)) next.metaAppSecret = clean(patch.clientSecret);
+    }
+  } else {
+    throw new Error('Nieprawidłowa platforma.');
+  }
+
+  const nowIso = new Date().toISOString();
+  await supabaseRest('odlotek_admin_settings?on_conflict=key', {
+    method: 'POST',
+    prefer: 'resolution=merge-duplicates,return=minimal',
+    body: [{
+      key: OAUTH_APPS_SETTINGS_KEY,
+      value_json: {
+        v: 1,
+        enc: encryptSecretJson(next),
+        updatedAt: nowIso,
+      },
+      updated_at: nowIso,
+    }],
+  });
+  oauthAppsCache = { value: next, expiresAt: Date.now() + 30_000 };
+  return getOAuthConfigSummary(false);
+}
+
+export async function getOAuthReadinessAsync() {
+  const { readiness } = await getOAuthConfigSummary();
+  return readiness;
+}
+
 export function getOAuthReadiness() {
   return {
     youtube: Boolean(process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET),
@@ -159,12 +317,13 @@ async function refreshYouTubeTokenIfNeeded(tokenObj) {
   if (tokenObj.accessToken && tokenObj.expiresAt && tokenObj.expiresAt > now + 60_000) {
     return { tokenObj, updated: false };
   }
-  if (!tokenObj.refreshToken || !process.env.YOUTUBE_CLIENT_ID || !process.env.YOUTUBE_CLIENT_SECRET) {
+  const cfg = await getOAuthAppConfig();
+  if (!tokenObj.refreshToken || !cfg.youtubeClientId || !cfg.youtubeClientSecret) {
     return { tokenObj, updated: false };
   }
   const params = new URLSearchParams({
-    client_id: process.env.YOUTUBE_CLIENT_ID,
-    client_secret: process.env.YOUTUBE_CLIENT_SECRET,
+    client_id: cfg.youtubeClientId,
+    client_secret: cfg.youtubeClientSecret,
     refresh_token: tokenObj.refreshToken,
     grant_type: 'refresh_token',
   });
@@ -184,13 +343,13 @@ async function refreshYouTubeTokenIfNeeded(tokenObj) {
 }
 
 export async function syncYouTubeAccount(fallbackHandle = '@ODLOTek-yt') {
-  const row = await getAccountRow('youtube');
+  const [row, cfg] = await Promise.all([getAccountRow('youtube'), getOAuthAppConfig()]);
   let tokenObj = row?.token_enc ? decryptSecretJson(row.token_enc) : null;
-  const apiKey = process.env.YOUTUBE_API_KEY || '';
+  const apiKey = cfg.youtubeApiKey || '';
   const useOAuth = Boolean(tokenObj?.accessToken || tokenObj?.refreshToken);
 
   if (!useOAuth && !apiKey) {
-    return { ok: false, skipped: true, reason: 'Konto YouTube nie jest jeszcze połączone (brak OAuth ani YOUTUBE_API_KEY).' };
+    return { ok: false, skipped: true, reason: 'Konto YouTube nie jest jeszcze połączone (brak OAuth ani klucza API).' };
   }
 
   try {
@@ -318,12 +477,13 @@ async function refreshTikTokTokenIfNeeded(tokenObj) {
   if (tokenObj.accessToken && tokenObj.expiresAt && tokenObj.expiresAt > Date.now() + 60_000) {
     return { tokenObj, updated: false };
   }
-  if (!tokenObj.refreshToken || !process.env.TIKTOK_CLIENT_KEY || !process.env.TIKTOK_CLIENT_SECRET) {
+  const cfg = await getOAuthAppConfig();
+  if (!tokenObj.refreshToken || !cfg.tiktokClientKey || !cfg.tiktokClientSecret) {
     return { tokenObj, updated: false };
   }
   const params = new URLSearchParams({
-    client_key: process.env.TIKTOK_CLIENT_KEY,
-    client_secret: process.env.TIKTOK_CLIENT_SECRET,
+    client_key: cfg.tiktokClientKey,
+    client_secret: cfg.tiktokClientSecret,
     grant_type: 'refresh_token',
     refresh_token: tokenObj.refreshToken,
   });

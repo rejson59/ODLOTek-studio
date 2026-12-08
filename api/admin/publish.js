@@ -2,7 +2,13 @@ import crypto from 'node:crypto';
 import { readJsonBody, sendJson, verifySessionAsync } from '../_lib/auth.js';
 import { decryptSecretJson, encryptSecretJson } from '../_lib/crypto.js';
 import { getSupabaseConfig, isSupabaseConfigured, supabaseRest } from '../_lib/supabase.js';
-import { getOAuthCallbackUrl, getOAuthReadiness, PLATFORMS } from '../_lib/socialSync.js';
+import {
+  getOAuthAppConfig,
+  getOAuthCallbackUrl,
+  getOAuthConfigSummary,
+  PLATFORMS,
+  saveOAuthAppConfig,
+} from '../_lib/socialSync.js';
 
 const MEDIA_BUCKET = 'odlotek-media';
 const ALLOWED_KINDS = new Set(['video', 'short', 'part', 'teaser', 'reel']);
@@ -120,12 +126,13 @@ async function ensureYouTubeToken() {
   if (!tok.expiresAt || Date.now() < tok.expiresAt - 120_000) {
     return { row, tok };
   }
-  if (!tok.refreshToken || !process.env.YOUTUBE_CLIENT_ID || !process.env.YOUTUBE_CLIENT_SECRET) {
+  const appCfg = await getOAuthAppConfig();
+  if (!tok.refreshToken || !appCfg.youtubeClientId || !appCfg.youtubeClientSecret) {
     return { row, tok };
   }
   const params = new URLSearchParams({
-    client_id: process.env.YOUTUBE_CLIENT_ID,
-    client_secret: process.env.YOUTUBE_CLIENT_SECRET,
+    client_id: appCfg.youtubeClientId,
+    client_secret: appCfg.youtubeClientSecret,
     refresh_token: tok.refreshToken,
     grant_type: 'refresh_token',
   });
@@ -157,12 +164,13 @@ async function ensureTikTokToken() {
   if (!tok.expiresAt || Date.now() < tok.expiresAt - 120_000) {
     return { row, tok };
   }
-  if (!tok.refreshToken || !process.env.TIKTOK_CLIENT_KEY || !process.env.TIKTOK_CLIENT_SECRET) {
+  const appCfg = await getOAuthAppConfig();
+  if (!tok.refreshToken || !appCfg.tiktokClientKey || !appCfg.tiktokClientSecret) {
     return { row, tok };
   }
   const params = new URLSearchParams({
-    client_key: process.env.TIKTOK_CLIENT_KEY,
-    client_secret: process.env.TIKTOK_CLIENT_SECRET,
+    client_key: appCfg.tiktokClientKey,
+    client_secret: appCfg.tiktokClientSecret,
     grant_type: 'refresh_token',
     refresh_token: tok.refreshToken,
   });
@@ -265,11 +273,13 @@ export default async function handler(req, res) {
         };
       });
 
+      const oauthSummary = await getOAuthConfigSummary();
       return sendJson(res, 200, {
         ok: true,
         items: (qRes.data || []).map(mapQueueRow),
         accounts,
-        readiness: getOAuthReadiness(),
+        readiness: oauthSummary.readiness,
+        oauthMasked: oauthSummary.masked,
       });
     }
 
@@ -278,6 +288,25 @@ export default async function handler(req, res) {
     }
 
     const body = await readJsonBody(req, 256 * 1024);
+
+    // ── SAVE / CLEAR OAUTH APP CREDENTIALS DIRECTLY FROM /panel (AES-256-GCM in Supabase, zero Vercel editing!) ──
+    if (action === 'save-oauth-config' || action === 'clear-oauth-config') {
+      const pf = String(body?.platform || '');
+      if (!PLATFORMS.includes(pf)) {
+        return sendJson(res, 400, { error: 'Nieprawidłowa platforma.' });
+      }
+      const summary = await saveOAuthAppConfig(
+        pf,
+        {
+          clientId: body?.clientId,
+          clientSecret: body?.clientSecret,
+          apiKey: body?.apiKey,
+          clearApiKey: Boolean(body?.clearApiKey),
+        },
+        { clear: action === 'clear-oauth-config' }
+      );
+      return sendJson(res, 200, { ok: true, ...summary });
+    }
 
     // ── SAVE / UPSERT QUEUE ITEM ──
     if (action === 'save') {

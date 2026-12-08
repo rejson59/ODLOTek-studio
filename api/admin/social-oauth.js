@@ -8,6 +8,7 @@ import {
 } from '../_lib/crypto.js';
 import { isSupabaseConfigured, supabaseRest } from '../_lib/supabase.js';
 import {
+  getOAuthAppConfig,
   getOAuthCallbackUrl,
   PLATFORMS,
   syncInstagramAccount,
@@ -58,11 +59,12 @@ export default async function handler(req, res) {
   // START OAUTH REDIRECT (mode=publish default for full control; mode=read for stats only)
   // ============================================================
   const mode = url.searchParams.get('mode') === 'read' ? 'read' : 'publish';
+  const appCfg = await getOAuthAppConfig(true);
 
   if (action === 'start') {
     if (platform === 'youtube') {
-      const clientId = process.env.YOUTUBE_CLIENT_ID;
-      if (!clientId || !process.env.YOUTUBE_CLIENT_SECRET) {
+      const clientId = appCfg.youtubeClientId;
+      if (!clientId || !appCfg.youtubeClientSecret) {
         return panelErr(res, 'youtube', 'missing_env');
       }
       const state = createOAuthState({ platform: 'youtube', mode });
@@ -88,8 +90,8 @@ export default async function handler(req, res) {
     }
 
     if (platform === 'tiktok') {
-      const clientKey = process.env.TIKTOK_CLIENT_KEY;
-      if (!clientKey || !process.env.TIKTOK_CLIENT_SECRET) {
+      const clientKey = appCfg.tiktokClientKey;
+      if (!clientKey || !appCfg.tiktokClientSecret) {
         return panelErr(res, 'tiktok', 'missing_env');
       }
       const pkce = createPkcePair();
@@ -111,8 +113,8 @@ export default async function handler(req, res) {
     }
 
     if (platform === 'instagram') {
-      const appId = process.env.META_APP_ID;
-      if (!appId || !process.env.META_APP_SECRET) {
+      const appId = appCfg.metaAppId;
+      if (!appId || !appCfg.metaAppSecret) {
         return panelErr(res, 'instagram', 'missing_env');
       }
       const state = createOAuthState({ platform: 'instagram', mode });
@@ -156,8 +158,8 @@ export default async function handler(req, res) {
       if (platform === 'youtube') {
         const params = new URLSearchParams({
           code,
-          client_id: process.env.YOUTUBE_CLIENT_ID || '',
-          client_secret: process.env.YOUTUBE_CLIENT_SECRET || '',
+          client_id: appCfg.youtubeClientId,
+          client_secret: appCfg.youtubeClientSecret,
           redirect_uri: redirectUri,
           grant_type: 'authorization_code',
         });
@@ -200,8 +202,8 @@ export default async function handler(req, res) {
 
       if (platform === 'tiktok') {
         const params = new URLSearchParams({
-          client_key: process.env.TIKTOK_CLIENT_KEY || '',
-          client_secret: process.env.TIKTOK_CLIENT_SECRET || '',
+          client_key: appCfg.tiktokClientKey,
+          client_secret: appCfg.tiktokClientSecret,
           code,
           grant_type: 'authorization_code',
           redirect_uri: redirectUri,
@@ -245,8 +247,8 @@ export default async function handler(req, res) {
       }
 
       if (platform === 'instagram') {
-        const appId = process.env.META_APP_ID || '';
-        const appSecret = process.env.META_APP_SECRET || '';
+        const appId = appCfg.metaAppId;
+        const appSecret = appCfg.metaAppSecret;
         const exUrl = new URL('https://graph.facebook.com/v21.0/oauth/access_token');
         exUrl.searchParams.set('client_id', appId);
         exUrl.searchParams.set('client_secret', appSecret);

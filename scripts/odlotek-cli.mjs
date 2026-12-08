@@ -191,8 +191,17 @@ async function cmdUploadYt(pos, flags) {
   if (!tok?.accessToken) throw new Error('Nie udało się odszyfrować tokena YouTube.');
 
   if (tok.expiresAt && Date.now() > tok.expiresAt - 60_000 && tok.refreshToken) {
-    const cid = requireEnv('YOUTUBE_CLIENT_ID');
-    const csec = requireEnv('YOUTUBE_CLIENT_SECRET');
+    let cid = process.env.YOUTUBE_CLIENT_ID || '';
+    let csec = process.env.YOUTUBE_CLIENT_SECRET || '';
+    if (!cid || !csec) {
+      const sRows = await sb('odlotek_admin_settings?key=eq.social_oauth_apps&select=value_json&limit=1');
+      const dec = sRows?.[0]?.value_json?.enc ? decryptSecretJson(sRows[0].value_json.enc) : null;
+      if (dec) {
+        cid = cid || dec.youtubeClientId || '';
+        csec = csec || dec.youtubeClientSecret || '';
+      }
+    }
+    if (!cid || !csec) throw new Error('Brak YOUTUBE_CLIENT_ID/SECRET (zapisz je w /panel lub .env.local).');
     const r = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

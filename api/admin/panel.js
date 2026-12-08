@@ -3,7 +3,7 @@ import { readJsonBody, sendJson, verifySessionAsync } from '../_lib/auth.js';
 import { isSupabaseConfigured, parseTotalFromRange, supabaseRest } from '../_lib/supabase.js';
 import {
   getOAuthCallbackUrl,
-  getOAuthReadiness,
+  getOAuthConfigSummary,
   PLATFORMS,
   recordDailySnapshot,
   sanitizeAccountForClient,
@@ -157,6 +157,7 @@ async function buildPanelPayload(req) {
     updatedAt: v.updated_at || null,
   }));
 
+  const oauthSummary = await getOAuthConfigSummary();
   return {
     accounts,
     totals,
@@ -171,7 +172,8 @@ async function buildPanelPayload(req) {
       newStoriesCount: storiesRes ? parseTotalFromRange(storiesRes.contentRange) : 0,
       episodes: studioEpisodes,
     },
-    oauthReady: getOAuthReadiness(),
+    oauthReady: oauthSummary.readiness,
+    oauthMasked: oauthSummary.masked,
     callbacks: {
       youtube: getOAuthCallbackUrl(req, 'youtube'),
       tiktok: getOAuthCallbackUrl(req, 'tiktok'),
