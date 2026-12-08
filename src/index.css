@@ -150,3 +150,20 @@ html {
 .animate-rec {
   animation: rec-pulse 1.05s ease-in-out infinite;
 }
+
+/* Tiny motion only on visual guides: alive, but never distracting. */
+@keyframes odlot-float {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-4px) rotate(2deg); }
+}
+
+.odlot-float {
+  animation: odlot-float 2.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .odlot-float,
+  .animate-rec {
+    animation: none;
+  }
+}

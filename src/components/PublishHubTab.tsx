@@ -251,6 +251,11 @@ export const PublishHubTab: React.FC<PublishHubTabProps> = ({ localDev, onOpenSe
     [items]
   );
 
+  const firstMissingPlatform = (['youtube', 'tiktok', 'instagram'] as const).find(
+    (pf) => !readiness[pf]
+  ) || 'youtube';
+  const needsSetup = (['youtube', 'tiktok', 'instagram'] as const).some((pf) => !readiness[pf]);
+
   const handleSaveDraft = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!draft) return;
@@ -580,6 +585,44 @@ export const PublishHubTab: React.FC<PublishHubTabProps> = ({ localDev, onOpenSe
             <X className="h-4 w-4" />
           </button>
         </div>
+      )}
+
+      {/* Visual setup runway — replaces a wall of tutorial text */}
+      {needsSetup && (
+        <section className="relative overflow-hidden rounded-3xl border border-[#33425a] bg-[#111824] p-4 sm:p-5">
+          <div className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-[#00d8ff]/15 blur-3xl" />
+          <div className="relative flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="odlot-float flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-[#0e1014] bg-[#ffe600] text-lg shadow-[3px_3px_0_#0e1014]">🎮</span>
+              <div>
+                <h2 className="text-sm font-black text-white">Podłączanie bez czytania instrukcji</h2>
+                <p className="text-[10.5px] font-medium text-slate-400">3 ruchy • bez Vercela • klucze zostają u Ciebie</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenSetupGuide(firstMissingPlatform)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#ffe600] px-3.5 py-2 text-xs font-black text-[#0e1014] shadow-[2px_2px_0_#0e1014] hover:-translate-y-0.5 transition cursor-pointer"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Zacznij
+            </button>
+          </div>
+          <div className="relative mt-4 grid grid-cols-3 gap-2 sm:gap-3">
+            {[
+              { no: '01', icon: <span className="flex -space-x-1"><Youtube className="h-5 w-5 text-[#ff3d1f]" /><TikTokIcon className="h-5 w-5 text-[#00f2ea]" /><Instagram className="h-5 w-5 text-[#e1306c]" /></span>, title: 'WYBIERZ', note: 'konto' },
+              { no: '02', icon: <Copy className="h-5 w-5 text-[#ffe600]" />, title: 'WKLEJ', note: 'adres + klucze' },
+              { no: '03', icon: <Link2 className="h-5 w-5 text-emerald-300" />, title: 'POŁĄCZ', note: 'i gotowe' },
+            ].map((step, i) => (
+              <div key={step.no} className="relative min-h-[98px] rounded-2xl border border-[#2d384d] bg-[#171f2d] p-3">
+                {i < 2 && <span className="absolute -right-2 top-1/2 z-10 hidden -translate-y-1/2 text-lg font-black text-[#00d8ff] sm:block">→</span>}
+                <div className="mb-2 flex items-start justify-between"><span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#3a475e] bg-[#0d111a]">{step.icon}</span><span className="font-mono text-[9px] font-black text-slate-500">{step.no}</span></div>
+                <div className="text-[10px] font-black tracking-wide text-white">{step.title}</div>
+                <div className="text-[9.5px] font-medium text-slate-400">{step.note}</div>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* 3 Connected accounts control bar */}

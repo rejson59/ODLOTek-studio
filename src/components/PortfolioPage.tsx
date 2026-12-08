@@ -412,6 +412,12 @@ export const PortfolioPage: React.FC = () => {
               O co tu chodzi
             </a>
             <a
+              href="#jak-to-leci"
+              className="rounded-xl px-3 py-1.5 hover:bg-[#1e232e] hover:text-[#ffe600] transition"
+            >
+              Jak to leci
+            </a>
+            <a
               href="#zapowiedzi"
               className="rounded-xl px-3 py-1.5 hover:bg-[#1e232e] hover:text-[#ffe600] transition"
             >
@@ -502,10 +508,8 @@ export const PortfolioPage: React.FC = () => {
             </h1>
 
             <p className="max-w-xl text-base sm:text-lg leading-relaxed text-slate-300">
-              Siema załoga, tu <strong className="text-[#ffe600]">ODLOTek</strong>. Robię krótkie i
-              trochę dłuższe animacje 2D o dziwnych akcjach z życia, jakichś krzywych wyjściach na
-              miasto i zmyślonych pastach. Jak przydarzyło Ci się coś głupiego albo masz fajną
-              historię w głowie, to podeślij ją niżej. Można anonimowo albo normalnie z nickiem.
+              Masz przypał albo dobrą pastę? Wyślij. Ja z tego robię prostą animację —
+              <strong className="text-[#ffe600]"> bez spiny i bez udawania.</strong>
             </p>
 
             <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 pt-2">
@@ -627,7 +631,7 @@ export const PortfolioPage: React.FC = () => {
               </h2>
             </div>
             <p className="max-w-md text-sm text-slate-300">
-              Żaden Disney ani wielkie studio. Biorę jakąś akcję, nagrywam głos, wrzucam proste ludziki i tyle.
+              Akcja → głos → proste ludziki → odcinek. Tyle filozofii.
             </p>
           </div>
 
@@ -641,7 +645,7 @@ export const PortfolioPage: React.FC = () => {
                   Akcje z życia i pasty
                 </h3>
                 <p className="text-sm font-semibold leading-relaxed text-[#1f2430]">
-                  Rzeczy, które serio się odwaliły (np. wyjście na sushi, gdzie sos sojowy smakował jak magi x10), ale też zmyślone pasty, byle było śmiesznie.
+                  Prawdziwe przypały albo totalnie zmyślone pasty. Ma być śmiesznie.
                 </p>
               </div>
               <span className="mt-5 inline-block text-xs font-black uppercase tracking-wider opacity-75">
@@ -658,7 +662,7 @@ export const PortfolioPage: React.FC = () => {
                   Proste rysunki 2D
                 </h3>
                 <p className="text-sm font-semibold leading-relaxed text-[#10202b]">
-                  Białe ludziki, gruba kreska, krzywe miny i luźny klimat jak w starych animacjach z Painta. W każdym odcinku mogą być inne postacie, zależnie od historii.
+                  Gruba kreska, krzywe miny i klimat starego Painta.
                 </p>
               </div>
               <span className="mt-5 inline-block text-xs font-black uppercase tracking-wider opacity-75">
@@ -675,7 +679,7 @@ export const PortfolioPage: React.FC = () => {
                   Historie od was
                 </h3>
                 <p className="text-sm font-semibold leading-relaxed text-white/90">
-                  Możesz wysłać swój przypał albo pastę przez formularz niżej. Jak mi się spodoba, to ją nagram i wrzucę na kanał. Anonimowo albo z Twoim nickiem.
+                  Anonimowo albo z nickiem. Wysyłasz — reszta jest po mojej stronie.
                 </p>
               </div>
               <a
@@ -684,6 +688,68 @@ export const PortfolioPage: React.FC = () => {
               >
                 Idź do formularza →
               </a>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      {/* ================= JAK TO LECI — visual storyboard, not a wall of copy ================= */}
+      <section id="jak-to-leci" className="border-b-[3px] border-[#0e1014] bg-[#202634] py-14 sm:py-18 overflow-hidden">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="mb-7 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-lg border-2 border-[#0e1014] bg-[#ff3d1f] px-2.5 py-0.5 text-xs font-black uppercase text-white mb-2">
+                <Sparkles className="h-3.5 w-3.5" />
+                Prosty przepis
+              </span>
+              <h2 className="text-2xl sm:text-4xl font-black text-white" style={{ fontFamily: 'var(--font-display)' }}>
+                Jak z przypału robi się odcinek?
+              </h2>
+            </div>
+            <span className="rounded-full bg-[#121417] px-3 py-1.5 text-xs font-bold text-[#ffe600] border border-[#384154]">3 ruchy. Gotowe.</span>
+          </div>
+
+          <div className="grid gap-5 md:grid-cols-3">
+            <article className="comic-card relative min-h-[235px] overflow-hidden rounded-3xl bg-[#ff3d1f] p-5 text-white">
+              <span className="absolute -right-3 -top-7 text-[112px] font-black leading-none text-white/10">1</span>
+              <div className="relative flex h-full flex-col justify-between">
+                <div>
+                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl border-[3px] border-[#0e1014] bg-[#ffe600] text-[#0e1014]"><Send className="h-6 w-6" /></span>
+                  <h3 className="mt-4 text-2xl font-black" style={{ fontFamily: 'var(--font-display)' }}>Ty wysyłasz</h3>
+                  <p className="mt-1 text-sm font-bold text-white/90">przypał, pastę albo dziwną akcję</p>
+                </div>
+                <div className="relative rounded-2xl border-[2.5px] border-[#0e1014] bg-[#f5efe1] p-3 text-sm font-black text-[#0e1014] shadow-[3px_3px_0_#0e1014]">
+                  „Stary, sos smakował jak Maggi x10..."
+                  <span className="absolute -bottom-2 left-7 h-4 w-4 rotate-45 border-r-[2.5px] border-b-[2.5px] border-[#0e1014] bg-[#f5efe1]" />
+                </div>
+              </div>
+            </article>
+
+            <article className="comic-card relative min-h-[235px] overflow-hidden rounded-3xl bg-[#00d8ff] p-5 text-[#0e1014]">
+              <span className="absolute -right-3 -top-7 text-[112px] font-black leading-none text-[#0e1014]/10">2</span>
+              <div className="relative flex h-full flex-col justify-between">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl border-[3px] border-[#0e1014] bg-[#f5efe1]"><Mic className="h-6 w-6" /></span>
+                    <h3 className="mt-4 text-2xl font-black" style={{ fontFamily: 'var(--font-display)' }}>Ja składam</h3>
+                    <p className="mt-1 text-sm font-bold text-[#10202b]">głos + rysunki + beka</p>
+                  </div>
+                  <CharacterPreview character={DEFAULT_CHARACTERS[0]} emotion="laugh" size={84} bgColor="#f5efe1" className="rounded-2xl border-[3px] border-[#0e1014] shadow-[3px_3px_0_#0e1014] -rotate-3" />
+                </div>
+                <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wide"><span className="h-2 w-2 rounded-full bg-[#ff3d1f] animate-rec" /> rec • kreska • montaż</div>
+              </div>
+            </article>
+
+            <article className="comic-card relative min-h-[235px] overflow-hidden rounded-3xl bg-[#ffe600] p-5 text-[#0e1014]">
+              <span className="absolute -right-3 -top-7 text-[112px] font-black leading-none text-[#0e1014]/10">3</span>
+              <div className="relative flex h-full flex-col justify-between">
+                <div>
+                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl border-[3px] border-[#0e1014] bg-[#ff3d1f] text-white"><Youtube className="h-6 w-6" /></span>
+                  <h3 className="mt-4 text-2xl font-black" style={{ fontFamily: 'var(--font-display)' }}>Wlatuje</h3>
+                  <p className="mt-1 text-sm font-bold text-[#1f2430]">na YT, Shorts i TikToka</p>
+                </div>
+                <a href={socials.youtube.url} target="_blank" rel="noopener noreferrer" className="comic-btn inline-flex w-fit items-center gap-2 rounded-xl bg-[#121417] px-4 py-2.5 text-xs font-black text-white"><Youtube className="h-4 w-4 text-[#ff3d1f]" /> Zobacz kanał <ExternalLink className="h-3 w-3" /></a>
+              </div>
             </article>
           </div>
         </div>
@@ -1083,6 +1149,9 @@ export const PortfolioPage: React.FC = () => {
             <span className="hidden sm:inline text-slate-600">•</span>
             <a href="#o-kanale" className="hover:text-[#ffe600] transition">
               O co tu chodzi
+            </a>
+            <a href="#jak-to-leci" className="hover:text-[#ff3d1f] transition">
+              Jak to leci
             </a>
             <a href="#zapowiedzi" className="hover:text-[#00d8ff] transition">
               Co wleci
