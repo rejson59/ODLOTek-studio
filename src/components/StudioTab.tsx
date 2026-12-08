@@ -2975,6 +2975,11 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                   selectSceneAndSnap(id);
                   if (isPlaying) startPlayback('episode', id);
                 }}
+                onPlayFromScene={(id) => {
+                  selectSceneAndSnap(id);
+                  startPlayback('episode', id);
+                }}
+                isPlaying={isPlaying && playMode === 'episode'}
               />
               {/* TAB 1: VOICE & SCRIPT */}
               {inspectorTab === 'voice' && (

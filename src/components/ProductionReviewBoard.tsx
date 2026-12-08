@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { CheckCircle2, Clapperboard, Eye, Film, MapPin, UsersRound, Volume2 } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Clapperboard, Eye, Film, MapPin, Play, UsersRound, Volume2 } from 'lucide-react';
 import { BACKGROUNDS, CAMERA_MOVES } from '../data/presets';
 import { MMA_SHOT_PLANS, getMmaShotPlan } from '../data/mmaShotPlan';
 import type { Episode, Scene } from '../types/studio';
@@ -8,6 +8,9 @@ interface ProductionReviewBoardProps {
   episode: Episode;
   selectedSceneId: string;
   onSelectScene: (sceneId: string) => void;
+  /** Starts a real chronological episode pass at the selected shot, so direction is evaluated in motion and in context. */
+  onPlayFromScene?: (sceneId: string) => void;
+  isPlaying?: boolean;
 }
 
 const labelForBackground = (id: Scene['background']) =>
@@ -34,6 +37,8 @@ export const ProductionReviewBoard: React.FC<ProductionReviewBoardProps> = ({
   episode,
   selectedSceneId,
   onSelectScene,
+  onPlayFromScene,
+  isPlaying = false,
 }) => {
   const planned = useMemo(
     () => MMA_SHOT_PLANS.filter((plan) => episode.scenes.some((scene) => scene.id === plan.id)),
@@ -74,6 +79,8 @@ export const ProductionReviewBoard: React.FC<ProductionReviewBoardProps> = ({
   const review = selectedPlan?.review ?? sceneReview(selectedScene, selectedIndex + 1);
   const scenicCount = episode.scenes.filter((scene) => BACKGROUNDS.find((item) => item.id === scene.background)?.group === 'scene').length;
   const stagedCount = episode.scenes.filter((scene) => scene.extras.length > 0 || !!scene.prop).length;
+  const previousScene = episode.scenes[selectedIndex - 1];
+  const nextScene = episode.scenes[selectedIndex + 1];
 
   return (
     <section className="space-y-2 rounded-xl border border-[#00d8ff]/30 bg-[#00d8ff]/[0.055] p-2.5">
@@ -92,6 +99,40 @@ export const ProductionReviewBoard: React.FC<ProductionReviewBoardProps> = ({
           SCENA {selectedIndex + 1}
         </span>
       </div>
+
+      <div className="flex items-center gap-1 rounded-lg border border-[#365166] bg-[#0e151e] p-1.5">
+        <button
+          type="button"
+          title="Poprzednie ujęcie"
+          aria-label="Poprzednie ujęcie"
+          disabled={!previousScene}
+          onClick={() => previousScene && onSelectScene(previousScene.id)}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-[#33485b] text-slate-300 transition hover:border-[#00d8ff] hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          title="Odtwórz chronologiczny pass od tego ujęcia"
+          onClick={() => onPlayFromScene?.(selectedScene.id)}
+          disabled={!onPlayFromScene}
+          className="flex min-w-0 flex-1 items-center justify-center gap-1 rounded border border-[#00d8ff]/40 bg-[#123346] px-1.5 py-1 text-[9px] font-extrabold text-[#bdeefe] transition hover:bg-[#16465f] disabled:cursor-not-allowed disabled:opacity-45"
+        >
+          <Play className="h-3 w-3 shrink-0 fill-current" />
+          {isPlaying ? 'TRWA PASS PRODUKCYJNY' : 'PASS OD TEGO UJĘCIA'}
+        </button>
+        <button
+          type="button"
+          title="Następne ujęcie"
+          aria-label="Następne ujęcie"
+          disabled={!nextScene}
+          onClick={() => nextScene && onSelectScene(nextScene.id)}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-[#33485b] text-slate-300 transition hover:border-[#00d8ff] hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+        >
+          <ChevronRight className="h-3.5 w-3.5" />
+        </button>
+      </div>
+      <p className="px-1 text-[8px] leading-snug text-slate-500">Przejście od wybranego kadru zachowuje kolejność, timing, głos i SFX całego dalszego odcinka.</p>
 
       <div className="grid grid-cols-2 gap-1">
         {groups.map((group) => (

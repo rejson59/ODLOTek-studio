@@ -57,7 +57,11 @@ export type ArmPose =
   | 'facepalm'
   | 'crossed'
   | 'flex'
-  | 'hold';
+  | 'hold'
+  /** Story-action pose: a readable straight lead hand, used by physical fight choreography. */
+  | 'jab'
+  /** Story-action pose: compact raised fists near the face, used to establish a defensive stance. */
+  | 'guard';
 
 export type VoicePresetId =
   | 'clean'

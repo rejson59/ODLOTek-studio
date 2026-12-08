@@ -709,6 +709,8 @@ export const ARM_POSES: Array<{ id: ArmPose; label: string }> = [
   { id: 'crossed', label: 'Założone (ogarnięty)' },
   { id: 'facepalm', label: 'Facepalm' },
   { id: 'flex', label: 'Spina bica' },
+  { id: 'jab', label: 'Cios prosty' },
+  { id: 'guard', label: 'Garda' },
   { id: 'hold', label: 'Trzyma przedmiot' },
 ];
 

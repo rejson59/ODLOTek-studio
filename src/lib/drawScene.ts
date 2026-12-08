@@ -1,8 +1,10 @@
 import type {
+  ArmPose,
   AspectRatio,
   BackgroundId,
   BrandingConfig,
   BuiltinPropId,
+  Emotion,
   CharacterConfig,
   Episode,
   PropAnchor,
@@ -3991,6 +3993,39 @@ function resolveSlotTransform(slot: StageSlot, w: number, h: number, aspect: Asp
   }
 }
 
+/** Runtime-only fight choreography. It gives the creator-authorized MMA cast actual actions without changing cloud dialogue or authored scene records. */
+function getMmaActionPose(sceneId: string, characterId: string, time: number, fallback: ArmPose): ArmPose {
+  const exchange = Math.sin(time * 4.6) > 0;
+  if (sceneId === 'mma09-bójka') {
+    if (characterId === 'mma-menel-1') return exchange ? 'jab' : 'guard';
+    if (characterId === 'mma-kierowca') return exchange ? 'guard' : 'jab';
+  }
+  if (sceneId === 'mma10-kasowniki') {
+    if (characterId === 'mma-menel-1' || characterId === 'mma-kierowca') return 'guard';
+  }
+  if (sceneId === 'mma14-tryb-przetrwania') {
+    if (characterId === 'mma-ziomek') return 'guard';
+    if (characterId === 'mma-kierowca') return 'jab';
+  }
+  if (sceneId === 'mma15-lewy-prawy') {
+    if (characterId === 'mma-ziomek') return exchange ? 'jab' : 'guard';
+    if (characterId === 'mma-kierowca') return exchange ? 'guard' : 'jab';
+  }
+  if (sceneId === 'mma16-nokaut') {
+    if (characterId === 'mma-ziomek') return 'jab';
+    if (characterId === 'mma-kierowca') return 'guard';
+  }
+  return fallback;
+}
+
+/** Keep the knockout physical: the driver passes out/falls rather than inheriting the generic green nauseous face. */
+function getMmaActionEmotion(sceneId: string, characterId: string, time: number, fallback: Emotion): Emotion {
+  if (sceneId === 'mma16-nokaut' && characterId === 'mma-kierowca') {
+    return time < 0.18 ? 'shock' : 'deadpan';
+  }
+  return fallback;
+}
+
 /**
  * Per-shot scenic beats for MMA. They deliberately live in the physical set rather
  * than as full-screen stickers: the bus and the kebab stop keep telling the story
@@ -4283,7 +4318,22 @@ function drawMmaDirectionLayer(
     }
 
     if (id === 'mma12-do-pętli') {
-      // Two fast pull-lines sell the hoodie grab without inventing a spoken beat.
+      // Two real sleeve-and-fist silhouettes enter from the aisle edge, then the pull-lines carry the hero toward the centre.
+      // They sit behind Ziomek so the action reads as a grab, not as a sticker pasted over a face.
+      const pull = Math.max(0, Math.min(1, time / 0.9));
+      const targetX = w * (0.69 - pull * 0.19);
+      const targetY = h * 0.59;
+      [[0.82, '#5b2134'], [0.20, '#38475a']].forEach(([start, color], i) => {
+        const sx = w * Number(start);
+        const elbowX = sx + (targetX - sx) * (0.45 + pull * 0.16);
+        const elbowY = h * (0.55 + i * 0.025);
+        ctx.strokeStyle = '#151c27'; ctx.lineWidth = Math.max(11, 16 * unit); ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(sx, h * (.57 + i*.018)); ctx.quadraticCurveTo(elbowX, elbowY, targetX, targetY + i * h*.020); ctx.stroke();
+        ctx.strokeStyle = String(color); ctx.lineWidth = Math.max(7, 11 * unit);
+        ctx.beginPath(); ctx.moveTo(sx, h * (.57 + i*.018)); ctx.quadraticCurveTo(elbowX, elbowY, targetX, targetY + i * h*.020); ctx.stroke();
+        ctx.fillStyle = '#f1d7bd'; ctx.strokeStyle = '#151c27'; ctx.lineWidth = Math.max(1.5, 2.2 * unit);
+        ctx.beginPath(); ctx.arc(targetX, targetY + i * h*.020, Math.max(5, 8 * unit), 0, Math.PI*2); ctx.fill(); ctx.stroke();
+      });
       ctx.strokeStyle = 'rgba(255, 91, 80, 0.72)';
       ctx.lineWidth = Math.max(3, 5 * unit);
       ctx.lineCap = 'round';
@@ -4359,11 +4409,11 @@ function drawMmaDirectionLayer(
     ctx.restore();
   }
 
-  if (['mma22-rollo', 'mma23-szacunek'].includes(id)) {
-    // Two extra giant rollos make the final entourage read instantly, while the centre hero keeps his own hand-held rollo.
+  if (layer === 'front' && ['mma22-rollo', 'mma23-szacunek'].includes(id)) {
+    // Two foreground rollos establish an entourage plane; their deliberate outer framing keeps the characters' hand-held food readable.
     ctx.save();
-    drawProp(ctx, { id: 'kebab', x: isVert ? 0.16 : 0.2, y: 0.71, scale: isVert ? 0.46 : 0.48, rotation: -13, stickerOutline: false, anchor: 'free' }, w, h, time, false);
-    drawProp(ctx, { id: 'kebab', x: isVert ? 0.86 : 0.86, y: 0.7, scale: isVert ? 0.42 : 0.46, rotation: 12, stickerOutline: false, anchor: 'free' }, w, h, time, false);
+    drawProp(ctx, { id: 'kebab', x: isVert ? 0.075 : 0.10, y: isVert ? 0.79 : 0.80, scale: isVert ? 0.32 : 0.35, rotation: -13, stickerOutline: false, anchor: 'free' }, w, h, time, false);
+    drawProp(ctx, { id: 'kebab', x: isVert ? 0.925 : 0.90, y: isVert ? 0.78 : 0.79, scale: isVert ? 0.30 : 0.33, rotation: 12, stickerOutline: false, anchor: 'free' }, w, h, time, false);
     ctx.restore();
   }
 }
@@ -6034,6 +6084,59 @@ function drawMmaKebabStreetScenery(ctx: CanvasRenderingContext2D, w: number, h: 
   }
 }
 
+/**
+ * Foreground transit furniture for the authored MMA set. Unlike a decorative overlay, it occludes the lower edges of the cast
+ * and gives the aisle a near plane—the same depth grammar used by Sushi's booth/table foreground.
+ */
+function drawMmaBusForeground(ctx: CanvasRenderingContext2D, scene: Scene, w: number, h: number, time: number) {
+  if (!scene.id.startsWith('mma') || (scene.background !== 'room-bus-night' && scene.background !== 'room-bus-morning')) return;
+  if (scene.id === 'mma05-odpływa') return; // This shot already owns a dedicated foreground seat cushion in its direction layer.
+  const isVert = h > w;
+  const unit = Math.min(w, h) / 720;
+  const dark = scene.background === 'room-bus-night';
+  const y = h * (isVert ? 0.735 : 0.755);
+  const seatW = w * (isVert ? 0.17 : 0.145);
+  const seatH = h * (isVert ? 0.17 : 0.19);
+  const shell = dark ? '#07121f' : '#132534';
+  const cushion = dark ? '#173e62' : '#2d6689';
+  const stroke = dark ? '#050b14' : '#10202d';
+
+  ctx.save();
+  ctx.lineJoin = 'round';
+  // Near seats establish a foreground plane but keep the central fight lane and subtitle lane entirely open.
+  [-1, 1].forEach((side) => {
+    const x = side < 0 ? -seatW * 0.26 : w - seatW * 0.74;
+    ctx.fillStyle = 'rgba(5, 12, 20, 0.26)';
+    ctx.beginPath(); ctx.ellipse(x + seatW * 0.5, y + seatH * 1.03, seatW * 0.60, seatH * 0.08, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = shell; ctx.strokeStyle = stroke; ctx.lineWidth = Math.max(2.2, unit * 3.2);
+    ctx.beginPath(); ctx.roundRect(x, y, seatW, seatH, [12 * unit, 12 * unit, 2 * unit, 2 * unit]); ctx.fill(); ctx.stroke();
+    const grad = ctx.createLinearGradient(x, y, x, y + seatH);
+    grad.addColorStop(0, cushion); grad.addColorStop(1, dark ? '#0d2843' : '#1d4b69');
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.roundRect(x + seatW * .10, y + seatH * .10, seatW * .80, seatH * .67, [8 * unit, 8 * unit, 2 * unit, 2 * unit]); ctx.fill();
+    ctx.strokeStyle = dark ? 'rgba(194,231,250,.24)' : 'rgba(239,250,255,.34)'; ctx.lineWidth = Math.max(1, unit * 1.5);
+    for (let row = 1; row <= 2; row++) { ctx.beginPath(); ctx.moveTo(x + seatW * .18, y + seatH * (.20 + row * .17)); ctx.lineTo(x + seatW * .82, y + seatH * (.20 + row * .17)); ctx.stroke(); }
+  });
+
+  // A close vertical pole on each edge parallax-locks the near seats to the vehicle, not the characters.
+  [-1, 1].forEach((side) => {
+    const px = side < 0 ? w * .055 : w * .945;
+    const sway = Math.sin(time * 1.85 + side) * w * .002;
+    ctx.strokeStyle = '#72550d'; ctx.lineWidth = Math.max(7, unit * 9);
+    ctx.beginPath(); ctx.moveTo(px + sway, h * .11); ctx.lineTo(px + sway, h); ctx.stroke();
+    ctx.strokeStyle = '#e6b92c'; ctx.lineWidth = Math.max(3.5, unit * 5.3);
+    ctx.beginPath(); ctx.moveTo(px + sway, h * .11); ctx.lineTo(px + sway, h); ctx.stroke();
+  });
+
+  // During the ring chapter, a low cable between validators is visible in the front plane; it frames feet without crossing the action.
+  if (['mma08-ring', 'mma09-bójka', 'mma10-kasowniki', 'mma14-tryb-przetrwania', 'mma15-lewy-prawy', 'mma16-nokaut', 'mma17-bilet-po-kontroli'].includes(scene.id)) {
+    const cableY = h * (isVert ? .777 : .798);
+    ctx.strokeStyle = 'rgba(232,185,33,.70)'; ctx.lineWidth = Math.max(1.4, unit * 2.1);
+    ctx.beginPath(); ctx.moveTo(w * .17, cableY); ctx.quadraticCurveTo(w*.5, cableY + h*.012, w*.83, cableY); ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawMmaScenicBackdrop(ctx: CanvasRenderingContext2D, scene: Scene, w: number, h: number, time: number) {
   const plan = getMmaShotPlan(scene.id);
   const variant = plan?.set ?? 'flat-hook';
@@ -6209,7 +6312,10 @@ export function renderSceneFrame(
     (scene.background === 'room-sushi-street' ||
       scene.background === 'room-street' ||
       scene.background === 'room-night');
-  const activeProp = scene.prop && scene.prop.id !== 'none' ? scene.prop : null;
+  // These MMA props belong to story characters or the floor rather than to narrator ODLOTek's generic prop lane.
+  // They are rendered below via exact cast/floor anchors, preserving the creator's original scene record untouched.
+  const hasDirectedMmaProp = ['mma06-zegarek', 'mma17-bilet-po-kontroli', 'mma22-rollo', 'mma23-szacunek'].includes(scene.id);
+  const activeProp = scene.prop && scene.prop.id !== 'none' && !hasDirectedMmaProp ? scene.prop : null;
   const propAnchor: PropAnchor = activeProp?.anchor ?? 'free';
   const hasCenterFloatingProp =
     aspect === '16:9' &&
@@ -6233,6 +6339,7 @@ export function renderSceneFrame(
     let x = tr.x;
     let y = tr.y;
     let scale = tr.scale;
+    let rotation = 0;
     const isVert = aspect === '9:16';
     // Give breathing room around centered props so they never overlap faces/arms!
     if (hasCenterFloatingProp) {
@@ -6291,24 +6398,77 @@ export function renderSceneFrame(
       else if (slot === 'peek-right') x = w * (isVert ? 0.85 : 0.87);
       scale *= isVert ? 0.86 : 0.91;
     }
-    // MMA action blocking: changes the actual spatial relationship of the fighters rather than relying only on an overlay.
+    // MMA action blocking: named fighters now own distinct positions and body states, rather than merely occupying generic slots.
+    // This is visual-only direction keyed to immutable scene IDs; creator dialogue and cloud scene data stay untouched.
     if (scene.id === 'mma04-impreza' && charId === 'mma-ziomek') {
       x += Math.sin(sceneTime * 2.25) * w * 0.018;
       y += Math.abs(Math.sin(sceneTime * 2.25)) * h * 0.010;
     }
-    if (['mma09-bójka', 'mma14-tryb-przetrwania', 'mma15-lewy-prawy', 'mma16-nokaut'].includes(scene.id)) {
-      const beat = Math.sin(sceneTime * (scene.id === 'mma15-lewy-prawy' ? 8.5 : 5.2));
-      if (charId === 'mma-ziomek') {
-        x -= w * 0.026 + Math.max(0, beat) * w * 0.012;
-        y += Math.max(0, -beat) * h * 0.008;
+    if (scene.id === 'mma08-ring') {
+      if (charId === 'mma-menel-1') { x = w * 0.47; y -= h * 0.012; scale *= 0.98; }
+      if (charId === 'mma-kierowca') { x = w * 0.63; y += h * 0.004; scale *= 0.93; }
+    }
+    if (scene.id === 'mma09-bójka') {
+      const exchange = Math.sin(sceneTime * 4.6);
+      if (charId === 'mma-menel-1') {
+        x = w * (0.465 + Math.max(0, exchange) * 0.043);
+        y += Math.max(0, -exchange) * h * 0.010;
+        rotation = exchange * 0.035;
       }
-      if (charId === 'mma-kierowca' || charId === 'mma-menel-1') {
-        x += w * 0.018 - Math.max(0, beat) * w * 0.014;
-        y += Math.max(0, beat) * h * 0.007;
+      if (charId === 'mma-kierowca') {
+        x = w * (0.635 - Math.max(0, -exchange) * 0.048);
+        y += Math.max(0, exchange) * h * 0.010;
+        rotation = -exchange * 0.035;
       }
     }
-    if (scene.id === 'mma12-do-pętli' && charId === 'mma-ziomek') {
-      x -= w * (0.020 + 0.011 * Math.sin(sceneTime * 7));
+    if (scene.id === 'mma10-kasowniki') {
+      if (charId === 'mma-menel-1') { x = w * 0.46; scale *= 0.98; }
+      if (charId === 'mma-kierowca') { x = w * 0.62; scale *= 0.94; }
+    }
+    if (scene.id === 'mma11-namierzony') {
+      if (charId === 'mma-ziomek') x = w * 0.49;
+      if (charId === 'mma-menel-1') { x = w * 0.70; y -= h * 0.012; }
+    }
+    if (scene.id === 'mma12-do-pętli') {
+      const pull = Math.max(0, Math.min(1, sceneTime / 0.9));
+      if (charId === 'mma-ziomek') {
+        x = w * (0.69 - pull * 0.19);
+        y += Math.sin(pull * Math.PI) * h * 0.020;
+        rotation = -0.08 * Math.sin(pull * Math.PI);
+      }
+      if (charId === 'mma-kierowca') x = w * 0.68;
+    }
+    if (scene.id === 'mma13-brak-odwrotu') {
+      if (charId === 'mma-ziomek') { x = w * 0.43; scale *= 0.98; }
+      if (charId === 'mma-kierowca') { x = w * 0.64; scale *= 0.95; }
+    }
+    if (scene.id === 'mma14-tryb-przetrwania') {
+      const settle = 0.5 + 0.5 * Math.sin(sceneTime * 2.2);
+      if (charId === 'mma-ziomek') { x = w * (0.445 - settle * 0.010); y += (1 - settle) * h * 0.010; rotation = -0.035; }
+      if (charId === 'mma-kierowca') { x = w * (0.615 + settle * 0.014); rotation = 0.028; }
+    }
+    if (scene.id === 'mma15-lewy-prawy') {
+      const combo = Math.sin(sceneTime * 6.8);
+      if (charId === 'mma-ziomek') {
+        x = w * (0.445 + Math.max(0, combo) * 0.050);
+        y += Math.max(0, -combo) * h * 0.013;
+        rotation = combo * 0.060;
+      }
+      if (charId === 'mma-kierowca') {
+        x = w * (0.625 - Math.max(0, combo) * 0.055);
+        y += Math.max(0, combo) * h * 0.016;
+        rotation = -combo * 0.075;
+      }
+    }
+    if (scene.id === 'mma16-nokaut') {
+      const fall = Math.max(0, Math.min(1, (sceneTime - 0.12) / 0.52));
+      if (charId === 'mma-ziomek') { x = w * 0.445; y += Math.max(0, 1 - fall * 2) * h * 0.007; rotation = -0.045; }
+      if (charId === 'mma-kierowca') {
+        x = w * (0.62 + fall * 0.070);
+        y += fall * h * 0.020;
+        scale *= 1 - fall * 0.08;
+        rotation = -fall * 1.30;
+      }
     }
     // Macro close-up onto Żabka hot-dog rollers: tuck peeking viewer cleanly on far edge staring at the lone kabanos!
     if (isRollersInsert && slot === 'peek-left') {
@@ -6342,7 +6502,7 @@ export function renderSceneFrame(
         else if (slot === 'left') x = w * 0.365;
       }
     }
-    return { x, y, scale };
+    return { x, y, scale, rotation };
   };
 
   // Extra characters (listeners — draw peek-* behind left/right with subtle DOF blur & slight dim!)
@@ -6368,8 +6528,9 @@ export function renderSceneFrame(
       // A seated bus passenger lives low in the seat, not upright in the aisle.
       y: isBusSeat ? h * (h > w ? 0.745 : 0.748) : tr.y - (isPeek && !behindCounter ? h * 0.012 : 0),
       scale: tr.scale * ex.scale * (isPeek ? (behindCounter ? 0.98 : 0.94) : 1),
-      emotion: ex.emotion,
-      armPose: ex.armPose,
+      rotation: tr.rotation,
+      emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
+      armPose: getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose),
       mouthOpen: 0,
       blink: isBlinkingAt(sceneTime, idx + 2.1),
       eyesClosed: Boolean(ex.eyesClosed),
@@ -6378,7 +6539,7 @@ export function renderSceneFrame(
       time: sceneTime,
       boilEnabled,
       hideFeet: ex.slot.startsWith('closeup-') || isBusSeat,
-      hideShadow: hasFg || behindCounter,
+      hideShadow: hasFg || behindCounter || Math.abs(tr.rotation) > 0.15,
       phaseOffset: (idx + 1) * 1.45,
       entranceProgress: isPlaying ? Math.min(1, Math.max(0, (sceneTime - 0.03 * idx) / 0.22)) : 1,
       depthBlurPx: isPeek && !behindCounter && !fastMode && !skipCharBlur ? 1.45 * rs : 0,
@@ -6550,8 +6711,9 @@ export function renderSceneFrame(
       x: tr.x + actionShakeX * 0.35,
       y: tr.y + actionShakeY * 0.25,
       scale: spkScale,
-      emotion: scene.emotion,
-      armPose: scene.armPose,
+      emotion: getMmaActionEmotion(scene.id, speaker.id, sceneTime, scene.emotion),
+      armPose: getMmaActionPose(scene.id, speaker.id, sceneTime, scene.armPose),
+      rotation: tr.rotation,
       mouthOpen: actionMouthOverride,
       blink: isBlinkingAt(sceneTime, 0.4),
       flipX: scene.speakerFlipX,
@@ -6575,8 +6737,9 @@ export function renderSceneFrame(
       x: tr.x + actionShakeX * 0.35,
       y: tr.y + actionShakeY * 0.25,
       scale: spkScale,
-      emotion: scene.emotion,
-      armPose: scene.armPose,
+      emotion: getMmaActionEmotion(scene.id, speaker.id, sceneTime, scene.emotion),
+      armPose: getMmaActionPose(scene.id, speaker.id, sceneTime, scene.armPose),
+      rotation: tr.rotation,
       mouthOpen: actionMouthOverride,
       flipX: scene.speakerFlipX,
       isSpeaking: activeSpeaking,
@@ -6739,6 +6902,37 @@ export function renderSceneFrame(
     }
   };
 
+  /** Attach a visual-only MMA prop to an extra's rendered hand. This mirrors Sushi's hand-prop continuity without changing creator scene data. */
+  const drawMmaExtraHandProp = (holderId: string, prop: SceneProp, yNudge = 0) => {
+    const ex = scene.extras.find((item) => item.characterId === holderId);
+    const ch = characters.find((item) => item.id === holderId);
+    if (!ex || !ch) return;
+    const tr = adjustSlot(ex.slot, ch.id);
+    const isPeek = ex.slot.startsWith('peek-');
+    const holderScale = tr.scale * ex.scale * (isPeek ? 0.94 : 1);
+    const hand = getCharacterHandPosition(ch, {
+      x: tr.x,
+      y: tr.y - (isPeek ? h * 0.012 : 0),
+      scale: holderScale,
+      emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
+      armPose: getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose),
+      flipX: ex.flipX,
+      isSpeaking: false,
+      time: sceneTime,
+      phaseOffset: 1.45,
+      entranceProgress: isPlaying ? Math.min(1, Math.max(0, sceneTime / 0.22)) : 1,
+    });
+    drawProp(
+      ctx,
+      { ...prop, x: hand.x / w, y: hand.y / h + yNudge, stickerOutline: false, anchor: 'free' },
+      w,
+      h,
+      sceneTime,
+      fastMode,
+      { showFlightTrail: false }
+    );
+  };
+
   // Helper: render a prop grounded flush onto its physical resting surface (table, counter, desk, or floor) with flat contact shadow!
   const drawGroundedSurfaceProp = () => {
     if (!activeProp) return;
@@ -6858,6 +7052,20 @@ export function renderSceneFrame(
     orderedExtras.forEach((ex, idx) => drawOneExtra(ex, idx, false));
     if (speaker) {
       drawSpeakerBody(false);
+      // MMA uses the same precise physical-anchor principle as Sushi hand props, but keeps its creator scene data read-only.
+      if (scene.id === 'mma06-zegarek') {
+        drawMmaExtraHandProp('mma-ziomek', { id: 'zegarek', x: 0, y: 0, scale: 0.74, rotation: 0, stickerOutline: false, anchor: 'free' });
+      }
+      if (scene.id === 'mma22-rollo') {
+        drawMmaExtraHandProp('mma-ziomek-crowned', { id: 'kebab', x: 0, y: 0, scale: 0.82, rotation: 0, stickerOutline: false, anchor: 'free' }, -0.035);
+        drawMmaExtraHandProp('mma-menel-1', { id: 'kebab', x: 0, y: 0, scale: 0.60, rotation: 0, stickerOutline: false, anchor: 'free' }, -0.025);
+      }
+      if (scene.id === 'mma23-szacunek') {
+        drawMmaExtraHandProp('mma-ziomek-crowned', { id: 'kebab', x: 0, y: 0, scale: 0.78, rotation: 0, stickerOutline: false, anchor: 'free' }, -0.03);
+      }
+      if (scene.id === 'mma17-bilet-po-kontroli') {
+        drawProp(ctx, { id: 'bilet-ulgowy', x: h > w ? 0.49 : 0.515, y: h > w ? 0.79 : 0.80, scale: h > w ? 0.56 : 0.62, rotation: -6, stickerOutline: false, anchor: 'free' }, w, h, sceneTime, fastMode, { contactShadow: true, surfaceBottomPx: h * (h > w ? 0.805 : 0.816) });
+      }
       // During dip-and-eat, draw the dipping chopsticks OVER the grounded soy bowl inside step 3c!
       if (propAction !== 'dip-and-eat') {
         drawSpeakerHandProp();
@@ -6889,7 +7097,15 @@ export function renderSceneFrame(
   }
   ctx.restore();
 
-  // 3b. Foreground furniture layer (tables, Żabka checkout counter, studio desk — drawn OVER characters with slight 1.07x parallax!)
+  // 3b. Dedicated MMA transit foreground: near seats and poles create the same editable 2.5D depth grammar as Sushi's table.
+  if (scene.id.startsWith('mma') && (scene.background === 'room-bus-night' || scene.background === 'room-bus-morning')) {
+    ctx.save();
+    applyCamera(1.07);
+    drawMmaBusForeground(ctx, scene, w, h, sceneTime);
+    ctx.restore();
+  }
+
+  // 3c. Foreground furniture layer (tables, Żabka checkout counter, studio desk — drawn OVER characters with slight 1.07x parallax!)
   if (hasFg) {
     ctx.save();
     applyCamera(1.07);

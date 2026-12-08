@@ -22,6 +22,8 @@ export interface DrawCharacterOptions {
   entranceProgress?: number; // 0..1 snappy scene-cut pop-in (default 1 = settled)
   depthBlurPx?: number;      // optional subtle DOF blur for background extras
   dimAmount?: number;        // 0..0.35 subtle atmospheric separation for bg listeners
+  /** Additional world-space body rotation in radians; keeps action beats (for example a controlled knockout fall) physically staged. */
+  rotation?: number;
   /** Optional custom right-hand local target (in character local coords: origin at feet, top at -250*heightScale) for keyframed actions */
   handTargetOverride?: { lx: number; ly: number; bringFront?: boolean };
   /** 0..1 cute puffed cheeks for chewing / stuffing huge sushi! */
@@ -1809,10 +1811,42 @@ function drawArms(
     return;
   }
 
+  if (pose === 'guard') {
+    // Compact boxer stance: both fists stay high and close to the cheeks, leaving a clear silhouette at phone size.
+    const guardBob = Math.sin(time * (isSpeaking ? 8.5 : 4.2)) * 2.2;
+    const shoulderX = hw * (isJacked ? 0.74 : 0.80);
+    const fistX = hw * (isJacked ? 0.62 : 0.68);
+    const fistY = ay - (isJacked ? 58 : 52) + guardBob;
+    drawStub(-shoulderX, ay + 2, -fistX, fistY + 6, -hw * 1.02, ay - 24, isJacked ? 14 : 11);
+    drawStub(shoulderX, ay + 2, fistX, fistY, hw * 1.02, ay - 28, isJacked ? 14 : 11);
+    ctx.restore();
+    return;
+  }
+
+  if (pose === 'jab') {
+    // One clean, committed straight: rear hand stays in guard while the lead fist reaches into the opponent's space.
+    const punchPulse = 0.72 + Math.sin(time * (isSpeaking ? 11 : 7.2)) * 0.05;
+    const shoulderX = hw * (isJacked ? 0.76 : 0.82);
+    const guardX = hw * (isJacked ? 0.58 : 0.64);
+    const guardY = ay - (isJacked ? 53 : 48);
+    drawStub(-shoulderX, ay + 3, -guardX, guardY, -hw * 0.96, ay - 26, isJacked ? 14 : 11);
+    drawStub(
+      shoulderX,
+      ay - 2,
+      hw * (isJacked ? 1.92 : 1.82) * punchPulse,
+      ay - 18,
+      hw * 1.30,
+      ay - 31,
+      isJacked ? 14.5 : 11.5
+    );
+    ctx.restore();
+    return;
+  }
+
   if (pose === 'crossed') {
     // Compact, natural, unmistakable cartoon folded arms ("ręka na rękę"):
-    // Tight elbows hugging the ribs (NEVER long wide sticks poking past the torso!),
-    // clearly stacked upper/lower forearms with depth shading + elbow crease ticks + real curved fingers gripping the opposite upper arm!
+    // Tight elbows hug the ribs (never long wide sticks poking past the torso),
+    // with clearly stacked forearms, depth shading and curved fingers gripping the opposite upper arm.
     const cy = ay + 15;
 
     /** Draw a smooth plump closed-finger cartoon hand wrapping softly over the opposite bicep (no spiky claw notches!). */
@@ -2454,6 +2488,7 @@ export function drawCharacter(
     entranceProgress = 1,
     depthBlurPx = 0,
     dimAmount = 0,
+    rotation = 0,
     handTargetOverride,
     puffCheeks = 0,
   } = opts;
@@ -2552,12 +2587,12 @@ export function drawCharacter(
 
   ctx.translate(x + panicJitterX, y + talkBounceY * scale + shockHopY + enterDropY);
   ctx.scale((flipX ? -1 : 1) * scale * squashX, scale * stretchY);
-  if (bodyTilt) ctx.rotate(bodyTilt);
+  if (rotation || bodyTilt) ctx.rotate(rotation + bodyTilt);
 
   const hasFrontHandOverride = Boolean(handTargetOverride?.bringFront);
   const isFrontTorsoPose =
     !handTargetOverride &&
-    (armPose === 'crossed' || armPose === 'flex' || (renderChar.bodyShape === 'buff' && armPose === 'rest'));
+    (armPose === 'crossed' || armPose === 'flex' || armPose === 'jab' || armPose === 'guard' || (renderChar.bodyShape === 'buff' && armPose === 'rest'));
   const isFacepalmPose = !handTargetOverride && armPose === 'facepalm';
 
   // 0. Back/outward arms drawn behind body contour so shoulders join cleanly with zero black stub dots!
@@ -2666,6 +2701,7 @@ export function getCharacterHandPosition(
     | 'overrideStrokeColor'
     | 'phaseOffset'
     | 'entranceProgress'
+    | 'rotation'
     | 'handTargetOverride'
   >
 ): {
@@ -2691,6 +2727,7 @@ export function getCharacterHandPosition(
     overrideStrokeColor,
     phaseOffset = 0,
     entranceProgress = 1,
+    rotation = 0,
   } = opts;
 
   const baseW = 196 * char.widthScale;
@@ -2775,6 +2812,12 @@ export function getCharacterHandPosition(
     const pump = Math.sin(tPh * (isSpeaking ? 10.5 : 5.5)) * (isSpeaking ? 5 : 2.5);
     lx = hw * 1.24 + pump * 0.2;
     ly = ay - 64 - pump;
+  } else if (armPose === 'guard') {
+    lx = hw * (char.bodyShape === 'buff' || char.bodyShape === 'athletic' ? 0.62 : 0.68);
+    ly = ay - (char.bodyShape === 'buff' || char.bodyShape === 'athletic' ? 58 : 52);
+  } else if (armPose === 'jab') {
+    lx = hw * (char.bodyShape === 'buff' || char.bodyShape === 'athletic' ? 1.92 : 1.82);
+    ly = ay - 18;
   } else if (armPose === 'flex' || (char.bodyShape === 'buff' && armPose === 'rest')) {
     lx = hw * 0.66;
     ly = ay + 6;
@@ -2788,9 +2831,10 @@ export function getCharacterHandPosition(
     ly = ay + (isAth ? 46 : 36) + speakLiftR;
   }
 
-  // Apply exact transform stack of drawCharacter: translate -> scale(flipX*scale*squashX, scale*stretchY) -> rotate(bodyTilt)
-  const cos = Math.cos(bodyTilt);
-  const sin = Math.sin(bodyTilt);
+  // Apply exact transform stack of drawCharacter: translate -> scale(flipX*scale*squashX, scale*stretchY) -> rotate(rotation + bodyTilt)
+  const totalTilt = rotation + bodyTilt;
+  const cos = Math.cos(totalTilt);
+  const sin = Math.sin(totalTilt);
   const rx = lx * cos - ly * sin;
   const ry = lx * sin + ly * cos;
   const sx = (flipX ? -1 : 1) * scale * squashX;
@@ -2806,7 +2850,7 @@ export function getCharacterHandPosition(
     bodyColor: emotion === 'sick' ? '#95e066' : char.bodyColor,
     strokeColor: overrideStrokeColor ?? char.strokeColor,
     strokeW: char.strokeWidth * 0.85 * scale,
-    tilt: (flipX ? -1 : 1) * bodyTilt,
+    tilt: (flipX ? -1 : 1) * totalTilt,
   };
 }
 
