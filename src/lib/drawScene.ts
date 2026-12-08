@@ -18,12 +18,24 @@ import { drawCharacter, getCharacterHandPosition, getCharacterMouthLocal } from 
 export const INTRO_DURATION_SEC = 1.65;
 export const OUTRO_DURATION_SEC = 1.9;
 export const CLIFFHANGER_DURATION_SEC = 1.65;
+export const REWIND_CARD_DURATION_SEC = 1.05;
+export const YT_PROMO_OUTRO_DURATION_SEC = 2.6;
 
 export interface CliffhangerCardOptions {
   headline?: string;
   ctaText?: string;
   subText?: string;
   handle?: string;
+}
+
+export interface YouTubePromoOutroOptions {
+  headline?: string;        // e.g. "CAŁOŚĆ NA YOUTUBE!"
+  episodeTitle: string;     // e.g. "Śliskie wyjście na sushi"
+  fullDurationLabel?: string; // e.g. "3:20"
+  youtubeHandle: string;    // e.g. "@ODLOTek-yt"
+  searchQuery?: string;     // e.g. "ODLOTek sushi" (huge for <1000 TT followers without bio link!)
+  subText?: string;         // e.g. "Sprawdź co było dalej — bez cięć!"
+  thumbCanvas?: HTMLCanvasElement | null;
 }
 
 export type CanvasResolutionPreset = '360p' | '480p' | '540p' | '720p' | '1080p';
@@ -6625,6 +6637,323 @@ export function renderCliffhangerCard(
     ctx.stroke();
     ctx.fillStyle = '#7cecff';
     ctx.fillText(handle, centerX, hpy + 1 * rs, hpw - 24 * rs);
+  }
+  ctx.restore();
+
+  ctx.restore();
+}
+
+/** Punchy comic rewind/flashback intertitle used between the flash-forward hook and scene 1! */
+export function renderRewindIntertitle(
+  ctx: CanvasRenderingContext2D,
+  aspectRatio: AspectRatio,
+  text: string,
+  t: number
+) {
+  const w = ctx.canvas.width;
+  const h = ctx.canvas.height;
+  const isVert = aspectRatio === '9:16' || h > w;
+  const rs = Math.min(w, h) / 720;
+
+  ctx.save();
+  // Dark retro VHS/comic backdrop (zero blinding white!)
+  const bg = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.05, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+  bg.addColorStop(0, '#1e2436');
+  bg.addColorStop(0.6, '#10131c');
+  bg.addColorStop(1, '#08090e');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle horizontal VHS scanlines shifting upward
+  const shift = (t * 280 * rs) % (18 * rs);
+  ctx.fillStyle = 'rgba(0, 216, 255, 0.06)';
+  for (let y = -18 * rs + shift; y < h; y += 18 * rs) {
+    ctx.fillRect(0, y, w, 4 * rs);
+  }
+
+  // Animated chromatic glitch bar
+  const glitchY = ((t * 920) % Math.max(1, h));
+  ctx.fillStyle = 'rgba(255, 230, 0, 0.14)';
+  ctx.fillRect(0, glitchY, w, 10 * rs);
+
+  // Double rewind triangles ««
+  const pulse = 1 + Math.sin(t * 22) * 0.07;
+  ctx.save();
+  ctx.translate(w * 0.5, h * (isVert ? 0.40 : 0.37));
+  ctx.scale(pulse, pulse);
+  const triS = (isVert ? 48 : 42) * rs;
+  ctx.fillStyle = '#00d8ff';
+  ctx.strokeStyle = '#0e1014';
+  ctx.lineWidth = 5 * rs;
+  for (const dx of [-triS * 0.62, triS * 0.42]) {
+    ctx.beginPath();
+    ctx.moveTo(dx - triS * 0.55, 0);
+    ctx.lineTo(dx + triS * 0.45, -triS * 0.55);
+    ctx.lineTo(dx + triS * 0.45, triS * 0.55);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Slanted yellow comic text ("ALE OD POCZĄTKU...")
+  const label = (text || 'ALE OD POCZĄTKU...').trim().toUpperCase();
+  const slam = Math.min(1, t / 0.16);
+  const sc = 1.28 - 0.28 * (1 - Math.pow(1 - slam, 3));
+  ctx.save();
+  ctx.translate(w * 0.5, h * (isVert ? 0.525 : 0.56));
+  ctx.rotate(-0.035);
+  ctx.scale(sc, sc);
+  const fs = Math.round((isVert ? 66 : 64) * rs);
+  ctx.font = `900 ${fs}px "Shantell Sans", "Fredoka", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#0e1014';
+  ctx.lineWidth = Math.round(18 * rs);
+  ctx.strokeText(label, 5 * rs, 6 * rs, w * 0.86);
+  ctx.strokeText(label, 0, 0, w * 0.86);
+  ctx.fillStyle = '#ffe600';
+  ctx.fillText(label, 0, 0, w * 0.86);
+  ctx.restore();
+
+  // Small REW counter tag
+  ctx.font = `800 ${Math.round(24 * rs)}px "JetBrains Mono", monospace`;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+  ctx.textAlign = 'center';
+  const fakeMin = Math.max(0, Math.round((1 - Math.min(1, t / REWIND_CARD_DURATION_SEC)) * 20));
+  ctx.fillText(`◀◀ REW  -${String(fakeMin).padStart(2, '0')}:00`, w * 0.5, h * (isVert ? 0.61 : 0.71));
+
+  // Accent bars
+  ctx.fillStyle = '#00d8ff';
+  ctx.fillRect(0, 0, w, Math.round(12 * rs));
+  ctx.fillStyle = '#ffe600';
+  ctx.fillRect(0, h - Math.round(12 * rs), w, Math.round(12 * rs));
+  ctx.restore();
+}
+
+/**
+ * High-converting TikTok / IG Reels end card that pulls viewers straight to the full YouTube episode!
+ * Shows the ACTUAL 16:9 YouTube thumbnail (so viewers recognize it instantly in YT search),
+ * full duration chip, YouTube handle pill, and a crisp "🔍 ODLOTek <keyword>" search bar!
+ */
+export function renderYouTubeTrailerOutro(
+  ctx: CanvasRenderingContext2D,
+  aspectRatio: AspectRatio,
+  opts: YouTubePromoOutroOptions,
+  t: number
+) {
+  const w = ctx.canvas.width;
+  const h = ctx.canvas.height;
+  const isVert = aspectRatio === '9:16' || h > w;
+  const rs = Math.min(w, h) / 720;
+
+  ctx.save();
+  // Darkened dramatic vignette over the frozen cliffhanger frame
+  const bg = ctx.createRadialGradient(w * 0.5, h * 0.44, Math.min(w, h) * 0.1, w * 0.5, h * 0.5, Math.max(w, h) * 0.74);
+  bg.addColorStop(0, 'rgba(22, 26, 38, 0.86)');
+  bg.addColorStop(0.6, 'rgba(13, 15, 22, 0.93)');
+  bg.addColorStop(1, 'rgba(7, 8, 13, 0.98)');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Brief soft amber hit flash
+  if (t < 0.12) {
+    ctx.fillStyle = `rgba(255, 214, 70, ${((1 - t / 0.12) * 0.22).toFixed(3)})`;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  // Subtle sunburst beams behind the thumbnail card
+  ctx.save();
+  ctx.translate(w * 0.5, h * (isVert ? 0.47 : 0.46));
+  const outerR = Math.hypot(w, h) * 0.65;
+  ctx.fillStyle = 'rgba(255, 61, 31, 0.09)';
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2 + t * 0.18;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, outerR, a, a + 0.14);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Top & bottom brand bars
+  const barH = Math.round(14 * rs);
+  ctx.fillStyle = '#ff2e1f';
+  ctx.fillRect(0, 0, w, barH);
+  ctx.fillStyle = '#ffe600';
+  ctx.fillRect(0, h - barH, w, barH);
+
+  // Small logo watermark at top
+  const logo = getCachedImage('logo');
+  if (logo && logo.width > 0 && logo.height > 0) {
+    const lw = (isVert ? 210 : 190) * rs;
+    const lh = (logo.height / logo.width) * lw;
+    ctx.drawImage(logo, w * 0.5 - lw / 2, h * (isVert ? 0.06 : 0.045), lw, lh);
+  }
+
+  // Punchy slanted headline: "CAŁOŚĆ NA YOUTUBE!"
+  const slam = Math.min(1, t / 0.18);
+  const hScale = 1.32 - 0.32 * (1 - Math.pow(1 - slam, 3));
+  const headline = (opts.headline || 'CAŁOŚĆ NA YOUTUBE!').trim().toUpperCase();
+  ctx.save();
+  ctx.translate(w * 0.5, h * (isVert ? 0.215 : 0.21));
+  ctx.rotate(-0.03);
+  ctx.scale(hScale, hScale);
+  const hFs = Math.round((isVert ? 66 : 56) * rs);
+  ctx.font = `900 ${hFs}px "Shantell Sans", "Fredoka", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#0e1014';
+  ctx.lineWidth = Math.round(18 * rs);
+  ctx.strokeText(headline, 4 * rs, 5 * rs, w * 0.88);
+  ctx.strokeText(headline, 0, 0, w * 0.88);
+  const hg = ctx.createLinearGradient(0, -hFs * 0.5, 0, hFs * 0.5);
+  hg.addColorStop(0, '#fff37a');
+  hg.addColorStop(1, '#ffc400');
+  ctx.fillStyle = hg;
+  ctx.fillText(headline, 0, 0, w * 0.88);
+  ctx.restore();
+
+  // Sub-line hook
+  const sub = (opts.subText || 'Zobacz co było dalej — bez cięć!').trim();
+  ctx.font = `700 ${Math.round((isVert ? 27 : 22) * rs)}px "Space Grotesk", sans-serif`;
+  ctx.fillStyle = '#e2e8f0';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(sub, w * 0.5, h * (isVert ? 0.28 : 0.295), w * 0.86);
+
+  // Real 16:9 YouTube video card mockup!
+  const cardAppear = Math.max(0, Math.min(1, (t - 0.1) / 0.2));
+  const cardPulse = 1 + Math.sin(t * 5.5) * 0.014;
+  const cardW = isVert ? w * 0.84 : w * 0.52;
+  const thumbH = cardW * (9 / 16);
+  const metaH = Math.round((isVert ? 92 : 70) * rs);
+  const cardH = thumbH + metaH;
+  const cardCy = h * (isVert ? 0.495 : 0.55);
+
+  ctx.save();
+  ctx.globalAlpha = Math.max(0.15, cardAppear);
+  ctx.translate(w * 0.5, cardCy);
+  ctx.scale((0.84 + 0.16 * cardAppear) * cardPulse, (0.84 + 0.16 * cardAppear) * cardPulse);
+
+  // Comic drop shadow
+  ctx.fillStyle = '#05060a';
+  ctx.beginPath();
+  ctx.roundRect(-cardW / 2 + 10 * rs, -cardH / 2 + 12 * rs, cardW, cardH, 22 * rs);
+  ctx.fill();
+
+  // Card dark matte shell
+  ctx.fillStyle = '#181c26';
+  ctx.strokeStyle = '#ffe600';
+  ctx.lineWidth = Math.round(5 * rs);
+  ctx.beginPath();
+  ctx.roundRect(-cardW / 2, -cardH / 2, cardW, cardH, 22 * rs);
+  ctx.fill();
+  ctx.stroke();
+
+  // Clipped 16:9 thumbnail image
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(-cardW / 2 + 3 * rs, -cardH / 2 + 3 * rs, cardW - 6 * rs, thumbH - 3 * rs, [18 * rs, 18 * rs, 0, 0]);
+  ctx.clip();
+  if (opts.thumbCanvas && opts.thumbCanvas.width > 0) {
+    ctx.drawImage(opts.thumbCanvas, -cardW / 2, -cardH / 2, cardW, thumbH);
+  } else {
+    const fb = ctx.createLinearGradient(-cardW / 2, -cardH / 2, cardW / 2, -cardH / 2 + thumbH);
+    fb.addColorStop(0, '#6d28d9');
+    fb.addColorStop(1, '#ff3d1f');
+    ctx.fillStyle = fb;
+    ctx.fillRect(-cardW / 2, -cardH / 2, cardW, thumbH);
+  }
+  // Red YouTube play button badge centered on thumb
+  const pbW = Math.round(92 * rs);
+  const pbH = Math.round(64 * rs);
+  const pbY = -cardH / 2 + thumbH * 0.5;
+  ctx.fillStyle = 'rgba(255, 22, 22, 0.94)';
+  ctx.beginPath();
+  ctx.roundRect(-pbW / 2, pbY - pbH / 2, pbW, pbH, 16 * rs);
+  ctx.fill();
+  ctx.fillStyle = '#fff9eb';
+  ctx.beginPath();
+  ctx.moveTo(-12 * rs, pbY - 17 * rs);
+  ctx.lineTo(20 * rs, pbY);
+  ctx.lineTo(-12 * rs, pbY + 17 * rs);
+  ctx.closePath();
+  ctx.fill();
+
+  // Duration chip bottom-right
+  if (opts.fullDurationLabel) {
+    const durFs = Math.round(21 * rs);
+    ctx.font = `800 ${durFs}px "JetBrains Mono", monospace`;
+    const dw = ctx.measureText(opts.fullDurationLabel).width + 18 * rs;
+    const dh = durFs + 12 * rs;
+    ctx.fillStyle = 'rgba(8, 10, 14, 0.88)';
+    ctx.beginPath();
+    ctx.roundRect(cardW / 2 - dw - 14 * rs, -cardH / 2 + thumbH - dh - 12 * rs, dw, dh, 7 * rs);
+    ctx.fill();
+    ctx.fillStyle = '#ffe600';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(opts.fullDurationLabel, cardW / 2 - dw / 2 - 14 * rs, -cardH / 2 + thumbH - dh / 2 - 11 * rs);
+  }
+  ctx.restore();
+
+  // Video card title & channel row
+  const textX = -cardW / 2 + 22 * rs;
+  const metaTop = -cardH / 2 + thumbH;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = `800 ${Math.round((isVert ? 27 : 22) * rs)}px "Space Grotesk", sans-serif`;
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillText(`${opts.episodeTitle} | ODLOTek`, textX, metaTop + metaH * 0.36, cardW - 44 * rs);
+  ctx.font = `700 ${Math.round((isVert ? 22 : 18) * rs)}px "JetBrains Mono", monospace`;
+  ctx.fillStyle = '#ff6b52';
+  ctx.fillText(`▶ YouTube  ${opts.youtubeHandle}`, textX, metaTop + metaH * 0.72, cardW - 44 * rs);
+  ctx.restore();
+
+  // Search bar prompt ("🔍 Wpisz na YT: ODLOTek sushi") — works even with <1000 TikTok followers!
+  const query = (opts.searchQuery || `ODLOTek ${opts.episodeTitle.split(' ')[0] || ''}`).trim();
+  const sAppear = Math.max(0, Math.min(1, (t - 0.25) / 0.2));
+  ctx.save();
+  ctx.globalAlpha = Math.max(0.1, sAppear);
+  const sw = isVert ? w * 0.84 : w * 0.52;
+  const sh = Math.round((isVert ? 68 : 54) * rs);
+  const sy = h * (isVert ? 0.725 : 0.845);
+
+  ctx.fillStyle = '#121622';
+  ctx.strokeStyle = '#00d8ff';
+  ctx.lineWidth = Math.round(3.5 * rs);
+  ctx.beginPath();
+  ctx.roundRect(w * 0.5 - sw / 2, sy - sh / 2, sw, sh, sh / 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Drawn crisp magnifying glass icon
+  const mx = w * 0.5 - sw / 2 + 34 * rs;
+  const mr = 11 * rs;
+  ctx.strokeStyle = '#00d8ff';
+  ctx.lineWidth = Math.round(3.5 * rs);
+  ctx.beginPath();
+  ctx.arc(mx, sy - 2 * rs, mr, 0, Math.PI * 2);
+  ctx.moveTo(mx + mr * 0.72, sy + mr * 0.72 - 2 * rs);
+  ctx.lineTo(mx + mr * 1.45, sy + mr * 1.45 - 2 * rs);
+  ctx.stroke();
+
+  ctx.font = `800 ${Math.round((isVert ? 27 : 22) * rs)}px "Space Grotesk", sans-serif`;
+  ctx.fillStyle = '#ffe600';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`Wpisz na YT:  ${query}`, mx + 26 * rs, sy + 1 * rs, sw - 82 * rs);
+
+  // Subtle website line
+  if (isVert) {
+    ctx.font = `700 ${Math.round(22 * rs)}px "JetBrains Mono", monospace`;
+    ctx.fillStyle = '#94a3b8';
+    ctx.textAlign = 'center';
+    ctx.fillText('Twoja historia: odlotek.vercel.app', w * 0.5, sy + sh * 0.95);
   }
   ctx.restore();
 

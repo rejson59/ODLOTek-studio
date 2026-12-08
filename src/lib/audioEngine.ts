@@ -1626,10 +1626,19 @@ export async function mixFullEpisodeAudio(
   outroDur: number,
   sampleRate = 48000,
   channels: 1 | 2 = 2,
-  mixOpts?: { cliffhangerOutro?: boolean }
+  mixOpts?: {
+    cliffhangerOutro?: boolean;
+    rewindInsert?: { afterIndex: number; durationSec: number };
+  }
 ): Promise<AudioBuffer> {
   const scenesDur = resolvedScenes.reduce((acc, s) => acc + s.totalDurationSec, 0);
-  const totalDur = Math.max(0.5, introDur + scenesDur + outroDur);
+  const rewindDur =
+    mixOpts?.rewindInsert &&
+    mixOpts.rewindInsert.afterIndex >= 0 &&
+    mixOpts.rewindInsert.afterIndex < episode.scenes.length - 1
+      ? Math.max(0, mixOpts.rewindInsert.durationSec)
+      : 0;
+  const totalDur = Math.max(0.5, introDur + scenesDur + rewindDur + outroDur);
   const totalSamples = Math.max(1, Math.ceil(totalDur * sampleRate));
 
   // Pre-render ONLY the unique SFX & optional BGM loop in parallel (cached across plays!)
@@ -1637,6 +1646,10 @@ export async function mixFullEpisodeAudio(
   if (introDur > 0) {
     uniqueSfx.add('whoosh');
     uniqueSfx.add('pop');
+  }
+  if (rewindDur > 0) {
+    uniqueSfx.add('scratch');
+    uniqueSfx.add('whoosh');
   }
   if (outroDur > 0) {
     if (mixOpts?.cliffhangerOutro) {
@@ -1702,11 +1715,20 @@ export async function mixFullEpisodeAudio(
       mixIntoChannels(dstChannels, sampleRate, sfxBuf, cursor + offset, Math.max(0.05, Math.min(1.2, cue.volume)));
     }
     cursor += res.totalDurationSec;
+    // Optional flash-forward rewind intertitle gap + crisp scratch/whoosh hit!
+    if (rewindDur > 0 && mixOpts?.rewindInsert?.afterIndex === i) {
+      muteWindows.push({ start: cursor, end: cursor + rewindDur });
+      const scratch = sfxMap.get('scratch');
+      const whoosh = sfxMap.get('whoosh');
+      if (scratch) mixIntoChannels(dstChannels, sampleRate, scratch, cursor + 0.02, 0.44);
+      if (whoosh) mixIntoChannels(dstChannels, sampleRate, whoosh, cursor + Math.max(0.12, rewindDur - 0.35), 0.36);
+      cursor += rewindDur;
+    }
   }
 
   // Outro warm chime OR sharp viral TikTok cliffhanger freeze drop (BGM cuts dead!)
   if (outroDur > 0) {
-    const outroStart = Math.max(0, introDur + scenesDur);
+    const outroStart = Math.max(0, introDur + scenesDur + rewindDur);
     if (mixOpts?.cliffhangerOutro) {
       muteWindows.push({ start: outroStart, end: totalDur });
       const scratch = sfxMap.get('scratch');

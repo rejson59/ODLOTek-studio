@@ -1,5 +1,5 @@
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
-import type { AspectRatio, CharacterConfig, Episode, SubtitleStyle } from '../types/studio';
+import type { AspectRatio, CharacterConfig, Episode, SubtitleStyle, ThumbnailConfig } from '../types/studio';
 import {
   computeTextLipSync,
   getAudioContext,
@@ -18,8 +18,14 @@ import {
   renderCliffhangerCard,
   renderIntroCard,
   renderOutroCard,
+  renderRewindIntertitle,
   renderSceneFrame,
+  renderThumbnail,
+  renderYouTubeTrailerOutro,
+  REWIND_CARD_DURATION_SEC,
+  YT_PROMO_OUTRO_DURATION_SEC,
   type CliffhangerCardOptions,
+  type YouTubePromoOutroOptions,
 } from './drawScene';
 
 export interface ExportPartOverlay {
@@ -30,6 +36,15 @@ export interface ExportPartOverlay {
   badgeText?: string;
   /** Replaces normal outro with a dramatic freeze-frame "CDN... PART X+1" cliffhanger card + record-scratch/boom audio cut! */
   cliffhangerCard?: CliffhangerCardOptions;
+  /** Replaces normal outro with a high-converting YouTube teaser card featuring the REAL 16:9 thumbnail! */
+  ytPromoOutro?: Omit<YouTubePromoOutroOptions, 'thumbCanvas'> & {
+    thumbnailConfig?: ThumbnailConfig;
+  };
+}
+
+interface InternalTimelineExtras {
+  rewindWindow?: { startSec: number; endSec: number; text: string };
+  thumbCanvas?: HTMLCanvasElement | null;
 }
 
 export type ExportThermalMode = 'quiet' | 'balanced' | 'turbo';
@@ -56,6 +71,12 @@ export interface ExportOptions {
   includeDemoAudio: boolean;
   /** Optional 0-based inclusive scene slice (for quick 3-second test renders or exporting a clip!) */
   sceneRange?: ExportSceneRange;
+  /** Optional arbitrary non-contiguous 0-based scene indices in playback order (for Flash-Forward YT trailers!) */
+  sceneIndices?: number[];
+  /** Optional cap on pauseAfterSec per scene for brisk TikTok/Reels teaser pacing */
+  tightenPausesSec?: number;
+  /** Optional rewind flashback card inserted right after the given 0-based position in the exported scene list */
+  rewindInsert?: { afterIndex: number; text: string };
   /** Optional non-destructive aspect-ratio override (e.g. export a 16:9 episode directly as 9:16 TikTok parts!) */
   aspectRatioOverride?: AspectRatio;
   /** Optional subtitle style override (e.g. punchy 'shorts-pop' on 9:16 TikTok parts) */
@@ -279,20 +300,45 @@ interface TimelineSpan {
   endSec: number;
 }
 
-function buildTimelineSpans(resolved: ResolvedSceneAudio[], introDur: number): TimelineSpan[] {
+function buildTimelineSpans(
+  resolved: ResolvedSceneAudio[],
+  introDur: number,
+  rewindInsert?: { afterIndex: number; text: string }
+): { spans: TimelineSpan[]; rewindWindow?: { startSec: number; endSec: number; text: string } } {
   const spans = new Array<TimelineSpan>(resolved.length);
   let cursor = introDur;
+  let rewindWindow: { startSec: number; endSec: number; text: string } | undefined;
   for (let i = 0; i < resolved.length; i++) {
     const end = cursor + resolved[i].totalDurationSec;
     spans[i] = { index: i, startSec: cursor, endSec: end };
     cursor = end;
+    if (
+      rewindInsert &&
+      rewindInsert.afterIndex === i &&
+      i < resolved.length - 1
+    ) {
+      rewindWindow = {
+        startSec: cursor,
+        endSec: cursor + REWIND_CARD_DURATION_SEC,
+        text: rewindInsert.text || 'ALE OD POCZĄTKU...',
+      };
+      cursor = rewindWindow.endSec;
+    }
   }
-  return spans;
+  return { spans, rewindWindow };
 }
 
-/** Returns a segment ID (-1 = intro, 0..N-1 = scene index, N = outro) so scene cuts are never skipped in onTwos mode */
-function getSegmentAtTime(spans: TimelineSpan[], introDur: number, outroDur: number, t: number, hintIdx: number): number {
+/** Returns a segment ID (-1 = intro, -2 = rewind intertitle, 0..N-1 = scene index, N = outro) so scene cuts are never skipped in onTwos mode */
+function getSegmentAtTime(
+  spans: TimelineSpan[],
+  introDur: number,
+  outroDur: number,
+  t: number,
+  hintIdx: number,
+  rewindWindow?: { startSec: number; endSec: number; text: string }
+): number {
   if (introDur > 0 && t < introDur) return -1;
+  if (rewindWindow && t >= rewindWindow.startSec && t < rewindWindow.endSec) return -2;
   const n = spans.length;
   if (n === 0) return 0;
   let i = Math.max(0, Math.min(n - 1, hintIdx));
@@ -310,10 +356,20 @@ function drawAtSegment(
   spans: TimelineSpan[],
   segId: number,
   t: number,
-  partOverlay?: ExportPartOverlay
+  partOverlay?: ExportPartOverlay,
+  extras?: InternalTimelineExtras
 ) {
   if (segId === -1) {
     renderIntroCard(ctx, episode, t);
+    return;
+  }
+  if (segId === -2 && extras?.rewindWindow) {
+    renderRewindIntertitle(
+      ctx,
+      episode.aspectRatio,
+      extras.rewindWindow.text,
+      Math.max(0, t - extras.rewindWindow.startSec)
+    );
     return;
   }
   if (segId < episode.scenes.length) {
@@ -359,14 +415,15 @@ function drawAtSegment(
 
   const outroStart = spans.length > 0 ? spans[spans.length - 1].endSec : 0;
   const outroT = Math.max(0, t - outroStart);
-  if (partOverlay?.cliffhangerCard && episode.scenes.length > 0) {
+  if ((partOverlay?.ytPromoOutro || partOverlay?.cliffhangerCard) && episode.scenes.length > 0) {
     const lastIdx = episode.scenes.length - 1;
     const lastScene = episode.scenes[lastIdx];
     const lastRes = resolved[lastIdx];
     const frozenLocalT = Math.max(0, lastRes.speakDurationSec * 0.94);
     const w = ctx.canvas.width;
     const h = ctx.canvas.height;
-    const zoom = 1 + Math.min(0.08, (outroT / CLIFFHANGER_DURATION_SEC) * 0.08);
+    const cardTotalDur = partOverlay?.ytPromoOutro ? YT_PROMO_OUTRO_DURATION_SEC : CLIFFHANGER_DURATION_SEC;
+    const zoom = 1 + Math.min(0.08, (outroT / cardTotalDur) * 0.08);
     ctx.save();
     ctx.translate(w * 0.5, h * 0.5);
     ctx.scale(zoom, zoom);
@@ -389,7 +446,19 @@ function drawAtSegment(
       }
     );
     ctx.restore();
-    renderCliffhangerCard(ctx, episode.aspectRatio, partOverlay.cliffhangerCard, outroT);
+    if (partOverlay?.ytPromoOutro) {
+      renderYouTubeTrailerOutro(
+        ctx,
+        episode.aspectRatio,
+        {
+          ...partOverlay.ytPromoOutro,
+          thumbCanvas: extras?.thumbCanvas ?? null,
+        },
+        outroT
+      );
+    } else if (partOverlay?.cliffhangerCard) {
+      renderCliffhangerCard(ctx, episode.aspectRatio, partOverlay.cliffhangerCard, outroT);
+    }
     return;
   }
 
@@ -549,7 +618,8 @@ async function exportWithWebCodecsMp4(
   codecCfg: CodecCandidate,
   scheduler: Scheduler,
   exportStartMs: number,
-  opts: ExportOptions
+  opts: ExportOptions,
+  extras?: InternalTimelineExtras
 ): Promise<ExportResult> {
   const thermalMode: ExportThermalMode = opts.thermalMode ?? 'quiet';
   const onTwos = !!opts.onTwos;
@@ -667,7 +737,7 @@ async function exportWithWebCodecsMp4(
 
       const frameStart = performance.now();
       const t = f / fps;
-      const segId = getSegmentAtTime(spans, introDur, outroDur, t, sceneHint);
+      const segId = getSegmentAtTime(spans, introDur, outroDur, t, sceneHint, extras?.rewindWindow);
       if (segId >= 0 && segId < spans.length) sceneHint = segId;
 
       const isKey = f % keyFrameEvery === 0;
@@ -685,7 +755,7 @@ async function exportWithWebCodecsMp4(
           frameToEncode = new VideoFrame(canvas, { timestamp, duration: frameDurUs });
         }
       } else {
-        drawAtSegment(ctx, episode, characters, resolved, spans, segId, t, opts.partOverlay);
+        drawAtSegment(ctx, episode, characters, resolved, spans, segId, t, opts.partOverlay, extras);
         lastSegId = segId;
         frameToEncode = new VideoFrame(canvas, { timestamp, duration: frameDurUs });
         if (onTwos) {
@@ -818,7 +888,8 @@ async function exportWithMediaRecorder(
   h: number,
   fps: number,
   exportStartMs: number,
-  opts: ExportOptions
+  opts: ExportOptions,
+  extras?: InternalTimelineExtras
 ): Promise<ExportResult> {
   const totalDur = mixedAudio.duration;
   const drawFps = opts.onTwos ? Math.max(12, Math.round(fps / 2)) : fps;
@@ -860,8 +931,8 @@ async function exportWithMediaRecorder(
 
   try {
     let sceneHint = 0;
-    const initSeg = getSegmentAtTime(spans, introDur, outroDur, 0, 0);
-    drawAtSegment(ctx, episode, characters, resolved, spans, initSeg, 0, opts.partOverlay);
+    const initSeg = getSegmentAtTime(spans, introDur, outroDur, 0, 0, extras?.rewindWindow);
+    drawAtSegment(ctx, episode, characters, resolved, spans, initSeg, 0, opts.partOverlay, extras);
     recorder.start(250);
     src.start();
     const t0 = performance.now();
@@ -884,9 +955,9 @@ async function exportWithMediaRecorder(
         if (now - lastDrawAt >= minFrameGapMs - 2) {
           lastDrawAt = now;
           const clamped = Math.min(totalDur, elapsed);
-          const seg = getSegmentAtTime(spans, introDur, outroDur, clamped, sceneHint);
+          const seg = getSegmentAtTime(spans, introDur, outroDur, clamped, sceneHint, extras?.rewindWindow);
           if (seg >= 0 && seg < spans.length) sceneHint = seg;
-          drawAtSegment(ctx, episode, characters, resolved, spans, seg, clamped, opts.partOverlay);
+          drawAtSegment(ctx, episode, characters, resolved, spans, seg, clamped, opts.partOverlay, extras);
         }
         if (now - lastProgressAt >= 220) {
           lastProgressAt = now;
@@ -982,9 +1053,24 @@ export async function exportEpisodeVideo(
     throw new Error('Odcinek nie ma żadnych scen do wyeksportowania.');
   }
 
-  // Optional partial scene-range slice + non-destructive format overrides (does not mutate original episode!)
+  // Optional arbitrary scene sequence (flash-forward YT trailers) OR contiguous range slice
   let episode = rawEpisode;
-  if (opts.sceneRange) {
+  if (opts.sceneIndices && opts.sceneIndices.length > 0) {
+    const n = rawEpisode.scenes.length;
+    const picked = opts.sceneIndices
+      .map((i) => Math.round(i))
+      .filter((i) => i >= 0 && i < n)
+      .map((i) => rawEpisode.scenes[i]);
+    if (picked.length === 0) {
+      throw new Error('Brak poprawnych scen do wyrenderowania zwiastuna.');
+    }
+    episode = {
+      ...rawEpisode,
+      scenes: picked,
+      includeIntro: false,
+      includeOutro: false,
+    };
+  } else if (opts.sceneRange) {
     const n = rawEpisode.scenes.length;
     const s = Math.max(0, Math.min(n - 1, opts.sceneRange.startIdx));
     const e = Math.max(s, Math.min(n - 1, opts.sceneRange.endIdx));
@@ -993,6 +1079,16 @@ export async function exportEpisodeVideo(
       scenes: rawEpisode.scenes.slice(s, e + 1),
       includeIntro: opts.sceneRange.includeIntro ?? false,
       includeOutro: opts.sceneRange.includeOutro ?? false,
+    };
+  }
+  if (opts.tightenPausesSec !== undefined && opts.tightenPausesSec >= 0) {
+    const cap = opts.tightenPausesSec;
+    episode = {
+      ...episode,
+      scenes: episode.scenes.map((sc) => ({
+        ...sc,
+        pauseAfterSec: Math.min(cap, Math.max(0, sc.pauseAfterSec || 0)),
+      })),
     };
   }
   if (opts.aspectRatioOverride || opts.subtitleStyleOverride) {
@@ -1047,14 +1143,34 @@ export async function exportEpisodeVideo(
       else await scheduler.yieldNow();
     }
 
-    const hasCliffhangerOutro = Boolean(opts.partOverlay?.cliffhangerCard);
+    const hasYtPromoOutro = Boolean(opts.partOverlay?.ytPromoOutro);
+    const hasCliffhangerOutro = Boolean(opts.partOverlay?.cliffhangerCard) || hasYtPromoOutro;
     const introDur = episode.includeIntro ? INTRO_DURATION_SEC : 0;
-    const outroDur = hasCliffhangerOutro
+    const outroDur = hasYtPromoOutro
+      ? YT_PROMO_OUTRO_DURATION_SEC
+      : opts.partOverlay?.cliffhangerCard
       ? CLIFFHANGER_DURATION_SEC
       : episode.includeOutro
       ? OUTRO_DURATION_SEC
       : 0;
-    const spans = buildTimelineSpans(resolved, introDur);
+    const { spans, rewindWindow } = buildTimelineSpans(resolved, introDur, opts.rewindInsert);
+
+    // Pre-render the creator's REAL 16:9 YouTube thumbnail onto a compact offscreen canvas once!
+    let thumbCanvas: HTMLCanvasElement | null = null;
+    if (opts.partOverlay?.ytPromoOutro?.thumbnailConfig && typeof document !== 'undefined') {
+      const tc = opts.partOverlay.ytPromoOutro.thumbnailConfig;
+      if (tc.propId === 'custom' && tc.customPropImageId) {
+        await preloadCustomImage(tc.customPropImageId).catch(() => {});
+      }
+      thumbCanvas = document.createElement('canvas');
+      thumbCanvas.width = 960;
+      thumbCanvas.height = 540;
+      const tctx = thumbCanvas.getContext('2d');
+      if (tctx) {
+        renderThumbnail(tctx, { ...tc, aspectRatio: '16:9' }, characters, { showSafeZones: false });
+      }
+    }
+    const extras: InternalTimelineExtras = { rewindWindow, thumbCanvas };
 
     opts.onProgress?.(16, 'Miksowanie głosów, SFX i muzyki w tle...');
     const mixedAudio = await mixFullEpisodeAudio(
@@ -1064,7 +1180,12 @@ export async function exportEpisodeVideo(
       outroDur,
       48000,
       2,
-      { cliffhangerOutro: hasCliffhangerOutro }
+      {
+        cliffhangerOutro: hasCliffhangerOutro,
+        rewindInsert: rewindWindow && opts.rewindInsert
+          ? { afterIndex: opts.rewindInsert.afterIndex, durationSec: REWIND_CARD_DURATION_SEC }
+          : undefined,
+      }
     );
 
     const { w, h } = getCanvasSize(episode.aspectRatio, opts.resolution);
@@ -1087,7 +1208,8 @@ export async function exportEpisodeVideo(
               cfg,
               scheduler,
               exportStartMs,
-              opts
+              opts,
+              extras
             );
           } catch (err) {
             if (opts.signal?.aborted) throw err;
@@ -1109,7 +1231,8 @@ export async function exportEpisodeVideo(
       h,
       opts.fps,
       exportStartMs,
-      opts
+      opts,
+      extras
     );
   } finally {
     scheduler.dispose();

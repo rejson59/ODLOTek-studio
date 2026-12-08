@@ -38,6 +38,7 @@ import type { BrandingConfig } from '../types/studio';
 import { TikTokRenameReminder } from './TikTokRenameReminder';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import { TemplatesKit } from './TemplatesKit';
+import { PublishHubTab } from './PublishHubTab';
 
 type PlatformId = 'youtube' | 'tiktok' | 'instagram';
 
@@ -356,9 +357,12 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
   const [editingGoals, setEditingGoals] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [panelTab, setPanelTab] = useState<'stats' | 'templates'>(() =>
-    typeof window !== 'undefined' && window.location.hash === '#szablony' ? 'templates' : 'stats'
-  );
+  const [panelTab, setPanelTab] = useState<'stats' | 'queue' | 'templates'>(() => {
+    if (typeof window === 'undefined') return 'stats';
+    if (window.location.hash === '#kolejka') return 'queue';
+    if (window.location.hash === '#szablony') return 'templates';
+    return 'stats';
+  });
 
   useEffect(() => {
     document.title = 'ODLOTek — Panel analityczny';
@@ -926,24 +930,40 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
           </div>
         </div>
 
-        {/* Section switcher: Statystyki | Opisy i szablony */}
-        <div className="grid w-full grid-cols-2 sm:inline-flex sm:w-auto rounded-xl border border-[#2a3040] bg-[#14171e] p-1 gap-1">
+        {/* Section switcher: Statystyki | Kolejka i wrzutki | Opisy i szablony */}
+        <div className="grid w-full grid-cols-3 sm:inline-flex sm:w-auto rounded-xl border border-[#2a3040] bg-[#14171e] p-1 gap-1">
           <button
             type="button"
             onClick={() => {
               setPanelTab('stats');
-              if (window.location.hash === '#szablony') {
+              if (window.location.hash) {
                 window.history.replaceState(null, '', '/panel');
               }
             }}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 sm:px-3.5 py-2 text-xs font-black transition cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2 sm:px-3.5 py-2 text-[11px] sm:text-xs font-black transition cursor-pointer ${
               panelTab === 'stats'
                 ? 'bg-[#ffe600] text-[#0e1014]'
                 : 'text-slate-300 hover:bg-[#1e2330] hover:text-white'
             }`}
           >
-            <BarChart3 className="h-3.5 w-3.5" />
-            Statystyki
+            <BarChart3 className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Statystyki</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPanelTab('queue');
+              window.history.replaceState(null, '', '/panel#kolejka');
+            }}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2 sm:px-3.5 py-2 text-[11px] sm:text-xs font-black transition cursor-pointer ${
+              panelTab === 'queue'
+                ? 'bg-[#ff3d1f] text-white'
+                : 'text-slate-300 hover:bg-[#1e2330] hover:text-white'
+            }`}
+          >
+            <Inbox className="h-3.5 w-3.5 shrink-0" />
+            <span className="sm:hidden truncate">Kolejka</span>
+            <span className="hidden sm:inline">Kolejka i wrzutki</span>
           </button>
           <button
             type="button"
@@ -951,20 +971,25 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
               setPanelTab('templates');
               window.history.replaceState(null, '', '/panel#szablony');
             }}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 sm:px-3.5 py-2 text-xs font-black transition cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2 sm:px-3.5 py-2 text-[11px] sm:text-xs font-black transition cursor-pointer ${
               panelTab === 'templates'
                 ? 'bg-[#00d8ff] text-[#0e1014]'
                 : 'text-slate-300 hover:bg-[#1e2330] hover:text-white'
             }`}
           >
             <FileText className="h-3.5 w-3.5 shrink-0" />
-            <span className="sm:hidden">Opisy i linki</span>
-            <span className="hidden sm:inline">Opisy, linki i szablony</span>
+            <span className="sm:hidden truncate">Opisy</span>
+            <span className="hidden sm:inline">Opisy i szablony</span>
           </button>
         </div>
 
         {panelTab === 'templates' ? (
           <TemplatesKit branding={mergedBranding} />
+        ) : panelTab === 'queue' ? (
+          <PublishHubTab
+            localDev={localDev}
+            onOpenSetupGuide={(pf) => setSetupPlatform(pf)}
+          />
         ) : (
         <>
 

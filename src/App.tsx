@@ -1217,6 +1217,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
             episode={activeEpisode}
             characters={characters}
             branding={branding}
+            thumbnailConfig={thumbnail}
             onSelectEpisode={setActiveEpisodeId}
             onUpdateEpisode={handleUpdateEpisode}
             onCreateEpisode={(newEp) => {

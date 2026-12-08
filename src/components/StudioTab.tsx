@@ -106,6 +106,7 @@ import type {
   SfxId,
   StageSlot,
   SubtitleStyle,
+  ThumbnailConfig,
   VoiceEffectSettings,
   VoiceFilterMode,
   VoicePresetId,
@@ -120,6 +121,7 @@ interface StudioTabProps {
   episode: Episode;
   characters: CharacterConfig[];
   branding?: BrandingConfig;
+  thumbnailConfig?: ThumbnailConfig;
   onSelectEpisode: (id: string) => void;
   onUpdateEpisode: (ep: Episode) => void;
   onCreateEpisode?: (ep: Episode) => void;
@@ -230,6 +232,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   episode,
   characters,
   branding,
+  thumbnailConfig,
   onSelectEpisode,
   onUpdateEpisode,
   onCreateEpisode,
@@ -4071,6 +4074,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         episode={episode}
         characters={characters}
         branding={branding}
+        thumbnailConfig={thumbnailConfig}
         selectedSceneId={selectedScene?.id}
         onCreateShortEpisode={onCreateEpisode}
       />

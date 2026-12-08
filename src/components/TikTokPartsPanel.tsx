@@ -20,15 +20,18 @@ import {
   Square,
   Zap,
 } from 'lucide-react';
-import type { BrandingConfig, CharacterConfig, Episode } from '../types/studio';
+import type { BrandingConfig, CharacterConfig, Episode, ThumbnailConfig } from '../types/studio';
 import { getSocials } from '../data/socials';
 import {
+  buildSceneTimings,
   buildTikTokPartsPlan,
   createTikTokPartEpisode,
+  fmtYtTimestamp,
   generateSubtitlesFile,
   scoreCliffhangerCut,
   suggestTikTokPartCount,
   suggestTikTokPartCuts,
+  suggestYouTubeSearchQuery,
   triggerTextDownload,
   type TikTokPartPlan,
 } from '../lib/publishKit';
@@ -42,6 +45,7 @@ interface TikTokPartsPanelProps {
   episode: Episode;
   characters: CharacterConfig[];
   branding?: BrandingConfig;
+  thumbnailConfig?: ThumbnailConfig;
   safeSlug: string;
   resolution: '720p' | '1080p';
   fps: 24 | 30 | 60;
@@ -113,6 +117,7 @@ export const TikTokPartsPanel: React.FC<TikTokPartsPanelProps> = ({
   episode,
   characters,
   branding,
+  thumbnailConfig,
   safeSlug,
   resolution,
   fps,
@@ -136,8 +141,14 @@ export const TikTokPartsPanel: React.FC<TikTokPartsPanelProps> = ({
   const [forceVertical, setForceVertical] = useState<boolean>(true);
   const [showPartBadge, setShowPartBadge] = useState<boolean>(true);
   const [useCliffhangerCard, setUseCliffhangerCard] = useState<boolean>(true);
+  const [cliffTarget, setCliffTarget] = useState<'tiktok' | 'youtube'>('tiktok');
   const [useFinalOutro, setUseFinalOutro] = useState<boolean>(true);
   const [cliffHeadline, setCliffHeadline] = useState<string>('CDN...');
+  const ytSearchQuery = useMemo(() => suggestYouTubeSearchQuery(episode), [episode]);
+  const fullDurLabel = useMemo(
+    () => fmtYtTimestamp(buildSceneTimings(episode).totalDurationSec),
+    [episode]
+  );
 
   const [expandedCaption, setExpandedCaption] = useState<number | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -189,6 +200,7 @@ export const TikTokPartsPanel: React.FC<TikTokPartsPanelProps> = ({
     forceVertical,
     showPartBadge,
     useCliffhangerCard,
+    cliffTarget,
     useFinalOutro,
     cliffHeadline,
     resolution,
@@ -291,12 +303,24 @@ export const TikTokPartsPanel: React.FC<TikTokPartsPanelProps> = ({
           ? `PART ${part.partNumber}/${part.totalParts} • FINAŁ`
           : `PART ${part.partNumber}/${part.totalParts}`,
         cliffhangerCard:
-          !part.isFinal && useCliffhangerCard
+          !part.isFinal && useCliffhangerCard && cliffTarget === 'tiktok'
             ? {
                 headline: cliffHeadline.trim() || 'CDN...',
                 ctaText: `PART ${part.partNumber + 1}/${part.totalParts} → NA PROFILU!`,
                 subText: 'Obserwuj, żeby zobaczyć co było dalej ↓',
                 handle: socials.tiktok.handle,
+              }
+            : undefined,
+        ytPromoOutro:
+          !part.isFinal && useCliffhangerCard && cliffTarget === 'youtube'
+            ? {
+                headline: 'CAŁOŚĆ JUŻ NA YT!',
+                subText: `Nie czekaj na Part ${part.partNumber + 1} — obejrzyj bez cięć!`,
+                episodeTitle: episode.title,
+                fullDurationLabel: fullDurLabel,
+                youtubeHandle: socials.youtube.handle,
+                searchQuery: ytSearchQuery,
+                thumbnailConfig,
               }
             : undefined,
       },
@@ -604,35 +628,69 @@ export const TikTokPartsPanel: React.FC<TikTokPartsPanelProps> = ({
         </div>
 
         {useCliffhangerCard && (
-          <div className="flex flex-wrap items-center gap-2 text-[11px]">
-            <span className="text-slate-400">Tekst stop-klatki:</span>
-            <div className="flex flex-wrap gap-1">
-              {['CDN...', 'CO DALEJ?!', 'STOP!'].map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => setCliffHeadline(preset)}
-                  className={`rounded-md px-2 py-0.5 text-[10.5px] font-black cursor-pointer transition ${
-                    cliffHeadline === preset
-                      ? 'bg-[#ff3d1f] text-white'
-                      : 'bg-[#10131a] text-slate-300 hover:bg-[#232938]'
-                  }`}
-                >
-                  {preset}
-                </button>
-              ))}
-            </div>
-            <label className="ml-auto flex items-center gap-1.5 text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
+          <div className="space-y-2 text-[11px]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-slate-400">Kieruj widza na:</span>
+              <button
+                type="button"
                 disabled={isBusy}
-                checked={useFinalOutro}
-                onChange={(e) => setUseFinalOutro(e.target.checked)}
-                className="h-3.5 w-3.5 accent-[#00d8ff]"
-              />
-              Outro na finale
-            </label>
+                onClick={() => setCliffTarget('tiktok')}
+                className={`rounded-md px-2 py-0.5 text-[10.5px] font-black cursor-pointer transition ${
+                  cliffTarget === 'tiktok'
+                    ? 'bg-[#ffe600] text-[#0e1014]'
+                    : 'bg-[#10131a] text-slate-300 hover:bg-[#232938]'
+                }`}
+              >
+                Part +1 na profilu
+              </button>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => setCliffTarget('youtube')}
+                className={`rounded-md px-2 py-0.5 text-[10.5px] font-black cursor-pointer transition ${
+                  cliffTarget === 'youtube'
+                    ? 'bg-[#ff3d1f] text-white'
+                    : 'bg-[#10131a] text-slate-300 hover:bg-[#232938]'
+                }`}
+                title="Pokazuje Twoją miniaturę 16:9 i pasek wyszukiwania YT na końcu każdego partu!"
+              >
+                Całość na YT ({socials.youtube.handle})
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {cliffTarget === 'tiktok' && (
+                <>
+                  <span className="text-slate-400">Tekst:</span>
+                  <div className="flex flex-wrap gap-1">
+                    {['CDN...', 'CO DALEJ?!', 'STOP!'].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => setCliffHeadline(preset)}
+                        className={`rounded-md px-2 py-0.5 text-[10.5px] font-black cursor-pointer transition ${
+                          cliffHeadline === preset
+                            ? 'bg-[#ff3d1f] text-white'
+                            : 'bg-[#10131a] text-slate-300 hover:bg-[#232938]'
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              <label className="ml-auto flex items-center gap-1.5 text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  disabled={isBusy}
+                  checked={useFinalOutro}
+                  onChange={(e) => setUseFinalOutro(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[#00d8ff]"
+                />
+                Outro na finale
+              </label>
+            </div>
           </div>
         )}
 

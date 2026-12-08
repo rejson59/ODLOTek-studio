@@ -24,7 +24,7 @@ import {
   X,
   Youtube,
 } from 'lucide-react';
-import type { BrandingConfig, CharacterConfig, Episode } from '../types/studio';
+import type { BrandingConfig, CharacterConfig, Episode, ThumbnailConfig } from '../types/studio';
 import { getDaysUntilTikTokRename, getSocials } from '../data/socials';
 import {
   buildPublishKit,
@@ -37,6 +37,7 @@ import {
 } from '../lib/publishKit';
 import { exportEpisodeVideo, type ExportResult, type ExportThermalMode } from '../lib/videoExporter';
 import { TikTokPartsPanel } from './TikTokPartsPanel';
+import { TeaserMakerPanel } from './TeaserMakerPanel';
 
 interface ExportModalProps {
   open: boolean;
@@ -44,11 +45,12 @@ interface ExportModalProps {
   episode: Episode;
   characters: CharacterConfig[];
   branding?: BrandingConfig;
+  thumbnailConfig?: ThumbnailConfig;
   selectedSceneId?: string;
   onCreateShortEpisode?: (shortEp: Episode) => void;
 }
 
-type ModalTab = 'render' | 'parts' | 'publish';
+type ModalTab = 'render' | 'teaser' | 'parts' | 'publish';
 type SocialPlatform = 'youtube' | 'tiktok' | 'instagram';
 
 const THERMAL_STORAGE_KEY = 'odlotek_v1_export_thermal';
@@ -114,6 +116,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   episode,
   characters,
   branding,
+  thumbnailConfig,
   selectedSceneId,
   onCreateShortEpisode,
 }) => {
@@ -368,6 +371,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#ffe600] text-[#0e1014]">
               {modalTab === 'render' ? (
                 <Film className="h-5 w-5" />
+              ) : modalTab === 'teaser' ? (
+                <Youtube className="h-5 w-5" />
               ) : modalTab === 'parts' ? (
                 <Flame className="h-5 w-5" />
               ) : (
@@ -394,46 +399,58 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         </div>
 
         {/* Mode tabs */}
-        <div className="grid grid-cols-3 shrink-0 gap-1.5 border-b border-[#252a38] bg-[#10131a] px-3 sm:px-5 py-2">
+        <div className="grid grid-cols-4 shrink-0 gap-1 border-b border-[#252a38] bg-[#10131a] px-2.5 sm:px-5 py-2">
           <button
             type="button"
             disabled={exporting || partsBusy}
             onClick={() => setModalTab('render')}
-            className={`flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] sm:text-xs font-extrabold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
+            className={`flex items-center justify-center gap-1 rounded-xl px-1.5 sm:px-2 py-2 text-[10.5px] sm:text-xs font-extrabold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
               modalTab === 'render'
                 ? 'bg-[#ffe600] text-[#0e1014]'
                 : 'bg-[#1a1f2b] text-slate-300 hover:bg-[#232938]'
             }`}
           >
-            <Film className="h-3.5 w-3.5 shrink-0" />
+            <Film className="h-3.5 w-3.5 shrink-0 hidden sm:inline" />
             <span className="truncate">Cały MP4</span>
           </button>
           <button
             type="button"
             disabled={exporting || partsBusy}
-            onClick={() => setModalTab('parts')}
-            className={`flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] sm:text-xs font-extrabold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
-              modalTab === 'parts'
+            onClick={() => setModalTab('teaser')}
+            className={`flex items-center justify-center gap-1 rounded-xl px-1.5 sm:px-2 py-2 text-[10.5px] sm:text-xs font-extrabold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
+              modalTab === 'teaser'
                 ? 'bg-[#ff3d1f] text-white'
                 : 'bg-[#1a1f2b] text-slate-300 hover:bg-[#232938]'
             }`}
           >
+            <Youtube className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Zwiastun</span>
+          </button>
+          <button
+            type="button"
+            disabled={exporting || partsBusy}
+            onClick={() => setModalTab('parts')}
+            className={`flex items-center justify-center gap-1 rounded-xl px-1.5 sm:px-2 py-2 text-[10.5px] sm:text-xs font-extrabold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
+              modalTab === 'parts'
+                ? 'bg-amber-400 text-[#0e1014]'
+                : 'bg-[#1a1f2b] text-slate-300 hover:bg-[#232938]'
+            }`}
+          >
             <Flame className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">Party TikTok</span>
+            <span className="truncate">Party</span>
           </button>
           <button
             type="button"
             disabled={exporting || partsBusy}
             onClick={() => setModalTab('publish')}
-            className={`flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] sm:text-xs font-extrabold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
+            className={`flex items-center justify-center gap-1 rounded-xl px-1.5 sm:px-2 py-2 text-[10.5px] sm:text-xs font-extrabold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
               modalTab === 'publish'
                 ? 'bg-[#00d8ff] text-[#0e1014]'
                 : 'bg-[#1a1f2b] text-slate-300 hover:bg-[#232938]'
             }`}
           >
             <Megaphone className="h-3.5 w-3.5 shrink-0" />
-            <span className="sm:hidden truncate">Opisy</span>
-            <span className="hidden sm:inline truncate">Opisy + .SRT</span>
+            <span className="truncate">Opisy</span>
             <span
               className={`hidden sm:inline rounded-full px-1.5 py-0.5 text-[9.5px] font-black ${
                 modalTab === 'publish' ? 'bg-[#0e1014]/20 text-[#0e1014]' : 'bg-[#2a3245] text-slate-300'
@@ -446,11 +463,31 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto space-y-3.5 p-3.5 sm:p-5">
-          {modalTab === 'parts' ? (
+          {modalTab === 'teaser' ? (
+            <TeaserMakerPanel
+              episode={episode}
+              characters={characters}
+              branding={branding}
+              thumbnailConfig={thumbnailConfig}
+              safeSlug={safeSlug}
+              resolution={resolution}
+              fps={fps}
+              thermalMode={thermalMode}
+              onTwos={onTwos}
+              preferMp4={preferMp4}
+              includeDemoAudio={includeDemoAudio}
+              onBusyChange={setPartsBusy}
+              onOpenQualityTab={() => setModalTab('render')}
+              onMarkReady={() => {
+                if (!checklist.mp4) toggleCheck('mp4');
+              }}
+            />
+          ) : modalTab === 'parts' ? (
             <TikTokPartsPanel
               episode={episode}
               characters={characters}
               branding={branding}
+              thumbnailConfig={thumbnailConfig}
               safeSlug={safeSlug}
               resolution={resolution}
               fps={fps}
@@ -1164,7 +1201,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   : 'Start renderu'}
               </button>
             )
-          ) : modalTab === 'parts' ? (
+          ) : modalTab === 'parts' || modalTab === 'teaser' ? (
             <button
               type="button"
               disabled={partsBusy}

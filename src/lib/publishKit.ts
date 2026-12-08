@@ -1,5 +1,11 @@
 import type { BackgroundId, BrandingConfig, CharacterConfig, Episode, Scene } from '../types/studio';
-import { CLIFFHANGER_DURATION_SEC, INTRO_DURATION_SEC, OUTRO_DURATION_SEC } from './drawScene';
+import {
+  CLIFFHANGER_DURATION_SEC,
+  INTRO_DURATION_SEC,
+  OUTRO_DURATION_SEC,
+  REWIND_CARD_DURATION_SEC,
+  YT_PROMO_OUTRO_DURATION_SEC,
+} from './drawScene';
 import { getSocials, SITE_DOMAIN, SITE_URL } from '../data/socials';
 
 export interface SceneTimingEntry {
@@ -974,4 +980,311 @@ export function createTikTokPartEpisode(
       : `PART ${part.partNumber + 1} NA PROFILU!`,
   };
 }
+
+// ============================================================
+// VIRAL YOUTUBE TEASER / TRAILER BUILDER (for TikTok & IG Reels)
+// ============================================================
+
+export type TeaserStyle = 'flash-forward' | 'gag-shot' | 'direct-hook';
+
+export interface YouTubeTeaserPlan {
+  style: TeaserStyle;
+  label: string;
+  /** 0-based scene indices in playback order (supports flash-forward jumps!) */
+  sceneIndices: number[];
+  /** Optional index inside `sceneIndices` after which the rewind intertitle plays */
+  rewindAfterPos?: number;
+  rewindText: string;
+  tightenPausesSec: number;
+  estimatedDurationSec: number;
+  fullEpisodeDurationLabel: string;
+  searchQuery: string;
+  hookPreview: string;
+  cliffPreview: string;
+  tiktokCaption: string;
+  instagramCaption: string;
+  pinnedComment: string;
+  hashtags: string;
+}
+
+const STOP_WORDS_PL = new Set([
+  'na', 'w', 'we', 'z', 'ze', 'i', 'a', 'o', 'od', 'do', 'po', 'za', 'się', 'jak', 'to', 'ten', 'ta', 'te', 'mój', 'moja', 'moje', 'odlotek', 'wyjście', 'nowy', 'nowa',
+]);
+
+/** Short memorable YouTube search phrase (huge win when TikTok has <1000 followers without bio link!) */
+export function suggestYouTubeSearchQuery(episode: Episode): string {
+  const words = (episode.title || '')
+    .replace(/[()[\]{}.,!?;:„”"'–—-]+/g, ' ')
+    .split(/\s+/)
+    .map((w) => w.trim())
+    .filter((w) => w.length >= 3 && !STOP_WORDS_PL.has(w.toLowerCase()));
+  const picked = words.slice(-2).join(' ') || words[0] || 'odcinek';
+  return `ODLOTek ${picked.toLowerCase()}`.slice(0, 38);
+}
+
+function scoreHookScene(sc: Scene): number {
+  const txt = (sc.text || '').trim();
+  if (txt.length < 4) return -10;
+  let score = 0;
+  const letters = txt.replace(/[^A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]/g, '');
+  if (letters.length >= 4 && letters === letters.toUpperCase()) score += 45;
+  if (HIGH_ENERGY_EMOTIONS.has(sc.emotion)) score += 32;
+  if (sc.sfx.some((c) => DRAMATIC_SFX_IDS.has(c.sfxId))) score += 20;
+  if (/[!?]/.test(txt)) score += 16;
+  if (txt.length >= 16 && txt.length <= 85) score += 14;
+  // Slightly penalize super short 1-word scream alone if next is longer explanation (we pair them!)
+  if (txt.length <= 10) score += 6;
+  return score;
+}
+
+export function buildYouTubeTeaserCopy(
+  episode: Episode,
+  style: TeaserStyle,
+  branding?: Partial<BrandingConfig>,
+  customSearchQuery?: string
+): {
+  tiktokCaption: string;
+  instagramCaption: string;
+  pinnedComment: string;
+  hashtags: string;
+} {
+  const socials = getSocials(branding);
+  const cleanTitle = episode.title.trim() || 'Nowy odcinek';
+  const query = (customSearchQuery?.trim() || suggestYouTubeSearchQuery(episode)).trim();
+  const fullDur = fmtYtTimestamp(buildSceneTimings(episode).totalDurationSec);
+  const ctxTags = extractContextTags(episode).slice(0, 3);
+
+  const ttHash = Array.from(
+    new Set([
+      '#odlotek',
+      '#animacja',
+      '#storytime',
+      '#historiezzycia',
+      '#polskitiktok',
+      '#dlaciebie',
+      '#humor',
+      ...ctxTags.map((t) => `#${t}`),
+    ])
+  ).join(' ');
+
+  const igHash = Array.from(
+    new Set([
+      '#odlotek',
+      '#animacja',
+      '#storytime',
+      '#reels',
+      '#reelspl',
+      '#humor',
+      ...ctxTags.map((t) => `#${t}`),
+    ])
+  ).join(' ');
+
+  const lead =
+    style === 'gag-shot'
+      ? `${cleanTitle} — a to dopiero połowa tej akcji 😭`
+      : style === 'direct-hook'
+      ? `${cleanTitle} — zgadnij co było dalej 👀😭`
+      : `${cleanTitle} — końcówka mnie kompletnie zniszczyła 😭`;
+
+  const tiktokCaption = [
+    lead,
+    '',
+    `Cały odcinek (${fullDur} bez cięć) wleciał na YouTube!`,
+    `🔍 Wpisz na YT: ${query} (${socials.youtube.handle})`,
+    `Podeślij swój przypał do animacji: ${SITE_DOMAIN}`,
+    '',
+    ttHash,
+  ].join('\n');
+
+  const instagramCaption = [
+    lead,
+    '',
+    `Pełna historia (${fullDur} bez cięć) na YouTube: ${socials.youtube.handle}`,
+    `Link w bio albo wpisz na YT: „${query}”.`,
+    `Masz własną akcję / pastę? Podeślij anonimowo: ${SITE_DOMAIN}`,
+    '',
+    igHash,
+  ].join('\n');
+
+  const pinnedComment = `Żeby nie szukać długo — wejdź na YouTube i wpisz „${query}” (${socials.youtube.handle}) 👀 Całość trwa ${fullDur}! Swój przypał do odcinka możesz wysłać na ${SITE_DOMAIN}.`;
+
+  return { tiktokCaption, instagramCaption, pinnedComment, hashtags: ttHash };
+}
+
+export function estimateTeaserDuration(
+  episode: Episode,
+  sceneIndices: number[],
+  opts?: { hasRewind?: boolean; hasYtOutro?: boolean; tightenPausesSec?: number }
+): number {
+  const maxPause = opts?.tightenPausesSec ?? 0.16;
+  let total = 0;
+  for (const idx of sceneIndices) {
+    const sc = episode.scenes[idx];
+    if (!sc) continue;
+    total += getSceneSpeakSec(sc) + Math.min(maxPause, Math.max(0, sc.pauseAfterSec || 0));
+  }
+  if (opts?.hasRewind) total += REWIND_CARD_DURATION_SEC;
+  if (opts?.hasYtOutro !== false) total += YT_PROMO_OUTRO_DURATION_SEC;
+  return total;
+}
+
+/**
+ * Generates an attention-grabbing 12–28 s teaser optimized to pull TikTok / IG Reels viewers onto YouTube!
+ * Never mutates the original episode or reveals the final punchline.
+ */
+export function suggestYouTubeTeaser(
+  episode: Episode,
+  style: TeaserStyle,
+  branding?: Partial<BrandingConfig>
+): YouTubeTeaserPlan {
+  const n = episode.scenes.length;
+  const fullDurLabel = fmtYtTimestamp(buildSceneTimings(episode).totalDurationSec);
+  const searchQuery = suggestYouTubeSearchQuery(episode);
+  const tightenPausesSec = style === 'direct-hook' ? 0.2 : 0.14;
+  const copy = buildYouTubeTeaserCopy(episode, style, branding, searchQuery);
+
+  if (n === 0) {
+    return {
+      style,
+      label: 'Zwiastun',
+      sceneIndices: [],
+      rewindText: 'ALE OD POCZĄTKU...',
+      tightenPausesSec,
+      estimatedDurationSec: YT_PROMO_OUTRO_DURATION_SEC,
+      fullEpisodeDurationLabel: fullDurLabel,
+      searchQuery,
+      hookPreview: '',
+      cliffPreview: '',
+      ...copy,
+    };
+  }
+
+  let sceneIndices: number[] = [];
+  let rewindAfterPos: number | undefined;
+  let rewindText = 'ALE OD POCZĄTKU...';
+  let label = 'Flash-forward (zwiastun)';
+
+  if (style === 'flash-forward') {
+    label = 'Flash-forward (najmocniejszy!)';
+    // Pick explosive hook from middle-to-late scenes (never spoiling the very last 3 payoff lines!)
+    const hookLo = Math.min(n - 1, Math.max(2, Math.floor(n * 0.35)));
+    const hookHi = Math.max(hookLo, n - Math.max(3, Math.ceil(n * 0.1)));
+    let bestHook = hookLo;
+    let bestScore = -999;
+    for (let i = hookLo; i <= hookHi; i++) {
+      const s = scoreHookScene(episode.scenes[i]);
+      if (s > bestScore) {
+        bestScore = s;
+        bestHook = i;
+      }
+    }
+    const hookIndices = [bestHook];
+    // If hook is a punchy 1-word scream like "ZAŁOGA!", include the immediate reaction line right after it!
+    if (
+      episode.scenes[bestHook].text.trim().length <= 16 &&
+      bestHook + 1 <= hookHi
+    ) {
+      hookIndices.push(bestHook + 1);
+    }
+
+    // Grab brisk opening setup scenes (~10–13 s from the start)
+    const setupIndices: number[] = [];
+    let setupSec = 0;
+    for (let i = 0; i < Math.min(n - 2, hookLo); i++) {
+      if (hookIndices.includes(i)) continue;
+      const d = getSceneSpeakSec(episode.scenes[i]) + Math.min(tightenPausesSec, episode.scenes[i].pauseAfterSec || 0);
+      if (setupIndices.length >= 2 && setupSec + d > 13.5) break;
+      setupIndices.push(i);
+      setupSec += d;
+      // Stop right on an early colon/question/quote if we already have ~9s of setup!
+      if (setupSec >= 8.5 && /[:?!…„”"]$/.test(episode.scenes[i].text.trim())) break;
+    }
+
+    // Grab the single juiciest late cliffhanger setup line BEFORE the finale (without spoiling the punchline!)
+    const cliffLo = Math.max(hookIndices[hookIndices.length - 1] + 1, Math.floor(n * 0.65));
+    const cliffHi = Math.max(cliffLo, n - 3);
+    let bestCliff = -1;
+    let bestCliffScore = 40;
+    for (let i = cliffLo; i <= cliffHi && i < n - 1; i++) {
+      if (hookIndices.includes(i) || setupIndices.includes(i)) continue;
+      const r = scoreCliffhangerCut(episode.scenes[i], episode.scenes[i + 1]);
+      if (r.score > bestCliffScore) {
+        bestCliffScore = r.score;
+        bestCliff = i;
+      }
+    }
+
+    sceneIndices = [...hookIndices, ...setupIndices];
+    if (bestCliff >= 0) sceneIndices.push(bestCliff);
+    rewindAfterPos = hookIndices.length - 1;
+    rewindText = n >= 20 ? 'ALE OD POCZĄTKU...' : 'CHWILĘ WCZEŚNIEJ...';
+  } else if (style === 'gag-shot') {
+    label = 'Mikro-szot z gagiem (12–16 s)';
+    // Find funniest compact 3–5 scene contiguous window around highest-energy beat (not the very end)
+    const hi = Math.max(1, n - 3);
+    let bestStart = 0;
+    let bestEnd = Math.min(n - 1, 3);
+    let bestVal = -999;
+    for (let s = 0; s < hi; s++) {
+      let dur = 0;
+      let val = 0;
+      for (let e = s; e <= hi; e++) {
+        dur += getSceneSpeakSec(episode.scenes[e]) + Math.min(tightenPausesSec, episode.scenes[e].pauseAfterSec || 0);
+        val += scoreHookScene(episode.scenes[e]);
+        if (dur >= 9 && dur <= 17.5) {
+          const endBonus = e < n - 1 ? scoreCliffhangerCut(episode.scenes[e], episode.scenes[e + 1]).score * 0.35 : 0;
+          const totalV = val / Math.sqrt(e - s + 1) + endBonus;
+          if (totalV > bestVal) {
+            bestVal = totalV;
+            bestStart = s;
+            bestEnd = e;
+          }
+        }
+        if (dur > 18) break;
+      }
+    }
+    for (let i = bestStart; i <= bestEnd; i++) sceneIndices.push(i);
+  } else {
+    label = 'Mocny start + ucięcie (~28 s)';
+    // Contiguous from scene 0 ending right on the strongest cliffhanger between 16s and 36s!
+    let dur = 0;
+    let bestEnd = Math.min(n - 1, 4);
+    let bestVal = -999;
+    for (let i = 0; i < n - 1; i++) {
+      dur += getSceneSpeakSec(episode.scenes[i]) + Math.min(tightenPausesSec, episode.scenes[i].pauseAfterSec || 0);
+      if (dur >= 14 && dur <= 38) {
+        const cf = scoreCliffhangerCut(episode.scenes[i], episode.scenes[i + 1]).score;
+        const distPen = Math.abs(dur - 26) * 0.9;
+        if (cf - distPen > bestVal) {
+          bestVal = cf - distPen;
+          bestEnd = i;
+        }
+      }
+      if (dur > 40) break;
+    }
+    for (let i = 0; i <= bestEnd; i++) sceneIndices.push(i);
+  }
+
+  const estimatedDurationSec = estimateTeaserDuration(episode, sceneIndices, {
+    hasRewind: rewindAfterPos !== undefined,
+    hasYtOutro: true,
+    tightenPausesSec,
+  });
+
+  return {
+    style,
+    label,
+    sceneIndices,
+    rewindAfterPos,
+    rewindText,
+    tightenPausesSec,
+    estimatedDurationSec,
+    fullEpisodeDurationLabel: fullDurLabel,
+    searchQuery,
+    hookPreview: episode.scenes[sceneIndices[0]]?.text.trim() || '',
+    cliffPreview: episode.scenes[sceneIndices[sceneIndices.length - 1]]?.text.trim() || '',
+    ...copy,
+  };
+}
+
 

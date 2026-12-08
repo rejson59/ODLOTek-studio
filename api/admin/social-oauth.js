@@ -55,20 +55,30 @@ export default async function handler(req, res) {
   const redirectUri = getOAuthCallbackUrl(req, platform);
 
   // ============================================================
-  // START OAUTH REDIRECT
+  // START OAUTH REDIRECT (mode=publish default for full control; mode=read for stats only)
   // ============================================================
+  const mode = url.searchParams.get('mode') === 'read' ? 'read' : 'publish';
+
   if (action === 'start') {
     if (platform === 'youtube') {
       const clientId = process.env.YOUTUBE_CLIENT_ID;
       if (!clientId || !process.env.YOUTUBE_CLIENT_SECRET) {
         return panelErr(res, 'youtube', 'missing_env');
       }
-      const state = createOAuthState({ platform: 'youtube' });
+      const state = createOAuthState({ platform: 'youtube', mode });
+      const ytScope =
+        mode === 'read'
+          ? 'https://www.googleapis.com/auth/youtube.readonly'
+          : [
+              'https://www.googleapis.com/auth/youtube.readonly',
+              'https://www.googleapis.com/auth/youtube.upload',
+              'https://www.googleapis.com/auth/youtube.force-ssl',
+            ].join(' ');
       const params = new URLSearchParams({
         client_id: clientId,
         redirect_uri: redirectUri,
         response_type: 'code',
-        scope: 'https://www.googleapis.com/auth/youtube.readonly',
+        scope: ytScope,
         access_type: 'offline',
         prompt: 'consent',
         include_granted_scopes: 'true',
@@ -83,12 +93,16 @@ export default async function handler(req, res) {
         return panelErr(res, 'tiktok', 'missing_env');
       }
       const pkce = createPkcePair();
-      const state = createOAuthState({ platform: 'tiktok', verifier: pkce.verifier });
+      const state = createOAuthState({ platform: 'tiktok', verifier: pkce.verifier, mode });
+      const ttScope =
+        mode === 'read'
+          ? 'user.info.basic,user.info.profile,user.info.stats,video.list'
+          : 'user.info.basic,user.info.profile,user.info.stats,video.list,video.upload';
       const params = new URLSearchParams({
         client_key: clientKey,
         redirect_uri: redirectUri,
         response_type: 'code',
-        scope: 'user.info.basic,user.info.profile,user.info.stats,video.list',
+        scope: ttScope,
         code_challenge: pkce.challenge,
         code_challenge_method: 'S256',
         state,
@@ -101,12 +115,16 @@ export default async function handler(req, res) {
       if (!appId || !process.env.META_APP_SECRET) {
         return panelErr(res, 'instagram', 'missing_env');
       }
-      const state = createOAuthState({ platform: 'instagram' });
+      const state = createOAuthState({ platform: 'instagram', mode });
+      const igScope =
+        mode === 'read'
+          ? 'instagram_basic,instagram_manage_insights,pages_show_list'
+          : 'instagram_basic,instagram_manage_insights,pages_show_list,instagram_content_publish,instagram_manage_comments';
       const params = new URLSearchParams({
         client_id: appId,
         redirect_uri: redirectUri,
         response_type: 'code',
-        scope: 'instagram_basic,instagram_manage_insights,pages_show_list',
+        scope: igScope,
         state,
       });
       return redirect(res, `https://www.facebook.com/v21.0/dialog/oauth?${params.toString()}`);
@@ -267,10 +285,29 @@ export default async function handler(req, res) {
         }
 
         const prev = await supabaseRest('odlotek_social_accounts?platform=eq.instagram&limit=1');
+        // Record granted Meta permissions so /panel knows if Reels publish is authorized
+        let grantedScope =
+          state.mode === 'read'
+            ? 'instagram_basic,instagram_manage_insights,pages_show_list'
+            : 'instagram_basic,instagram_manage_insights,pages_show_list,instagram_content_publish';
+        try {
+          const permRes = await fetch(
+            `https://graph.facebook.com/v21.0/me/permissions?access_token=${encodeURIComponent(accessToken)}`
+          );
+          const permJson = await permRes.json();
+          if (Array.isArray(permJson?.data)) {
+            const list = permJson.data
+              .filter((p) => p?.status === 'granted' && p?.permission)
+              .map((p) => p.permission);
+            if (list.length > 0) grantedScope = list.join(',');
+          }
+        } catch {}
+
         const tokenEnc = encryptSecretJson({
           accessToken,
           igUserId,
           expiresAt: Date.now() + expiresIn * 1000,
+          scope: grantedScope,
         });
 
         await supabaseRest('odlotek_social_accounts?on_conflict=platform', {
