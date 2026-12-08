@@ -5410,64 +5410,373 @@ function drawForegroundLayer(
 }
 
 // ============================================================
-// MMA CINEMATIC IMAGE BACKDROPS
+// MMA AUTHORED SCENIC BACKDROPS
 // ============================================================
-type MmaBackdropKey = 'night-bus' | 'morning-bus' | 'kebab-street';
+// These are deliberately drawn in the same 2.5D canvas language as Sushi.
+// They are scene construction, not generated-image plates: every rail, seat,
+// shop light and street detail remains part of the editable animation.
+function drawMmaBusScenery(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  time: number,
+  mode: 'night' | 'morning'
+) {
+  const isVert = h > w;
+  const unit = Math.min(w, h) / 720;
+  const floorY = h * (isVert ? 0.765 : 0.79);
+  const horizonY = h * (isVert ? 0.47 : 0.49);
+  const dark = mode === 'night';
+  const stroke = dark ? '#08101d' : '#152335';
+  const ceiling = dark
+    ? ['#091321', '#172942', '#3d5872']
+    : ['#263f59', '#6f99ba', '#c2dce6'];
+  const seatShell = dark ? '#0b1421' : '#162737';
+  const seat = dark ? '#183d62' : '#2f678c';
+  const seatDeep = dark ? '#102945' : '#214d6b';
+  const rail = dark ? '#e7b91b' : '#e8b622';
 
-const MMA_BACKDROP_SOURCES: Record<MmaBackdropKey, string> = {
-  'night-bus': '/assets/mma-night-bus-cinematic.jpg',
-  'morning-bus': '/assets/mma-morning-bus-cinematic.jpg',
-  'kebab-street': '/assets/mma-kebab-street-cinematic.jpg',
-};
-const mmaBackdropImages = new Map<MmaBackdropKey, HTMLImageElement>();
+  // Cool-to-warm ceiling dome: a proper bus shell instead of a flat blue card.
+  const wall = ctx.createLinearGradient(0, 0, 0, floorY);
+  wall.addColorStop(0, ceiling[0]);
+  wall.addColorStop(0.42, ceiling[1]);
+  wall.addColorStop(1, ceiling[2]);
+  ctx.fillStyle = wall;
+  ctx.fillRect(0, 0, w, floorY);
 
-function getMmaBackdropKey(scene: Scene): MmaBackdropKey | null {
-  if (!scene.id.startsWith('mma')) return null;
-  if (['mma04-impreza', 'mma05-odpływa'].includes(scene.id)) return 'night-bus';
-  if (/^mma(?:0[6-9]|1\d|20)-/.test(scene.id)) return 'morning-bus';
-  if (/^mma2[1-4]-/.test(scene.id)) return 'kebab-street';
-  return null;
-}
+  // Receding ceiling panels and central ventilation channel give the vehicle a clear vanishing point.
+  ctx.fillStyle = dark ? '#07111d' : '#213a52';
+  ctx.beginPath();
+  ctx.moveTo(w * 0.15, 0);
+  ctx.lineTo(w * 0.85, 0);
+  ctx.lineTo(w * 0.61, horizonY);
+  ctx.lineTo(w * 0.39, horizonY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = Math.max(2.5, unit * 4);
+  ctx.stroke();
+  [0.12, 0.28, 0.46, 0.66].forEach((d, i) => {
+    const topW = w * (0.59 - d * 0.42);
+    const y = h * (0.035 + d * 0.38);
+    const panelH = h * (0.032 + (1 - d) * 0.02);
+    ctx.fillStyle = i % 2 ? (dark ? '#14233a' : '#52758f') : (dark ? '#1b2f4a' : '#6087a2');
+    ctx.strokeStyle = dark ? '#08111d' : '#263d53';
+    ctx.lineWidth = Math.max(1.5, unit * 2.4);
+    ctx.beginPath();
+    ctx.roundRect(w * 0.5 - topW / 2, y, topW, panelH, panelH * 0.28);
+    ctx.fill();
+    ctx.stroke();
+    // Long soft light fitted into alternating ceiling bays.
+    if (i !== 1) {
+      ctx.fillStyle = dark ? 'rgba(202,237,255,0.60)' : 'rgba(247,252,255,0.70)';
+      ctx.beginPath();
+      ctx.roundRect(w * 0.5 - topW * 0.24, y + panelH * 0.28, topW * 0.48, panelH * 0.30, panelH * 0.12);
+      ctx.fill();
+    }
+  });
 
-/**
- * Image-first backdrops are original project assets, not remote hotlinks.
- * They load once, then draw as a single GPU-friendly frame, so exports stay cool and fast.
- */
-function getLoadedMmaBackdrop(scene: Scene): HTMLImageElement | null {
-  const key = getMmaBackdropKey(scene);
-  if (!key || typeof Image === 'undefined') return null;
-  let img = mmaBackdropImages.get(key);
-  if (!img) {
-    img = new Image();
-    img.decoding = 'async';
-    img.onload = () => clearBackgroundCache();
-    img.src = MMA_BACKDROP_SOURCES[key];
-    mmaBackdropImages.set(key, img);
+  // Far bulkhead, rear window and live stop display lock the depth at the end of the aisle.
+  const rearW = w * (isVert ? 0.30 : 0.20);
+  const rearH = h * 0.22;
+  const rearX = w * 0.5 - rearW / 2;
+  const rearY = horizonY - h * 0.10;
+  ctx.fillStyle = dark ? '#182438' : '#6e8fa6';
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = Math.max(2, unit * 3.2);
+  ctx.beginPath();
+  ctx.roundRect(rearX, rearY, rearW, rearH, 8 * unit);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = dark ? '#07101d' : '#38566a';
+  ctx.beginPath();
+  ctx.roundRect(rearX + rearW * 0.12, rearY + rearH * 0.18, rearW * 0.76, rearH * 0.39, 4 * unit);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = dark ? '#f5c546' : '#fff1a4';
+  ctx.font = `800 ${Math.max(9, Math.round(Math.min(rearW * 0.12, rearH * 0.18)))}px "JetBrains Mono", monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(dark ? 'NOCNY  03:42' : 'PĘTLA  06:00', w * 0.5, rearY + rearH * 0.38, rearW * 0.68);
+  ctx.fillStyle = dark ? '#d5e9f5' : '#d7ebf2';
+  ctx.fillRect(rearX + rearW * 0.20, rearY + rearH * 0.67, rearW * 0.60, rearH * 0.08);
+
+  // Angled side windows contain the moving Kraków-ish city. Clipping prevents city blocks from floating in the bus.
+  const drawWindow = (side: -1 | 1, index: number) => {
+    const near = index === 0;
+    const outerX = side === -1 ? -w * 0.015 : w * 1.015;
+    const innerX = side === -1 ? w * (near ? 0.29 : 0.36) : w * (near ? 0.71 : 0.64);
+    const topOuter = h * (near ? 0.15 : 0.205);
+    const bottomOuter = h * (near ? 0.555 : 0.515);
+    const topInner = h * (near ? 0.245 : 0.295);
+    const bottomInner = h * (near ? 0.515 : 0.50);
+    const offset = index * w * 0.02;
+    const p = [
+      [outerX + side * offset, topOuter],
+      [innerX + side * offset, topInner],
+      [innerX + side * offset, bottomInner],
+      [outerX + side * offset, bottomOuter],
+    ] as const;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(p[0][0], p[0][1]);
+    p.slice(1).forEach(([x, y]) => ctx.lineTo(x, y));
+    ctx.closePath();
+    ctx.clip();
+    const sky = ctx.createLinearGradient(0, topOuter, 0, bottomOuter);
+    if (dark) {
+      sky.addColorStop(0, '#061127'); sky.addColorStop(1, '#284e77');
+    } else {
+      sky.addColorStop(0, '#75bee8'); sky.addColorStop(1, '#e4c9b6');
+    }
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, topOuter, w, bottomOuter - topOuter);
+    // Distant moving blocks, always soft enough to remain background texture.
+    const shift = ((time * (dark ? 16 : 7) + index * 91) % (w * 0.24));
+    const blocks = [0.04, 0.20, 0.39, 0.61, 0.79, 0.94];
+    blocks.forEach((b, bIndex) => {
+      const bx = w * b - shift;
+      const bh = h * (0.08 + (bIndex % 3) * 0.052);
+      ctx.fillStyle = dark ? '#0a1a31' : (bIndex % 2 ? '#78909c' : '#9d9b91');
+      ctx.fillRect(bx, bottomOuter - bh, w * (0.12 + (bIndex % 2) * 0.04), bh);
+      if (dark) {
+        ctx.fillStyle = bIndex % 2 ? '#f9d86c' : '#ff9a5d';
+        for (let wy = bottomOuter - bh + h * 0.025; wy < bottomOuter - h * 0.015; wy += h * 0.042) {
+          ctx.fillRect(bx + w * 0.018, wy, w * 0.014, h * 0.012);
+        }
+      }
+    });
+    // Animated passing road-light streaks and a diagonal glass reflection.
+    if (dark) {
+      for (let streak = 0; streak < 3; streak++) {
+        const sx = ((time * 70 + streak * w * 0.31) % (w * 1.2)) - w * 0.1;
+        ctx.fillStyle = streak % 2 ? 'rgba(255,103,73,0.54)' : 'rgba(255,213,93,0.56)';
+        ctx.fillRect(sx, bottomOuter - h * (0.055 + streak * 0.037), w * 0.10, Math.max(2, h * 0.008));
+      }
+    }
+    ctx.fillStyle = 'rgba(232,248,255,0.13)';
+    ctx.beginPath();
+    ctx.moveTo(w * (side === -1 ? 0.06 : 0.94), topOuter);
+    ctx.lineTo(w * (side === -1 ? 0.16 : 0.84), topOuter);
+    ctx.lineTo(w * (side === -1 ? 0.07 : 0.93), bottomOuter);
+    ctx.lineTo(w * (side === -1 ? -0.02 : 1.02), bottomOuter);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = dark ? '#080f1b' : '#223748';
+    ctx.lineWidth = Math.max(2.5, unit * 3.8);
+    ctx.beginPath();
+    ctx.moveTo(p[0][0], p[0][1]);
+    p.slice(1).forEach(([x, y]) => ctx.lineTo(x, y));
+    ctx.closePath();
+    ctx.stroke();
+  };
+  ([-1, 1] as const).forEach((side) => { drawWindow(side, 0); drawWindow(side, 1); });
+
+  // Upholstered seats recede in three rows. They are smaller at the far end, so this reads as a bus, not a flat wallpaper.
+  const drawSeat = (side: -1 | 1, row: number) => {
+    const d = row / 2;
+    const scale = 1 - d * 0.38;
+    const seatW = w * (isVert ? 0.23 : 0.155) * scale;
+    const seatH = h * 0.225 * scale;
+    const cx = side === -1
+      ? w * (0.105 + d * 0.19)
+      : w * (0.895 - d * 0.19);
+    const y = floorY - seatH * (0.10 + d * 0.16);
+    const x = side === -1 ? cx - seatW * 0.5 : cx - seatW * 0.5;
+    ctx.fillStyle = 'rgba(0,0,0,0.16)';
+    ctx.beginPath();
+    ctx.ellipse(cx + side * seatW * 0.07, y + seatH * 1.02, seatW * 0.52, seatH * 0.09, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = seatShell;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = Math.max(2, unit * 3.2);
+    ctx.beginPath();
+    ctx.roundRect(x, y, seatW, seatH, [seatW * 0.16, seatW * 0.16, seatW * 0.05, seatW * 0.05]);
+    ctx.fill();
+    ctx.stroke();
+    const uphol = ctx.createLinearGradient(x, y, x, y + seatH);
+    uphol.addColorStop(0, seat);
+    uphol.addColorStop(1, seatDeep);
+    ctx.fillStyle = uphol;
+    ctx.beginPath();
+    ctx.roundRect(x + seatW * 0.10, y + seatH * 0.10, seatW * 0.80, seatH * 0.72, [seatW * 0.11, seatW * 0.11, 3, 3]);
+    ctx.fill();
+    ctx.strokeStyle = dark ? 'rgba(183,224,247,0.22)' : 'rgba(227,245,250,0.35)';
+    ctx.lineWidth = Math.max(1, unit * 1.6);
+    for (let line = 1; line < 4; line++) {
+      ctx.beginPath();
+      ctx.moveTo(x + seatW * 0.16, y + seatH * (0.20 + line * 0.13));
+      ctx.lineTo(x + seatW * 0.84, y + seatH * (0.20 + line * 0.13));
+      ctx.stroke();
+    }
+    ctx.strokeStyle = dark ? '#7b9bb4' : '#597b91';
+    ctx.lineWidth = Math.max(2, unit * 2.5);
+    ctx.beginPath();
+    ctx.moveTo(x + seatW * 0.18, y + seatH * 0.88);
+    ctx.lineTo(x + seatW * 0.15, floorY);
+    ctx.moveTo(x + seatW * 0.82, y + seatH * 0.88);
+    ctx.lineTo(x + seatW * 0.87, floorY);
+    ctx.stroke();
+  };
+  for (let row = 2; row >= 0; row--) {
+    drawSeat(-1, row); drawSeat(1, row);
   }
-  return img.complete && img.naturalWidth > 0 ? img : null;
+
+  // Dark rubber aisle and perspective seams sit behind the cast's feet.
+  ctx.fillStyle = dark ? '#182536' : '#4c6170';
+  ctx.beginPath();
+  ctx.moveTo(w * 0.39, horizonY);
+  ctx.lineTo(w * 0.61, horizonY);
+  ctx.lineTo(w * 0.72, h);
+  ctx.lineTo(w * 0.28, h);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = dark ? '#0a111c' : '#233440';
+  ctx.lineWidth = Math.max(2, unit * 2.8);
+  ctx.stroke();
+  ctx.strokeStyle = dark ? 'rgba(165,199,220,0.19)' : 'rgba(224,240,244,0.32)';
+  ctx.lineWidth = Math.max(1, unit * 1.5);
+  for (let row = 1; row <= 5; row++) {
+    const t = row / 6;
+    const yy = horizonY + (h - horizonY) * t * t;
+    ctx.beginPath(); ctx.moveTo(w * (0.39 - t * 0.11), yy); ctx.lineTo(w * (0.61 + t * 0.11), yy); ctx.stroke();
+  }
+
+  // The safety-yellow rail network remains in front of the windows, making the 2.5D layers explicit.
+  ctx.strokeStyle = '#9e7510';
+  ctx.lineWidth = Math.max(7, unit * 9);
+  [[0.105, 0.10, 0.105, floorY], [0.895, 0.10, 0.895, floorY], [0.315, 0.14, 0.40, horizonY], [0.685, 0.14, 0.60, horizonY]].forEach(([x1,y1,x2,y2]) => {
+    ctx.beginPath(); ctx.moveTo(w*x1,h*y1); ctx.lineTo(w*x2, y2); ctx.stroke();
+  });
+  ctx.strokeStyle = rail;
+  ctx.lineWidth = Math.max(4, unit * 5.5);
+  [[0.105, 0.10, 0.105, floorY], [0.895, 0.10, 0.895, floorY], [0.315, 0.14, 0.40, horizonY], [0.685, 0.14, 0.60, horizonY], [0.105, 0.12, 0.895, 0.12]].forEach(([x1,y1,x2,y2]) => {
+    ctx.beginPath(); ctx.moveTo(w*x1,h*y1); ctx.lineTo(w*x2, h*y2); ctx.stroke();
+  });
+  // Hand loops sway almost imperceptibly; the motion makes quiet scenes alive.
+  [0.26, 0.40, 0.60, 0.74].forEach((x, i) => {
+    const sway = Math.sin(time * 1.85 + i * 1.3) * w * 0.006;
+    const top = h * (0.12 + (i % 2) * 0.014);
+    ctx.strokeStyle = '#745910';
+    ctx.lineWidth = Math.max(4, unit * 4.6);
+    ctx.beginPath(); ctx.moveTo(w*x, top); ctx.lineTo(w*x + sway, top + h*0.065); ctx.stroke();
+    ctx.strokeStyle = rail;
+    ctx.lineWidth = Math.max(2.5, unit * 3.1);
+    ctx.beginPath(); ctx.ellipse(w*x+sway, top+h*0.09, w*0.018, h*0.038, 0, Math.PI*0.05, Math.PI*1.95); ctx.stroke();
+  });
+
+  // Physical validators at the aisle entrance: clear spatial story prop throughout the fight chapter.
+  [0.28, 0.72].forEach((x, i) => {
+    const bodyW = w * (isVert ? 0.078 : 0.060);
+    const bodyH = h * (isVert ? 0.14 : 0.16);
+    const y = floorY - bodyH * 0.78;
+    ctx.fillStyle = dark ? '#243448' : '#3d5365';
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = Math.max(2, unit * 3);
+    ctx.beginPath(); ctx.roundRect(w*x-bodyW/2, y, bodyW, bodyH, 7*unit); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#101925';
+    ctx.beginPath(); ctx.roundRect(w*x-bodyW*.28, y+bodyH*.16, bodyW*.56, bodyH*.27, 4*unit); ctx.fill();
+    ctx.fillStyle = Math.sin(time*4.5 + i) > 0 ? '#76e08f' : '#f3c742';
+    ctx.beginPath(); ctx.arc(w*x, y+bodyH*.30, Math.max(3, bodyW*.085), 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = dark ? '#7e9bb0' : '#668296'; ctx.lineWidth = Math.max(2, unit*2.2);
+    ctx.beginPath(); ctx.moveTo(w*x, y+bodyH); ctx.lineTo(w*x, floorY); ctx.stroke();
+  });
 }
 
-function drawMmaCinematicBackdrop(ctx: CanvasRenderingContext2D, img: HTMLImageElement, w: number, h: number) {
-  // Tiny source inset removes the intentionally rough generated paper edge while preserving the illustrated depth.
-  const inset = Math.max(2, Math.round(Math.min(img.naturalWidth, img.naturalHeight) * 0.014));
-  const sw = img.naturalWidth - inset * 2;
-  const sh = img.naturalHeight - inset * 2;
-  const srcAspect = sw / sh;
-  const destAspect = w / h;
-  let sx = inset;
-  let sy = inset;
-  let cw = sw;
-  let ch = sh;
-  if (srcAspect > destAspect) {
-    cw = sh * destAspect;
-    sx += (sw - cw) / 2;
+function drawMmaKebabStreetScenery(ctx: CanvasRenderingContext2D, w: number, h: number, time: number) {
+  const isVert = h > w;
+  const unit = Math.min(w, h) / 720;
+  const floorY = h * (isVert ? 0.755 : 0.775);
+  const stroke = '#1b1720';
+  // Soft late-afternoon Kraków block: it has depth, weather and a visible story destination.
+  const sky = ctx.createLinearGradient(0, 0, 0, floorY);
+  sky.addColorStop(0, '#5c86b8');
+  sky.addColorStop(0.50, '#e7b879');
+  sky.addColorStop(1, '#f6d39c');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, floorY);
+  const sun = ctx.createRadialGradient(w*.19, h*.20, 4, w*.19, h*.20, Math.min(w,h)*.28);
+  sun.addColorStop(0, 'rgba(255,237,166,.66)'); sun.addColorStop(1, 'rgba(255,237,166,0)');
+  ctx.fillStyle = sun; ctx.fillRect(0, 0, w, floorY);
+
+  // The surrounding blokowisko recedes behind the kebab kiosk: balconies, cables and lived-in windows.
+  const drawBlock = (x: number, y: number, bw: number, bh: number, col: string, rows: number) => {
+    ctx.fillStyle = col; ctx.strokeStyle = stroke; ctx.lineWidth = Math.max(1.6, unit*2.2);
+    ctx.fillRect(x,y,bw,bh); ctx.strokeRect(x,y,bw,bh);
+    ctx.fillStyle = 'rgba(43,47,57,.30)'; ctx.fillRect(x+bw*.03,y+bw*.03,bw*.07,bh*.94);
+    for(let r=0;r<rows;r++) for(let c=0;c<2;c++){
+      const wx=x+bw*(.20+c*.39), wy=y+bh*(.10+r*(.76/rows));
+      ctx.fillStyle = (r+c)%3===0 ? '#ffd875' : '#45546a';
+      ctx.fillRect(wx,wy,bw*.18,bh*.10);
+      ctx.strokeStyle='rgba(28,30,36,.45)';ctx.lineWidth=Math.max(1,unit*1.1);ctx.strokeRect(wx,wy,bw*.18,bh*.10);
+      if(r%2===0){ctx.strokeStyle='rgba(29,35,44,.55)';ctx.beginPath();ctx.moveTo(wx-bw*.04,wy+bh*.125);ctx.lineTo(wx+bw*.25,wy+bh*.125);ctx.stroke();}
+    }
+  };
+  drawBlock(-w*.05,h*.20,w*.26,h*.56,'#7a726e',4);
+  drawBlock(w*.74,h*.10,w*.31,h*.665,'#8a755f',5);
+  drawBlock(w*.19,h*.34,w*.14,h*.43,'#a18e78',3);
+  // Rooftop aerials and crossing utility wires add a uniquely Polish street silhouette.
+  ctx.strokeStyle='rgba(35,30,32,.72)';ctx.lineWidth=Math.max(1.5,unit*1.9);
+  [[.06,.18,.19,.10],[.86,.10,.90,.035],[.24,.33,.30,.25]].forEach(([x1,y1,x2,y2])=>{ctx.beginPath();ctx.moveTo(w*x1,h*y1);ctx.lineTo(w*x2,h*y2);ctx.stroke();});
+  ctx.lineWidth=Math.max(1,unit*1.3);
+  [0.02,.36,.69,1.02].forEach((x,i)=>{ctx.beginPath();ctx.moveTo(w*x,h*(.20+i%2*.055));ctx.quadraticCurveTo(w*.5,h*(.28+i%2*.03),w*(1-x),h*(.22+(i+1)%2*.05));ctx.stroke();});
+
+  // Kebab corner building: designed as a small illustrated set, with an open serving window and actual interior, not an image plate.
+  const bx=w*(isVert?.13:.29), bw=w*(isVert?.74:.47), by=h*(isVert?.275:.24), bh=floorY-by;
+  const side=w*(isVert?.035:.045);
+  ctx.fillStyle='#7a3d22';ctx.strokeStyle=stroke;ctx.lineWidth=Math.max(2,unit*3);
+  ctx.beginPath();ctx.moveTo(bx+bw,by);ctx.lineTo(bx+bw+side,by+h*.032);ctx.lineTo(bx+bw+side,floorY);ctx.lineTo(bx+bw,floorY);ctx.closePath();ctx.fill();ctx.stroke();
+  const facade=ctx.createLinearGradient(bx,by,bx,bx+bw);facade.addColorStop(0,'#d08a43');facade.addColorStop(.5,'#b96630');facade.addColorStop(1,'#8e4428');
+  ctx.fillStyle=facade;ctx.fillRect(bx,by,bw,bh);ctx.strokeRect(bx,by,bw,bh);
+  // Upper cracked plaster and two tiny apartments sell building scale.
+  ctx.fillStyle='rgba(250,205,144,.16)';ctx.fillRect(bx+bw*.05,by+h*.045,bw*.90,h*.075);
+  ctx.strokeStyle='rgba(71,41,32,.34)';ctx.lineWidth=Math.max(1,unit*1.3);
+  for(let i=0;i<4;i++){const x=bx+bw*(.13+i*.22);ctx.beginPath();ctx.moveTo(x,by+h*.055);ctx.lineTo(x+bw*.08,by+h*.075);ctx.lineTo(x+bw*.04,by+h*.10);ctx.stroke();}
+  // Sign, deliberately high above character heads.
+  const signX=bx-bw*.035,signY=by+h*.065,signW=bw*1.07,signH=h*.115;
+  ctx.fillStyle='#f5c13d';ctx.strokeStyle=stroke;ctx.lineWidth=Math.max(3,unit*4);ctx.beginPath();ctx.roundRect(signX,signY,signW,signH,7*unit);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#a52020';ctx.font=`900 ${Math.round(Math.min(signH*.51,signW*.15))}px "Fredoka", sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('KEBAB  •  24H',signX+signW*.5,signY+signH*.51,signW*.86);
+  // Crown-like city logo and small animated OPEN dot stay in the set rather than as stickers.
+  ctx.fillStyle='#182030';ctx.beginPath();ctx.arc(signX+signW*.09,signY+signH*.5,signH*.13,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=Math.sin(time*3)>0?'#7ee787':'#f36b47';ctx.beginPath();ctx.arc(signX+signW*.90,signY+signH*.50,signH*.075,0,Math.PI*2);ctx.fill();
+
+  const awY=signY+signH+h*.012,awH=h*.068;
+  for(let i=0;i<8;i++){ctx.fillStyle=i%2?'#f3bd35':'#bd3425';ctx.fillRect(bx-bw*.02+i*(bw*1.04/8),awY,bw*1.04/8,awH);}
+  ctx.strokeStyle=stroke;ctx.lineWidth=Math.max(2,unit*2.7);ctx.strokeRect(bx-bw*.02,awY,bw*1.04,awH);
+  // Warm shop window with meat spit, prep counter, sauce bottles and rising steam.
+  const wx=bx+bw*.09,wy=awY+awH+h*.032,ww=bw*.55,wh=h*.285;
+  const shop=ctx.createLinearGradient(0,wy,0,wy+wh);shop.addColorStop(0,'#ffe5a4');shop.addColorStop(1,'#d67532');ctx.fillStyle=shop;ctx.fillRect(wx,wy,ww,wh);ctx.strokeStyle=stroke;ctx.lineWidth=Math.max(2,unit*3);ctx.strokeRect(wx,wy,ww,wh);
+  ctx.fillStyle='#4c2a1c';ctx.fillRect(wx,wy+wh*.69,ww,wh*.31);
+  ctx.fillStyle='#cf6a2d';ctx.beginPath();ctx.ellipse(wx+ww*.66,wy+wh*.51,ww*.105,wh*.30,0,0,Math.PI*2);ctx.fill();ctx.strokeStyle=stroke;ctx.stroke();
+  ctx.strokeStyle='#313035';ctx.lineWidth=Math.max(2,unit*2.5);ctx.beginPath();ctx.moveTo(wx+ww*.66,wy+wh*.11);ctx.lineTo(wx+ww*.66,wy+wh*.86);ctx.stroke();
+  // Layered meat bands.
+  ctx.strokeStyle='rgba(91,39,25,.60)';ctx.lineWidth=Math.max(2,unit*2);for(let i=0;i<5;i++){const yy=wy+wh*(.30+i*.095);ctx.beginPath();ctx.moveTo(wx+ww*.58,yy);ctx.quadraticCurveTo(wx+ww*.66+Math.sin(time*2+i)*ww*.018,yy+wh*.035,wx+ww*.75,yy);ctx.stroke();}
+  // Pitas / sauce bottles along the prep shelf.
+  [0.10,.21,.33].forEach((p,i)=>{ctx.fillStyle=i===1?'#d93e2d':'#f5d871';ctx.beginPath();ctx.roundRect(wx+ww*p,wy+wh*.53,ww*.065,wh*.12,3*unit);ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=Math.max(1,unit*1.5);ctx.stroke();});
+  ctx.strokeStyle='rgba(255,252,225,.74)';ctx.lineWidth=Math.max(1.4,unit*2);[.50,.68].forEach((p,i)=>{const sx=wx+ww*p, s=Math.sin(time*2.2+i)*ww*.02;ctx.beginPath();ctx.moveTo(sx,wy+wh*.22);ctx.quadraticCurveTo(sx+s,wy+wh*.06,sx-s*.4,wy-h*.045);ctx.stroke();});
+  // Customer door and simple chalkboard menu at the street edge.
+  const dx=bx+bw*.72,dw=bw*.18;ctx.fillStyle='#27363b';ctx.strokeStyle=stroke;ctx.lineWidth=Math.max(2,unit*2.8);ctx.fillRect(dx,wy,dw,floorY-wy);ctx.strokeRect(dx,wy,dw,floorY-wy);ctx.fillStyle='rgba(170,226,229,.28)';ctx.fillRect(dx+dw*.13,wy+h*.025,dw*.74,h*.16);ctx.fillStyle='#f1c34f';ctx.fillRect(dx+dw*.52,wy+h*.29,dw*.15,h*.018);
+  const menuX=bx-bw*.10,menuY=floorY-h*.18,menuW=bw*.16,menuH=h*.17;ctx.fillStyle='#25312f';ctx.strokeStyle='#9d6635';ctx.lineWidth=Math.max(2,unit*2.5);ctx.beginPath();ctx.roundRect(menuX,menuY,menuW,menuH,4*unit);ctx.fill();ctx.stroke();ctx.fillStyle='#f3e2a2';ctx.font=`800 ${Math.max(8,Math.round(menuW*.16))}px "Space Grotesk", sans-serif`;ctx.textAlign='center';ctx.fillText('ROLLO',menuX+menuW*.5,menuY+menuH*.31,menuW*.8);ctx.fillText('OSTRE',menuX+menuW*.5,menuY+menuH*.59,menuW*.8);ctx.fillText('14 zł',menuX+menuW*.5,menuY+menuH*.82,menuW*.8);
+  ctx.strokeStyle='#584231';ctx.lineWidth=Math.max(2,unit*2.2);ctx.beginPath();ctx.moveTo(menuX+menuW*.27,menuY+menuH);ctx.lineTo(menuX+menuW*.18,floorY);ctx.moveTo(menuX+menuW*.73,menuY+menuH);ctx.lineTo(menuX+menuW*.82,floorY);ctx.stroke();
+
+  // Cobblestone pavement is reflected with the shop's warm light and framed by curb/street furniture.
+  drawPerspectiveFloor(ctx,w,h,floorY,'#77706c','#4e4a4c','rgba(34,29,30,.34)',10,5);
+  const spill=ctx.createRadialGradient(bx+bw*.42,floorY+h*.045,4,bx+bw*.42,floorY+h*.045,bw*.62);spill.addColorStop(0,'rgba(255,203,99,.32)');spill.addColorStop(1,'rgba(255,203,99,0)');ctx.fillStyle=spill;ctx.fillRect(0,floorY-h*.08,w,h-floorY+h*.08);
+  ctx.fillStyle='#34404a';ctx.strokeStyle=stroke;ctx.lineWidth=Math.max(2,unit*2.3);ctx.beginPath();ctx.roundRect(w*.055,floorY-h*.105,w*.075,h*.115,5*unit);ctx.fill();ctx.stroke();ctx.fillStyle='#1d2429';ctx.fillRect(w*.063,floorY-h*.13,w*.059,h*.025);
+  ctx.strokeStyle=stroke;ctx.lineWidth=Math.max(2,unit*2.5);ctx.beginPath();ctx.moveTo(0,floorY);ctx.lineTo(w,floorY);ctx.stroke();
+}
+
+function drawMmaScenicBackdrop(ctx: CanvasRenderingContext2D, scene: Scene, w: number, h: number, time: number) {
+  if (scene.background === 'room-bus-night') {
+    drawMmaBusScenery(ctx, w, h, time, 'night');
+  } else if (scene.background === 'room-bus-morning') {
+    drawMmaBusScenery(ctx, w, h, time, 'morning');
+  } else if (scene.background === 'room-sushi-street') {
+    drawMmaKebabStreetScenery(ctx, w, h, time);
   } else {
-    ch = sw / destAspect;
-    sy += (sh - ch) / 2;
+    drawBackground(ctx, scene.background, w, h, time, scene.customBgColor, scene.customBgImageId);
   }
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(img, sx, sy, cw, ch, 0, 0, w, h);
 }
 
 // ============================================================
@@ -5574,11 +5883,15 @@ export function renderSceneFrame(
 
   // 1. Background layer (subtle damped parallax + automatic cinematic shallow DOF blur on closeups in real rooms!)
   const shouldBlurBg = isCloseup && scene.background.startsWith('room-');
-  const mmaCinematicBackdrop = getLoadedMmaBackdrop(scene);
+  const hasMmaAuthoredSet = scene.id.startsWith('mma') && (
+    scene.background === 'room-bus-night' ||
+    scene.background === 'room-bus-morning' ||
+    scene.background === 'room-sushi-street'
+  );
   ctx.save();
   applyCamera(0.76);
-  if (mmaCinematicBackdrop) {
-    drawMmaCinematicBackdrop(ctx, mmaCinematicBackdrop, w, h);
+  if (hasMmaAuthoredSet) {
+    drawMmaScenicBackdrop(ctx, scene, w, h, sceneTime);
   } else if (usePreviewCache) {
     if (shouldBlurBg) {
       ctx.translate(w / 2, h / 2);
