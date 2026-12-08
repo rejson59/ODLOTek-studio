@@ -296,7 +296,25 @@ export interface Episode {
   scenes: Scene[];
 }
 
+export interface ThumbnailVerticalLayout {
+  titleAlign: 'left' | 'center' | 'right';
+  titleSize: number;
+  mainX: number;
+  mainY: number;
+  mainScale: number;
+  secondX: number;
+  secondY: number;
+  secondScale: number;
+  propX: number;
+  propY: number;
+  propScale: number;
+}
+
 export interface ThumbnailConfig {
+  aspectRatio?: '16:9' | '9:16';
+  showSafeZones?: boolean;
+  /** Independent framing for vertical 9:16 (Shorts / TikTok / Reels) so horizontal 16:9 stays untouched */
+  vLayout?: ThumbnailVerticalLayout;
   bgType: 'solid' | 'rays' | 'split' | 'dark' | 'burst';
   bgColor: string;
   bgColor2: string;

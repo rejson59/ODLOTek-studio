@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, Clapperboard, ExternalLink, FileText, Image as ImageIcon, Inbox, KeyRound, LogOut, Palette, RotateCcw, Users } from 'lucide-react';
+import { BarChart3, Clapperboard, ExternalLink, FileText, Image as ImageIcon, Inbox, KeyRound, LogOut, MoreVertical, Palette, RotateCcw, Users } from 'lucide-react';
 import {
   DEFAULT_BRANDING,
   DEFAULT_CHARACTERS,
@@ -551,6 +551,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
   const [initial] = useState(loadMergedInitialState);
   const [tab, setTab] = useState<StudioTabId>('studio');
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [newStoriesCount, setNewStoriesCount] = useState<number>(0);
   const [characters, setCharacters] = useState<CharacterConfig[]>(initial.characters);
   const [episodes, setEpisodes] = useState<Episode[]>(initial.episodes);
@@ -979,7 +980,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
   }> = [
     { id: 'studio', label: 'Studio', mobileLabel: 'Studio', icon: Clapperboard },
     { id: 'characters', label: 'Postacie', mobileLabel: 'Postacie', icon: Users, badge: '6 stylów' },
-    { id: 'thumbnail', label: 'Miniatury YT', mobileLabel: 'Miniatura', icon: ImageIcon },
+    { id: 'thumbnail', label: 'Miniatury', mobileLabel: 'Miniatura', icon: ImageIcon },
     { id: 'branding', label: 'Branding', mobileLabel: 'Branding', icon: Palette },
     { id: 'episodes', label: 'Odcinki & Pasty', mobileLabel: 'Pasty', icon: FileText },
     {
@@ -992,22 +993,26 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
   ];
 
   const isStudio = tab === 'studio';
+  const activeNav = navItems.find((n) => n.id === tab);
 
   return (
     <div className={`flex flex-col bg-[#0d0f13] text-[#f4f5f7] ${isStudio ? 'h-[100dvh] overflow-hidden' : 'min-h-[100dvh]'}`}>
-      {/* Top Studio Header (compact h-12 on mobile, h-[58px] on desktop) */}
+      {/* Top Studio Header (uncluttered h-12 on mobile, h-[58px] on desktop) */}
       <header className="sticky top-0 z-30 flex h-12 lg:h-[58px] shrink-0 items-center justify-between gap-2 border-b border-[#242936] bg-[#101217]/95 px-3 lg:px-5 backdrop-blur">
         <button
           onClick={() => setTab('studio')}
-          className="flex items-center gap-2 text-left cursor-pointer shrink-0"
+          className="flex items-center gap-2 text-left cursor-pointer shrink-0 min-w-0"
         >
           <img
             src="/branding/odlotek-logo.png"
             alt="ODLOTek"
-            className="h-8 lg:h-10 w-auto object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
+            className="h-7 sm:h-8 lg:h-10 w-auto object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
           />
-          <span className="rounded-md bg-[#ffe600]/15 px-1.5 py-0.5 font-mono text-[9px] lg:text-[10px] font-bold uppercase tracking-wider text-[#ffe600] border border-[#ffe600]/30">
+          <span className="hidden lg:inline-block rounded-md bg-[#ffe600]/15 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#ffe600] border border-[#ffe600]/30">
             STUDIO
+          </span>
+          <span className="lg:hidden truncate rounded-md bg-[#ffe600]/15 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-[#ffe600] border border-[#ffe600]/30">
+            {activeNav?.mobileLabel || 'Studio'}
           </span>
         </button>
 
@@ -1063,23 +1068,25 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           />
           <a
             href="/panel"
-            className="inline-flex items-center gap-1 rounded-lg border border-[#00d8ff]/35 bg-[#00d8ff]/10 px-2 py-1 text-[10px] lg:text-[11px] font-bold text-[#7cecff] hover:bg-[#00d8ff]/20 hover:text-white transition"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#00d8ff]/35 bg-[#00d8ff]/10 px-2 py-1.5 lg:py-1 text-[10px] lg:text-[11px] font-bold text-[#7cecff] hover:bg-[#00d8ff]/20 hover:text-white transition"
             title="Otwórz prywatny panel łącznych statystyk (YT + TikTok + IG)"
           >
-            <BarChart3 className="h-3 w-3" />
+            <BarChart3 className="h-3.5 w-3.5 lg:h-3 lg:w-3" />
             <span className="hidden sm:inline">Panel</span>
           </a>
+
+          {/* Desktop utility buttons */}
           <a
             href="/"
-            className="inline-flex items-center gap-1 rounded-lg border border-[#2a3040] px-2 py-1 text-[10px] lg:text-[11px] font-bold text-slate-300 hover:bg-[#1e2330] hover:text-[#ffe600] transition"
+            className="hidden lg:inline-flex items-center gap-1 rounded-lg border border-[#2a3040] px-2 py-1 text-[11px] font-bold text-slate-300 hover:bg-[#1e2330] hover:text-[#ffe600] transition"
             title="Otwórz publiczną stronę główną ODLOTek"
           >
             <ExternalLink className="h-3 w-3" />
-            <span className="hidden sm:inline">Strona</span>
+            <span>Strona</span>
           </a>
           <button
             onClick={handleResetDefaults}
-            className="rounded-lg border border-[#2a3040] p-1.5 text-slate-400 hover:bg-[#1e2330] hover:text-white active:scale-95 transition cursor-pointer"
+            className="hidden lg:inline-flex rounded-lg border border-[#2a3040] p-1.5 text-slate-400 hover:bg-[#1e2330] hover:text-white active:scale-95 transition cursor-pointer"
             title="Przywróć domyślne piloty i postacie"
             aria-label="Przywróć domyślne"
           >
@@ -1088,7 +1095,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           {!localDev && (
             <button
               onClick={() => setPasswordModalOpen(true)}
-              className="rounded-lg border border-[#2a3040] p-1.5 text-slate-400 hover:border-[#ffe600]/60 hover:bg-[#ffe600]/12 hover:text-[#ffe600] active:scale-95 transition cursor-pointer"
+              className="hidden lg:inline-flex rounded-lg border border-[#2a3040] p-1.5 text-slate-400 hover:border-[#ffe600]/60 hover:bg-[#ffe600]/12 hover:text-[#ffe600] active:scale-95 transition cursor-pointer"
               title="Zmień hasło do /studio i /panel"
               aria-label="Zmień hasło"
             >
@@ -1098,13 +1105,98 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           {onLogout && !localDev && (
             <button
               onClick={() => onLogout()}
-              className="rounded-lg border border-[#2a3040] p-1.5 text-slate-400 hover:border-[#ff3d1f]/60 hover:bg-[#ff3d1f]/15 hover:text-[#ff6b52] active:scale-95 transition cursor-pointer"
+              className="hidden lg:inline-flex rounded-lg border border-[#2a3040] p-1.5 text-slate-400 hover:border-[#ff3d1f]/60 hover:bg-[#ff3d1f]/15 hover:text-[#ff6b52] active:scale-95 transition cursor-pointer"
               title="Wyloguj się ze studia"
               aria-label="Wyloguj"
             >
               <LogOut className="h-3.5 w-3.5" />
             </button>
           )}
+
+          {/* Mobile clean overflow menu (⋮) */}
+          <div className="relative lg:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="inline-flex items-center justify-center rounded-lg border border-[#2a3040] bg-[#161a24] p-1.5 text-slate-200 hover:border-[#ffe600]/60 hover:text-white active:scale-95 transition cursor-pointer"
+              aria-label="Więcej opcji"
+              aria-expanded={mobileMenuOpen}
+            >
+              <MoreVertical className="h-4 w-4" />
+            </button>
+            {mobileMenuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setMobileMenuOpen(false)}
+                />
+                <div className="absolute right-0 top-10 z-50 w-52 overflow-hidden rounded-xl border border-[#2d3548] bg-[#141822] p-1.5 shadow-2xl shadow-black/60">
+                  <a
+                    href="/panel"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-bold text-[#7cecff] hover:bg-[#1e2433]"
+                  >
+                    <BarChart3 className="h-4 w-4" />
+                    Panel statystyk
+                  </a>
+                  <a
+                    href="/panel#szablony"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-bold text-slate-200 hover:bg-[#1e2433]"
+                  >
+                    <FileText className="h-4 w-4 text-[#ffe600]" />
+                    Opisy i szablony
+                  </a>
+                  <a
+                    href="/"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-bold text-slate-200 hover:bg-[#1e2433]"
+                  >
+                    <ExternalLink className="h-4 w-4 text-slate-400" />
+                    Strona publiczna
+                  </a>
+                  <div className="my-1 border-t border-[#252c3d]" />
+                  {!localDev && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        setPasswordModalOpen(true);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-bold text-slate-200 hover:bg-[#1e2433] cursor-pointer"
+                    >
+                      <KeyRound className="h-4 w-4 text-[#ffe600]" />
+                      Zmień hasło
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      handleResetDefaults();
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-bold text-slate-300 hover:bg-[#1e2433] cursor-pointer"
+                  >
+                    <RotateCcw className="h-4 w-4 text-slate-400" />
+                    Przywróć domyślne
+                  </button>
+                  {onLogout && !localDev && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        onLogout();
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-bold text-[#ff7b66] hover:bg-[#ff3d1f]/15 cursor-pointer"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      Wyloguj się
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </header>
 
@@ -1186,7 +1278,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
         aria-label="Nawigacja mobilna"
         className="lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[#252b38] bg-[#101217]/95 backdrop-blur-md pb-safe"
       >
-        <div className="grid grid-cols-6 h-14">
+        <div className="grid grid-cols-6 h-[60px]">
           {navItems.map(({ id, mobileLabel, icon: Icon, alertCount }) => {
             const active = tab === id;
             return (

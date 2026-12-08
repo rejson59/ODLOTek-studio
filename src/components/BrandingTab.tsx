@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CalendarClock, Download, ExternalLink, Eye, Instagram, Youtube } from 'lucide-react';
+import { CalendarClock, Download, ExternalLink, Eye, FileText, Image as ImageIcon, Instagram, Link2, Youtube } from 'lucide-react';
 import { EMOTIONS } from '../data/presets';
 import {
   DEFAULT_INSTAGRAM_HANDLE,
@@ -25,6 +25,7 @@ export const BrandingTab: React.FC<BrandingTabProps> = ({ config, onChange, char
   const avatarRef = useRef<HTMLCanvasElement | null>(null);
   const wmRef = useRef<HTMLCanvasElement | null>(null);
   const [logoReady, setLogoReady] = useState(false);
+  const [mobileSubTab, setMobileSubTab] = useState<'graphics' | 'accounts' | 'templates'>('graphics');
 
   const patch = (p: Partial<BrandingConfig>) => onChange({ ...config, ...p });
   const char = characters.find((c) => c.id === config.avatarCharId) ?? characters[0];
@@ -88,8 +89,33 @@ export const BrandingTab: React.FC<BrandingTabProps> = ({ config, onChange, char
 
   return (
     <div className="mx-auto max-w-[1440px] space-y-4 lg:space-y-6 p-3 lg:p-6">
+      {/* Mobile-only clean section tabs so Branding isn't a mile-long scroll on phone */}
+      <div className="grid grid-cols-3 gap-1 rounded-xl border border-[#2a3040] bg-[#14171e] p-1 lg:hidden">
+        {(
+          [
+            { id: 'graphics', label: 'Grafiki', icon: ImageIcon },
+            { id: 'accounts', label: 'Konta', icon: Link2 },
+            { id: 'templates', label: 'Szablony', icon: FileText },
+          ] as const
+        ).map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setMobileSubTab(id)}
+            className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-extrabold transition cursor-pointer ${
+              mobileSubTab === id
+                ? 'bg-[#ffe600] text-[#0e1014]'
+                : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            <Icon className="h-3.5 w-3.5" />
+            {label}
+          </button>
+        ))}
+      </div>
+
       {/* Banner 2560×1440 using the user's chosen odlotek-logo.png */}
-      <div className="rounded-2xl border border-[#2a3040] bg-[#14171e] p-3.5 lg:p-5 space-y-3.5 lg:space-y-4">
+      <div className={`rounded-2xl border border-[#2a3040] bg-[#14171e] p-3.5 lg:p-5 space-y-3.5 lg:space-y-4 ${mobileSubTab === 'graphics' ? 'block' : 'hidden lg:block'}`}>
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div>
             <h2 className="text-sm sm:text-base font-bold text-white">
@@ -163,8 +189,8 @@ export const BrandingTab: React.FC<BrandingTabProps> = ({ config, onChange, char
       </div>
 
       {/* Avatar 800×800 + Watermark 150×150 */}
-      <div className="grid grid-cols-1 gap-4 lg:gap-5 lg:grid-cols-12">
-        <div className="rounded-2xl border border-[#2a3040] bg-[#14171e] p-3.5 lg:p-5 space-y-4 lg:col-span-7">
+      <div className={`grid grid-cols-1 gap-4 lg:gap-5 lg:grid-cols-12 ${mobileSubTab === 'templates' ? 'hidden lg:grid' : 'grid'}`}>
+        <div className={`rounded-2xl border border-[#2a3040] bg-[#14171e] p-3.5 lg:p-5 space-y-4 lg:col-span-7 ${mobileSubTab === 'graphics' ? 'block' : 'hidden lg:block'}`}>
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div>
               <h3 className="text-sm font-bold text-white">Avatar kanału YouTube (800×800)</h3>
@@ -268,7 +294,7 @@ export const BrandingTab: React.FC<BrandingTabProps> = ({ config, onChange, char
 
         {/* Watermark + Ready-to-copy YouTube SEO */}
         <div className="space-y-4 lg:col-span-5">
-          <div className="flex items-center justify-between gap-4 rounded-2xl border border-[#2a3040] bg-[#14171e] p-4">
+          <div className={`items-center justify-between gap-4 rounded-2xl border border-[#2a3040] bg-[#14171e] p-4 ${mobileSubTab === 'graphics' ? 'flex' : 'hidden lg:flex'}`}>
             <div className="flex items-center gap-3">
               <canvas ref={wmRef} width={150} height={150} className="h-16 w-16 rounded-xl" />
               <div>
@@ -286,7 +312,7 @@ export const BrandingTab: React.FC<BrandingTabProps> = ({ config, onChange, char
             </button>
           </div>
 
-          <div className="space-y-3 rounded-2xl border border-[#2a3040] bg-[#14171e] p-4">
+          <div className={`space-y-3 rounded-2xl border border-[#2a3040] bg-[#14171e] p-4 ${mobileSubTab === 'accounts' ? 'block' : 'hidden lg:block'}`}>
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-white">Twoje kanały & linki social</span>
               {socials.isTempTikTok && (
@@ -381,7 +407,7 @@ export const BrandingTab: React.FC<BrandingTabProps> = ({ config, onChange, char
       </div>
 
       {/* Pełny zestaw opisów, linków i szablonów do kopiowania (ten sam co w /panel) */}
-      <div className="pt-2">
+      <div className={`pt-0 lg:pt-2 ${mobileSubTab === 'templates' ? 'block' : 'hidden lg:block'}`}>
         <TemplatesKit branding={config} compact />
       </div>
     </div>

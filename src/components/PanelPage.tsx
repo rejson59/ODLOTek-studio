@@ -21,6 +21,7 @@ import {
   Loader2,
   LogOut,
   MessageCircle,
+  MoreVertical,
   Plus,
   RefreshCw,
   Target,
@@ -354,6 +355,7 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
   const [goals, setGoals] = useState<PanelGoals>(loadGoals);
   const [editingGoals, setEditingGoals] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [panelTab, setPanelTab] = useState<'stats' | 'templates'>(() =>
     typeof window !== 'undefined' && window.location.hash === '#szablony' ? 'templates' : 'stats'
   );
@@ -794,7 +796,7 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
               <button
                 type="button"
                 onClick={() => setPasswordModalOpen(true)}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#2a3040] px-2 py-1.5 text-[11px] font-bold text-slate-300 hover:border-[#ffe600]/60 hover:bg-[#ffe600]/12 hover:text-[#ffe600] transition cursor-pointer"
+                className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-[#2a3040] px-2 py-1.5 text-[11px] font-bold text-slate-300 hover:border-[#ffe600]/60 hover:bg-[#ffe600]/12 hover:text-[#ffe600] transition cursor-pointer"
                 title="Zmień hasło do /studio i /panel"
                 aria-label="Zmień hasło"
               >
@@ -806,13 +808,81 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
               <button
                 type="button"
                 onClick={() => onLogout()}
-                className="rounded-lg border border-[#2a3040] p-1.5 text-slate-400 hover:border-[#ff3d1f]/60 hover:bg-[#ff3d1f]/15 hover:text-[#ff6b52] transition cursor-pointer"
+                className="hidden sm:inline-flex rounded-lg border border-[#2a3040] p-1.5 text-slate-400 hover:border-[#ff3d1f]/60 hover:bg-[#ff3d1f]/15 hover:text-[#ff6b52] transition cursor-pointer"
                 title="Wyloguj się"
                 aria-label="Wyloguj"
               >
                 <LogOut className="h-3.5 w-3.5" />
               </button>
             )}
+
+            {/* Mobile clean overflow menu (⋮) */}
+            <div className="relative sm:hidden">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((v) => !v)}
+                className="inline-flex items-center justify-center rounded-lg border border-[#2a3040] bg-[#181c26] p-1.5 text-slate-200 hover:border-[#ffe600]/60 cursor-pointer"
+                aria-label="Więcej opcji"
+                aria-expanded={mobileMenuOpen}
+              >
+                <MoreVertical className="h-4 w-4" />
+              </button>
+              {mobileMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setMobileMenuOpen(false)} />
+                  <div className="absolute right-0 top-10 z-50 w-52 overflow-hidden rounded-xl border border-[#2d3548] bg-[#141822] p-1.5 shadow-2xl shadow-black/60">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        setSetupPlatform('youtube');
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-bold text-slate-200 hover:bg-[#1e2433] cursor-pointer"
+                    >
+                      <Link2 className="h-4 w-4 text-[#00d8ff]" />
+                      Konfiguracja API
+                    </button>
+                    <a
+                      href="/"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-bold text-slate-200 hover:bg-[#1e2433]"
+                    >
+                      <ExternalLink className="h-4 w-4 text-slate-400" />
+                      Strona publiczna
+                    </a>
+                    {!localDev && (
+                      <>
+                        <div className="my-1 border-t border-[#252c3d]" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobileMenuOpen(false);
+                            setPasswordModalOpen(true);
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-bold text-slate-200 hover:bg-[#1e2433] cursor-pointer"
+                        >
+                          <KeyRound className="h-4 w-4 text-[#ffe600]" />
+                          Zmień hasło
+                        </button>
+                      </>
+                    )}
+                    {onLogout && !localDev && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          onLogout();
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-bold text-[#ff7b66] hover:bg-[#ff3d1f]/15 cursor-pointer"
+                      >
+                        <LogOut className="h-4 w-4" />
+                        Wyloguj się
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </header>
@@ -857,7 +927,7 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
         </div>
 
         {/* Section switcher: Statystyki | Opisy i szablony */}
-        <div className="inline-flex rounded-xl border border-[#2a3040] bg-[#14171e] p-1 gap-1">
+        <div className="grid w-full grid-cols-2 sm:inline-flex sm:w-auto rounded-xl border border-[#2a3040] bg-[#14171e] p-1 gap-1">
           <button
             type="button"
             onClick={() => {
@@ -866,7 +936,7 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
                 window.history.replaceState(null, '', '/panel');
               }
             }}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-black transition cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 sm:px-3.5 py-2 text-xs font-black transition cursor-pointer ${
               panelTab === 'stats'
                 ? 'bg-[#ffe600] text-[#0e1014]'
                 : 'text-slate-300 hover:bg-[#1e2330] hover:text-white'
@@ -881,14 +951,15 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
               setPanelTab('templates');
               window.history.replaceState(null, '', '/panel#szablony');
             }}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-black transition cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 sm:px-3.5 py-2 text-xs font-black transition cursor-pointer ${
               panelTab === 'templates'
                 ? 'bg-[#00d8ff] text-[#0e1014]'
                 : 'text-slate-300 hover:bg-[#1e2330] hover:text-white'
             }`}
           >
-            <FileText className="h-3.5 w-3.5" />
-            Opisy, linki i szablony
+            <FileText className="h-3.5 w-3.5 shrink-0" />
+            <span className="sm:hidden">Opisy i linki</span>
+            <span className="hidden sm:inline">Opisy, linki i szablony</span>
           </button>
         </div>
 
@@ -945,20 +1016,20 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
         ) : (
           <>
             {/* ================= 4 COMBINED KPI HERO CARDS ================= */}
-            <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
               {/* Total Views */}
-              <div className="rounded-2xl border border-[#262c3b] bg-[#141821] p-4 flex flex-col justify-between gap-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Łączne wyświetlenia
+              <div className="rounded-2xl border border-[#262c3b] bg-[#141821] p-3 sm:p-4 flex flex-col justify-between gap-2.5 sm:gap-3">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Wyświetlenia
                   </span>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#ffe600]/15 text-[#ffe600]">
-                    <Eye className="h-4 w-4" />
+                  <span className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-xl bg-[#ffe600]/15 text-[#ffe600]">
+                    <Eye className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                   </span>
                 </div>
                 <div>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-3xl font-black text-white font-mono" title={fmtNum(totals.views)}>
+                  <div className="flex flex-wrap items-baseline gap-1.5 sm:gap-2">
+                    <span className="text-2xl sm:text-3xl font-black text-white font-mono" title={fmtNum(totals.views)}>
                       {fmtCompact(totals.views)}
                     </span>
                     {data?.deltas && (
@@ -974,7 +1045,7 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
                       </span>
                     )}
                   </div>
-                  <p className="mt-0.5 text-[11px] text-slate-500">Suma YT + TikTok + Instagram</p>
+                  <p className="mt-0.5 text-[10px] sm:text-[11px] text-slate-500">YT + TikTok + IG</p>
                 </div>
                 <PlatformRatioBar
                   accounts={data?.accounts || []}
@@ -983,18 +1054,18 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
               </div>
 
               {/* Total Followers */}
-              <div className="rounded-2xl border border-[#262c3b] bg-[#141821] p-4 flex flex-col justify-between gap-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Łączna społeczność
+              <div className="rounded-2xl border border-[#262c3b] bg-[#141821] p-3 sm:p-4 flex flex-col justify-between gap-2.5 sm:gap-3">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Społeczność
                   </span>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#00d8ff]/15 text-[#00d8ff]">
-                    <Users className="h-4 w-4" />
+                  <span className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-xl bg-[#00d8ff]/15 text-[#00d8ff]">
+                    <Users className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                   </span>
                 </div>
                 <div>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-3xl font-black text-white font-mono" title={fmtNum(totals.followers)}>
+                  <div className="flex flex-wrap items-baseline gap-1.5 sm:gap-2">
+                    <span className="text-2xl sm:text-3xl font-black text-white font-mono" title={fmtNum(totals.followers)}>
                       {fmtCompact(totals.followers)}
                     </span>
                     {data?.deltas && (
@@ -1010,7 +1081,7 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
                       </span>
                     )}
                   </div>
-                  <p className="mt-0.5 text-[11px] text-slate-500">Subskrypcje + obserwujący</p>
+                  <p className="mt-0.5 text-[10px] sm:text-[11px] text-slate-500">Suby + obserwujący</p>
                 </div>
                 <PlatformRatioBar
                   accounts={data?.accounts || []}
@@ -1019,27 +1090,27 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
               </div>
 
               {/* Likes & Engagement */}
-              <div className="rounded-2xl border border-[#262c3b] bg-[#141821] p-4 flex flex-col justify-between gap-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Polubienia i reakcje
+              <div className="rounded-2xl border border-[#262c3b] bg-[#141821] p-3 sm:p-4 flex flex-col justify-between gap-2.5 sm:gap-3">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Polubienia
                   </span>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#ff3d1f]/15 text-[#ff6b52]">
-                    <Heart className="h-4 w-4" />
+                  <span className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-xl bg-[#ff3d1f]/15 text-[#ff6b52]">
+                    <Heart className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                   </span>
                 </div>
                 <div>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-3xl font-black text-white font-mono" title={fmtNum(totals.likes)}>
+                  <div className="flex flex-wrap items-baseline gap-1.5 sm:gap-2">
+                    <span className="text-2xl sm:text-3xl font-black text-white font-mono" title={fmtNum(totals.likes)}>
                       {fmtCompact(totals.likes)}
                     </span>
                     <span className="rounded-md bg-[#202635] px-1.5 py-0.5 text-[10px] font-mono font-bold text-[#ffe600]">
                       ER {engagementRate}%
                     </span>
                   </div>
-                  <p className="mt-0.5 text-[11px] text-slate-500 inline-flex items-center gap-1">
-                    <MessageCircle className="h-3 w-3" />
-                    {fmtNum(totals.comments)} komentarzy łącznie
+                  <p className="mt-0.5 text-[10px] sm:text-[11px] text-slate-500 inline-flex items-center gap-1">
+                    <MessageCircle className="h-3 w-3 shrink-0" />
+                    {fmtNum(totals.comments)} kom.
                   </p>
                 </div>
                 <PlatformRatioBar
@@ -1049,30 +1120,30 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
               </div>
 
               {/* Published + Studio Production */}
-              <div className="rounded-2xl border border-[#262c3b] bg-[#141821] p-4 flex flex-col justify-between gap-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="rounded-2xl border border-[#262c3b] bg-[#141821] p-3 sm:p-4 flex flex-col justify-between gap-2.5 sm:gap-3">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
                     Filmy i studio
                   </span>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
-                    <Film className="h-4 w-4" />
+                  <span className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+                    <Film className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                   </span>
                 </div>
                 <div>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-3xl font-black text-white font-mono">
+                  <div className="flex flex-wrap items-baseline gap-1.5 sm:gap-2">
+                    <span className="text-2xl sm:text-3xl font-black text-white font-mono">
                       {fmtNum(totals.videoCount)}
                     </span>
-                    <span className="text-xs font-semibold text-slate-400">opublikowanych</span>
+                    <span className="text-[10px] sm:text-xs font-semibold text-slate-400">filmów</span>
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-400">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10px] sm:text-[11px] text-slate-400">
                     <span>
                       🎙️ <strong className="text-slate-200">{data?.studioStats.recordedScenes ?? 0}</strong>/
-                      {data?.studioStats.totalScenes ?? 0} scen
+                      {data?.studioStats.totalScenes ?? 0}
                     </span>
                     <span className="inline-flex items-center gap-1">
                       <Inbox className="h-3 w-3 text-[#00d8ff]" />
-                      <strong className="text-slate-200">{data?.studioStats.newStoriesCount ?? 0}</strong> nowych historii
+                      <strong className="text-slate-200">{data?.studioStats.newStoriesCount ?? 0}</strong> nowych
                     </span>
                   </div>
                 </div>
@@ -1704,8 +1775,124 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
                   })}
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                <>
+                  {/* Mobile clean card list (no cramped horizontal table scroll) */}
+                  <div className="space-y-2.5 md:hidden">
+                    {filteredVideos.map((v) => {
+                      const meta = PLATFORM_META[v.platform];
+                      const er = v.views > 0 ? (((v.likes + v.comments) / v.views) * 100).toFixed(1) : '—';
+                      return (
+                        <div
+                          key={v.id}
+                          className="rounded-xl border border-[#242b3c] bg-[#10141c] p-3 space-y-2.5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-start gap-2.5 min-w-0">
+                              {v.thumbnailUrl && (
+                                <img
+                                  src={v.thumbnailUrl}
+                                  alt=""
+                                  className="h-10 w-14 shrink-0 rounded object-cover border border-[#2a3142]"
+                                />
+                              )}
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 mb-0.5">
+                                  <span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[9.5px] font-bold ${meta.badgeCls}`}>
+                                    {meta.icon('h-2.5 w-2.5')}
+                                    {meta.short}
+                                  </span>
+                                  {v.publishedAt && (
+                                    <span className="text-[10px] text-slate-500">
+                                      {v.publishedAt.slice(0, 10)}
+                                    </span>
+                                  )}
+                                </div>
+                                {v.url ? (
+                                  <a
+                                    href={v.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="line-clamp-2 text-xs font-bold text-white hover:text-[#ffe600]"
+                                  >
+                                    {v.title}
+                                  </a>
+                                ) : (
+                                  <span className="line-clamp-2 text-xs font-bold text-white">{v.title}</span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-0.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setVideoDraft({
+                                    id: v.id,
+                                    platform: v.platform,
+                                    title: v.title,
+                                    url: v.url || '',
+                                    episodeKey: v.episodeKey || '',
+                                    publishedAt: (v.publishedAt || new Date().toISOString()).slice(0, 10),
+                                    views: String(v.views),
+                                    likes: String(v.likes),
+                                    comments: String(v.comments),
+                                    shares: String(v.shares),
+                                  })
+                                }
+                                className="rounded-lg p-1.5 text-slate-400 hover:bg-[#232938] hover:text-white cursor-pointer"
+                                aria-label="Edytuj"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteVideo(v.id, v.title)}
+                                className="rounded-lg p-1.5 text-slate-500 hover:bg-red-500/15 hover:text-red-300 cursor-pointer"
+                                aria-label="Usuń"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-4 gap-1.5 rounded-lg bg-[#161b26] px-2.5 py-1.5 text-center font-mono">
+                            <div>
+                              <div className="text-[9px] text-slate-500 font-sans">Wyśw.</div>
+                              <div className="text-[11px] font-bold text-white">{fmtCompact(v.views)}</div>
+                            </div>
+                            <div>
+                              <div className="text-[9px] text-slate-500 font-sans">Lajki</div>
+                              <div className="text-[11px] font-semibold text-slate-200">{fmtCompact(v.likes)}</div>
+                            </div>
+                            <div>
+                              <div className="text-[9px] text-slate-500 font-sans">Kom.</div>
+                              <div className="text-[11px] font-semibold text-slate-300">{fmtCompact(v.comments)}</div>
+                            </div>
+                            <div>
+                              <div className="text-[9px] text-slate-500 font-sans">ER</div>
+                              <div className="text-[11px] font-bold text-[#ffe600]">{er === '—' ? '—' : `${er}%`}</div>
+                            </div>
+                          </div>
+
+                          <select
+                            value={v.episodeKey || ''}
+                            onChange={(e) => handleLinkVideoEpisode(v.id, e.target.value)}
+                            className="w-full rounded-lg border border-[#2a3142] bg-[#0d1017] px-2.5 py-1.5 text-[11px] text-slate-300"
+                          >
+                            <option value="">Odcinek ze studia: — brak —</option>
+                            {(data?.studioStats.episodes || []).map((ep) => (
+                              <option key={ep.id} value={ep.id}>
+                                Odcinek: {ep.title}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Desktop full table */}
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="border-b border-[#222838] text-[10.5px] uppercase tracking-wider text-slate-500">
                         <th className="py-2 pr-3">Platforma</th>
@@ -1823,8 +2010,9 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
                         );
                       })}
                     </tbody>
-                  </table>
-                </div>
+                    </table>
+                  </div>
+                </>
               )}
             </section>
           </>

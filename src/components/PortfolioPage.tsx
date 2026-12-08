@@ -462,7 +462,7 @@ export const PortfolioPage: React.FC = () => {
       </header>
 
       {/* ================= HERO ================= */}
-      <section id="top" className="relative mx-auto max-w-6xl px-4 pt-10 pb-14 sm:px-6 sm:pt-14 sm:pb-20">
+      <section id="top" className="relative mx-auto max-w-6xl px-4 pt-7 pb-12 sm:px-6 sm:pt-14 sm:pb-20">
         <div className="pointer-events-none absolute -top-8 left-1/4 h-64 w-64 rounded-full bg-[#ffe600]/10 blur-3xl" />
         <div className="pointer-events-none absolute top-24 right-10 h-64 w-64 rounded-full bg-[#00d8ff]/10 blur-3xl" />
 
@@ -508,10 +508,10 @@ export const PortfolioPage: React.FC = () => {
               historię w głowie, to podeślij ją niżej. Można anonimowo albo normalnie z nickiem.
             </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 pt-2">
               <a
                 href="#wyslij-historie"
-                className="comic-btn inline-flex items-center gap-2 rounded-2xl bg-[#ffe600] px-6 py-3.5 text-base font-black text-[#0e1014]"
+                className="comic-btn inline-flex items-center justify-center gap-2 rounded-2xl bg-[#ffe600] px-6 py-3.5 text-base font-black text-[#0e1014]"
               >
                 <PenLine className="h-5 w-5" />
                 Podeślij historię
@@ -520,7 +520,7 @@ export const PortfolioPage: React.FC = () => {
                 href={socials.youtube.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="comic-btn inline-flex items-center gap-2 rounded-2xl bg-[#1f2430] px-5 py-3.5 text-sm sm:text-base font-extrabold text-white hover:bg-[#272d3d]"
+                className="comic-btn inline-flex items-center justify-center gap-2 rounded-2xl bg-[#1f2430] px-5 py-3.5 text-sm sm:text-base font-extrabold text-white hover:bg-[#272d3d]"
               >
                 <Youtube className="h-5 w-5 text-[#ff3d1f]" />
                 YouTube {socials.youtube.handle}

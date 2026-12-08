@@ -6393,15 +6393,50 @@ export function renderOutroCard(
 // ============================================================
 // YOUTUBE THUMBNAIL RENDERER (1280×720)
 // ============================================================
+export function getDefaultVerticalThumbLayout(cfg: ThumbnailConfig) {
+  const hasSecond = Boolean(cfg.secondCharId && cfg.secondCharId !== 'none');
+  const hasProp = cfg.propId !== 'none';
+  return {
+    titleAlign: 'center' as const,
+    titleSize: Math.min(132, Math.max(84, Math.round(cfg.titleSize * 1.02))),
+    mainX: hasSecond ? 0.64 : 0.5,
+    mainY: 0.88,
+    mainScale: hasSecond ? 1.38 : 1.56,
+    secondX: 0.28,
+    secondY: 0.85,
+    secondScale: 0.92,
+    propX: hasSecond ? 0.44 : hasProp ? 0.25 : 0.5,
+    propY: 0.57,
+    propScale: Math.min(1.35, Math.max(0.85, cfg.propScale * 0.95)),
+  };
+}
+
 export function renderThumbnail(
   ctx: CanvasRenderingContext2D,
   cfg: ThumbnailConfig,
-  characters: CharacterConfig[]
+  characters: CharacterConfig[],
+  options?: { showSafeZones?: boolean }
 ) {
   const w = ctx.canvas.width;
   const h = ctx.canvas.height;
-  const rs = w / 1280;
+  const isVertical = h > w;
+  const rs = isVertical ? w / 1080 : w / 1280;
   const ctr = cfg.ctrGlow !== false; // default ON for punchy high-CTR look!
+
+  // Resolve active coordinates (horizontal 16:9 uses root fields; vertical 9:16 uses independent vLayout!)
+  const vl = isVertical ? { ...getDefaultVerticalThumbLayout(cfg), ...(cfg.vLayout || {}) } : null;
+  const mainX = vl ? vl.mainX : cfg.mainX;
+  const mainY = vl ? vl.mainY : cfg.mainY;
+  const mainScale = vl ? vl.mainScale : cfg.mainScale;
+  const secondX = vl ? vl.secondX : cfg.secondX;
+  const secondY = vl ? vl.secondY : cfg.secondY;
+  const secondScale = vl ? vl.secondScale : cfg.secondScale;
+  const propX = vl ? vl.propX : cfg.propX;
+  const propY = vl ? vl.propY : cfg.propY;
+  const propScale = vl ? vl.propScale : cfg.propScale;
+  const titleAlign = vl ? vl.titleAlign : cfg.titleAlign;
+  const titleSize = vl ? vl.titleSize : cfg.titleSize;
+  const charScaleUnit = isVertical ? w / 470 : h / 520;
 
   // Guard against blinding pure-white backgrounds (keeps eyes happy & white ODLOTek legible!)
   const sanitizeBg = (hex: string, fallback: string) => {
@@ -6430,8 +6465,18 @@ export function renderThumbnail(
   ctx.save();
 
   // 1. Dynamic high-contrast background
+  const focalX = isVertical ? mainX : Math.min(0.84, Math.max(0.25, mainX - 0.04));
+  const focalY = isVertical ? Math.max(0.45, Math.min(0.76, mainY - 0.22)) : 0.54;
+
   if (cfg.bgType === 'burst') {
-    const grad = ctx.createRadialGradient(w * cfg.mainX, h * 0.52, w * 0.04, w * 0.55, h * 0.5, Math.max(w, h) * 0.88);
+    const grad = ctx.createRadialGradient(
+      w * mainX,
+      h * focalY,
+      w * 0.05,
+      w * 0.5,
+      h * (isVertical ? 0.58 : 0.5),
+      Math.max(w, h) * 0.88
+    );
     grad.addColorStop(0, bg2);
     grad.addColorStop(0.45, bg1);
     grad.addColorStop(1, '#0c0f19');
@@ -6440,7 +6485,7 @@ export function renderThumbnail(
 
     // Bold translucent sunburst beams radiating behind the hero!
     ctx.save();
-    ctx.translate(w * Math.min(0.84, Math.max(0.25, cfg.mainX - 0.04)), h * 0.54);
+    ctx.translate(w * focalX, h * focalY);
     const rays = 18;
     const rad = Math.hypot(w, h);
     for (let i = 0; i < rays; i++) {
@@ -6458,7 +6503,7 @@ export function renderThumbnail(
     ctx.fillStyle = bg1;
     ctx.fillRect(0, 0, w, h);
     ctx.save();
-    ctx.translate(w * 0.66, h * 0.54);
+    ctx.translate(w * (isVertical ? 0.5 : 0.66), h * (isVertical ? 0.64 : 0.54));
     const rays = 16;
     const rad = Math.hypot(w, h);
     for (let i = 0; i < rays; i++) {
@@ -6475,24 +6520,49 @@ export function renderThumbnail(
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = bg2;
     ctx.beginPath();
-    ctx.moveTo(w * 0.54, 0);
-    ctx.lineTo(w, 0);
-    ctx.lineTo(w, h);
-    ctx.lineTo(w * 0.41, h);
-    ctx.closePath();
-    ctx.fill();
-    // Crisp jagged lightning-free diagonal comic stripe accent + thick marker divider
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 22 * rs;
-    ctx.beginPath();
-    ctx.moveTo(w * 0.54, 0);
-    ctx.lineTo(w * 0.41, h);
-    ctx.stroke();
-    ctx.strokeStyle = '#0e1014';
-    ctx.lineWidth = 12 * rs;
-    ctx.stroke();
+    if (isVertical) {
+      // Bold slanted horizontal divider tailored for 9:16 top-headline / bottom-action framing!
+      ctx.moveTo(0, h * 0.45);
+      ctx.lineTo(w, h * 0.38);
+      ctx.lineTo(w, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 22 * rs;
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.45);
+      ctx.lineTo(w, h * 0.38);
+      ctx.stroke();
+      ctx.strokeStyle = '#0e1014';
+      ctx.lineWidth = 12 * rs;
+      ctx.stroke();
+    } else {
+      ctx.moveTo(w * 0.54, 0);
+      ctx.lineTo(w, 0);
+      ctx.lineTo(w, h);
+      ctx.lineTo(w * 0.41, h);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 22 * rs;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.54, 0);
+      ctx.lineTo(w * 0.41, h);
+      ctx.stroke();
+      ctx.strokeStyle = '#0e1014';
+      ctx.lineWidth = 12 * rs;
+      ctx.stroke();
+    }
   } else if (cfg.bgType === 'dark') {
-    const dg = ctx.createRadialGradient(w * 0.72, h * 0.54, w * 0.05, w * 0.5, h * 0.5, Math.max(w, h) * 0.85);
+    const dg = ctx.createRadialGradient(
+      w * (isVertical ? 0.5 : 0.72),
+      h * (isVertical ? 0.62 : 0.54),
+      w * 0.05,
+      w * 0.5,
+      h * 0.5,
+      Math.max(w, h) * 0.85
+    );
     dg.addColorStop(0, '#2a2248');
     dg.addColorStop(0.5, '#151824');
     dg.addColorStop(1, '#090b10');
@@ -6508,23 +6578,23 @@ export function renderThumbnail(
 
   // 2. CTR depth polish: hero spotlight glow + subtle comic halftone dots + border speed-lines + dark vignette!
   if (ctr) {
-    // Crisp luminous spotlight right behind the main character & prop so they POP at 168px YouTube mobile size!
-    const spotX = w * cfg.mainX;
-    const spotY = h * Math.min(0.68, cfg.mainY - 0.38);
-    const spot = ctx.createRadialGradient(spotX, spotY, w * 0.03, spotX, spotY, w * 0.44);
+    const spotX = w * mainX;
+    const spotY = h * (isVertical ? Math.min(0.76, mainY - 0.19) : Math.min(0.68, mainY - 0.38));
+    const spotR = isVertical ? w * 0.68 : w * 0.44;
+    const spot = ctx.createRadialGradient(spotX, spotY, w * 0.04, spotX, spotY, spotR);
     spot.addColorStop(0, isBrightYellowBg ? 'rgba(255,255,255,0.62)' : 'rgba(255, 240, 145, 0.42)');
     spot.addColorStop(0.45, isBrightYellowBg ? 'rgba(255,255,255,0.16)' : 'rgba(255, 255, 255, 0.14)');
     spot.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = spot;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle graphic-novel halftone dot texture near top-left & bottom corners
+    // Subtle graphic-novel halftone dot texture near corners
     ctx.save();
     ctx.fillStyle = isBrightYellowBg ? 'rgba(14, 16, 20, 0.09)' : 'rgba(255, 255, 255, 0.085)';
-    const step = 28 * rs;
+    const step = (isVertical ? 34 : 28) * rs;
     for (let gy = step * 0.5; gy < h; gy += step) {
       for (let gx = step * 0.5; gx < w; gx += step) {
-        const edgeDist = Math.hypot((gx / w - 0.56) * 1.15, (gy / h - 0.52) * 1.25);
+        const edgeDist = Math.hypot((gx / w - 0.52) * 1.15, (gy / h - (isVertical ? 0.58 : 0.52)) * 1.25);
         if (edgeDist > 0.36) {
           const r = Math.min(6.2 * rs, (edgeDist - 0.36) * 9.5 * rs);
           ctx.beginPath();
@@ -6535,15 +6605,22 @@ export function renderThumbnail(
     }
     ctx.restore();
 
-    // Subtle left-side text contrast scrim (ensures huge white/yellow headline is razor-readable even over busy rays!)
-    if (cfg.titleAlign === 'left') {
+    // Text contrast scrim (top-down for vertical 9:16; left/right for horizontal 16:9!)
+    if (isVertical) {
+      const topScrim = ctx.createLinearGradient(0, 0, 0, h * 0.46);
+      topScrim.addColorStop(0, isBrightYellowBg ? 'rgba(12,14,20,0.22)' : 'rgba(8, 10, 18, 0.56)');
+      topScrim.addColorStop(0.68, isBrightYellowBg ? 'rgba(12,14,20,0.06)' : 'rgba(8, 10, 18, 0.18)');
+      topScrim.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = topScrim;
+      ctx.fillRect(0, 0, w, h * 0.48);
+    } else if (titleAlign === 'left') {
       const scrim = ctx.createLinearGradient(0, 0, w * 0.58, 0);
       scrim.addColorStop(0, isBrightYellowBg ? 'rgba(12,14,20,0.22)' : 'rgba(8, 10, 18, 0.48)');
       scrim.addColorStop(0.65, isBrightYellowBg ? 'rgba(12,14,20,0.06)' : 'rgba(8, 10, 18, 0.16)');
       scrim.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = scrim;
       ctx.fillRect(0, 0, w * 0.6, h);
-    } else if (cfg.titleAlign === 'right') {
+    } else if (titleAlign === 'right') {
       const scrim = ctx.createLinearGradient(w, 0, w * 0.42, 0);
       scrim.addColorStop(0, isBrightYellowBg ? 'rgba(12,14,20,0.22)' : 'rgba(8, 10, 18, 0.48)');
       scrim.addColorStop(1, 'rgba(0,0,0,0)');
@@ -6551,10 +6628,10 @@ export function renderThumbnail(
       ctx.fillRect(w * 0.4, 0, w * 0.6, h);
     }
 
-    // Dynamic anime/comic edge speed lines pointing toward focal action
+    // Dynamic comic edge speed lines pointing toward focal action
     ctx.save();
-    ctx.translate(w * 0.62, h * 0.52);
-    const outerR = Math.hypot(w, h) * 0.78;
+    ctx.translate(w * (isVertical ? 0.5 : 0.62), h * (isVertical ? 0.62 : 0.52));
+    const outerR = Math.hypot(w, h) * 0.8;
     for (let i = 0; i < 36; i++) {
       const ang = (i / 36) * Math.PI * 2 + (i % 3) * 0.025;
       const innerR = (i % 2 === 0 ? 0.46 : 0.53) * Math.max(w, h);
@@ -6570,7 +6647,14 @@ export function renderThumbnail(
     ctx.restore();
 
     // Cinematic dark edge vignette framing the shot
-    const vig = ctx.createRadialGradient(w * 0.52, h * 0.5, w * 0.24, w * 0.5, h * 0.5, Math.hypot(w, h) * 0.62);
+    const vig = ctx.createRadialGradient(
+      w * 0.5,
+      h * (isVertical ? 0.54 : 0.5),
+      Math.min(w, h) * 0.28,
+      w * 0.5,
+      h * 0.5,
+      Math.hypot(w, h) * 0.62
+    );
     vig.addColorStop(0, 'rgba(0,0,0,0)');
     vig.addColorStop(0.68, 'rgba(0,0,0,0.08)');
     vig.addColorStop(1, 'rgba(6, 8, 14, 0.54)');
@@ -6589,80 +6673,78 @@ export function renderThumbnail(
         ctx.shadowOffsetY = 8 * rs;
       }
       drawCharacter(ctx, sc, {
-        x: cfg.secondX * w,
-        y: cfg.secondY * h,
-        scale: cfg.secondScale * (h / 520),
+        x: secondX * w,
+        y: secondY * h,
+        scale: secondScale * charScaleUnit,
         emotion: cfg.secondEmotion,
         armPose: sc.bodyShape === 'athletic' || sc.bodyShape === 'buff' ? 'crossed' : 'rest',
         flipX: cfg.secondFlipX,
         time: 0,
-        hideFeet: cfg.secondY >= 0.94,
+        hideFeet: secondY >= 0.94,
       });
       ctx.restore();
     }
   }
 
-  // 4. Main hero character close-up with glowing crisp YouTube sticker rim-halo!
+  // 4. Main hero character close-up with glowing crisp sticker rim-halo!
   const mc = characters.find((c) => c.id === cfg.mainCharId);
   if (mc) {
     if (ctr) {
-      // Soft yellow/white outer neon rim glow behind hero silhouette
       ctx.save();
       ctx.shadowColor = isBrightYellowBg ? 'rgba(14, 16, 20, 0.55)' : 'rgba(255, 238, 120, 0.85)';
       ctx.shadowBlur = 34 * rs;
       drawCharacter(ctx, mc, {
-        x: cfg.mainX * w,
-        y: cfg.mainY * h,
-        scale: cfg.mainScale * (h / 520),
+        x: mainX * w,
+        y: mainY * h,
+        scale: mainScale * charScaleUnit,
         emotion: cfg.mainEmotion,
         armPose: cfg.mainArmPose,
         flipX: cfg.mainFlipX,
         time: 0,
-        hideFeet: cfg.mainY >= 0.94,
+        hideFeet: mainY >= 0.94,
         overrideStrokeColor: isBrightYellowBg ? '#0e1014' : '#ffffff',
       });
       ctx.restore();
 
-      // Subtle bold crisp white offset sticker halo rim
       ctx.save();
       ctx.translate(-5 * rs, -4 * rs);
       drawCharacter(ctx, mc, {
-        x: cfg.mainX * w,
-        y: cfg.mainY * h,
-        scale: cfg.mainScale * (h / 520) * 1.018,
+        x: mainX * w,
+        y: mainY * h,
+        scale: mainScale * charScaleUnit * 1.018,
         emotion: cfg.mainEmotion,
         armPose: cfg.mainArmPose,
         flipX: cfg.mainFlipX,
         time: 0,
-        hideFeet: cfg.mainY >= 0.94,
+        hideFeet: mainY >= 0.94,
         overrideStrokeColor: '#ffffff',
       });
       ctx.restore();
     }
     drawCharacter(ctx, mc, {
-      x: cfg.mainX * w,
-      y: cfg.mainY * h,
-      scale: cfg.mainScale * (h / 520),
+      x: mainX * w,
+      y: mainY * h,
+      scale: mainScale * charScaleUnit,
       emotion: cfg.mainEmotion,
       armPose: cfg.mainArmPose,
       flipX: cfg.mainFlipX,
       time: 0,
-      hideFeet: cfg.mainY >= 0.94,
+      hideFeet: mainY >= 0.94,
     });
   }
 
   // 5. Prop sticker (with glowing pop backdrop!)
   if (cfg.propId !== 'none') {
     if (ctr) {
-      const px = cfg.propX * w;
-      const py = cfg.propY * h;
-      const pg = ctx.createRadialGradient(px, py, 8 * rs, px, py, 165 * rs * cfg.propScale);
+      const px = propX * w;
+      const py = propY * h;
+      const pg = ctx.createRadialGradient(px, py, 8 * rs, px, py, 165 * rs * propScale);
       pg.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
       pg.addColorStop(0.5, 'rgba(255, 230, 0, 0.22)');
       pg.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = pg;
       ctx.beginPath();
-      ctx.arc(px, py, 165 * rs * cfg.propScale, 0, Math.PI * 2);
+      ctx.arc(px, py, 165 * rs * propScale, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.save();
@@ -6677,9 +6759,9 @@ export function renderThumbnail(
       {
         id: cfg.propId,
         customImageId: cfg.customPropImageId,
-        x: cfg.propX,
-        y: cfg.propY,
-        scale: cfg.propScale * 1.28,
+        x: propX,
+        y: propY,
+        scale: propScale * (isVertical ? 1.15 : 1.28),
         rotation: cfg.propRotation,
         stickerOutline: true,
       },
@@ -6690,38 +6772,42 @@ export function renderThumbnail(
     ctx.restore();
   }
 
-  // 6. Optional punchy eyebrow ribbon pill + Huge 3D extruded Polish YouTube headline!
+  // 6. Optional punchy eyebrow ribbon pill + Huge 3D extruded headline!
   const badge = (cfg.badgeText ?? '').trim().toUpperCase();
   const lines = [cfg.titleLine1, cfg.titleLine2, cfg.titleLine3].filter((s) => s.trim().length > 0);
   if (lines.length > 0 || badge) {
     ctx.save();
-    const tx = cfg.titleAlign === 'left' ? w * 0.052 : cfg.titleAlign === 'right' ? w * 0.948 : w * 0.5;
-    const ty = badge ? h * 0.165 : h * 0.125;
+    const tx = titleAlign === 'left' ? w * (isVertical ? 0.065 : 0.052) : titleAlign === 'right' ? w * (isVertical ? 0.935 : 0.948) : w * 0.5;
+    const ty = isVertical
+      ? badge
+        ? h * 0.205
+        : h * 0.165
+      : badge
+      ? h * 0.165
+      : h * 0.125;
     ctx.translate(tx, ty);
     ctx.rotate((cfg.titleTilt * Math.PI) / 180);
 
     // Slanted high-CTR ribbon badge directly above title
     if (badge) {
       ctx.save();
-      const bfs = Math.round(31 * rs);
+      const bfs = Math.round((isVertical ? 36 : 31) * rs);
       ctx.font = `900 ${bfs}px "Fredoka", "Shantell Sans", sans-serif`;
       const tw = ctx.measureText(badge).width;
-      const padX = 24 * rs;
-      const pillW = Math.min(w * 0.48, tw + padX * 2);
-      const pillH = 52 * rs;
-      const pillX = cfg.titleAlign === 'left' ? 0 : cfg.titleAlign === 'right' ? -pillW : -pillW / 2;
-      const pillY = -pillH - 18 * rs;
-      // Hard black comic offset shadow
+      const padX = (isVertical ? 28 : 24) * rs;
+      const pillW = Math.min(w * (isVertical ? 0.82 : 0.48), tw + padX * 2);
+      const pillH = (isVertical ? 60 : 52) * rs;
+      const pillX = titleAlign === 'left' ? 0 : titleAlign === 'right' ? -pillW : -pillW / 2;
+      const pillY = -pillH - (isVertical ? 22 : 18) * rs;
       ctx.fillStyle = '#0e1014';
       ctx.beginPath();
-      ctx.roundRect(pillX + 6 * rs, pillY + 7 * rs, pillW, pillH, 13 * rs);
+      ctx.roundRect(pillX + 6 * rs, pillY + 7 * rs, pillW, pillH, 14 * rs);
       ctx.fill();
-      // Punchy red pill fill
       ctx.fillStyle = '#ff2e1f';
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 4.5 * rs;
       ctx.beginPath();
-      ctx.roundRect(pillX, pillY, pillW, pillH, 13 * rs);
+      ctx.roundRect(pillX, pillY, pillW, pillH, 14 * rs);
       ctx.fill();
       ctx.stroke();
       ctx.strokeStyle = '#0e1014';
@@ -6734,14 +6820,14 @@ export function renderThumbnail(
       ctx.restore();
     }
 
-    const fs = cfg.titleSize * rs;
+    const fs = titleSize * rs * (isVertical ? 1.1 : 1);
     ctx.font = `800 ${Math.round(fs)}px "Shantell Sans", "Fredoka", sans-serif`;
-    ctx.textAlign = cfg.titleAlign;
+    ctx.textAlign = titleAlign;
     ctx.textBaseline = 'top';
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
 
-    const maxTitleW = cfg.titleAlign === 'center' ? w * 0.88 : w * 0.55;
+    const maxTitleW = isVertical ? w * 0.87 : titleAlign === 'center' ? w * 0.88 : w * 0.55;
     lines.forEach((line, i) => {
       const y = i * fs * 1.07;
       const upper = line.toUpperCase();
@@ -6749,7 +6835,6 @@ export function renderThumbnail(
       const fillTop = isAccentLine ? (isBrightYellowBg ? '#ff4f2e' : '#fff566') : cfg.titleColor;
       const fillBot = isAccentLine ? (isBrightYellowBg ? '#ff1f1f' : '#ffbf00') : cfg.titleColor.toLowerCase() === '#ffffff' ? '#e7edf8' : cfg.titleColor;
 
-      // Soft ambient drop shadow
       if (ctr) {
         ctx.save();
         ctx.fillStyle = 'rgba(0,0,0,0.48)';
@@ -6760,7 +6845,6 @@ export function renderThumbnail(
         ctx.strokeText(upper, 10 * rs, y + 14 * rs, maxTitleW);
         ctx.restore();
 
-        // Crisp 3D stacked hard-edge black comic extrusion!
         const steps = 6;
         ctx.strokeStyle = cfg.titleStroke;
         ctx.fillStyle = cfg.titleStroke;
@@ -6775,12 +6859,10 @@ export function renderThumbnail(
         ctx.fillText(upper, 8 * rs, y + 10 * rs, maxTitleW);
       }
 
-      // Main thick outer marker outline
       ctx.strokeStyle = cfg.titleStroke;
       ctx.lineWidth = Math.max(16 * rs, fs * 0.25);
       ctx.strokeText(upper, 0, y, maxTitleW);
 
-      // Subtle glossy vertical gradient letter fill!
       const tg = ctx.createLinearGradient(0, y, 0, y + fs * 0.96);
       tg.addColorStop(0, fillTop);
       tg.addColorStop(1, fillBot);
@@ -6797,10 +6879,9 @@ export function renderThumbnail(
     ctx.lineCap = 'round';
     if (cfg.sticker === 'excl' || cfg.sticker === 'question' || cfg.sticker === 'szok' || cfg.sticker === '100') {
       const text = cfg.sticker === 'excl' ? '?!' : cfg.sticker === 'question' ? '???' : cfg.sticker === 'szok' ? 'SZOK!' : '100% REAL';
-      ctx.translate(w * 0.19, h * 0.785);
+      ctx.translate(w * (isVertical ? 0.23 : 0.19), h * (isVertical ? 0.455 : 0.785));
       ctx.rotate(-0.13);
 
-      // Jagged comic starburst backing!
       const spikes = text.length > 3 ? 16 : 12;
       const rxO = (text.length > 5 ? 166 : text.length > 3 ? 132 : 98) * rs;
       const ryO = (text.length > 3 ? 78 : 74) * rs;
@@ -6841,12 +6922,11 @@ export function renderThumbnail(
       ctx.fillStyle = '#ffe600';
       ctx.fillText(text, 0, 3 * rs);
     } else if (cfg.sticker === 'arrow' || cfg.sticker === 'circle-arrow') {
-      // Target directly toward the prop (or right-center if no prop)!
-      const tgtX = (cfg.propId !== 'none' ? cfg.propX : 0.62) * w;
-      const tgtY = (cfg.propId !== 'none' ? cfg.propY : 0.56) * h;
+      const tgtX = (cfg.propId !== 'none' ? propX : isVertical ? 0.5 : 0.62) * w;
+      const tgtY = (cfg.propId !== 'none' ? propY : isVertical ? 0.58 : 0.56) * h;
 
       if (cfg.sticker === 'circle-arrow' && cfg.propId !== 'none') {
-        const ringR = Math.max(76, 108 * cfg.propScale) * rs;
+        const ringR = Math.max(76, 108 * propScale) * rs;
         ctx.save();
         ctx.setLineDash([22 * rs, 14 * rs]);
         ctx.strokeStyle = '#0e1014';
@@ -6860,13 +6940,12 @@ export function renderThumbnail(
         ctx.restore();
       }
 
-      // Bold black-and-white outlined curved clickbait arrow pointing to target!
-      const sx = Math.max(w * 0.14, tgtX - w * 0.28);
-      const sy = Math.min(h * 0.86, tgtY + h * 0.24);
-      const ex = tgtX - (cfg.sticker === 'circle-arrow' ? 112 * cfg.propScale * rs : 72 * rs);
-      const ey = tgtY + 24 * rs;
-      const cx = (sx + ex) * 0.5 - 12 * rs;
-      const cy = Math.min(sy, ey) - 42 * rs;
+      const sx = isVertical ? Math.max(w * 0.1, tgtX - w * 0.28) : Math.max(w * 0.14, tgtX - w * 0.28);
+      const sy = isVertical ? Math.max(h * 0.36, tgtY - h * 0.11) : Math.min(h * 0.86, tgtY + h * 0.24);
+      const ex = tgtX - (cfg.sticker === 'circle-arrow' ? 105 * propScale * rs : 68 * rs);
+      const ey = isVertical ? tgtY - 22 * rs : tgtY + 24 * rs;
+      const cx = (sx + ex) * 0.5 - (isVertical ? 28 : 12) * rs;
+      const cy = isVertical ? Math.min(sy, ey) - 24 * rs : Math.min(sy, ey) - 42 * rs;
       const ang = Math.atan2(ey - cy, ex - cx);
       const headLen = 40 * rs;
 
@@ -6894,23 +6973,33 @@ export function renderThumbnail(
     ctx.restore();
   }
 
-  // 8. Real transparent ODLOTek logo wordmark in top-right corner (falls back to clean pill while loading!)
+  // 8. Real transparent ODLOTek logo wordmark (top-center on 9:16; top-right on 16:9!)
   if (cfg.showLogo) {
     const logo = getCachedImage('logo');
     ctx.save();
     if (logo && logo.width > 0 && logo.height > 0) {
-      const targetW = 248 * rs;
+      const targetW = (isVertical ? 268 : 248) * rs;
       const targetH = (logo.height / logo.width) * targetW;
-      ctx.translate(w - targetW * 0.5 - 22 * rs, targetH * 0.5 + 14 * rs);
-      ctx.rotate(0.03);
+      if (isVertical) {
+        ctx.translate(w * 0.5, targetH * 0.5 + 48 * rs);
+        ctx.rotate(-0.015);
+      } else {
+        ctx.translate(w - targetW * 0.5 - 22 * rs, targetH * 0.5 + 14 * rs);
+        ctx.rotate(0.03);
+      }
       ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
       ctx.shadowBlur = 14 * rs;
       ctx.shadowOffsetX = 3 * rs;
       ctx.shadowOffsetY = 5 * rs;
       ctx.drawImage(logo, -targetW / 2, -targetH / 2, targetW, targetH);
     } else {
-      ctx.translate(w - 118 * rs, 48 * rs);
-      ctx.rotate(0.035);
+      if (isVertical) {
+        ctx.translate(w * 0.5, 92 * rs);
+        ctx.rotate(-0.015);
+      } else {
+        ctx.translate(w - 118 * rs, 48 * rs);
+        ctx.rotate(0.035);
+      }
       const bw = 196 * rs;
       const bh = 52 * rs;
       ctx.fillStyle = 'rgba(0,0,0,0.55)';
@@ -6938,6 +7027,46 @@ export function renderThumbnail(
       ctx.textBaseline = 'middle';
       ctx.fillText('ODLOTek', 15 * rs, 2 * rs);
     }
+    ctx.restore();
+  }
+
+  // 9. Optional preview-only safe-zone guides for vertical 9:16 (NEVER exported to PNG!)
+  if (isVertical && options?.showSafeZones) {
+    ctx.save();
+    // Shaded TikTok / Shorts / Reels UI overlays (top status, bottom caption, right action bar)
+    ctx.fillStyle = 'rgba(10, 12, 18, 0.36)';
+    ctx.fillRect(0, 0, w, h * 0.105);
+    ctx.fillRect(0, h * 0.79, w, h * 0.21);
+    ctx.fillRect(w * 0.84, h * 0.44, w * 0.16, h * 0.35);
+
+    // 4:5 Instagram profile grid safe box (1080×1350 centered)
+    const igH = w * 1.25;
+    const igY = (h - igH) / 2;
+    ctx.strokeStyle = 'rgba(255, 230, 0, 0.92)';
+    ctx.lineWidth = 5 * rs;
+    ctx.setLineDash([18 * rs, 12 * rs]);
+    ctx.strokeRect(10 * rs, igY, w - 20 * rs, igH);
+
+    // 1:1 square center reference (subtle cyan)
+    const sqY = (h - w) / 2;
+    ctx.strokeStyle = 'rgba(0, 216, 255, 0.65)';
+    ctx.lineWidth = 3 * rs;
+    ctx.setLineDash([10 * rs, 10 * rs]);
+    ctx.strokeRect(16 * rs, sqY, w - 32 * rs, w);
+    ctx.setLineDash([]);
+
+    ctx.font = `700 ${Math.round(24 * rs)}px "JetBrains Mono", monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffe600';
+    ctx.fillText('SIATKA IG 4:5 (BEZPIECZNY ŚRODEK)', w * 0.5, igY - 14 * rs);
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.fillText('PASEK GÓRNY TT / YT / IG', w * 0.5, h * 0.055);
+    ctx.fillText('OPIS I NICK NA DOLE', w * 0.5, h * 0.89);
+    ctx.save();
+    ctx.translate(w * 0.92, h * 0.615);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillText('IKONY', 0, 0);
+    ctx.restore();
     ctx.restore();
   }
 

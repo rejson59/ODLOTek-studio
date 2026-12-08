@@ -308,7 +308,7 @@ Twoja historia do animacji (można anonimowo): ${SITE_DOMAIN}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
           {(
             [
               { id: 'all', label: 'Wszystko' },
@@ -323,7 +323,7 @@ Twoja historia do animacji (można anonimowo): ${SITE_DOMAIN}
                 key={item.id}
                 type="button"
                 onClick={() => setFilter(item.id)}
-                className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
                   active
                     ? 'border-[#ffe600] bg-[#ffe600] text-[#0e1014]'
                     : 'border-[#2a3142] bg-[#151923] text-slate-300 hover:bg-[#1e2432]'
@@ -573,7 +573,7 @@ Twoja historia do animacji (można anonimowo): ${SITE_DOMAIN}
                   value={extraTags}
                   onChange={(e) => setExtraTags(e.target.value)}
                   placeholder="Dodatkowe #tagi (np. #sushi)"
-                  className="w-44 rounded-lg border border-[#2a3245] bg-[#0f1218] px-2.5 py-1 font-mono text-[11px] text-slate-200 placeholder:text-slate-500 focus:border-[#ffe600] focus:outline-none"
+                  className="w-full sm:w-44 rounded-lg border border-[#2a3245] bg-[#0f1218] px-2.5 py-1.5 font-mono text-[11px] text-slate-200 placeholder:text-slate-500 focus:border-[#ffe600] focus:outline-none"
                 />
               </div>
             </div>
