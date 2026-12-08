@@ -168,7 +168,8 @@ export type OverlayEffect =
   | 'vignette'
   | 'flashback'
   | 'red-alert'
-  | 'spotlight';
+  | 'spotlight'
+  | 'fight-dust';
 
 export type SubtitleStyle = 'classic' | 'shorts-pop' | 'bubble' | 'none';
 
@@ -188,6 +189,7 @@ export type BuiltinPropId =
   | 'kot'
   | 'policja'
   | 'kebab'
+  | 'bilet-ulgowy'
   | 'kartonowa-korona'
   | 'sushi-menu'
   | 'zegarek'

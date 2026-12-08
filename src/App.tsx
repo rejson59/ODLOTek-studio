@@ -20,6 +20,7 @@ import { ThumbnailTab } from './components/ThumbnailTab';
 import { BrandingTab } from './components/BrandingTab';
 import { EpisodesTab } from './components/EpisodesTab';
 import { StoriesInboxTab } from './components/StoriesInboxTab';
+import { createMmaNaAutobusEpisode } from './data/creatorStoryEpisodes';
 import { CloudSyncMenu, type CloudSyncState } from './components/CloudSyncMenu';
 import { TikTokRenameReminder } from './components/TikTokRenameReminder';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
@@ -566,9 +567,24 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           const remotePolishRev = Number(remote.polish_rev || 0);
           let remoteEpisodes = removeRetiredDemoEpisodes(remote.episodes);
           const remoteHadRetiredDemos = remoteEpisodes.length !== remote.episodes.length;
+          // The creator asked for the MMA story to breathe as a proper animated sequence.
+          // Upgrade only the unrecorded first cut, never overwrite any later mic work.
+          const latestMmaEpisode = createMmaNaAutobusEpisode();
+          const needsMmaAnimationUpgrade = remoteEpisodes.some(
+            (episode) =>
+              episode.id === latestMmaEpisode.id &&
+              episode.scenes.length < latestMmaEpisode.scenes.length &&
+              !episode.scenes.some((scene) => Boolean(scene.audioId))
+          );
+          if (needsMmaAnimationUpgrade) {
+            remoteEpisodes = remoteEpisodes.map((episode) =>
+              episode.id === latestMmaEpisode.id ? latestMmaEpisode : episode
+            );
+          }
           let remoteCharacters = remote.characters;
           let remoteThumbnail = remote.thumbnail;
-          const needsPolishUpgrade = remotePolishRev < CURRENT_POLISH_REV || remoteHadRetiredDemos;
+          const needsPolishUpgrade =
+            remotePolishRev < CURRENT_POLISH_REV || remoteHadRetiredDemos || needsMmaAnimationUpgrade;
           if (remotePolishRev < 14) {
             remoteEpisodes = applyRev14SmileMigration(remoteEpisodes);
           }

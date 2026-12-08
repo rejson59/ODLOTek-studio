@@ -718,6 +718,7 @@ export const OVERLAY_EFFECTS: Array<{ id: OverlayEffect; label: string }> = [
   { id: 'flashback', label: 'Szary flashback' },
   { id: 'red-alert', label: 'Czerwony alarm' },
   { id: 'spotlight', label: 'Reflektor' },
+  { id: 'fight-dust', label: 'Pył z bijatyki' },
 ];
 
 export const SFX_LIST: Array<{ id: SfxId; label: string; emoji: string; hint: string }> = [
@@ -762,6 +763,7 @@ export const BUILTIN_PROPS: Array<{ id: BuiltinPropId; label: string }> = [
   { id: 'kot', label: 'Biały kotek' },
   { id: 'policja', label: 'Kogut policyjny' },
   { id: 'kebab', label: 'Kebab 24H (rollo)' },
+  { id: 'bilet-ulgowy', label: 'Bilet ulgowy' },
   { id: 'kartonowa-korona', label: 'Kartonowa korona' },
   { id: 'sushi-menu', label: 'Menu Sushi (krzaczki)' },
   { id: 'zegarek', label: 'Zegarek (kręci się!)' },

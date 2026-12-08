@@ -1390,6 +1390,34 @@ export function drawBackground(
         ctx.stroke();
       });
 
+      // Two ticket validators: they frame the aisle so the \"octagon between kasowniki\" has a real place to happen.
+      [0.225, 0.775].forEach((x, index) => {
+        const validatorY = busFloorY - h * (isVert ? 0.12 : 0.14);
+        const bodyW = w * (isVert ? 0.085 : 0.064);
+        const bodyH = h * (isVert ? 0.14 : 0.16);
+        ctx.fillStyle = '#273345';
+        ctx.strokeStyle = '#090f1a';
+        ctx.lineWidth = Math.max(3, sw * 0.56);
+        ctx.beginPath();
+        ctx.roundRect(w * x - bodyW / 2, validatorY, bodyW, bodyH, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#111a28';
+        ctx.beginPath();
+        ctx.roundRect(w * x - bodyW * 0.3, validatorY + bodyH * 0.17, bodyW * 0.6, bodyH * 0.25, 4);
+        ctx.fill();
+        ctx.fillStyle = Math.sin(time * 5 + index * Math.PI) > 0 ? '#7ee787' : '#f6c945';
+        ctx.beginPath();
+        ctx.arc(w * x, validatorY + bodyH * 0.29, Math.max(3, bodyW * 0.085), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#7d8fa4';
+        ctx.lineWidth = Math.max(3, sw * 0.42);
+        ctx.beginPath();
+        ctx.moveTo(w * x, validatorY + bodyH);
+        ctx.lineTo(w * x, busFloorY);
+        ctx.stroke();
+      });
+
       // Wide, dark rubber aisle floor with perspective seams and a subtle passing-light reflection.
       drawPerspectiveFloor(ctx, w, h, busFloorY, '#263142', '#111925', 'rgba(180, 209, 232, 0.13)', 8, 4);
       const aisleGlow = ctx.createLinearGradient(0, busFloorY, 0, h);
@@ -2767,6 +2795,7 @@ export const PROP_METRICS: Record<BuiltinPropId | 'custom', PropMetric> = {
   kot: { bottomY: 50, shadowRx: 46, gripX: 0, gripY: 26, badgeR: 74 },
   policja: { bottomY: 46, shadowRx: 50, gripX: 0, gripY: 32, badgeR: 82 },
   kebab: { bottomY: 62, shadowRx: 40, gripX: 0, gripY: 26, badgeR: 86 },
+  'bilet-ulgowy': { bottomY: 42, shadowRx: 58, gripX: 0, gripY: 22, badgeR: 86 },
   'kartonowa-korona': { bottomY: 54, shadowRx: 52, gripX: 0, gripY: 40, badgeR: 92 },
   'sushi-menu': { bottomY: 58, shadowRx: 78, gripX: -54, gripY: 16, badgeR: 92 },
   zegarek: { bottomY: 68, shadowRx: 30, gripX: 0, gripY: 0, badgeR: 80, hideThumb: true },
@@ -3401,6 +3430,48 @@ export function drawProp(
         break;
       }
 
+      case 'bilet-ulgowy': {
+        // Worn night-bus ticket: creased, punched and clearly grounded for the post-knockout visual gag.
+        ctx.fillStyle = '#d5e1b7';
+        ctx.beginPath();
+        ctx.roundRect(-66, -42, 132, 84, 9);
+        outline(8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#7d9a5f';
+        ctx.fillRect(-54, -27, 37, 15);
+        ctx.fillStyle = '#243429';
+        ctx.fillRect(-8, -27, 54, 8);
+        ctx.fillRect(-54, 7, 92, 6);
+        ctx.fillRect(-54, 22, 58, 5);
+        // Punch holes and a bent corner sell the \"after control\" condition without any narration text.
+        ctx.fillStyle = '#60754b';
+        [-42, -20, 2, 24, 46].forEach((x, i) => {
+          ctx.beginPath();
+          ctx.arc(x, 33 + (i % 2) * 2, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.strokeStyle = 'rgba(45, 67, 38, 0.62)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-42, -36);
+        ctx.lineTo(-28, 35);
+        ctx.moveTo(33, -36);
+        ctx.lineTo(46, 16);
+        ctx.stroke();
+        ctx.fillStyle = '#bed58e';
+        ctx.beginPath();
+        ctx.moveTo(51, -41);
+        ctx.lineTo(66, -26);
+        ctx.lineTo(51, -26);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#0e1014';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        break;
+      }
+
       case 'kartonowa-korona': {
         // Rough cardboard crown: intentionally handmade, with torn folds and a small beer-box-style checkered detail.
         ctx.fillStyle = '#bd8a47';
@@ -3899,6 +3970,32 @@ function drawOverlay(ctx: CanvasRenderingContext2D, overlay: Scene['overlay'], w
     g.addColorStop(1, 'rgba(0,0,0,0.78)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
+  } else if (overlay === 'fight-dust') {
+    // Muted, animated cartoon dust gives the bus scuffle impact without a harsh flash or extra story text.
+    const baseY = h * 0.69;
+    const pulse = 0.5 + 0.5 * Math.sin(time * 7.2);
+    for (let i = 0; i < 13; i++) {
+      const phase = time * (0.78 + (i % 3) * 0.17) + i * 1.93;
+      const wobbleX = Math.sin(phase) * w * (0.018 + (i % 4) * 0.004);
+      const rise = (0.5 + 0.5 * Math.sin(phase * 1.6)) * h * (0.015 + (i % 3) * 0.008);
+      const x = w * (0.34 + (i * 0.071) % 0.35) + wobbleX;
+      const y = baseY - rise + (i % 2) * h * 0.026;
+      const r = Math.min(w, h) * (0.017 + (i % 4) * 0.006) * (0.82 + pulse * 0.28);
+      ctx.fillStyle = `rgba(181, 196, 185, ${(0.10 + (i % 4) * 0.025).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let i = 0; i < 7; i++) {
+      const a = time * 2.8 + i * (Math.PI * 2 / 7);
+      const x = w * 0.5 + Math.cos(a) * w * (0.10 + (i % 2) * 0.045);
+      const y = h * 0.54 + Math.sin(a * 1.7) * h * 0.09;
+      const r = Math.min(w, h) * (0.007 + (i % 3) * 0.002);
+      ctx.fillStyle = i % 2 ? 'rgba(255, 226, 99, 0.72)' : 'rgba(247, 113, 71, 0.67)';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   ctx.restore();
