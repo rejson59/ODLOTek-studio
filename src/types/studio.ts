@@ -45,7 +45,8 @@ export type Emotion =
   | 'awkward'
   | 'sick'
   | 'fake-smile'
-  | 'troll';
+  | 'troll'
+  | 'drunk';
 
 export type ArmPose =
   | 'rest'
@@ -116,8 +117,7 @@ export interface CharacterConfig {
   headgear: HeadgearStyle;
   headgearColor: string;
   capLabel?: string;
-  /** Optional story-specific visual details; both remain purely graphical. */
-  faceMark?: 'black-eye';
+  /** Optional story-specific visual detail; purely graphical. */
   headAdornment?: 'cardboard-crown';
   glasses: GlassesStyle;
   facialHair: FacialHairStyle;
@@ -236,6 +236,9 @@ export interface SceneCastMember {
   armPose: ArmPose;
   flipX: boolean;
   scale: number; // 0.6 to 1.8
+  /** Visual-only staging options for non-speaking cast. */
+  eyesClosed?: boolean;
+  seated?: boolean;
 }
 
 export type PropAnchor = 'surface' | 'hand' | 'badge' | 'free';

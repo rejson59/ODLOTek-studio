@@ -48,7 +48,7 @@ const STORAGE_KEYS = {
   polishRev: 'odlotek_v1_polish_rev',
 };
 
-const CURRENT_POLISH_REV = 20;
+const CURRENT_POLISH_REV = 21;
 
 /** One-time non-destructive Rev 14 upgrade: swap casual friendly 'laugh' (XD) smiles to new 'smile' (:D), keeping su50 mega-laugh XD and NEVER touching user recordings/pitch/text! */
 function applyRev14SmileMigration(eps: Episode[]): Episode[] {
@@ -579,7 +579,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
               (scene.background === 'room-bus-night' && /^mma(?:0[5-9]|1\d|2[0-4])-/.test(scene.id)) ||
               scene.extras.some((extra) => ['ziomek', 'seba', 'szef'].includes(extra.characterId))
             );
-            return remotePolishRev < 20 || episode.scenes.length < latestMmaEpisode.scenes.length || hasOldMmaCastingOrNightStaging;
+            return remotePolishRev < 21 || episode.scenes.length < latestMmaEpisode.scenes.length || hasOldMmaCastingOrNightStaging;
           });
           if (needsMmaAnimationUpgrade) {
             remoteEpisodes = remoteEpisodes.map((episode) =>

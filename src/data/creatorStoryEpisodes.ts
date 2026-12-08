@@ -44,8 +44,9 @@ const cast = (
   emotion: Emotion,
   armPose: ArmPose,
   flipX: boolean,
-  scale: number
-): SceneCastMember => ({ characterId, slot, emotion, armPose, flipX, scale });
+  scale: number,
+  staging?: Pick<SceneCastMember, 'eyesClosed' | 'seated'>
+): SceneCastMember => ({ characterId, slot, emotion, armPose, flipX, scale, ...staging });
 
 const cue = (id: string, sfxId: SfxCue['sfxId'], at: SfxCue['at'], volume: number): SfxCue => ({
   id,
@@ -176,7 +177,7 @@ export function createMmaNaAutobusEpisode(): Episode {
         overlay: 'flashback',
         emotion: 'chill',
         armPose: 'rest',
-        extras: [cast('mma-ziomek', 'center', 'chill', 'rest', false, 0.94)],
+        extras: [cast('mma-ziomek', 'center', 'drunk', 'rest', false, 0.94)],
       }),
       makeShot({
         id: 'mma05-odpływa',
@@ -185,9 +186,9 @@ export function createMmaNaAutobusEpisode(): Episode {
         background: 'room-bus-night',
         camera: 'slow-zoom',
         overlay: 'vignette',
-        emotion: 'sick',
+        emotion: 'serious',
         armPose: 'rest',
-        extras: [cast('mma-ziomek', 'center', 'sick', 'rest', false, 0.98)],
+        extras: [cast('mma-ziomek', 'right', 'deadpan', 'rest', true, 0.78, { eyesClosed: true, seated: true })],
         sfx: [cue('mma-sfx-05', 'whoosh', 'end', 0.22)],
       }),
       makeShot({

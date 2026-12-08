@@ -4123,6 +4123,33 @@ function drawMmaDirectionLayer(
     return;
   }
 
+  if (id === 'mma05-odpływa') {
+    // Foreground seat cushion hides the lower body so the sleeping hero is clearly seated against the window, never standing in the aisle.
+    const sx = isVert ? w * 0.69 : w * 0.615;
+    const sy = h * (isVert ? 0.67 : 0.66);
+    const sw = w * (isVert ? 0.25 : 0.16);
+    const sh = h * 0.12;
+    ctx.save();
+    ctx.fillStyle = '#101a29';
+    ctx.strokeStyle = '#080d16';
+    ctx.lineWidth = Math.max(2.5, 3.2 * unit);
+    ctx.beginPath();
+    ctx.roundRect(sx, sy, sw, sh, [10 * unit, 10 * unit, 3 * unit, 3 * unit]);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#21486f';
+    ctx.beginPath();
+    ctx.roundRect(sx + sw * 0.1, sy + sh * 0.16, sw * 0.8, sh * 0.66, [7 * unit, 7 * unit, 2 * unit, 2 * unit]);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(168, 220, 248, 0.24)';
+    ctx.lineWidth = Math.max(1.5, 1.8 * unit);
+    ctx.beginPath();
+    ctx.moveTo(sx + sw * 0.18, sy + sh * 0.34);
+    ctx.lineTo(sx + sw * 0.82, sy + sh * 0.34);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   if (['mma22-rollo', 'mma23-szacunek'].includes(id)) {
     // Two extra giant rollos make the final entourage read instantly, while the centre hero keeps his own hand-held rollo.
     ctx.save();
@@ -5653,19 +5680,22 @@ export function renderSceneFrame(
     if (!ch) return;
     const tr = adjustSlot(ex.slot, ch.id);
     const isPeek = ex.slot.startsWith('peek-');
+    const isBusSeat = Boolean(ex.seated && (scene.background === 'room-bus-night' || scene.background === 'room-bus-morning'));
     drawCharacter(ctx, ch, {
       x: tr.x,
-      y: tr.y - (isPeek && !behindCounter ? h * 0.012 : 0),
+      // A seated bus passenger lives low in the seat, not upright in the aisle.
+      y: isBusSeat ? h * (h > w ? 0.745 : 0.748) : tr.y - (isPeek && !behindCounter ? h * 0.012 : 0),
       scale: tr.scale * ex.scale * (isPeek ? (behindCounter ? 0.98 : 0.94) : 1),
       emotion: ex.emotion,
       armPose: ex.armPose,
       mouthOpen: 0,
       blink: isBlinkingAt(sceneTime, idx + 2.1),
+      eyesClosed: Boolean(ex.eyesClosed),
       flipX: ex.flipX,
       isSpeaking: false,
       time: sceneTime,
       boilEnabled,
-      hideFeet: ex.slot.startsWith('closeup-'),
+      hideFeet: ex.slot.startsWith('closeup-') || isBusSeat,
       hideShadow: hasFg || behindCounter,
       phaseOffset: (idx + 1) * 1.45,
       entranceProgress: isPlaying ? Math.min(1, Math.max(0, (sceneTime - 0.03 * idx) / 0.22)) : 1,

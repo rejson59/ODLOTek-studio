@@ -8,6 +8,8 @@ export interface DrawCharacterOptions {
   armPose?: ArmPose;
   mouthOpen?: number; // 0..1 lip-sync amplitude
   blink?: boolean;
+  /** Locks the eyelids closed for a sleeping or resting cast beat. */
+  eyesClosed?: boolean;
   flipX?: boolean;
   isSpeaking?: boolean;
   time?: number;      // seconds (for subtle talk bounce, breathing & boil)
@@ -760,6 +762,19 @@ function drawFace(
       return;
     }
 
+    if (emotion === 'drunk') {
+      // Uneven heavy lids and wandering pupils: drunk, never smug or green-nauseous.
+      ctx.lineWidth = Math.max(3.6, strokeW * 0.36);
+      ctx.beginPath();
+      ctx.moveTo(cx - eyeR * 1.35, side === -1 ? -eyeR * 0.8 : -eyeR * 0.25);
+      ctx.quadraticCurveTo(cx, side === -1 ? eyeR * 0.08 : eyeR * 0.52, cx + eyeR * 1.32, side === -1 ? -eyeR * 0.8 : -eyeR * 0.25);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx + (side === -1 ? eyeR * 0.42 : -eyeR * 0.3), eyeR * 0.45, Math.max(2.4, eyeR * 0.44), 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
     if (emotion === 'awkward') {
       // Side glance dots
       ctx.beginPath();
@@ -1288,6 +1303,11 @@ function drawFace(
         }
         ctx.moveTo(-14, my);
         ctx.lineTo(14, my);
+        ctx.stroke();
+        break;
+      case 'drunk':
+        ctx.moveTo(-13, my + 1);
+        ctx.quadraticCurveTo(0, my + 8, 14, my + 3);
         ctx.stroke();
         break;
       case 'chill':
@@ -2407,39 +2427,6 @@ function drawCardboardCrownAdornment(
   ctx.restore();
 }
 
-/** A soft purple-black bruise around one eye — readable without hiding the clean face. */
-function drawBlackEyeMark(
-  ctx: CanvasRenderingContext2D,
-  char: CharacterConfig,
-  W: number,
-  H: number,
-  strokeW: number
-) {
-  if (char.faceMark !== 'black-eye') return;
-  const isBuff = char.bodyShape === 'buff';
-  const isAthletic = char.bodyShape === 'athletic';
-  const faceW = isBuff ? W * 0.48 : isAthletic ? W * 0.62 : W * 0.84;
-  const fx = faceW * 0.05;
-  const fy = isBuff ? -H * 0.8 : isAthletic ? -H * 0.74 : -H * 0.68;
-  const baseSpread = char.eyeStyle === 'dots-wide' ? faceW * 0.34 : faceW * 0.25;
-  const eyeX = baseSpread * char.eyeSpacing;
-  const eyeR = (isBuff ? 5.2 : isAthletic ? 6.2 : 6.8) * char.eyeSize;
-  ctx.save();
-  ctx.translate(fx - eyeX, fy);
-  ctx.fillStyle = 'rgba(77, 48, 105, 0.62)';
-  ctx.strokeStyle = 'rgba(41, 27, 55, 0.78)';
-  ctx.lineWidth = Math.max(2.4, strokeW * 0.22);
-  ctx.beginPath();
-  ctx.ellipse(0, 1, eyeR * 2.45, eyeR * 1.82, -0.24, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(172, 113, 178, 0.5)';
-  ctx.beginPath();
-  ctx.ellipse(-eyeR * 0.52, -eyeR * 0.5, eyeR * 0.6, eyeR * 0.34, -0.45, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
 /** Master character draw call */
 export function drawCharacter(
   ctx: CanvasRenderingContext2D,
@@ -2454,6 +2441,7 @@ export function drawCharacter(
     armPose = 'rest',
     mouthOpen = 0,
     blink = false,
+    eyesClosed = false,
     flipX = false,
     isSpeaking = false,
     time = 0,
@@ -2487,7 +2475,7 @@ export function drawCharacter(
   const enterDropY = (1 - easeOut) * 14 * scale;
 
   // Natural idle breathing (even when listening!) + expressive comedic talk squash & stretch!
-  const breathSpeed = emotion === 'panic' || emotion === 'angry' ? 5.2 : emotion === 'sad' ? 1.7 : 2.6;
+  const breathSpeed = emotion === 'panic' || emotion === 'angry' ? 5.2 : emotion === 'sad' || emotion === 'drunk' ? 1.7 : 2.6;
   const breath = Math.sin(tPh * breathSpeed);
   const idleStretchY = 1 + breath * 0.012;
   const idleSquashX = 1 - breath * 0.009;
@@ -2517,6 +2505,9 @@ export function drawCharacter(
     bodyTilt = 0.024 + Math.sin(tPh * 2.0) * 0.011;
   } else if (emotion === 'sick') {
     bodyTilt = Math.sin(tPh * 2.5) * 0.025;
+  } else if (emotion === 'drunk') {
+    // A slow, off-balance sway communicates "after a party" without turning the face green or confident.
+    bodyTilt = Math.sin(tPh * 1.35) * 0.075 + 0.035;
   } else if (emotion === 'sad' || emotion === 'awkward') {
     bodyTilt = -0.02 + Math.sin(tPh * 1.5) * 0.009;
   } else if (emotion === 'shock' || emotion === 'panic') {
@@ -2616,8 +2607,7 @@ export function drawCharacter(
   drawCardboardCrownAdornment(ctx, char, baseW, baseH, strokeW, strokeColor);
 
   // 6. Iconic clean face + slanted ')' nose + real-time lip-sync
-  drawFace(ctx, char, baseW, baseH, emotion, mouthOpen, blink, strokeW, strokeColor, tPh, puffCheeks);
-  drawBlackEyeMark(ctx, char, baseW, baseH, strokeW);
+  drawFace(ctx, char, baseW, baseH, emotion, mouthOpen, blink || eyesClosed, strokeW, strokeColor, tPh, puffCheeks);
 
   // 7. Facepalm (right arm only — left resting arm already drawn cleanly behind torso in step 0!) or keyframed front eating/dipping arm!
   if (!hideArms && isFacepalmPose) {
@@ -2710,7 +2700,7 @@ export function getCharacterHandPosition(
   const popOver = ep < 1 ? Math.sin(ep * Math.PI) * 0.045 : 0;
   const enterDropY = (1 - easeOut) * 14 * scale;
 
-  const breathSpeed = emotion === 'panic' || emotion === 'angry' ? 5.2 : emotion === 'sad' ? 1.7 : 2.6;
+  const breathSpeed = emotion === 'panic' || emotion === 'angry' ? 5.2 : emotion === 'sad' || emotion === 'drunk' ? 1.7 : 2.6;
   const breath = Math.sin(tPh * breathSpeed);
   const idleStretchY = 1 + breath * 0.012;
   const idleSquashX = 1 - breath * 0.009;
@@ -2739,6 +2729,9 @@ export function getCharacterHandPosition(
     bodyTilt = 0.024 + Math.sin(tPh * 2.0) * 0.011;
   } else if (emotion === 'sick') {
     bodyTilt = Math.sin(tPh * 2.5) * 0.025;
+  } else if (emotion === 'drunk') {
+    // A slow, off-balance sway communicates "after a party" without turning the face green or confident.
+    bodyTilt = Math.sin(tPh * 1.35) * 0.075 + 0.035;
   } else if (emotion === 'sad' || emotion === 'awkward') {
     bodyTilt = -0.02 + Math.sin(tPh * 1.5) * 0.009;
   } else if (emotion === 'shock' || emotion === 'panic') {
