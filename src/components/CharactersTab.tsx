@@ -44,6 +44,7 @@ const BODY_SHAPES: Array<{ id: BodyShape; label: string }> = [
   { id: 'buff', label: 'Napakowany (Dres)' },
   { id: 'bird-odlot', label: 'Maskotka ODLOTek' },
   { id: 'cat-mask', label: 'Minimal Uszka' },
+  { id: 'spider', label: 'Pajączek (8 nóżek)' },
 ];
 
 export const CharactersTab: React.FC<CharactersTabProps> = ({

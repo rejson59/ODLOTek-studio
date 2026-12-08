@@ -1725,6 +1725,91 @@ export function drawBackground(
       break;
     }
 
+    case 'room-mma-gym': {
+      // One persistent illustrated MMA gym: wall, clock, bags and a single mat plane stay fixed across the whole story.
+      const isVert = h > w;
+      const gymFloorY = h * (isVert ? 0.73 : 0.77);
+      const gymStroke = '#101826';
+      const wall = ctx.createLinearGradient(0, 0, 0, gymFloorY);
+      wall.addColorStop(0, '#d8e8ef');
+      wall.addColorStop(1, '#8eb1c0');
+      ctx.fillStyle = wall;
+      ctx.fillRect(0, 0, w, gymFloorY);
+      ctx.fillStyle = '#263b53';
+      ctx.fillRect(0, 0, w, h * 0.085);
+      ctx.strokeStyle = gymStroke;
+      ctx.lineWidth = Math.max(2, sw * 0.55);
+      ctx.beginPath(); ctx.moveTo(0, h * .085); ctx.lineTo(w, h * .085); ctx.stroke();
+
+      // High window panels make the room bright and graphic without turning into a photoreal backdrop.
+      const windowY = h * .145;
+      const windowH = h * .245;
+      [0.16, 0.50, 0.84].forEach((center, index) => {
+        const windowW = w * (isVert ? .22 : .18);
+        const wx = w * center - windowW * .5;
+        const glass = ctx.createLinearGradient(0, windowY, 0, windowY + windowH);
+        glass.addColorStop(0, '#77c9eb'); glass.addColorStop(1, index === 1 ? '#dff4ff' : '#b7dded');
+        ctx.fillStyle = glass; ctx.fillRect(wx, windowY, windowW, windowH);
+        ctx.strokeStyle = gymStroke; ctx.lineWidth = Math.max(2, sw * .44); ctx.strokeRect(wx, windowY, windowW, windowH);
+        ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = Math.max(1, sw * .2);
+        ctx.beginPath(); ctx.moveTo(wx + windowW * .5, windowY + 2); ctx.lineTo(wx + windowW * .5, windowY + windowH - 2); ctx.stroke();
+      });
+
+      // Fixed club nameplate and clock make every cut belong to the same place.
+      const signW = Math.min(w * .28, h * .42);
+      ctx.fillStyle = '#192536'; ctx.strokeStyle = gymStroke; ctx.lineWidth = Math.max(2, sw * .44);
+      ctx.beginPath(); ctx.roundRect(w * .5 - signW * .5, h * .435, signW, h * .075, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffe600'; ctx.font = `800 ${Math.max(10, Math.round(Math.min(w, h) * .030))}px "Fredoka", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('KLUB 06 • MMA', w * .5, h * .472, signW * .88);
+      ctx.fillStyle = '#f8fbff'; ctx.strokeStyle = gymStroke; ctx.lineWidth = Math.max(2, sw * .42);
+      ctx.beginPath(); ctx.arc(w * .87, h * .465, Math.min(w, h) * .037, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#e25546'; ctx.lineWidth = Math.max(1.5, sw * .28); ctx.beginPath(); ctx.moveTo(w*.87, h*.465); ctx.lineTo(w*.87, h*.442); ctx.moveTo(w*.87, h*.465); ctx.lineTo(w*.887, h*.478); ctx.stroke();
+
+      // Flat punching bags sit at the edges, leaving a wide centre mat for the two fighters and subtitles.
+      [-1, 1].forEach((side) => {
+        const x = side < 0 ? w * .09 : w * .91;
+        ctx.strokeStyle = '#354250'; ctx.lineWidth = Math.max(2.5, sw * .64);
+        ctx.beginPath(); ctx.moveTo(x, h * .085); ctx.lineTo(x, h * .23); ctx.stroke();
+        ctx.fillStyle = side < 0 ? '#cf4152' : '#425e87'; ctx.strokeStyle = gymStroke; ctx.lineWidth = Math.max(2, sw * .44);
+        ctx.beginPath(); ctx.roundRect(x - w*.043, h*.22, w*.086, h*.25, w*.035); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,.27)'; ctx.lineWidth = Math.max(1, sw*.18);
+        ctx.beginPath(); ctx.moveTo(x - w*.025, h*.27); ctx.lineTo(x + w*.025, h*.27); ctx.moveTo(x - w*.025, h*.35); ctx.lineTo(x + w*.025, h*.35); ctx.stroke();
+      });
+
+      // A clean perspective mat, rather than generic furniture, grounds all choreography in the same sport space.
+      ctx.fillStyle = '#26374d';
+      ctx.beginPath(); ctx.moveTo(w*.17, gymFloorY-h*.105); ctx.lineTo(w*.83, gymFloorY-h*.105); ctx.lineTo(w*.94, h); ctx.lineTo(w*.06, h); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = gymStroke; ctx.lineWidth = Math.max(2.2, sw*.55); ctx.stroke();
+      ctx.strokeStyle = 'rgba(113,214,244,.46)'; ctx.lineWidth = Math.max(1.3, sw*.28);
+      for (let line = 1; line <= 4; line++) { const t = line / 5; const yy = gymFloorY - h*.105 + (h - (gymFloorY-h*.105)) * t; ctx.beginPath(); ctx.moveTo(w*(.17-t*.11), yy); ctx.lineTo(w*(.83+t*.11), yy); ctx.stroke(); }
+      ctx.strokeStyle = 'rgba(255,230,0,.56)'; ctx.lineWidth = Math.max(1.5, sw*.32); ctx.beginPath(); ctx.ellipse(w*.5, gymFloorY+h*.07, w*.19, h*.08, 0, 0, Math.PI*2); ctx.stroke();
+      break;
+    }
+
+    case 'room-spider-door': {
+      // Intentionally minimal Shorts set: flat narrator-card colour plus just one door. No furniture, no room dressing.
+      const isVert = h > w;
+      ctx.fillStyle = '#8b3dff';
+      ctx.fillRect(0, 0, w, h);
+      const glow = ctx.createRadialGradient(w*.48, h*.42, 8, w*.48, h*.42, Math.max(w,h)*.75);
+      glow.addColorStop(0, 'rgba(255,255,255,.20)'); glow.addColorStop(1, 'rgba(0,0,0,.16)');
+      ctx.fillStyle = glow; ctx.fillRect(0,0,w,h);
+      const doorW = w * (isVert ? .47 : .27);
+      const doorH = h * (isVert ? .47 : .60);
+      const doorX = w * (isVert ? .47 : .61);
+      const doorY = h * .77 - doorH;
+      ctx.fillStyle = '#1c1832'; ctx.strokeStyle = '#0e1014'; ctx.lineWidth = Math.max(3, sw*.72);
+      ctx.beginPath(); ctx.roundRect(doorX-w*.018, doorY-h*.018, doorW+w*.036, doorH+h*.018, 8); ctx.fill(); ctx.stroke();
+      const leaf = ctx.createLinearGradient(doorX,0,doorX+doorW,0); leaf.addColorStop(0,'#ffbd43'); leaf.addColorStop(1,'#e65b4e');
+      ctx.fillStyle = leaf; ctx.beginPath(); ctx.roundRect(doorX,doorY,doorW,doorH,5); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(103,41,40,.52)'; ctx.lineWidth = Math.max(1.5, sw*.28);
+      ctx.strokeRect(doorX+doorW*.16, doorY+doorH*.14, doorW*.68, doorH*.30);
+      ctx.strokeRect(doorX+doorW*.16, doorY+doorH*.54, doorW*.68, doorH*.30);
+      ctx.fillStyle = '#fff5c8'; ctx.beginPath(); ctx.arc(doorX+doorW*.78,doorY+doorH*.52,Math.max(3,doorW*.045),0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='rgba(14,16,20,.40)';ctx.beginPath();ctx.ellipse(w*.5,h*.79,w*.38,h*.025,0,0,Math.PI*2);ctx.fill();
+      break;
+    }
+
     case 'room-doorstep': {
       // Cozy late-night Polish apartment hallway / klatka schodowa right outside flat #14!
       // Bright enough for crisp contrast behind BOTH navy Policjant AND white ODLOTek, with solid tiled floor so nobody ever looks floating!
@@ -6535,6 +6620,26 @@ export function renderSceneFrame(
       else if (slot === 'peek-left') x = w * (isVert ? 0.15 : 0.13);
       else if (slot === 'peek-right') x = w * (isVert ? 0.85 : 0.87);
       scale *= isVert ? 0.86 : 0.91;
+    }
+    // New MMA gym: all fighters share one clear mat plane, with the centre deliberately held open for the sparring pair.
+    if (scene.background === 'room-mma-gym' && !slot.startsWith('closeup-')) {
+      y = h * (isVert ? .75 : .805);
+      if (slot === 'left') x = w * (isVert ? .30 : .31);
+      else if (slot === 'center') x = w * .5;
+      else if (slot === 'right') x = w * (isVert ? .70 : .69);
+      else if (slot === 'peek-left') x = w * (isVert ? .14 : .15);
+      else if (slot === 'peek-right') x = w * (isVert ? .86 : .85);
+      scale *= isVert ? .88 : .93;
+    }
+    // The spider Short uses a floorless narrator-card set; anchor both tenants in front of its one and only door.
+    if (scene.background === 'room-spider-door' && !slot.startsWith('closeup-')) {
+      y = h * (isVert ? .79 : .83);
+      if (slot === 'left') x = w * (isVert ? .27 : .30);
+      else if (slot === 'center') x = w * .5;
+      else if (slot === 'right') x = w * (isVert ? .72 : .68);
+      else if (slot === 'peek-left') x = w * (isVert ? .13 : .16);
+      else if (slot === 'peek-right') x = w * (isVert ? .84 : .82);
+      scale *= isVert ? .90 : .94;
     }
     // MMA action blocking: named fighters now own distinct positions and body states, rather than merely occupying generic slots.
     // This is visual-only direction keyed to immutable scene IDs; creator dialogue and cloud scene data stay untouched.

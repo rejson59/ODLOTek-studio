@@ -8,7 +8,8 @@ export type BodyShape =
   | 'athletic'   // ogarnięty, lekko umięśniony (szersze barki)
   | 'buff'       // napakowany szeroki Seba / Dres
   | 'cat-mask'   // minimalna maskotka z uszkami
-  | 'bird-odlot';// minimalna maskotka z małym czubkiem ODLOTek
+  | 'bird-odlot' // minimalna maskotka z małym czubkiem ODLOTek
+  | 'spider';    // prosta, przyjazna ośmionoga maskotka
 
 export type EyeStyle = 'dots' | 'dots-wide' | 'half-lid' | 'sharp' | 'oval';
 export type NoseStyle = 'curve' | 'angled' | 'none' | 'pill' | 'dash';
@@ -149,7 +150,9 @@ export type BackgroundId =
   | 'room-night-bench'
   | 'room-bus-night'
   | 'room-bus-morning'
+  | 'room-mma-gym'
   | 'room-doorstep'
+  | 'room-spider-door'
   | 'room-odlot'
   | 'room-studio'
   | 'room-sushi-street'

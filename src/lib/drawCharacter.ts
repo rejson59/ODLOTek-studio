@@ -2461,6 +2461,150 @@ function drawCardboardCrownAdornment(
   ctx.restore();
 }
 
+/**
+ * A small, friendly eight-legged tenant for the dedicated spider Short.
+ * It deliberately bypasses the human body/outfit pipeline: the readable silhouette is a compact body, eight articulated legs and eyes.
+ */
+function drawSpiderCharacter(ctx: CanvasRenderingContext2D, char: CharacterConfig, opts: DrawCharacterOptions) {
+  const {
+    x,
+    y,
+    scale = 1,
+    emotion = char.defaultEmotion,
+    mouthOpen = 0,
+    blink = false,
+    eyesClosed = false,
+    flipX = false,
+    isSpeaking = false,
+    time = 0,
+    hideShadow = false,
+    phaseOffset = 0,
+    entranceProgress = 1,
+    rotation = 0,
+    dimAmount = 0,
+  } = opts;
+  const t = time + phaseOffset;
+  const unit = scale * char.widthScale;
+  const bodyR = 52 * unit;
+  const bodyY = -bodyR * 1.08;
+  const bob = (isSpeaking ? -Math.abs(Math.sin(t * 8.4)) * 4 : Math.sin(t * 2.25) * 1.6) * unit;
+  const panic = emotion === 'panic' || emotion === 'shock';
+  const wiggle = panic ? Math.sin(t * 20) * 4.5 * unit : Math.sin(t * 4.1) * 1.15 * unit;
+  const pop = Math.max(0, Math.min(1, entranceProgress));
+  const enterScale = 0.74 + (1 - Math.pow(1 - pop, 3)) * 0.26;
+  const stroke = char.strokeColor;
+
+  ctx.save();
+  if (!hideShadow) {
+    ctx.fillStyle = 'rgba(10, 12, 18, 0.20)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 5 * unit, bodyR * 1.46, bodyR * 0.26, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.translate(x + wiggle, y + bob);
+  ctx.scale((flipX ? -1 : 1) * enterScale, enterScale);
+  if (rotation) ctx.rotate(rotation);
+
+  // Legs are intentionally only two-segment lines: a graphic icon, not a room/furniture detail.
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = Math.max(2.2, char.strokeWidth * 0.54 * unit);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  [-1, 1].forEach((side) => {
+    for (let index = 0; index < 4; index++) {
+      const spread = [0.72, 0.95, 1.06, 0.84][index];
+      const attachY = bodyY + [-0.52, -0.18, 0.18, 0.52][index] * bodyR;
+      const legPhase = Math.sin(t * (panic ? 11 : 4.8) + index * 1.22 + (side < 0 ? 0 : Math.PI)) * bodyR * 0.14;
+      const kneeX = side * bodyR * (0.92 + index * 0.07);
+      const kneeY = attachY + (index - 1.5) * bodyR * 0.16 + legPhase;
+      const footX = side * bodyR * (1.38 + index * 0.09);
+      const footY = bodyY + bodyR * (0.58 + index * 0.22) + legPhase * 0.35;
+      ctx.beginPath();
+      ctx.moveTo(side * bodyR * 0.62, attachY);
+      ctx.lineTo(kneeX, kneeY);
+      ctx.lineTo(footX, footY * spread);
+      ctx.stroke();
+    }
+  });
+
+  const bodyGradient = ctx.createLinearGradient(0, bodyY - bodyR, 0, bodyY + bodyR);
+  bodyGradient.addColorStop(0, '#544178');
+  bodyGradient.addColorStop(1, char.bodyColor);
+  ctx.fillStyle = bodyGradient;
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = Math.max(2.6, char.strokeWidth * 0.7 * unit);
+  ctx.beginPath();
+  ctx.ellipse(0, bodyY, bodyR * 1.08, bodyR * 0.88, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // A tiny abdominal patch keeps the purple silhouette readable even at phone size.
+  ctx.fillStyle = '#c4b5fd';
+  ctx.beginPath();
+  ctx.ellipse(0, bodyY + bodyR * 0.34, bodyR * 0.30, bodyR * 0.17, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const closedEyes = blink || eyesClosed || emotion === 'sick';
+  const eyeY = bodyY - bodyR * 0.16;
+  const eyeGap = bodyR * 0.37;
+  if (closedEyes) {
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = Math.max(1.5, bodyR * 0.09);
+    [-1, 1].forEach((side) => {
+      ctx.beginPath();
+      ctx.moveTo(side * eyeGap - bodyR * 0.12, eyeY);
+      ctx.lineTo(side * eyeGap + bodyR * 0.12, eyeY);
+      ctx.stroke();
+    });
+  } else {
+    [-1, 1].forEach((side) => {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(side * eyeGap, eyeY, bodyR * 0.22, bodyR * 0.25, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = Math.max(1.2, bodyR * 0.045);
+      ctx.stroke();
+      ctx.fillStyle = '#11131b';
+      ctx.beginPath();
+      ctx.arc(side * eyeGap + (emotion === 'suspicious' ? side * bodyR * 0.05 : 0), eyeY + bodyR * 0.025, bodyR * 0.085, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  // Two extra pin eyes sell "eight eyes" without making the face busy.
+  ctx.fillStyle = '#ffffff';
+  [-1, 1].forEach((side) => {
+    ctx.beginPath();
+    ctx.arc(side * bodyR * 0.68, bodyY - bodyR * 0.08, bodyR * 0.065, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = Math.max(1.4, bodyR * 0.06);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  const mouthY = bodyY + bodyR * 0.40;
+  if (emotion === 'serious') {
+    ctx.moveTo(-bodyR * 0.17, mouthY); ctx.lineTo(bodyR * 0.17, mouthY);
+  } else if (emotion === 'chad') {
+    ctx.moveTo(-bodyR * 0.16, mouthY - bodyR * 0.02); ctx.quadraticCurveTo(0, mouthY + bodyR * 0.18, bodyR * 0.22, mouthY - bodyR * 0.08);
+  } else if (isSpeaking && mouthOpen > 0.12) {
+    ctx.ellipse(0, mouthY, bodyR * 0.14, Math.max(bodyR * 0.08, bodyR * mouthOpen * 0.18), 0, 0, Math.PI * 2);
+  } else {
+    ctx.moveTo(-bodyR * 0.18, mouthY - bodyR * 0.04); ctx.quadraticCurveTo(0, mouthY + bodyR * 0.14, bodyR * 0.18, mouthY - bodyR * 0.04);
+  }
+  ctx.stroke();
+
+  if (dimAmount > 0.01) {
+    ctx.fillStyle = `rgba(20, 24, 34, ${Math.min(0.35, dimAmount).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.ellipse(0, bodyY, bodyR * 1.10, bodyR * 0.9, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 /** Master character draw call */
 export function drawCharacter(
   ctx: CanvasRenderingContext2D,
@@ -2492,6 +2636,11 @@ export function drawCharacter(
     handTargetOverride,
     puffCheeks = 0,
   } = opts;
+
+  if (char.bodyShape === 'spider') {
+    drawSpiderCharacter(ctx, char, opts);
+    return;
+  }
 
   const baseW = 196 * char.widthScale;
   const baseH = 248 * char.heightScale;

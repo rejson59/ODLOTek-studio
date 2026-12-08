@@ -12,19 +12,23 @@ globalThis.document = { createElement: (tag) => {
   return createCanvas(300, 150);
 } };
 
+const episodeKey = process.argv.find((arg) => arg.startsWith('--episode='))?.slice('--episode='.length) === 'spider' ? 'spider' : 'mma';
+const reviewTitle = episodeKey === 'spider' ? 'Pajączek i drzwi' : 'MMA: pierwszy dzwonek';
 const bundleDir = path.resolve('tmp/mma-motion-bundle');
 await build({
-  entryPoints: ['src/lib/drawScene.ts', 'src/data/creatorStoryEpisodes.ts', 'src/data/presets.ts'],
+  entryPoints: ['src/lib/drawScene.ts', 'src/data/featuredEpisodes.ts', 'src/data/presets.ts'],
   bundle: true,
   platform: 'node', format: 'esm', target: 'node22', splitting: true,
   outdir: bundleDir, chunkNames: 'chunks/[name]-[hash]',
 });
 const renderer = await import(path.join(bundleDir, 'lib/drawScene.js'));
-const stories = await import(path.join(bundleDir, 'data/creatorStoryEpisodes.js'));
+const featured = await import(path.join(bundleDir, 'data/featuredEpisodes.js'));
 const presets = await import(path.join(bundleDir, 'data/presets.js'));
-const episode = stories.createMmaNaAutobusEpisode();
+const episode = episodeKey === 'spider'
+  ? featured.createPajaczekWspollokatorEpisode()
+  : featured.createMmaPierwszyDzwonekEpisode();
 const fps = 30;
-const output = process.argv.find((arg) => arg.startsWith('--out='))?.slice('--out='.length) || 'tmp/mma-motion-audit';
+const output = process.argv.find((arg) => arg.startsWith('--out='))?.slice('--out='.length) || `tmp/${episodeKey}-motion-audit`;
 const audits = [
   { id: 'horizontal', aspect: '16:9', frameW: 480, frameH: 270, contactW: 1280, contactH: 654, thumbW: 320, thumbH: 180 },
   { id: 'vertical', aspect: '9:16', frameW: 270, frameH: 480, contactW: 1080, contactH: 1098, thumbW: 270, thumbH: 480 },
@@ -138,7 +142,7 @@ fs.writeFileSync(`${output}/review.html`, `<!doctype html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>MMA — pełny przegląd temporalny</title>
+  <title>${reviewTitle} — pełny przegląd temporalny</title>
   <style>
     :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; background:#08111a; color:#eaffff; }
     body { margin:0; min-height:100vh; display:grid; grid-template-columns:minmax(0,1fr) 340px; background:radial-gradient(circle at 40% 0,#123149 0,#08111a 58%); }
@@ -162,8 +166,8 @@ fs.writeFileSync(`${output}/review.html`, `<!doctype html>
 </head>
 <body>
   <main>
-    <h1>MMA — pełny pass klatka po klatce</h1>
-    <img id="stage" alt="Aktualna klatka MMA" />
+    <h1>${reviewTitle} — pełny pass klatka po klatce</h1>
+    <img id="stage" alt="Aktualna klatka ${reviewTitle}" />
     <div id="status">Ładowanie sekwencji…</div>
     <div class="controls">
       <select id="aspect" aria-label="Format kadru"></select>
@@ -236,5 +240,5 @@ fs.writeFileSync(`${output}/review.html`, `<!doctype html>
   </script>
 </body>
 </html>`);
-fs.writeFileSync(`${output}/README.txt`, `MMA full temporal audit\n\nEvery rendered playback frame is kept under horizontal/frames and vertical/frames.\nOpen review.html through any static HTTP server to scrub one frame at a time or play a full 30 FPS pass.\nFor example: npx vite --host 0.0.0.0 --port 5180 --root ${output}\n\nThe PNG contact sheets are quick navigation aids only. summary.json includes all-frame counts and motion metrics.\n`);
+fs.writeFileSync(`${output}/README.txt`, `${reviewTitle} full temporal audit\n\nEvery rendered playback frame is kept under horizontal/frames and vertical/frames.\nOpen review.html through any static HTTP server to scrub one frame at a time or play a full 30 FPS pass.\nFor example: npx vite --host 0.0.0.0 --port 5180 --root ${output}\n\nThe PNG contact sheets are quick navigation aids only. summary.json includes all-frame counts and motion metrics.\n`);
 console.log(JSON.stringify(summary, null, 2));
