@@ -1,5 +1,5 @@
 import type { BackgroundId, BrandingConfig, CharacterConfig, Episode, Scene } from '../types/studio';
-import { INTRO_DURATION_SEC, OUTRO_DURATION_SEC } from './drawScene';
+import { CLIFFHANGER_DURATION_SEC, INTRO_DURATION_SEC, OUTRO_DURATION_SEC } from './drawScene';
 import { getSocials, SITE_DOMAIN, SITE_URL } from '../data/socials';
 
 export interface SceneTimingEntry {
@@ -518,3 +518,460 @@ export function triggerTextDownload(filename: string, content: string, mime = 't
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+// ============================================================
+// SMART TIKTOK MULTI-PART CLIFFHANGER SPLITTER
+// ============================================================
+
+export interface CliffhangerRating {
+  score: number;
+  /** 1..5 tension heat indicator (5 = peak "muszę obejrzeć part 2!" cut) */
+  heat: 1 | 2 | 3 | 4 | 5;
+  tag: string;
+  reason: string;
+}
+
+export interface TikTokPartPlan {
+  partNumber: number;
+  totalParts: number;
+  startIdx: number;
+  endIdx: number;
+  sceneCount: number;
+  /** Scene speech + pause duration (without end card) */
+  scenesDurationSec: number;
+  /** Total exported duration including optional cliffhanger freeze card or final outro */
+  durationSec: number;
+  isFinal: boolean;
+  lastLine: string;
+  nextHookLine?: string;
+  cliffhanger?: CliffhangerRating;
+  caption: string;
+  pinnedComment: string;
+  hashtags: string;
+}
+
+const HIGH_ENERGY_EMOTIONS = new Set([
+  'shock',
+  'panic',
+  'sick',
+  'angry',
+  'rage',
+  'troll',
+  'laugh',
+  'excited',
+  'cry',
+]);
+
+const CALM_SETUP_EMOTIONS = new Set([
+  'chill',
+  'serious',
+  'deadpan',
+  'suspicious',
+  'fake-smile',
+  'awkward',
+  'ironic',
+  'smile',
+]);
+
+const SUSPENSE_PHRASE_RE =
+  /\b(nagle|aż tu|w końcu|zaraz|wchodzimy|wchodzę|otwieramy|otwieram|łapię|wrzucam|maczam|czekamy|szepcze|patrzę|spojrzał|nie czaję|nie wiem|problem w tym|myślę|zaczynam|okazało|okazuje|zobaczył|usłyszał|dzwoni|puka|wchodzi|pyta|pytają|rzuca|rzucają|krzyczy|wydukał|powiedział|powiedziała|olbrzym|podejrzan|talerz|taktyk|plan|moment|chwila|drzwi|policj|rachun|kolejk|drze się|odwraca)\b/i;
+
+const DANGLING_WORD_RE =
+  /\b(i|a|ale|że|żeby|bo|więc|albo|lub|czy|jak|jakby|niż|oraz|który|która|które|którzy|gdy|kiedy|gdzie|choć|chociaż|z|w|na|do|od|po|za|bez|dla|przy|pod|nad|przez|o|u)$/i;
+
+const RESOLVED_PHRASE_RE =
+  /\b(na szczęście|oszczędzimy|komplement|trzymajcie się|tyle w temacie|i tyle|koniec|spoko|zwykł|normalnie)\b/i;
+
+const DRAMATIC_SFX_IDS = new Set(['boom', 'drama', 'scratch', 'slap', 'airhorn', 'beep', 'trombone']);
+
+/**
+ * Evaluates how addictive a cut RIGHT AFTER `scene` (before `nextScene`) feels for a TikTok/Reels multi-part video.
+ * Works purely from dialogue punctuation, Polish suspense cues, emotion contrast, SFX hits and scene transitions —
+ * no episode hardcoding!
+ */
+export function scoreCliffhangerCut(scene: Scene, nextScene: Scene | undefined): CliffhangerRating {
+  if (!nextScene) {
+    return { score: 0, heat: 1, tag: 'Finał', reason: 'Koniec całego odcinka' };
+  }
+
+  const raw = (scene.text || '').trim();
+  const nextRaw = (nextScene.text || '').trim();
+  // Strip trailing closing quotes so `„I jak, dobre?”.` or `„...”?` still detects `?`
+  const core = raw.replace(/[”"»'’]+$/g, '').trim();
+  const nextNoQuote = nextRaw.replace(/^[„"«'’]+/g, '').trim();
+
+  let score = 12;
+  const reasons: Array<{ w: number; tag: string; reason: string }> = [];
+
+  // 1. Trailing colon (:) — peak storytime cliffhanger right before a quote / reveal!
+  if (/:$/.test(core)) {
+    score += 54;
+    reasons.push({
+      w: 54,
+      tag: '🔥 Przed puentą',
+      reason: 'Ucięcie na dwukropku tuż przed mocną kwestią',
+    });
+  }
+
+  // 2. Trailing ellipsis (... or …) — dramatic breath / freeze-frame tension!
+  if (/(\.\.\.|…)$/.test(core)) {
+    const hasRealWords = core.replace(/[.…\s?!,;:–—-]+/g, '').length >= 3;
+    const pts = hasRealWords ? 48 : 26;
+    score += pts;
+    reasons.push({
+      w: pts,
+      tag: '⚡ Zawieszenie',
+      reason: 'Ucięcie na wielokropku — widz chce wiedzieć co dalej',
+    });
+  }
+
+  // 3. Unanswered question (? or ?!)
+  if (/\?!?$|\?\.$/.test(core) || /\?[”"»'’]*\.?$/.test(raw)) {
+    score += 36;
+    reasons.push({
+      w: 36,
+      tag: '❓ Pytanie',
+      reason: 'Pytanie zostawione bez odpowiedzi',
+    });
+  }
+
+  // 4. Suspense / action transition phrasing in the closing line
+  if (SUSPENSE_PHRASE_RE.test(core)) {
+    score += 22;
+    reasons.push({
+      w: 22,
+      tag: '🎬 Zwrot akcji',
+      reason: 'Buduje napięcie i zapowiada kolejną akcję',
+    });
+  }
+
+  // 5. Short punchy cliffhanger beat (e.g. "Wchodzimy.", "W końcu wjeżdża talerz.", "Łapię takiego olbrzyma.")
+  if (core.length >= 6 && core.length <= 40 && /[.!]$/.test(core) && !RESOLVED_PHRASE_RE.test(core)) {
+    score += 14;
+    reasons.push({
+      w: 14,
+      tag: '✂️ Ostre cięcie',
+      reason: 'Krótkie, konkretne zdanie idealne na stop-klatkę',
+    });
+  }
+
+  // 6. Explosive opening hook on nextScene (makes BOTH the cut AND the start of Part N+1 slap!)
+  const lettersOnly = nextNoQuote.replace(/[^A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]/g, '');
+  const nextIsShout =
+    lettersOnly.length >= 4 && lettersOnly === lettersOnly.toUpperCase();
+  const nextStartsQuote = /^[„"«]/.test(nextRaw);
+  const emotionSpike =
+    CALM_SETUP_EMOTIONS.has(scene.emotion) && HIGH_ENERGY_EMOTIONS.has(nextScene.emotion);
+  const nextHasDramaticSfx = nextScene.sfx.some((c) => DRAMATIC_SFX_IDS.has(c.sfxId));
+  const curHasDramaticSfx = scene.sfx.some((c) => DRAMATIC_SFX_IDS.has(c.sfxId));
+
+  if (nextIsShout) {
+    score += 24;
+    reasons.push({
+      w: 24,
+      tag: '💥 Wybuch w kolejnym',
+      reason: 'Następny part startuje od mocnej reakcji',
+    });
+  } else if (nextStartsQuote && /[:?!…]$/.test(core)) {
+    score += 14;
+  } else if (emotionSpike) {
+    score += 16;
+    reasons.push({
+      w: 16,
+      tag: '😱 Zmiana emocji',
+      reason: 'Spokojne ujęcie tuż przed mocną reakcją w kolejnym parcie',
+    });
+  }
+
+  if (nextHasDramaticSfx) score += 10;
+  if (curHasDramaticSfx) score += 8;
+
+  // 7. Location / background shift
+  if (scene.background !== nextScene.background) {
+    const enteringRoom = nextScene.background.startsWith('room-') && scene.background !== nextScene.background;
+    score += enteringRoom ? 12 : 6;
+    if (enteringRoom) {
+      reasons.push({
+        w: 12,
+        tag: '🚪 Nowa scena',
+        reason: 'Naturalne przejście przed nową lokacją',
+      });
+    }
+  }
+
+  // 8. Soft penalties against awkward mid-clause chops or flat resolved conclusions
+  if (/[,;–—-]$/.test(core) && !/[:…]$/.test(core)) {
+    score -= 36;
+  } else if (!/[.!?:…]$/.test(core)) {
+    // Line has no terminal punctuation — check if it stops mid-sentence
+    const nextStartsLower = /^[a-ząćęłńóśźż]/.test(nextNoQuote);
+    if (nextStartsLower || DANGLING_WORD_RE.test(core)) {
+      score -= 38;
+    } else {
+      score -= 16;
+    }
+  }
+
+  if (RESOLVED_PHRASE_RE.test(core) && !/[:?!…]$/.test(core)) {
+    score -= 22;
+  }
+
+  // Slight bonus if next scene starts a fresh capitalized sentence (clean Part N+1 start!)
+  if (/^[„"«]?[A-ZĄĆĘŁŃÓŚŹŻ]/.test(nextRaw)) {
+    score += 6;
+  }
+
+  const clamped = Math.max(0, Math.min(100, Math.round(score)));
+  reasons.sort((a, b) => b.w - a.w);
+  const top = reasons[0];
+
+  let heat: 1 | 2 | 3 | 4 | 5 = 1;
+  if (clamped >= 76) heat = 5;
+  else if (clamped >= 56) heat = 4;
+  else if (clamped >= 38) heat = 3;
+  else if (clamped >= 22) heat = 2;
+
+  return {
+    score: clamped,
+    heat,
+    tag: top?.tag || (clamped < 18 ? '⚠️ Środek zdania' : '✂️ Równy podział'),
+    reason:
+      top?.reason ||
+      (clamped < 18
+        ? 'Lepiej przesunąć cięcie o 1 scenę na koniec zdania'
+        : 'Równa długość partu — możesz ręcznie przesunąć o ±1 scenę'),
+  };
+}
+
+/** Picks a smart default number of TikTok parts based on total episode length (aiming for ~40–55s per part!) */
+export function suggestTikTokPartCount(episode: Episode): number {
+  const n = episode.scenes.length;
+  if (n < 4) return 1;
+  const totalSec = episode.scenes.reduce((acc, sc) => acc + getSceneTotalSec(sc), 0);
+  if (totalSec <= 58) return 2;
+  const ideal = Math.round(totalSec / 48);
+  return Math.max(2, Math.min(Math.min(6, Math.floor(n / 2)), ideal));
+}
+
+/**
+ * Globally optimal multi-part cut finder (dynamic programming):
+ * Balances part durations nicely around totalSec / partCount WHILE aggressively snapping cuts
+ * onto the highest-tension cliffhangers (colons `:`, ellipses `...`, questions `?`, twist beats)!
+ * Returns `partCount - 1` inclusive 0-based `endIdx` scene indices.
+ */
+export function suggestTikTokPartCuts(episode: Episode, rawPartCount: number): number[] {
+  const n = episode.scenes.length;
+  const maxK = Math.max(1, Math.min(6, Math.floor(n / 2)));
+  const K = Math.max(1, Math.min(maxK, Math.round(rawPartCount)));
+  if (K <= 1 || n < 4) return [];
+
+  const prefix: number[] = new Array(n + 1).fill(0);
+  for (let i = 0; i < n; i++) {
+    prefix[i + 1] = prefix[i] + getSceneTotalSec(episode.scenes[i]);
+  }
+  const totalSec = prefix[n];
+  const target = totalSec / K;
+  const minScenesPerPart = n >= K * 3 ? 2 : 1;
+  // Allow slightly shorter final/middle punchy parts (down to ~12s on 3-min episodes) so monster cliffhangers like "a on mi szepcze:" can win!
+  const minDur = Math.max(5, Math.min(target * 0.36, 13.5));
+  const maxDur = Math.max(target * 1.65, target + 22);
+  // Soft TikTok/Shorts 60s sweet spot whenever total length comfortably allows <= 58s parts
+  const preferUnder60 = target <= 56;
+
+  const cutScores: number[] = new Array(n).fill(0);
+  for (let i = 0; i < n - 1; i++) {
+    cutScores[i] = scoreCliffhangerCut(episode.scenes[i], episode.scenes[i + 1]).score;
+  }
+
+  const segPenalty = (start: number, endExclusive: number): number => {
+    const dur = prefix[endExclusive] - prefix[start];
+    if (dur < minDur || dur > maxDur) return 10_000 + Math.abs(dur - target) * 20;
+    const rel = (dur - target) / Math.max(12, target);
+    let pen = rel * rel * 62;
+    // Gentle nudge under 58.3s (leaves room for 1.65s cliffhanger card under 60s Shorts/TikTok cap!)
+    if (preferUnder60 && dur > 57.5) {
+      pen += (dur - 57.5) * 2.4;
+    }
+    return pen;
+  };
+
+  // dp[p][end] = best score splitting scenes [0..end) into p parts
+  const NEG = -1e12;
+  const dp: number[][] = Array.from({ length: K + 1 }, () => new Array(n + 1).fill(NEG));
+  const prev: number[][] = Array.from({ length: K + 1 }, () => new Array(n + 1).fill(-1));
+
+  for (let end = minScenesPerPart; end <= n - (K - 1) * minScenesPerPart; end++) {
+    dp[1][end] = cutScores[end - 1] - segPenalty(0, end);
+    prev[1][end] = 0;
+  }
+
+  for (let p = 2; p <= K; p++) {
+    const isLast = p === K;
+    const minEnd = isLast ? n : p * minScenesPerPart;
+    const maxEnd = isLast ? n : n - (K - p) * minScenesPerPart;
+    for (let end = minEnd; end <= maxEnd; end++) {
+      const cutBonus = isLast ? 0 : cutScores[end - 1];
+      let best = NEG;
+      let bestSplit = -1;
+      for (let split = (p - 1) * minScenesPerPart; split <= end - minScenesPerPart; split++) {
+        if (dp[p - 1][split] <= NEG / 2) continue;
+        const val = dp[p - 1][split] + cutBonus - segPenalty(split, end);
+        if (val > best) {
+          best = val;
+          bestSplit = split;
+        }
+      }
+      dp[p][end] = best;
+      prev[p][end] = bestSplit;
+    }
+  }
+
+  // Fallback evenly by scene count if constraints were somehow too tight
+  if (prev[K][n] === -1) {
+    const cuts: number[] = [];
+    for (let p = 1; p < K; p++) {
+      cuts.push(Math.max(p - 1, Math.min(n - 2, Math.round((n * p) / K) - 1)));
+    }
+    return cuts;
+  }
+
+  const cuts: number[] = [];
+  let cur = n;
+  for (let p = K; p >= 2; p--) {
+    const split = prev[p][cur];
+    cuts.unshift(split - 1); // inclusive endIdx of part (p-1)
+    cur = split;
+  }
+  return cuts;
+}
+
+/** Build full multi-part plan with accurate durations, cliffhanger ratings & ready-to-copy TikTok descriptions */
+export function buildTikTokPartsPlan(
+  episode: Episode,
+  cutEndIndices: number[],
+  branding?: Partial<BrandingConfig>,
+  opts?: { includeCliffhangerCard?: boolean; includeFinalOutro?: boolean }
+): TikTokPartPlan[] {
+  const n = episode.scenes.length;
+  if (n === 0) return [];
+
+  const includeCliff = opts?.includeCliffhangerCard !== false;
+  const includeFinalOutro = opts?.includeFinalOutro !== false;
+  const socials = getSocials(branding);
+  const cleanTitle = episode.title.trim() || 'Odcinek ODLOTek';
+  const ctxTags = extractContextTags(episode).slice(0, 3);
+
+  // Sanitize sorted strictly increasing valid cuts in [0 .. n-2]
+  const cleanCuts: number[] = [];
+  for (const raw of [...cutEndIndices].sort((a, b) => a - b)) {
+    const c = Math.max(0, Math.min(n - 2, Math.round(raw)));
+    if (cleanCuts.length === 0 || c > cleanCuts[cleanCuts.length - 1]) {
+      cleanCuts.push(c);
+    }
+  }
+
+  const bounds: Array<{ startIdx: number; endIdx: number }> = [];
+  let s = 0;
+  for (const c of cleanCuts) {
+    bounds.push({ startIdx: s, endIdx: c });
+    s = c + 1;
+  }
+  bounds.push({ startIdx: s, endIdx: n - 1 });
+
+  const totalParts = bounds.length;
+  return bounds.map(({ startIdx, endIdx }, idx) => {
+    const partNumber = idx + 1;
+    const isFinal = partNumber === totalParts;
+    let scenesDurationSec = 0;
+    for (let i = startIdx; i <= endIdx; i++) {
+      scenesDurationSec += getSceneTotalSec(episode.scenes[i]);
+    }
+    const tailDur = !isFinal
+      ? includeCliff
+        ? CLIFFHANGER_DURATION_SEC
+        : 0
+      : includeFinalOutro
+      ? OUTRO_DURATION_SEC
+      : 0;
+    const lastScene = episode.scenes[endIdx];
+    const nextScene = !isFinal ? episode.scenes[endIdx + 1] : undefined;
+    const cliffhanger = !isFinal ? scoreCliffhangerCut(lastScene, nextScene) : undefined;
+
+    const hashList = [
+      '#odlotek',
+      '#animacja',
+      '#storytime',
+      `#part${partNumber}`,
+      '#historiezzycia',
+      '#polskitiktok',
+      '#dlaciebie',
+      ...ctxTags.map((t) => `#${t}`),
+    ];
+    const hashtags = Array.from(new Set(hashList)).join(' ');
+
+    const headerLine = isFinal
+      ? `${cleanTitle} — PART ${partNumber}/${totalParts} (FINAŁ) 😭`
+      : `${cleanTitle} — PART ${partNumber}/${totalParts} 😭`;
+
+    const hookLine = isFinal
+      ? `No i macie końcówkę! Cały odcinek bez cięć na YT: ${socials.youtube.handle}`
+      : `PART ${partNumber + 1} wlatuje na profil ${socials.tiktok.handle} — obserwuj, żeby nie zgubić!`;
+
+    const ctaLine = `Masz własny przypał do animacji? Podeślij (można anonimowo): ${SITE_DOMAIN}`;
+
+    const caption = [headerLine, hookLine, '', ctaLine, '', hashtags].join('\n');
+
+    const pinnedComment = isFinal
+      ? `I jak końcówka? 😂 Całość w jednym filmie jest na YT (${socials.youtube.handle}). Jak masz własną akcję z życia albo pastę to podeślij na ${SITE_DOMAIN}!`
+      : `Zgadnij co było dalej zanim wejdziesz w PART ${partNumber + 1} 👀 Cały odcinek bez czekania wrzucam na YT: ${socials.youtube.handle}`;
+
+    return {
+      partNumber,
+      totalParts,
+      startIdx,
+      endIdx,
+      sceneCount: endIdx - startIdx + 1,
+      scenesDurationSec,
+      durationSec: scenesDurationSec + tailDur,
+      isFinal,
+      lastLine: lastScene.text.trim(),
+      nextHookLine: nextScene?.text.trim(),
+      cliffhanger,
+      caption,
+      pinnedComment,
+      hashtags,
+    };
+  });
+}
+
+/** Save one planned TikTok part as a standalone editable episode (reuses recorded audioIds cleanly!) */
+export function createTikTokPartEpisode(
+  source: Episode,
+  part: TikTokPartPlan,
+  branding?: Partial<BrandingConfig>,
+  opts?: { forceVertical?: boolean }
+): Episode {
+  const socials = getSocials(branding);
+  const base = createShortEpisodeFromRange(
+    source,
+    part.startIdx,
+    part.endIdx,
+    branding,
+    `${source.title} — Part ${part.partNumber}/${part.totalParts}`
+  );
+  return {
+    ...base,
+    id: `ep-part-${Date.now().toString(36)}-p${part.partNumber}`,
+    aspectRatio: opts?.forceVertical === false ? source.aspectRatio : '9:16',
+    subtitleStyle: opts?.forceVertical === false ? source.subtitleStyle : 'shorts-pop',
+    description: part.isFinal
+      ? `Finałowa część (${part.partNumber}/${part.totalParts}) odcinka „${source.title}”. Całość na YT ${socials.youtube.handle}.`
+      : `Part ${part.partNumber}/${part.totalParts} odcinka „${source.title}”. Part ${part.partNumber + 1} na profilu ${socials.tiktok.handle}!`,
+    includeIntro: false,
+    includeOutro: true,
+    outroText: part.isFinal
+      ? `Całość na YT ${socials.youtube.handle}!`
+      : `PART ${part.partNumber + 1} NA PROFILU!`,
+  };
+}
+

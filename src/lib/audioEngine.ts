@@ -1625,7 +1625,8 @@ export async function mixFullEpisodeAudio(
   introDur: number,
   outroDur: number,
   sampleRate = 48000,
-  channels: 1 | 2 = 2
+  channels: 1 | 2 = 2,
+  mixOpts?: { cliffhangerOutro?: boolean }
 ): Promise<AudioBuffer> {
   const scenesDur = resolvedScenes.reduce((acc, s) => acc + s.totalDurationSec, 0);
   const totalDur = Math.max(0.5, introDur + scenesDur + outroDur);
@@ -1637,7 +1638,14 @@ export async function mixFullEpisodeAudio(
     uniqueSfx.add('whoosh');
     uniqueSfx.add('pop');
   }
-  if (outroDur > 0) uniqueSfx.add('tada');
+  if (outroDur > 0) {
+    if (mixOpts?.cliffhangerOutro) {
+      uniqueSfx.add('scratch');
+      uniqueSfx.add('boom');
+    } else {
+      uniqueSfx.add('tada');
+    }
+  }
   for (const sc of episode.scenes) {
     for (const cue of sc.sfx) uniqueSfx.add(cue.sfxId);
   }
@@ -1696,10 +1704,19 @@ export async function mixFullEpisodeAudio(
     cursor += res.totalDurationSec;
   }
 
-  // Outro warm chime
+  // Outro warm chime OR sharp viral TikTok cliffhanger freeze drop (BGM cuts dead!)
   if (outroDur > 0) {
-    const tada = sfxMap.get('tada');
-    if (tada) mixIntoChannels(dstChannels, sampleRate, tada, Math.max(0, introDur + scenesDur + 0.05), 0.34);
+    const outroStart = Math.max(0, introDur + scenesDur);
+    if (mixOpts?.cliffhangerOutro) {
+      muteWindows.push({ start: outroStart, end: totalDur });
+      const scratch = sfxMap.get('scratch');
+      const boom = sfxMap.get('boom');
+      if (scratch) mixIntoChannels(dstChannels, sampleRate, scratch, outroStart, 0.38);
+      if (boom) mixIntoChannels(dstChannels, sampleRate, boom, outroStart + 0.04, 0.56);
+    } else {
+      const tada = sfxMap.get('tada');
+      if (tada) mixIntoChannels(dstChannels, sampleRate, tada, outroStart + 0.05, 0.34);
+    }
   }
 
   // Background Music tiled seamlessly with smooth voice ducking & mute drops!

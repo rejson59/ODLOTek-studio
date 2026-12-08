@@ -17,6 +17,14 @@ import { drawCharacter, getCharacterHandPosition, getCharacterMouthLocal } from 
 
 export const INTRO_DURATION_SEC = 1.65;
 export const OUTRO_DURATION_SEC = 1.9;
+export const CLIFFHANGER_DURATION_SEC = 1.65;
+
+export interface CliffhangerCardOptions {
+  headline?: string;
+  ctaText?: string;
+  subText?: string;
+  handle?: string;
+}
 
 export type CanvasResolutionPreset = '360p' | '480p' | '540p' | '720p' | '1080p';
 
@@ -6388,6 +6396,239 @@ export function renderOutroCard(
       boilEnabled: episode.boilEnabled,
     });
   }
+}
+
+/** Bold comic PART X/Y pill overlaid safely on exported TikTok/Shorts/Reels multi-part videos */
+export function drawPartBadgeOverlay(
+  ctx: CanvasRenderingContext2D,
+  label: string,
+  aspectRatio: AspectRatio
+) {
+  const clean = label.trim().toUpperCase();
+  if (!clean) return;
+  const w = ctx.canvas.width;
+  const h = ctx.canvas.height;
+  const isVert = aspectRatio === '9:16' || h > w;
+  const rs = Math.min(w, h) / 720;
+
+  ctx.save();
+  const fs = Math.round((isVert ? 29 : 24) * rs);
+  ctx.font = `900 ${fs}px "Fredoka", "Space Grotesk", sans-serif`;
+  const tw = ctx.measureText(clean).width;
+  const padX = Math.round((isVert ? 22 : 18) * rs);
+  const pillW = Math.min(w * 0.65, tw + padX * 2);
+  const pillH = Math.round(fs * 1.62);
+  // Placed inside TikTok / Shorts / IG 4:5 safe area (below top status bar, above character head)
+  const cx = isVert ? w * 0.5 : w * 0.032 + pillW * 0.5;
+  const cy = isVert ? h * 0.118 : h * 0.068;
+
+  ctx.translate(cx, cy);
+  ctx.rotate(-0.025);
+
+  // Hard comic marker shadow
+  ctx.fillStyle = '#0e1014';
+  ctx.beginPath();
+  ctx.roundRect(-pillW / 2 + 4 * rs, -pillH / 2 + 5 * rs, pillW, pillH, 14 * rs);
+  ctx.fill();
+
+  // Warm ODLOTek yellow pill + crisp black marker border
+  ctx.fillStyle = '#ffe600';
+  ctx.strokeStyle = '#0e1014';
+  ctx.lineWidth = Math.max(3, 4.5 * rs);
+  ctx.beginPath();
+  ctx.roundRect(-pillW / 2, -pillH / 2, pillW, pillH, 14 * rs);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#0e1014';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(clean, 0, 1.5 * rs, pillW - padX * 0.9);
+  ctx.restore();
+}
+
+/**
+ * Dramatic freeze-frame TikTok cliffhanger overlay drawn directly on top of the frozen final scene frame!
+ * Uses dark vignette + ODLOTek yellow/red comic stamp (zero blinding white flashes).
+ */
+export function renderCliffhangerCard(
+  ctx: CanvasRenderingContext2D,
+  aspectRatio: AspectRatio,
+  card: CliffhangerCardOptions,
+  t: number
+) {
+  const w = ctx.canvas.width;
+  const h = ctx.canvas.height;
+  const isVert = aspectRatio === '9:16' || h > w;
+  const rs = Math.min(w, h) / 720;
+
+  const progress = Math.max(0, Math.min(1, t / CLIFFHANGER_DURATION_SEC));
+  // Punchy slam-in spring (0 -> 0.18s)
+  const slamT = Math.min(1, t / 0.18);
+  const slamScale = slamT < 1 ? 1.55 - 0.55 * (1 - Math.pow(1 - slamT, 3)) : 1 + Math.sin(t * 9) * 0.018;
+
+  ctx.save();
+
+  // Subtle dark cool-warm dramatic tint over the frozen last scene frame (keeps character clearly recognizable!)
+  const tintAlpha = 0.52 + Math.min(0.18, progress * 0.25);
+  const vig = ctx.createRadialGradient(
+    w * 0.5,
+    h * 0.48,
+    Math.min(w, h) * 0.12,
+    w * 0.5,
+    h * 0.5,
+    Math.max(w, h) * 0.68
+  );
+  vig.addColorStop(0, `rgba(12, 14, 22, ${(tintAlpha * 0.62).toFixed(3)})`);
+  vig.addColorStop(0.65, `rgba(10, 12, 18, ${tintAlpha.toFixed(3)})`);
+  vig.addColorStop(1, 'rgba(6, 8, 12, 0.88)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, w, h);
+
+  // Comic radial impact speed-lines pulling viewer eyes to center!
+  ctx.save();
+  ctx.translate(w * 0.5, h * 0.49);
+  const outerR = Math.hypot(w, h) * 0.72;
+  ctx.fillStyle = 'rgba(255, 230, 0, 0.16)';
+  for (let i = 0; i < 28; i++) {
+    const ang = (i / 28) * Math.PI * 2 + 0.07;
+    const innerR = (i % 2 === 0 ? 0.34 : 0.42) * Math.max(w, h);
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(ang - 0.015) * outerR, Math.sin(ang - 0.015) * outerR);
+    ctx.lineTo(Math.cos(ang + 0.015) * outerR, Math.sin(ang + 0.015) * outerR);
+    ctx.lineTo(Math.cos(ang) * innerR, Math.sin(ang) * innerR);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Brief soft amber impact flash on frame 0..0.12s (never harsh pure white!)
+  if (t < 0.12) {
+    const fa = (1 - t / 0.12) * 0.28;
+    ctx.fillStyle = `rgba(255, 214, 70, ${fa.toFixed(3)})`;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  // Top & bottom bold cinema hazard bars sliding slightly in
+  const barH = Math.round((isVert ? 18 : 14) * rs);
+  ctx.fillStyle = '#ff3d1f';
+  ctx.fillRect(0, 0, w, barH);
+  ctx.fillStyle = '#ffe600';
+  ctx.fillRect(0, h - barH, w, barH);
+
+  const centerX = w * 0.5;
+  const centerY = isVert ? h * 0.48 : h * 0.48;
+
+  // Big slanted "CDN..." comic banner stamp!
+  const headline = (card.headline || 'CDN...').trim().toUpperCase();
+  ctx.save();
+  ctx.translate(centerX, centerY - (isVert ? 78 : 54) * rs);
+  ctx.rotate(-0.085);
+  ctx.scale(slamScale, slamScale);
+
+  const hFs = Math.round((isVert ? 118 : 112) * rs);
+  ctx.font = `900 ${hFs}px "Shantell Sans", "Fredoka", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  // Stacked 3D marker extrusion
+  ctx.fillStyle = '#0e1014';
+  ctx.strokeStyle = '#0e1014';
+  ctx.lineWidth = Math.round(24 * rs);
+  for (let s = 7; s >= 1; s--) {
+    ctx.strokeText(headline, s * 2.2 * rs, s * 2.8 * rs, w * 0.84);
+  }
+  ctx.strokeStyle = '#0e1014';
+  ctx.lineWidth = Math.round(22 * rs);
+  ctx.strokeText(headline, 0, 0, w * 0.84);
+
+  const hg = ctx.createLinearGradient(0, -hFs * 0.5, 0, hFs * 0.5);
+  hg.addColorStop(0, '#fff27a');
+  hg.addColorStop(1, '#ffc400');
+  ctx.fillStyle = hg;
+  ctx.fillText(headline, 0, 0, w * 0.84);
+  ctx.restore();
+
+  // Pulsing red CTA pill: "PART 2/3 → NA PROFILU!"
+  const ctaAppear = Math.max(0, Math.min(1, (t - 0.12) / 0.16));
+  const ctaScale = (0.72 + 0.28 * (1 - Math.pow(1 - ctaAppear, 3))) * (1 + Math.sin(t * 8) * 0.032);
+  const ctaText = (card.ctaText || 'PART 2 → NA PROFILU!').trim().toUpperCase();
+
+  ctx.save();
+  ctx.globalAlpha = Math.max(0.15, ctaAppear);
+  ctx.translate(centerX, centerY + (isVert ? 64 : 58) * rs);
+  ctx.rotate(0.02);
+  ctx.scale(ctaScale, ctaScale);
+
+  const bw = isVert ? w * 0.84 : w * 0.56;
+  const bh = Math.round((isVert ? 92 : 80) * rs);
+
+  // Hard black shadow
+  ctx.fillStyle = '#0e1014';
+  ctx.beginPath();
+  ctx.roundRect(-bw / 2 + 7 * rs, -bh / 2 + 8 * rs, bw, bh, 22 * rs);
+  ctx.fill();
+
+  ctx.fillStyle = '#ff2e1f';
+  ctx.strokeStyle = '#ffe600';
+  ctx.lineWidth = Math.round(5.5 * rs);
+  ctx.beginPath();
+  ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 22 * rs);
+  ctx.fill();
+  ctx.stroke();
+
+  let ctaFs = Math.round(bh * 0.43);
+  ctx.font = `900 ${ctaFs}px "Space Grotesk", "Fredoka", sans-serif`;
+  const mW = ctx.measureText(ctaText).width;
+  if (mW > bw * 0.88) {
+    ctaFs = Math.max(18, Math.floor(ctaFs * ((bw * 0.88) / mW)));
+    ctx.font = `900 ${ctaFs}px "Space Grotesk", "Fredoka", sans-serif`;
+  }
+  ctx.fillStyle = '#fff9e6';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(ctaText, 0, 2 * rs, bw * 0.88);
+  ctx.restore();
+
+  // Friendly hook subtitle + dynamic handle pill
+  const subText = (card.subText || 'Obserwuj, żeby zobaczyć co było dalej ↓').trim();
+  const handle = (card.handle || '').trim();
+  ctx.save();
+  ctx.globalAlpha = Math.max(0.1, Math.min(1, (t - 0.2) / 0.18));
+  const subFs = Math.round((isVert ? 27 : 23) * rs);
+  ctx.font = `700 ${subFs}px "Space Grotesk", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.strokeStyle = '#0e1014';
+  ctx.lineWidth = Math.round(8 * rs);
+  ctx.lineJoin = 'round';
+  const subY = centerY + (isVert ? 156 : 132) * rs;
+  ctx.strokeText(subText, centerX, subY, w * 0.86);
+  ctx.fillStyle = '#f1f5f9';
+  ctx.fillText(subText, centerX, subY, w * 0.86);
+
+  if (handle) {
+    const hndlFs = Math.round((isVert ? 28 : 24) * rs);
+    ctx.font = `800 ${hndlFs}px "JetBrains Mono", monospace`;
+    const hw = ctx.measureText(handle).width;
+    const hpw = Math.min(w * 0.72, hw + 42 * rs);
+    const hph = Math.round(hndlFs * 1.78);
+    const hpy = subY + (isVert ? 58 : 48) * rs;
+    ctx.fillStyle = 'rgba(14, 16, 22, 0.82)';
+    ctx.strokeStyle = '#00d8ff';
+    ctx.lineWidth = Math.max(2, 3 * rs);
+    ctx.beginPath();
+    ctx.roundRect(centerX - hpw / 2, hpy - hph / 2, hpw, hph, hph / 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#7cecff';
+    ctx.fillText(handle, centerX, hpy + 1 * rs, hpw - 24 * rs);
+  }
+  ctx.restore();
+
+  ctx.restore();
 }
 
 // ============================================================
