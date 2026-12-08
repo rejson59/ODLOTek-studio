@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import { PortfolioPage } from './components/PortfolioPage';
 import { StudioGate } from './components/StudioGate';
+import { LegalPage } from './components/LegalPage';
 
 const LazyStudioApp = lazy(() => import('./App'));
 const LazyPanelPage = lazy(() => import('./components/PanelPage'));
@@ -17,6 +18,11 @@ function isPanelPath(pathname: string): boolean {
   return clean === '/panel' || clean.startsWith('/panel/');
 }
 
+function isLegalPath(pathname: string, path: '/privacy' | '/terms'): boolean {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  return clean === path;
+}
+
 function RootRouter() {
   const [pathname, setPathname] = useState(() =>
     typeof window !== 'undefined' ? window.location.pathname : '/'
@@ -27,6 +33,14 @@ function RootRouter() {
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
+
+  if (isLegalPath(pathname, '/privacy')) {
+    return <LegalPage kind="privacy" />;
+  }
+
+  if (isLegalPath(pathname, '/terms')) {
+    return <LegalPage kind="terms" />;
+  }
 
   if (isPanelPath(pathname)) {
     return (

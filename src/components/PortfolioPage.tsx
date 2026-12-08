@@ -1159,6 +1159,12 @@ export const PortfolioPage: React.FC = () => {
             <a href="#wyslij-historie" className="hover:text-[#ffe600] transition">
               Wyślij historię
             </a>
+            <a href="/privacy" className="hover:text-[#00d8ff] transition">
+              Prywatność
+            </a>
+            <a href="/terms" className="hover:text-[#00d8ff] transition">
+              Zasady
+            </a>
           </div>
         </div>
       </footer>
