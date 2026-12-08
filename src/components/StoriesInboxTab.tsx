@@ -16,6 +16,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { CharacterConfig, Episode } from '../types/studio';
+import { getProducedStoryEpisode, hasProducedStoryEpisode } from '../data/creatorStoryEpisodes';
 import { parseScriptToScenes } from '../lib/scriptParser';
 
 export interface SubmittedStory {
@@ -219,10 +220,12 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
   };
 
   const handleImportEpisode = async (story: SubmittedStory) => {
-    const scenes = parseScriptToScenes(story.content, characters);
+    // This one creator-approved story has a hand-built production treatment. Every other
+    // submission still gets the neutral, non-authoring scene formatter below.
+    const producedEpisode = getProducedStoryEpisode(story.id);
     const authorLabel = story.is_anonymous ? 'anonimowy widz' : story.author_name || 'widz';
     const typeLabel = story.story_type === 'real' ? 'Z życia wzięta' : 'Wymyślona / pasta';
-    const ep: Episode = {
+    const ep: Episode = producedEpisode ?? {
       id: `ep-story-${Date.now()}`,
       title: story.title,
       description: `${typeLabel} • zgłoszenie: ${authorLabel}`,
@@ -239,7 +242,7 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
         : `Dzięki ${authorLabel}! Wyślij swoją historię • ODLOTek`,
       demoVoiceMode: 'babble',
       updatedAt: Date.now(),
-      scenes,
+      scenes: parseScriptToScenes(story.content, characters),
     };
     if (story.status === 'new') {
       updateStatus(story.id, 'planned').catch(() => {});
@@ -351,6 +354,7 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
             const meta = STATUS_META[st.status];
             const isBusy = busyId === st.id;
             const isEditing = editingId === st.id;
+            const hasProducedEpisode = hasProducedStoryEpisode(st.id);
             return (
               <article
                 key={st.id}
@@ -526,7 +530,7 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
                       className="inline-flex items-center gap-1.5 rounded-xl bg-[#ffe600] px-3.5 py-2 text-xs font-black text-[#0e1014] hover:bg-[#ffed4a] active:scale-95 transition cursor-pointer"
                     >
                       <Film className="h-3.5 w-3.5" />
-                      Zamień w odcinek ({st.content.length} zn.)
+                      {hasProducedEpisode ? 'Otwórz gotowy filmik' : `Zamień w odcinek (${st.content.length} zn.)`}
                     </button>
                   )}
                 </div>

@@ -1183,7 +1183,11 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
             onNewCountChange={setNewStoriesCount}
             onUnauthorized={() => { onLogout?.(); }}
             onConvertToEpisode={(newEp) => {
-              setEpisodes((prev) => [newEp, ...prev]);
+              // A creator-approved production may already be in the shared workspace.
+              // Open it in place instead of duplicating it when revisiting its inbox card.
+              setEpisodes((prev) =>
+                prev.some((episode) => episode.id === newEp.id) ? prev : [newEp, ...prev]
+              );
               setActiveEpisodeId(newEp.id);
               setTab('studio');
             }}
