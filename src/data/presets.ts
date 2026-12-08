@@ -476,7 +476,17 @@ export const DEFAULT_CHARACTERS: CharacterConfig[] = [
     strokeColor: '#0e1014',
     eyeStyle: 'half-lid', eyeSpacing: 1.02, eyeSize: 0.9, noseStyle: 'angled', browStyle: 'one-raised',
     defaultEmotion: 'chill', outfit: 'hoodie', outfitColor: '#4b5563', outfitAccent: '#7dd3fc', badge: 'none',
-    headgear: 'messy', headgearColor: '#2b211d', glasses: 'none', facialHair: 'none', defaultVoicePreset: 'buddy', demoPitchHz: 166,
+    headgear: 'messy', headgearColor: '#2b211d', faceMark: 'black-eye', glasses: 'none', facialHair: 'none', defaultVoicePreset: 'buddy', demoPitchHz: 166,
+  },
+  {
+    id: 'mma-ziomek-crowned',
+    name: 'Chudy Ziomek — korona',
+    role: 'MMA autobus • bohater po koronacji',
+    tagColor: '#7dd3fc',
+    bodyShape: 'tall', widthScale: 0.72, heightScale: 1.16, strokeWidth: 13,
+    bodyColor: '#ffffff', strokeColor: '#0e1014', eyeStyle: 'half-lid', eyeSpacing: 1.02, eyeSize: 0.9,
+    noseStyle: 'angled', browStyle: 'one-raised', defaultEmotion: 'chill', outfit: 'hoodie', outfitColor: '#4b5563', outfitAccent: '#7dd3fc', badge: 'none',
+    headgear: 'messy', headgearColor: '#2b211d', faceMark: 'black-eye', headAdornment: 'cardboard-crown', glasses: 'none', facialHair: 'none', defaultVoicePreset: 'buddy', demoPitchHz: 166,
   },
   {
     id: 'mma-kierowca',

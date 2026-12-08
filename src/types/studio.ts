@@ -116,6 +116,9 @@ export interface CharacterConfig {
   headgear: HeadgearStyle;
   headgearColor: string;
   capLabel?: string;
+  /** Optional story-specific visual details; both remain purely graphical. */
+  faceMark?: 'black-eye';
+  headAdornment?: 'cardboard-crown';
   glasses: GlassesStyle;
   facialHair: FacialHairStyle;
   defaultVoicePreset: VoicePresetId;

@@ -3990,6 +3990,148 @@ function resolveSlotTransform(slot: StageSlot, w: number, h: number, aspect: Asp
   }
 }
 
+/**
+ * The submitted MMA treatment is staged with visual beats, not new dialogue.
+ * These layers are intentionally tied to the creator's original shot IDs.
+ */
+function drawMmaDirectionLayer(
+  ctx: CanvasRenderingContext2D,
+  scene: Scene,
+  w: number,
+  h: number,
+  time: number,
+  layer: 'behind' | 'front'
+) {
+  if (!scene.id.startsWith('mma')) return;
+  const id = scene.id;
+  const isVert = h > w;
+  const floorY = h * (isVert ? 0.765 : 0.81);
+  const unit = Math.min(w, h) / 720;
+
+  const crowdFigure = (x: number, y: number, size: number, color: string, kneeling = false) => {
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.strokeStyle = '#17202c';
+    ctx.lineWidth = Math.max(1.5, 2.2 * unit);
+    const headY = kneeling ? y - size * 0.66 : y - size * 1.2;
+    ctx.beginPath();
+    ctx.arc(x, headY, size * 0.18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    if (kneeling) {
+      ctx.roundRect(x - size * 0.38, y - size * 0.56, size * 0.76, size * 0.32, size * 0.12);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#17202c';
+      ctx.lineWidth = Math.max(2, 3 * unit);
+      ctx.beginPath();
+      ctx.moveTo(x - size * 0.22, y - size * 0.26);
+      ctx.lineTo(x - size * 0.43, y);
+      ctx.moveTo(x + size * 0.22, y - size * 0.26);
+      ctx.lineTo(x + size * 0.43, y);
+      ctx.stroke();
+    } else {
+      ctx.roundRect(x - size * 0.3, y - size, size * 0.6, size * 0.8, size * 0.17);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
+
+  if (layer === 'behind') {
+    ctx.save();
+    if (id === 'mma05-odpływa') {
+      // The hero's face is pressed toward the night window: fogged glass, sleepy breath and a restrained Z trail.
+      const gx = w * (isVert ? 0.67 : 0.69);
+      const gy = h * (isVert ? 0.37 : 0.39);
+      ctx.fillStyle = 'rgba(198, 222, 237, 0.24)';
+      ctx.beginPath();
+      ctx.ellipse(gx, gy, w * 0.085, h * 0.042, -0.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(216, 239, 247, 0.56)';
+      ctx.lineWidth = Math.max(1.5, 2.4 * unit);
+      ctx.beginPath();
+      ctx.arc(gx, gy, w * 0.055, Math.PI * 0.12, Math.PI * 0.88);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(199, 225, 243, 0.86)';
+      ctx.font = `900 ${Math.round(22 * unit)}px "Space Grotesk", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('Z', gx + w * 0.08, gy - h * 0.08);
+      ctx.font = `900 ${Math.round(16 * unit)}px "Space Grotesk", sans-serif`;
+      ctx.fillText('z', gx + w * 0.12, gy - h * 0.125);
+    }
+
+    if (['mma08-ring', 'mma09-bójka', 'mma10-kasowniki'].includes(id)) {
+      // A complete circle of distant onlookers makes the bus aisle read as a Fight Club, not just two people standing apart.
+      const crowd = isVert
+        ? [[.11,.66,.11],[.24,.63,.1],[.77,.63,.1],[.9,.66,.11],[.5,.60,.085]]
+        : [[.12,.70,.105],[.24,.66,.09],[.76,.66,.09],[.88,.70,.105],[.5,.625,.078]];
+      crowd.forEach(([x, y, size], index) => crowdFigure(w * x, h * y, Math.min(w, h) * size, index % 2 ? '#38475a' : '#4d3f56'));
+      ctx.save();
+      ctx.strokeStyle = 'rgba(242, 191, 32, 0.58)';
+      ctx.lineWidth = Math.max(1.5, 2.2 * unit);
+      ctx.setLineDash([7 * unit, 8 * unit]);
+      ctx.beginPath();
+      ctx.ellipse(w * .5, floorY - h * .012, w * (isVert ? .27 : .22), h * .038, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (id === 'mma12-do-pętli') {
+      // Two fast pull-lines sell the hoodie grab without inventing a spoken beat.
+      ctx.strokeStyle = 'rgba(255, 91, 80, 0.72)';
+      ctx.lineWidth = Math.max(3, 5 * unit);
+      ctx.lineCap = 'round';
+      [0, 1].forEach((i) => {
+        ctx.beginPath();
+        ctx.moveTo(w * (0.76 + i * .035), h * (0.55 + i * .025));
+        ctx.quadraticCurveTo(w * .62, h * .58, w * .52, h * .67);
+        ctx.stroke();
+      });
+    }
+
+    if (id === 'mma17-bilet-po-kontroli') {
+      // The driver is now visibly down on the bus floor, rather than simply standing sick at the edge of frame.
+      const x = w * (isVert ? .7 : .7);
+      const y = floorY + h * .005;
+      ctx.fillStyle = '#26374f';
+      ctx.strokeStyle = '#111923';
+      ctx.lineWidth = Math.max(2, 3 * unit);
+      ctx.beginPath();
+      ctx.roundRect(x - w * .115, y - h * .035, w * .17, h * .055, h * .02);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f1d7bd';
+      ctx.beginPath();
+      ctx.arc(x + w * .075, y - h * .033, Math.min(w, h) * .023, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#1f2937';
+      ctx.beginPath();
+      ctx.roundRect(x + w * .052, y - h * .064, w * .052, h * .022, 4 * unit);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    if (['mma18-cisza', 'mma19-koronacja', 'mma20-król'].includes(id)) {
+      // A small kneeling court keeps the coronation legible even in a tight bus shot.
+      const kneel = isVert ? [[.16,.745,.09],[.32,.755,.075],[.68,.755,.075],[.84,.745,.09]] : [[.16,.79,.08],[.31,.8,.067],[.69,.8,.067],[.84,.79,.08]];
+      kneel.forEach(([x, y, size], index) => crowdFigure(w * x, h * y, Math.min(w, h) * size, index % 2 ? '#4e3e5c' : '#36495a', true));
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (['mma22-rollo', 'mma23-szacunek'].includes(id)) {
+    // Two extra giant rollos make the final entourage read instantly, while the centre hero keeps his own hand-held rollo.
+    ctx.save();
+    drawProp(ctx, { id: 'kebab', x: isVert ? 0.16 : 0.2, y: 0.71, scale: isVert ? 0.46 : 0.48, rotation: -13, stickerOutline: false, anchor: 'free' }, w, h, time, false);
+    drawProp(ctx, { id: 'kebab', x: isVert ? 0.86 : 0.86, y: 0.7, scale: isVert ? 0.42 : 0.46, rotation: 12, stickerOutline: false, anchor: 'free' }, w, h, time, false);
+    ctx.restore();
+  }
+}
+
 // ============================================================
 // OVERLAYS & SUBTITLES
 // ============================================================
@@ -5359,6 +5501,12 @@ export function renderSceneFrame(
   }
   ctx.restore();
 
+  // Creator-approved treatment beats sit between the room and cast: crowd ring, sleep-window fog, pull lines and coronation court.
+  ctx.save();
+  applyCamera(0.9);
+  drawMmaDirectionLayer(ctx, scene, w, h, sceneTime, 'behind');
+  ctx.restore();
+
   // 2. Character + prop midground layer (1.0x camera)
   ctx.save();
   applyCamera(1.0);
@@ -6394,6 +6542,9 @@ export function renderSceneFrame(
     );
     ctx.restore();
   }
+
+  // Foreground treatment details such as the final entourage rollos.
+  drawMmaDirectionLayer(ctx, scene, w, h, sceneTime, 'front');
 
   // Flash invert overlay
   if (invert) {

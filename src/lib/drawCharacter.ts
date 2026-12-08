@@ -2364,6 +2364,82 @@ function drawArms(
   ctx.restore();
 }
 
+/** Story-safe cardboard crown: no logo, wording, or alcohol-can imagery. */
+function drawCardboardCrownAdornment(
+  ctx: CanvasRenderingContext2D,
+  char: CharacterConfig,
+  W: number,
+  H: number,
+  strokeW: number,
+  strokeColor: string
+) {
+  if (char.headAdornment !== 'cardboard-crown') return;
+  const isBuff = char.bodyShape === 'buff';
+  const isAthletic = char.bodyShape === 'athletic';
+  const headW = isBuff ? W * 0.52 : isAthletic ? W * 0.68 : W;
+  const hw = headW / 2;
+  const topY = -H;
+  ctx.save();
+  ctx.fillStyle = '#c98b4a';
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = Math.max(4, strokeW * 0.62);
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-hw * 0.78, topY + 48);
+  ctx.lineTo(-hw * 0.74, topY - 5);
+  ctx.lineTo(-hw * 0.36, topY + 20);
+  ctx.lineTo(-hw * 0.08, topY - 24);
+  ctx.lineTo(hw * 0.22, topY + 17);
+  ctx.lineTo(hw * 0.62, topY - 12);
+  ctx.lineTo(hw * 0.78, topY + 48);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(91, 55, 25, 0.58)';
+  ctx.lineWidth = Math.max(2, strokeW * 0.2);
+  [-0.48, -0.15, 0.18, 0.49].forEach((ratio) => {
+    const x = hw * ratio;
+    ctx.beginPath();
+    ctx.moveTo(x, topY + 28);
+    ctx.lineTo(x + hw * 0.12, topY + 43);
+    ctx.stroke();
+  });
+  ctx.restore();
+}
+
+/** A soft purple-black bruise around one eye — readable without hiding the clean face. */
+function drawBlackEyeMark(
+  ctx: CanvasRenderingContext2D,
+  char: CharacterConfig,
+  W: number,
+  H: number,
+  strokeW: number
+) {
+  if (char.faceMark !== 'black-eye') return;
+  const isBuff = char.bodyShape === 'buff';
+  const isAthletic = char.bodyShape === 'athletic';
+  const faceW = isBuff ? W * 0.48 : isAthletic ? W * 0.62 : W * 0.84;
+  const fx = faceW * 0.05;
+  const fy = isBuff ? -H * 0.8 : isAthletic ? -H * 0.74 : -H * 0.68;
+  const baseSpread = char.eyeStyle === 'dots-wide' ? faceW * 0.34 : faceW * 0.25;
+  const eyeX = baseSpread * char.eyeSpacing;
+  const eyeR = (isBuff ? 5.2 : isAthletic ? 6.2 : 6.8) * char.eyeSize;
+  ctx.save();
+  ctx.translate(fx - eyeX, fy);
+  ctx.fillStyle = 'rgba(77, 48, 105, 0.62)';
+  ctx.strokeStyle = 'rgba(41, 27, 55, 0.78)';
+  ctx.lineWidth = Math.max(2.4, strokeW * 0.22);
+  ctx.beginPath();
+  ctx.ellipse(0, 1, eyeR * 2.45, eyeR * 1.82, -0.24, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(172, 113, 178, 0.5)';
+  ctx.beginPath();
+  ctx.ellipse(-eyeR * 0.52, -eyeR * 0.5, eyeR * 0.6, eyeR * 0.34, -0.45, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 /** Master character draw call */
 export function drawCharacter(
   ctx: CanvasRenderingContext2D,
@@ -2535,11 +2611,13 @@ export function drawCharacter(
     drawArms(ctx, renderChar, baseW, baseH, armPose, strokeW, strokeColor, tPh, isSpeaking, mouthOpen);
   }
 
-  // 5. Headgear / Hair
+  // 5. Headgear / Hair plus explicitly unbranded story adornments.
   drawHeadgear(ctx, char, baseW, baseH, strokeW, strokeColor, flipX);
+  drawCardboardCrownAdornment(ctx, char, baseW, baseH, strokeW, strokeColor);
 
   // 6. Iconic clean face + slanted ')' nose + real-time lip-sync
   drawFace(ctx, char, baseW, baseH, emotion, mouthOpen, blink, strokeW, strokeColor, tPh, puffCheeks);
+  drawBlackEyeMark(ctx, char, baseW, baseH, strokeW);
 
   // 7. Facepalm (right arm only — left resting arm already drawn cleanly behind torso in step 0!) or keyframed front eating/dipping arm!
   if (!hideArms && isFacepalmPose) {
