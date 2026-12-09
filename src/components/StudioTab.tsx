@@ -246,6 +246,17 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const hitRegionsRef = useRef<SceneHitRegion[]>([]);
   const [focusedElement, setFocusedElement] = useState<'speaker' | 'prop' | 'text' | 'background' | `extra-${number}` | null>(null);
   const [toolsOpen, setToolsOpen] = useState(true);
+  // Explicit user preference for studio chrome only; never affects the rendered episode.
+  const [studioMotion, setStudioMotion] = useState(() => {
+    try { return localStorage.getItem('odlotek_studio_ui_motion') !== 'off'; } catch { return true; }
+  });
+  const [motionDemo, setMotionDemo] = useState(0);
+  const toggleStudioMotion = () => {
+    const next = !studioMotion;
+    setStudioMotion(next);
+    try { localStorage.setItem('odlotek_studio_ui_motion', next ? 'on' : 'off'); } catch { /* Storage may be unavailable. */ }
+    if (next) setMotionDemo(v => v + 1);
+  };
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('voice');
   const [mobileSheetTab, setMobileSheetTab] = useState<MobileSheetTab>('scenes');
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
@@ -1930,7 +1941,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   };
 
   return (
-    <div className="studio-workspace-enter flex flex-1 min-h-0 flex-col overflow-hidden bg-[#0d0f13] pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
+    <div className={`studio-workspace-enter ${studioMotion ? 'studio-motion-enabled' : 'studio-motion-disabled'} flex flex-1 min-h-0 flex-col overflow-hidden bg-[#0d0f13] pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0`}>
       {/* MOBILE COMPACT 1-ROW TOOLBAR */}
       <div className="flex lg:hidden items-center gap-1.5 border-b border-[#242936] bg-[#13161d] px-2.5 py-1.5 shrink-0">
         <select
@@ -2019,6 +2030,12 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       <div className={`studio-settings-drawer ${mobileSettingsOpen ? 'is-open' : ''}`} aria-hidden={!mobileSettingsOpen} inert={!mobileSettingsOpen}>
         <div className="studio-settings-inner">
         <div className="max-h-[45vh] overflow-y-auto space-y-2 border-b border-[#2a3040] bg-[#161a24] px-4 py-3 text-xs lg:ml-auto lg:w-[440px] lg:rounded-b-xl lg:border lg:shadow-xl">
+          <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#101319] p-2.5">
+            <Sparkles className="h-4 w-4 shrink-0 text-[#ffe600]" />
+            <div className="min-w-0 flex-1"><span className="block text-xs font-bold text-white">Animacje interfejsu</span><span className="block text-[10px] text-slate-400">{studioMotion ? 'Włączone także przy ograniczeniu ruchu' : 'Wyłączone'}</span></div>
+            <button type="button" role="switch" aria-checked={studioMotion} onClick={toggleStudioMotion} className={`rounded-lg px-3 py-2 text-xs font-bold ${studioMotion ? 'bg-[#ffe600] text-[#101319]' : 'bg-[#252b38] text-slate-300'}`}>{studioMotion ? 'Włączone' : 'Wyłączone'}</button>
+          </div>
+          <div className="flex items-center gap-2 px-1"><button type="button" onClick={() => setMotionDemo(v => v + 1)} disabled={!studioMotion} className="rounded-lg bg-white/5 px-2 py-1.5 text-[11px] text-slate-200 disabled:opacity-40">▶ Sprawdź animację</button><span className="studio-motion-test-track" aria-hidden="true"><span key={motionDemo} className={motionDemo && studioMotion ? 'studio-motion-test-dot is-playing' : 'studio-motion-test-dot'} /></span></div>
           <div className="flex items-center gap-2 pb-1"><span className="text-xs font-bold text-white">Format filmu</span>{(['16:9', '9:16'] as const).map((ar) => <button key={ar} type="button" onClick={() => patchEpisode({ aspectRatio: ar, subtitleStyle: ar === '9:16' && episode.subtitleStyle === 'classic' ? 'shorts-pop' : episode.subtitleStyle })} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${episode.aspectRatio === ar ? 'bg-[#ffe600] text-[#111]' : 'bg-[#252b38] text-slate-300'}`}>{ar}</button>)}</div>
           <div className="grid grid-cols-2 gap-2">
             <div>
