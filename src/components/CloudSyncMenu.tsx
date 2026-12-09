@@ -9,7 +9,6 @@ import {
   Loader2,
   RotateCcw,
   CheckCircle2,
-  Rocket,
 } from 'lucide-react';
 import type { WorkspaceSnapshotMeta } from '../lib/cloudSync';
 import { useConfirm } from './ConfirmDialog';
@@ -74,33 +73,6 @@ export const CloudSyncMenu: React.FC<CloudSyncMenuProps> = ({
   const [snapshots, setSnapshots] = useState<WorkspaceSnapshotMeta[]>([]);
   const [loadingSnaps, setLoadingSnaps] = useState(false);
   const [busy, setBusy] = useState(false);
-  /** Stan przycisku „Publikuj na stronie" (deploy na produkcję Vercel). */
-  const [deployState, setDeployState] = useState<'idle' | 'working' | 'ok' | 'error'>('idle');
-  const [deployMsg, setDeployMsg] = useState<string | null>(null);
-
-  const handleDeploy = async () => {
-    setDeployState('working');
-    setDeployMsg(null);
-    try {
-      const res = await fetch('/api/admin/deploy', { method: 'POST', credentials: 'include' });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.ok) {
-        setDeployState('error');
-        setDeployMsg(
-          data?.error ||
-            (res.status === 501
-              ? 'Publikacja nie jest skonfigurowana (brak VERCEL_DEPLOY_HOOK w zmiennych środowiskowych).'
-              : `Nie udało się opublikować (HTTP ${res.status}).`)
-        );
-        return;
-      }
-      setDeployState('ok');
-      setDeployMsg('Publikowanie uruchomione — zmiany będą na stronie w ~2 minuty.');
-    } catch {
-      setDeployState('error');
-      setDeployMsg('Brak połączenia z serwerem.');
-    }
-  };
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -268,32 +240,14 @@ export const CloudSyncMenu: React.FC<CloudSyncMenuProps> = ({
               </button>
             </div>
 
-            {/* Publikacja: wysyła commit na produkcję Vercel przez deploy hook. */}
-            <button
-              type="button"
-              disabled={deployState === 'working'}
-              onClick={handleDeploy}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#00d8ff]/40 bg-[#00d8ff]/10 px-3 py-2 text-[11px] font-bold text-[#7cecff] transition hover:bg-[#00d8ff]/20 hover:text-white disabled:opacity-50 cursor-pointer"
-              title="Wdróż aktualną wersję na odlotek.vercel.app"
-            >
-              {deployState === 'working' ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : deployState === 'ok' ? (
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-300" />
-              ) : (
-                <Rocket className="h-3.5 w-3.5" />
-              )}
-              {deployState === 'working' ? 'Publikuję...' : 'Publikuj na stronie'}
-            </button>
-            {deployMsg && (
-              <p
-                className={`text-[10px] font-semibold ${
-                  deployState === 'error' ? 'text-rose-300' : 'text-emerald-300'
-                }`}
-              >
-                {deployMsg}
-              </p>
-            )}
+            {/* Strona wdraża się sama po każdej zmianie na `main` (auto-deploy
+                Vercela). Wcześniej stał tu przycisk „Publikuj na stronie", który
+                wymagał osobnego Deploy Hooka — bez niego zwracał błąd 501, więc
+                bywał martwy. Zamiast przycisku: jedna cicha informacja. */}
+            <p className="flex items-center gap-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-2.5 py-2 text-[11px] font-semibold text-emerald-300/90">
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+              Strona aktualizuje się sama po zapisie
+            </p>
           </div>
 
           {/* Rolling Snapshot History */}

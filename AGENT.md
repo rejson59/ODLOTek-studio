@@ -209,7 +209,7 @@ Branch został przesunięty na kod, który **faktycznie dział na produkcji**
    kontakt w stopce, mini-renderer hero (bez 250 kB silnika scen),
    `drawScene` ładowany dynamicznie, rAF pauzuje w tle.
 6. **Dokumentacja** — pełny `README.md` + `supabase/schema.sql`.
-7. **Publikacja** — `POST /api/admin/deploy` + przycisk „Publikuj na stronie”.
+7. **Publikacja** — auto-deploy Vercela z `main` po każdym pushu (bez przycisku; endpoint `api/admin/deploy.js` usunięty 2026-12-09, bo wymagał `VERCEL_DEPLOY_HOOK`, którego właściciel nie chce utrzymywać).
 8. **Detale** — `aria-live` w toastach, ikony lucide zamiast emoji w kategoriach,
    strumieniowy upload w CLI, kopia zapasowa bez OOM, polski głos TTS.
 
@@ -311,8 +311,11 @@ przez `drawCharacter`** — inaczej rozjedzie się z tym, co widać w studiu.
       „połącz konto ponownie" zamiast cichego „konto niepołączone".
 - [x] **ZROBIONE 2026-12-09:** wszystkie sekrety w Vercelu przekonwertowane
       z `encrypted` na `sensitive` — audyt nie pokazuje już `readable-secret`.
-- [ ] Zostało: `VERCEL_DEPLOY_HOOK` — bez niego przycisk „Publikuj na stronie”
-      zwraca 501 (deploy robimy connectorem). To już wygoda, nie bezpieczeństwo.
+- [x] **ZROBIONE 2026-12-09:** przycisk „Publikuj na stronie” i endpoint
+      `api/admin/deploy.js` **usunięte**. Auto-deploy Vercela z `main` działa
+      sam (potwierdzone trzema udanymi deployami), więc przycisk był zbędny,
+      a bez `VERCEL_DEPLOY_HOOK` zwracał 501. `VERCEL_DEPLOY_HOOK` nie jest
+      już potrzebny do niczego.
 - [ ] `main` zmergowany fast-forwardem 2026-12-09 (`main` = `816f113`,
       zero commits behind). Ryzyko „deploy ze starego main” zamknięte.
 - [ ] Zmergować `main` z bieżącym kodem (produkcja stoi na niezmargowanym

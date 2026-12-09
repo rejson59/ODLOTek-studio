@@ -60,7 +60,6 @@ Pełna lista z opisami: **[`.env.example`](.env.example)**.
 | `STUDIO_SESSION_SECRET` | ✅ | podpis ciasteczek sesji (32+ znaki) |
 | `SOCIAL_TOKEN_SECRET` | ⬜ opcjonalne | osobny klucz AES dla tokenów OAuth; bez niego używany jest `STUDIO_SESSION_SECRET` (bezpieczne) |
 | `STORY_IP_SALT` | ⬜ opcjonalne | sól hashy IP dla limitu zgłoszeń; bez niej używany jest `STUDIO_SESSION_SECRET` |
-| `VERCEL_DEPLOY_HOOK` | ⬜ zalecane | Deploy Hook — przycisk „Publikuj na stronie” w studiu |
 | `PUBLIC_SITE_URL` | ⬜ | bazowy adres (linki CTA, redirect OAuth) |
 | `YOUTUBE_*`, `TIKTOK_*`, `META_*` | ⬜ | klucze aplikacji OAuth (albo z panelu) |
 
@@ -96,16 +95,19 @@ znaleźć się w kodzie klienta.
 
 ### Stan faktyczny (ważne)
 
-Projekt na Vercelu nazywa się **`odlotek`**, ale **auto-deploy z Gita jest
-wyłączony** (`createDeployments: disabled`). Wgranie commita **nie** publikuje
-zmian.
+Projekt na Vercelu nazywa się **`odlotek`**, a **auto-deploy z `main` działa**
+— każdy push na `main` tworzy produkcyjny deployment i przypisuje alias
+`odlotek.vercel.app` (sprawdzone 2026-12-09: `dpl_CGBpag…`, `dpl_fADE4f…`,
+`dpl_8YNEZEF…` — wszystkie READY/PROMOTED bez ręcznego deployu).
 
-Dostępne są dwie drogi publikacji:
+Publikacja to więc po prostu **commit na `main`**. Ręczny deploy
+(`vercel deploy --prod` / Vercel API) nadal działa, ale nie jest potrzebny.
 
-1. **Przycisk w studiu** — panel chmury → „Publikuj na stronie”. Wymaga
-   zmiennej `VERCEL_DEPLOY_HOOK` (Vercel → Settings → Git → Deploy Hooks).
-   Endpoint: `POST /api/admin/deploy` (wymaga sesji).
-2. **Ręcznie** — `vercel deploy --prod` albo Vercel API / panel.
+Wcześniej istniał przycisk „Publikuj na stronie" korzystający z Deploy Hooka
+(`POST /api/admin/deploy`). Wymagał osobnej zmiennej `VERCEL_DEPLOY_HOOK`,
+której właściciel nie chce utrzymywać — bez niej przycisk zwracał 501, więc
+był martwy. Został usunięty razem z endpointem; w panelu chmury jest teraz
+jedna cicha linijka „Strona aktualizuje się sama po zapisie".
 
 Dodatkowo: produkcja historycznie stała na promowanym preview z brancha
 `arena/9c80d206-…`, który nie został zmergowany do `main`. Przed każdym
