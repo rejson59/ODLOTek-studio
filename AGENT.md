@@ -210,9 +210,12 @@ Branch został przesunięty na kod, który **faktycznie dział na produkcji**
 
 ### Wdrożone na produkcję (2026-12-09)
 
-- **Aktualny deploy:** `dpl_28SaQdd9WfhetumhzxDLeCcBRSEJ` — production,
-  commit `8602ed7` (poprawka przycinania migawek), **READY / PROMOTED**,
-  alias **`odlotek.vercel.app`**, build 24 s.
+- **Aktualny deploy:** `dpl_AvZSHvNbTa8baYC635x4pZ6BswUq` — production,
+  commit `816f113`, **READY / PROMOTED**, alias **`odlotek.vercel.app`**,
+  build 20 s. Ten deploy ma już nowe sekrety (`SOCIAL_TOKEN_SECRET`,
+  `STORY_IP_SALT`) i wszystkie zmienne w typie `sensitive`.
+- Wcześniejsze: `dpl_28SaQdd9WfhetumhzxDLeCcBRSEJ` @ `8602ed7` (przycinanie
+  migawek).
 - Poprzedni deploy: `dpl_9pehDhcic2N4G9bC5pH8xeUrFXtg` — target **production**,
   branch `arena/f4e9a24d-odlotek-studio`, commit `adc4095`, status **READY /
   PROMOTED**, alias **`odlotek.vercel.app`** aktywny.
@@ -227,13 +230,14 @@ Branch został przesunięty na kod, który **faktycznie dział na produkcji**
 
 ### Do zrobienia (kolejne sesje)
 
-- [ ] Ustawić `SOCIAL_TOKEN_SECRET` + `STORY_IP_SALT` + `VERCEL_DEPLOY_HOOK`
-      w zmiennych środowiskowych Vercela (teraz brak — nowe tokeny OAuth
-      lecą na fallbacku `v2` z `STUDIO_SESSION_SECRET`, a przycisk publikacji
-      zwróci 501). **Sprawdzone 2026-12-09:** ustawienie `SOCIAL_TOKEN_SECRET`
-      jest bezpieczne — sesje studia są już w `v2` (sessionVersion 2 +
-      64-znakowy `envFingerprint`), a token YouTube leży w `v1` i jest czytany
-      starym kluczem, więc zmiana nie wyloguje ani nie odetnie konta.
+- [x] **ZROBIONE 2026-12-09:** `SOCIAL_TOKEN_SECRET` i `STORY_IP_SALT`
+      ustawione (typ `sensitive`, produkcja+preview+development).
+- [x] **ZROBIONE 2026-12-09:** wszystkie sekrety w Vercelu przekonwertowane
+      z `encrypted` na `sensitive` — audyt nie pokazuje już `readable-secret`.
+- [ ] Zostało: `VERCEL_DEPLOY_HOOK` — bez niego przycisk „Publikuj na stronie”
+      zwraca 501 (deploy robimy connectorem). To już wygoda, nie bezpieczeństwo.
+- [ ] `main` zmergowany fast-forwardem 2026-12-09 (`main` = `816f113`,
+      zero commits behind). Ryzyko „deploy ze starego main” zamknięte.
 - [ ] Zmergować `main` z bieżącym kodem (produkcja stoi na niezmargowanym
       branchu — `main` jest 43 commity z tyłu). **Nie deployuj z `main`!**
 - [ ] **Zaplanowana publikacja nie działa i dziś nie może działać sama.** Fakty:
@@ -242,13 +246,25 @@ Branch został przesunięty na kod, który **faktycznie dział na produkcji**
       wymaga przeglądarki (resumable `uploadUrl` + `PUT` z plikiem z klienta),
       więc cron nie umie „opublikować" sam. Realny wariant: cron tylko
       oznacza „gotowe do publikacji" i notyfikuje — kliknięcie zostaje ludzkie.
-- [ ] Sprzątnąć nadmiarowe migawki w bazie (68 wierszy przy `MAX_SNAPSHOTS = 20`;
-      kod naprawiony w `8602ed7`, ale stare wiersze zostaną do pierwszego zapisu
-      migawki — można je też usunąć jednorazowym SQL-em).
-- [ ] Zmienić typ sekretów w Vercelu z `encrypted` na `sensitive`
-      (`readable-secret` w audycie — wartość da się odczytać przez API).
+- [x] **ZROBIONE 2026-12-09:** migawki przycięte 68 → 20 (usunięto 48
+      wierszy; wszystkie miały `workspace_id='main'`, czyli nasze, żadnej
+      obcej aplikacji).
 - [ ] Rozważyć ESLint/Prettier (na razie `tsc` pełni rolę lintu).
 - [ ] Fonty z `latin-ext` (polskie znaki w Shantell Sans bywają zastępowane).
+
+### Jak sprawdzić, że zmiana env nie zepsuła logowania (bez klikania w UI)
+
+`studio_auth` w bazie trzyma `envFingerprint`. `fingerprintMatches` akceptuje
+**dwa** formaty — i to jest celowe (migracja):
+
+- nowy: `HMAC-SHA256(STUDIO_SESSION_SECRET || SOCIAL_TOKEN_SECRET, STUDIO_PASSWORD)`
+- stary:  `SHA256('odlotek-env-fp:' + STUDIO_PASSWORD)`
+
+W bazie (2026-12-09) leży **stary** format. To normalne, nie znaczy „zepsute".
+Test: policz oba warianty z wartości z Vercela i porównaj z `envFingerprint`;
+jeśli którykolwiek pasuje — hasło w env jest nietknięte. Użyte przy konwersji
+`encrypted → sensitive`, żeby potwierdzić, że `update_env_var` nie zjadł
+wartości.
 
 ### Kolejność wdrożenia sekretów — WAŻNE, okno się zamyka
 
