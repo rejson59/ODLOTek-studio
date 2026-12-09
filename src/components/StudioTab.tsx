@@ -1,3 +1,4 @@
+import type { SceneHitRegion } from '../lib/drawScene';
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
@@ -241,6 +242,9 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   onAudioDeleted,
 }) => {
   const [selectedSceneId, setSelectedSceneId] = useState<string>(episode.scenes[0]?.id ?? '');
+  const hitRegionsRef = useRef<SceneHitRegion[]>([]);
+  const [focusedElement, setFocusedElement] = useState<'speaker' | 'prop' | 'text' | 'background' | `extra-${number}` | null>(null);
+  const [toolsOpen, setToolsOpen] = useState(true);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('voice');
   const [mobileSheetTab, setMobileSheetTab] = useState<MobileSheetTab>('scenes');
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
@@ -410,6 +414,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     () => episode.scenes.find((s) => s.id === selectedSceneId) ?? episode.scenes[0],
     [episode.scenes, selectedSceneId]
   );
+
+  useEffect(() => { setFocusedElement(null); hitRegionsRef.current = []; }, [selectedSceneId, episode.id]);
 
   const selectedSceneIndex = useMemo(
     () => episode.scenes.findIndex((s) => s.id === selectedScene?.id),
@@ -853,7 +859,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         speakDur,
         0,
         false,
-        { previewCache: true, fastMode: isLite }
+        { previewCache: true, fastMode: isLite, onHitRegions: regions => { hitRegionsRef.current = regions; } }
       );
     };
     draw();
@@ -1897,6 +1903,15 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     ? (selectedScene.audioId && selectedScene.audioDurationSec ? selectedScene.audioDurationSec : selectedScene.durationSec) + selectedScene.pauseAfterSec
     : 0;
 
+  const focusElement = (element: 'speaker' | 'prop' | 'text' | 'background' | `extra-${number}`) => {
+    setFocusedElement(element);
+    setStageEdit('none');
+    const tab: InspectorTab = element === 'speaker' || element.startsWith('extra-') ? 'scene' : element === 'prop' ? 'props' : element === 'text' ? 'voice' : 'background';
+    setInspectorTab(tab);
+    setMobileSheetTab(tab);
+    setTabletInspectorOpen(true);
+  };
+
   const goPrevScene = () => {
     if (selectedSceneIndex > 0) {
       const target = episode.scenes[selectedSceneIndex - 1].id;
@@ -1914,7 +1929,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   };
 
   return (
-    <div className="flex flex-1 min-h-0 flex-col overflow-hidden bg-[#0d0f13] pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
+    <div className="studio-workspace-enter flex flex-1 min-h-0 flex-col overflow-hidden bg-[#0d0f13] pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
       {/* MOBILE COMPACT 1-ROW TOOLBAR */}
       <div className="flex lg:hidden items-center gap-1.5 border-b border-[#242936] bg-[#13161d] px-2.5 py-1.5 shrink-0">
         <select
@@ -2425,12 +2440,26 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                   {stageEdit === 'prop' && selectedScene.prop && selectedScene.prop.anchor && selectedScene.prop.anchor !== 'free' && selectedScene.camera === 'static' && <button type="button" onClick={() => updateScene(selectedScene.id, { prop: { ...selectedScene.prop!, anchor: 'free' } })} className="rounded-lg bg-[#00d8ff]/15 px-2 py-1 text-[10px] font-bold text-[#00d8ff]">Odłącz rekwizyt</button>}
                 </div>
               )}
+              {!isFullscreen && !isPlaying && selectedScene && <div className="absolute bottom-2 left-2 z-10 flex max-w-[95%] gap-1 overflow-x-auto rounded-lg bg-[#10151e]/90 p-1" aria-label="Elementy sceny">
+                {selectedScene.speakerId !== 'narrator' && <button type="button" onClick={() => focusElement('speaker')} className="rounded px-2 py-1 text-[10px] text-white hover:bg-white/15">{characters.find(c => c.id === selectedScene.speakerId)?.name ?? 'Postać'}</button>}
+                {selectedScene.extras.map((ex, i) => <button key={i} type="button" onClick={() => focusElement(`extra-${i}`)} className="rounded px-2 py-1 text-[10px] text-white hover:bg-white/15">{characters.find(c => c.id === ex.characterId)?.name ?? 'Postać'}</button>)}
+                {selectedScene.prop && selectedScene.prop.id !== 'none' && <button type="button" onClick={() => focusElement('prop')} className="rounded px-2 py-1 text-[10px] text-white hover:bg-white/15">Rekwizyt</button>}
+                <button type="button" onClick={() => focusElement('text')} className="rounded px-2 py-1 text-[10px] text-white hover:bg-white/15">Tekst</button>
+                <button type="button" onClick={() => focusElement('background')} className="rounded px-2 py-1 text-[10px] text-white hover:bg-white/15">Tło</button>
+              </div>}
               {dragGuide && <div className="pointer-events-none fixed z-[90] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#ffe600] bg-[#ffe600]/30 h-7 w-7 shadow-lg" style={{ left: dragGuide.x, top: dragGuide.y }} />}
               <canvas
                 ref={stageCanvasRef}
                 width={episode.aspectRatio === '9:16' ? 720 : 1280}
                 height={episode.aspectRatio === '9:16' ? 1280 : 720}
-                onClick={() => {
+                onClick={(e) => {
+                  if (!isFullscreen && !isPlaying && stageEdit === 'none') {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const x = (e.clientX - rect.left) / rect.width;
+                    const y = (e.clientY - rect.top) / rect.height;
+                    const hit = [...hitRegionsRef.current].reverse().find(r => x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height);
+                    focusElement(hit?.kind === 'extra' ? `extra-${hit.index ?? 0}` : hit?.kind ?? 'background');
+                  }
                   if (isFullscreen) {
                     if (isPlaying) {
                       if (fsHudVisible) setFsHudVisible(false);
@@ -2874,6 +2903,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 key={id}
                 aria-pressed={active}
                 onClick={() => {
+                  setFocusedElement(null);
                   setMobileSheetTab(id);
                   if (id !== 'scenes') setInspectorTab(id);
                 }}
@@ -2892,7 +2922,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
         {/* RIGHT (Desktop) / TABS 'voice' | 'scene' | 'fx' (Mobile): Scene Inspector (hidden during fullscreen to save GPU/RAM!) */}
         <aside
-          className={`studio-tablet-inspector order-3 min-h-0 flex-1 lg:flex-none lg:h-full flex-col lg:flex-row bg-[#11141b] lg:col-span-3 lg:border-l lg:border-[#242936] ${
+          className={`studio-tablet-inspector order-3 min-h-0 flex-1 lg:flex-none lg:h-full flex-col bg-[#11141b] lg:col-span-3 lg:border-l lg:border-[#242936] ${
             isFullscreen ? 'hidden' : mobileSheetTab !== 'scenes' ? 'flex' : 'hidden lg:flex'
           } ${tabletInspectorOpen ? 'studio-tablet-inspector-open' : ''}`}
         >
@@ -2906,38 +2936,20 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               <X className="h-4 w-4" />
             </button>
           )}
-          {/* Desktop Inspector Mini-Tabs */}
-          <div className="hidden lg:flex w-14 shrink-0 flex-col items-center gap-1 border-r border-[#252a34] bg-[#101318] p-1.5" aria-label="Narzędzia sceny">
-            {([
-              ['voice', 'Głos i tekst', Mic],
-              ['scene', 'Postacie', Users],
-              ['motion', 'Animacja', Sparkles],
-              ['background', 'Tło', Image],
-              ['fx', 'Kamera', Camera],
-              ['props', 'Rekwizyty', Package],
-              ['sound', 'Dźwięk', Music],
-            ] as const).map(([id, label, Icon]) => (
-              <button
-                key={id}
-                onClick={() => setInspectorTab(id)}
-                aria-pressed={inspectorTab === id}
-                title={label}
-                aria-label={label}
-                className={`flex h-10 w-10 items-center justify-center rounded-xl transition cursor-pointer ${
-                  inspectorTab === id
-                    ? 'bg-[#ffe600] text-[#0e1014]'
-                    : 'text-slate-400 hover:bg-[#1e2330] hover:text-white'
-                }`}
-              >
-                <Icon className="h-[18px] w-[18px]" />
-              </button>
-            ))}
+          {/* Horizontal, collapsible tools */}
+          <div className="hidden lg:block shrink-0 border-b border-[#252a34] bg-[#101318]">
+            <button type="button" onClick={() => setToolsOpen(v => !v)} aria-expanded={toolsOpen} className="flex w-full items-center justify-between px-3 py-2 text-xs font-bold text-slate-300 hover:text-white"><span>Narzędzia</span><span>{toolsOpen ? '−' : '+'}</span></button>
+            {toolsOpen && <div className="studio-tools-reveal flex gap-1 overflow-x-auto px-2 pb-2" aria-label="Narzędzia sceny">
+              {([['voice', 'Tekst', Mic], ['scene', 'Postacie', Users], ['motion', 'Animacja', Sparkles], ['background', 'Tło', Image], ['fx', 'Kamera', Camera], ['props', 'Rekwizyty', Package], ['sound', 'Dźwięk', Music]] as const).map(([id, label, Icon]) => (
+                <button key={id} type="button" onClick={() => { setFocusedElement(null); setInspectorTab(id); }} aria-pressed={inspectorTab === id} title={label} className={`flex shrink-0 flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-[9px] font-bold transition ${inspectorTab === id ? 'bg-[#ffe600] text-[#0e1014]' : 'text-slate-400 hover:bg-[#1e2330] hover:text-white'}`}><Icon className="h-4 w-4" /><span>{label}</span></button>
+              ))}
+            </div>}
           </div>
 
           {selectedScene && (
-            <div className="min-w-0 flex-1 space-y-4 overflow-y-auto p-4 lg:p-5 pb-8">
+            <div key={`${selectedScene.id}-${inspectorTab}-${focusedElement ?? 'all'}`} className="studio-inspector-reveal min-w-0 flex-1 space-y-4 overflow-y-auto p-4 lg:p-5 pb-8">
               <div className="flex items-center justify-between border-b border-white/[.06] pb-4">
-                <div><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-slate-500">Scena {selectedSceneIndex + 1}</p><h2 className="mt-1 text-base font-bold text-white">{({ voice: 'Tekst i głos', scene: 'Postacie', motion: 'Animacja', background: 'Tło', fx: 'Kamera', props: 'Rekwizyty', sound: 'Dźwięk' } as const)[inspectorTab]}</h2></div>
+                <div><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-slate-500">Scena {selectedSceneIndex + 1}</p><h2 className="mt-1 text-base font-bold text-white">{focusedElement === 'speaker' ? (characters.find(c => c.id === selectedScene.speakerId)?.name ?? 'Postać') : focusedElement?.startsWith('extra-') ? (characters.find(c => c.id === selectedScene.extras[Number(focusedElement.slice(6))]?.characterId)?.name ?? 'Postać') : ({ voice: 'Tekst i głos', scene: 'Postacie', motion: 'Animacja', background: 'Tło', fx: 'Kamera', props: 'Rekwizyty', sound: 'Dźwięk' } as const)[inspectorTab]}</h2></div>
                 <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${selectedScene.audioId ? 'bg-emerald-500/10 text-emerald-300' : 'bg-white/5 text-slate-400'}`}>{selectedScene.audioId ? 'Nagrano' : 'Demo'}</span>
               </div>
               {/* TAB 1: VOICE & SCRIPT */}
@@ -3501,7 +3513,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               {/* TAB 2: CHARACTERS & BACKGROUND */}
               {inspectorTab === 'scene' && (
                 <>
-                  {selectedScene.speakerId !== 'narrator' && (
+                  {selectedScene.speakerId !== 'narrator' && (!focusedElement || focusedElement === 'speaker') && (
                     <>
                       <div className="space-y-2 rounded-xl border border-[#252a38] bg-[#161a24] p-3">
                         <span className="block text-[10px] font-bold uppercase tracking-wider text-[#ffe600]">
@@ -3589,12 +3601,12 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                   )}
 
                   {/* Extra listeners */}
-                  <div className="space-y-2 rounded-xl border border-[#252a38] bg-[#161a24] p-3">
+                  {focusedElement !== 'speaker' && <div className="space-y-2 rounded-xl border border-[#252a38] bg-[#161a24] p-3">
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
                         Słuchacze w kadrze ({selectedScene.extras.length}/2)
                       </span>
-                      {selectedScene.extras.length < 2 && (
+                      {!focusedElement && selectedScene.extras.length < 2 && (
                         <button
                           onClick={() => {
                             const fallback = characters.find((c) => c.id !== selectedScene.speakerId) ?? characters[0];
@@ -3618,7 +3630,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                         </button>
                       )}
                     </div>
-                    {selectedScene.extras.map((ex, i) => (
+                    {selectedScene.extras.map((ex, i) => (!focusedElement || focusedElement === `extra-${i}`) && (
                       <div key={i} className="space-y-1.5 rounded-lg border border-[#2a3040] bg-[#101319] p-2">
                         <div className="flex items-center gap-1.5">
                           <select
@@ -3648,16 +3660,19 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                             ))}
                           </select>
                           <button
-                            onClick={() =>
-                              updateScene(selectedScene.id, {
-                                extras: selectedScene.extras.filter((_, idx) => idx !== i),
-                              })
-                            }
+                            onClick={() => {
+                              updateScene(selectedScene.id, { extras: selectedScene.extras.filter((_, idx) => idx !== i) });
+                              setFocusedElement(null);
+                            }}
                             className="p-1 text-red-400 hover:bg-red-500/15 rounded cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
+                        <label className="block text-[10px] text-slate-400">Poza rąk
+                          <select value={ex.armPose} onChange={e => { const next = [...selectedScene.extras]; next[i] = { ...ex, armPose: e.target.value as ArmPose }; updateScene(selectedScene.id, { extras: next }); }} className="mt-1 w-full rounded bg-[#181c25] p-1.5 text-xs text-white">{ARM_POSES.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
+                        </label>
+                        <label className="block text-[10px] text-slate-400">Skala: {ex.scale.toFixed(2)}×<input type="range" min="0.6" max="1.8" step="0.05" value={ex.scale} onChange={e => { const next = [...selectedScene.extras]; next[i] = { ...ex, scale: Number(e.target.value) }; updateScene(selectedScene.id, { extras: next }); }} className="w-full" /></label>
                         <div className="flex items-center gap-2 text-[10px] text-slate-400">
                           <select
                             value={ex.slot}
@@ -3688,8 +3703,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                         </div>
                       </div>
                     ))}
-                  </div>
-
+                  </div>}
+                  {focusedElement === 'speaker' && <button type="button" onClick={() => setInspectorTab('motion')} className="w-full rounded-lg bg-[#ffe600]/10 p-2 text-xs font-bold text-[#ffe600]">Animacja postaci →</button>}
                 </>
               )}
 

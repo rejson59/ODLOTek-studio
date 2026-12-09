@@ -32,6 +32,14 @@ try {
       renderSceneFrame(canvas.getContext('2d'), scene, DEFAULT_CHARACTERS, aspect, 'none', false, t, 2, 0, playing, { fastMode: true });
       return canvas.toBuffer('image/png');
     };
+    let hits = [];
+    const hitCanvas = createCanvas(aspect === '16:9' ? 320 : 180, aspect === '16:9' ? 180 : 320);
+    const hitScene = { ...base, text: 'Hello', bannerText: undefined, speakerPosition: { x: .25, y: .8 }, extras: [{ characterId: DEFAULT_CHARACTERS[1].id, slot: 'right', emotion: 'chill', armPose: 'rest', flipX: false, scale: 1 }], prop: { id: 'kebab', x: .5, y: .4, scale: 1, rotation: 0, stickerOutline: false, anchor: 'free' } };
+    renderSceneFrame(hitCanvas.getContext('2d'), hitScene, DEFAULT_CHARACTERS, aspect, 'classic', false, .25, 2, 0, false, { fastMode: true, onHitRegions: regions => { hits = regions; } });
+    assert.deepEqual(hits.map(hit => hit.kind), ['extra', 'speaker', 'prop', 'text']);
+    const speakerHit = hits.find(hit => hit.kind === 'speaker');
+    assert.ok(speakerHit.x <= .25 && speakerHit.x + speakerHit.width >= .25, `${aspect}: hit area follows the speaker`);
+    assert.ok(hits.every(hit => Number.isFinite(hit.x) && Number.isFinite(hit.y) && hit.width > 0 && hit.height > 0));
     assert.notDeepEqual(frame(base, 1, false), frame({ ...base, speakerPosition: { x: .2, y: .8 } }, 1, false), `${aspect}: changing speaker placement must change the frame`);
     assert.notDeepEqual(frame({ ...base, motion }, 0, true), frame({ ...base, motion }, 1, true), `${aspect}: animated playback should change the frame`);
     assert.deepEqual(frame(base, 1, false), frame({ ...base, motion }, 1, false), `${aspect}: paused editor should show settled position`);

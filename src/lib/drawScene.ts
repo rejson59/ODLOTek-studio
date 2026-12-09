@@ -57,7 +57,11 @@ export function getCanvasSize(aspectRatio: AspectRatio, resolution: CanvasResolu
   return resolution === '1080p' ? { w: 1920, h: 1080 } : { w: 1280, h: 720 };
 }
 
+export type SceneHitRegion = { kind: 'speaker' | 'extra' | 'prop' | 'text'; index?: number; x: number; y: number; width: number; height: number };
+
 export interface RenderFrameOptions {
+  /** Preview-only hit regions, in normalized canvas coordinates. */
+  onHitRegions?: (regions: SceneHitRegion[]) => void;
   /** Cache rendered room backgrounds offscreen across animation frames for silky live preview & cool video export */
   previewCache?: boolean;
   /** Mobile/low-RAM mode: avoids expensive per-frame CPU ctx.filter blurs & limits GPU cache size */
@@ -6980,6 +6984,43 @@ export function renderSceneFrame(
     }
     return { x, y, scale, rotation };
   };
+
+  if (options?.onHitRegions) {
+    const regions: SceneHitRegion[] = [];
+    const matrix = ctx.getTransform();
+    const addRect = (kind: SceneHitRegion['kind'], x: number, y: number, width: number, height: number, index?: number) => {
+      const points = [[x, y], [x + width, y], [x, y + height], [x + width, y + height]].map(([px, py]) => ({ x: matrix.a * px + matrix.c * py + matrix.e, y: matrix.b * px + matrix.d * py + matrix.f }));
+      const left = Math.min(...points.map(p => p.x));
+      const top = Math.min(...points.map(p => p.y));
+      regions.push({ kind, index, x: left / w, y: top / h, width: (Math.max(...points.map(p => p.x)) - left) / w, height: (Math.max(...points.map(p => p.y)) - top) / h });
+    };
+    const addCharacter = (kind: 'speaker' | 'extra', id: string, slot: StageSlot, scale: number, index?: number) => {
+      const character = characters.find(c => c.id === id);
+      if (!character) return;
+      const tr = adjustSlot(slot, id);
+      const sc = tr.scale * scale;
+      const width = 240 * character.widthScale * sc;
+      const height = 290 * character.heightScale * sc;
+      addRect(kind, tr.x - width / 2, tr.y - height, width, height + 20 * sc, index);
+    };
+    scene.extras.forEach((ex, i) => addCharacter('extra', ex.characterId, ex.slot, ex.scale, i));
+    if (scene.speakerId !== 'narrator') addCharacter('speaker', scene.speakerId, scene.speakerSlot, scene.speakerScale);
+    if (activeProp) {
+      const size = Math.min(w, h) * .28 * activeProp.scale;
+      let x = activeProp.x * w, y = activeProp.y * h;
+      const character = characters.find(c => c.id === scene.speakerId);
+      if (propAnchor === 'hand' && character) {
+        const tr = adjustSlot(scene.speakerSlot, character.id);
+        const hand = getCharacterHandPosition(character, { x: tr.x, y: tr.y, scale: tr.scale * scene.speakerScale, emotion: scene.emotion, armPose: scene.armPose, rotation: tr.rotation, flipX: scene.speakerFlipX, time: sceneTime });
+        x = hand.x; y = hand.y;
+      }
+      addRect('prop', x - size / 2, y - size / 2, size, size);
+    }
+    // Text is drawn in screen space, after the camera transform.
+    if (scene.text.trim() && subtitleStyle !== 'none') regions.push({ kind: 'text', x: .05, y: aspect === '9:16' ? .72 : .80, width: .9, height: .18 });
+    if (scene.bannerText) regions.push({ kind: 'text', x: 0, y: 0, width: aspect === '9:16' ? 1 : .7, height: .12 });
+    options.onHitRegions(regions);
+  }
 
   // Extra characters (listeners — draw peek-* behind left/right with subtle DOF blur & slight dim!)
   const orderedExtras = [...scene.extras].sort((a, b) => {

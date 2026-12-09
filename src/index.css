@@ -392,3 +392,12 @@ html {
     padding: 0.125rem 0.35rem;
   }
 }
+
+@keyframes studio-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes studio-reveal { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.studio-workspace-enter { animation: studio-enter .3s ease-out; }
+.studio-inspector-reveal, .studio-tools-reveal { animation: studio-reveal .2s ease-out; }
+.studio-episode-library, .studio-tablet-inspector-open { animation: studio-enter .22s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .studio-workspace-enter, .studio-inspector-reveal, .studio-tools-reveal, .studio-episode-library, .studio-tablet-inspector-open { animation: none; }
+}
