@@ -60,6 +60,7 @@ Pełna lista z opisami: **[`.env.example`](.env.example)**.
 | `STUDIO_SESSION_SECRET` | ✅ | podpis ciasteczek sesji (32+ znaki) |
 | `SOCIAL_TOKEN_SECRET` | ⬜ zalecane | klucz AES dla tokenów OAuth (niezależny od hasła) |
 | `STORY_IP_SALT` | ⬜ zalecane | sól hashy IP dla limitu zgłoszeń |
+| `VERCEL_DEPLOY_HOOK` | ⬜ zalecane | Deploy Hook — przycisk „Publikuj na stronie” w studiu |
 | `PUBLIC_SITE_URL` | ⬜ | bazowy adres (linki CTA, redirect OAuth) |
 | `YOUTUBE_*`, `TIKTOK_*`, `META_*` | ⬜ | klucze aplikacji OAuth (albo z panelu) |
 
@@ -97,7 +98,14 @@ znaleźć się w kodzie klienta.
 
 Projekt na Vercelu nazywa się **`odlotek`**, ale **auto-deploy z Gita jest
 wyłączony** (`createDeployments: disabled`). Wgranie commita **nie** publikuje
-zmian. Deploy trzeba wywołać jawnie (Vercel API / `vercel deploy --prod`).
+zmian.
+
+Dostępne są dwie drogi publikacji:
+
+1. **Przycisk w studiu** — panel chmury → „Publikuj na stronie”. Wymaga
+   zmiennej `VERCEL_DEPLOY_HOOK` (Vercel → Settings → Git → Deploy Hooks).
+   Endpoint: `POST /api/admin/deploy` (wymaga sesji).
+2. **Ręcznie** — `vercel deploy --prod` albo Vercel API / panel.
 
 Dodatkowo: produkcja historycznie stała na promowanym preview z brancha
 `arena/9c80d206-…`, który nie został zmergowany do `main`. Przed każdym

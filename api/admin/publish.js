@@ -314,15 +314,21 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       const [qRes, accRes] = await Promise.all([
         supabaseRest('odlotek_publish_queue?order=updated_at.desc&limit=150'),
+        // token_enc jest potrzebny WYŁĄCZNIE do odczytu zapisanych uprawnień
+        // (scope). Szyfrogram nie trafia do odpowiedzi — do klienta idą tylko
+        // pola pochodne: connected / canPublish / hasReadOnlyToken.
         supabaseRest('odlotek_social_accounts?select=platform,status,handle,token_enc,last_sync_at,last_error'),
       ]);
 
       const accounts = (accRes.data || []).map((a) => {
+        // Uprawnienia są zapisane w kopercie tokena (pole `scope`), nie w kolumnie.
         let scope = '';
         if (a.token_enc) {
           try {
             scope = decryptSecretJson(a.token_enc)?.scope || '';
-          } catch {}
+          } catch {
+            scope = '';
+          }
         }
         return {
           platform: a.platform,
