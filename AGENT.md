@@ -154,6 +154,17 @@ Pełne DDL w **`supabase/schema.sql`**. Tabele: `odlotek_workspace`, `odlotek_wo
 
 10. **Nie commituj `dist/`, `.vercel/`, `tmp/`, `node_modules/`** — są w `.gitignore`.
 
+11. **Maskotka na stronie głównej MUSI iść przez `drawCharacter` (`src/lib/drawCharacter.ts`).**
+    Historia błędu: w `1f42c11` ktoś napisał ręczny „mini-renderer” owcy, żeby nie
+    ładować 250 kB silnika scen. Przez kolejne commity rysunek był dorysowywany
+    (czubek, oczy, łapki) i **przestał przypominać postać z odcinków** — właściciel
+    zobaczył na stronie „kurdupla”, którego nie ma w żadnym filmie.
+    Reguła: nigdy nie rysuj postaci osobnym kodem. `drawCharacter` waży ~47 kB
+    (minified), silnik scen `drawScene` ~250 kB — więc kompromis „lekki start
+    strony” robi się przez **import rysownika postaci, nie silnika scen**.
+    `HeroMascotCanvas` importuje `drawCharacter`, `EpisodeStill` nadal ładuje
+    `drawScene` dynamicznie (IntersectionObserver).
+
 ---
 
 ## 4. DEFINICJA UKOŃCZENIA (DoD) — checklist agenta
@@ -254,6 +265,29 @@ na pasek Safari, `font-size: 16px` w polach, żeby iOS nie zoomował):
 Narzędzie na przyszłość: `npx vite preview --port 4173 --host 0.0.0.0` daje
 podgląd; **Playwright nie działa** (blokada pobrania Chromium), więc zrzutów
 ekranu nie da się tu robić — testować przez podgląd na własnym telefonie.
+
+### Maskotka na stronie głównej = postać ze studia (2026-12-09)
+
+**Zgłoszenie właściciela:** „wcześniej na stronie było ciało ODLOTka, a teraz jest
+ten kurdupel, nie wiem co to nawet jest”.
+
+Przyczyna: `PortfolioPage.tsx` miał własny mini-renderer hero (`HeroMascotCanvas`)
+i osobny badge (`MascotBadge`) — dwa ręczne rysunki, żaden nie używał
+`drawCharacter`. Efekt: na stronie stała inna postać niż w studiu i odcinkach.
+
+Naprawa (`src/components/PortfolioPage.tsx`):
+- `HeroMascotCanvas` rysuje `DEFAULT_CHARACTERS[0]` przez `drawCharacter`
+  (emotion/armPose z `HERO_MOODS`, animacja 24 fps, `prefers-reduced-motion`,
+  pauza w ukrytej karcie — zachowane).
+- `MascotBadge` (2 miejsca na stronie) też idzie przez `drawCharacter`, DPR 2,
+  jeden statyczny kadr, `hideShadow`.
+- Usunięty cały ręczny kod rysowania (~120 linii). Import `drawCharacter` +
+  `DEFAULT_CHARACTERS` na stronie głównej: ~47 kB, `drawScene` nadal lazy.
+- Build: `drawScene` 202,83 kB (zmalał o ~49 kB, bo część wspólna poszła do
+  `audioStore`, który już wcześniej ładował styl postaci), `PortfolioPage` 48 kB.
+
+Zasada na przyszłość: **każda maskotka na stronie publicznej musi być rysowana
+przez `drawCharacter`** — inaczej rozjedzie się z tym, co widać w studiu.
 
 ### Do zrobienia (kolejne sesje)
 

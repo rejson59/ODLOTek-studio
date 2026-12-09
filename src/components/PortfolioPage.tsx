@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { DEFAULT_CHARACTERS, DEFAULT_EPISODES } from '../data/presets';
 import { getSocials } from '../data/socials';
+import { drawCharacter } from '../lib/drawCharacter';
 import { PLURAL, withCountPl } from '../lib/pluralizePl';
 import { preloadStaticImage } from '../lib/audioStore';
 import type { ArmPose, Emotion, Episode } from '../types/studio';
@@ -93,84 +94,64 @@ const STORY_CATEGORIES: Array<{ id: string; label: string; icon: React.Component
   { id: 'inne', label: 'Inne', icon: Sparkles },
 ];
 
-/** Kwadratowy „badge" z maskotką (statyczny kadr, bez ładowania silnika scen). */
+/**
+ * Kwadratowy „badge" z prawdziwym ODLOTkiem — ten sam rysownik, co w studiu
+ * (`drawCharacter`), więc mina i ciuch są identyczne z tym, co ląduje w odcinku.
+ * Lekki import (~47 kB), bez silnika scen i bez animacji: jeden kadr.
+ */
 function MascotBadge({
   emotion,
   size,
+  armPose = 'rest',
   className,
 }: {
   emotion: Emotion;
   size: number;
+  armPose?: ArmPose;
   className?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const dpr = typeof window === 'undefined' ? 1 : Math.min(2, window.devicePixelRatio || 1);
+  const px = Math.round(size * dpr);
+
   useEffect(() => {
     const ctx = canvasRef.current?.getContext('2d');
     if (!ctx) return;
-    const w = size;
-    const s = w / 220;
-    ctx.clearRect(0, 0, w, w);
-    ctx.fillStyle = '#efe9d8';
-    ctx.fillRect(0, 0, w, w);
+    const s = px / 300; // postać ma ~260 px wysokości przy skali 1
 
-    ctx.fillStyle = 'rgba(14, 16, 20, 0.07)';
-    for (let x = 8; x < w; x += 14) {
-      for (let y = 8; y < w; y += 14) {
+    ctx.clearRect(0, 0, px, px);
+    ctx.fillStyle = '#efe9d8';
+    ctx.fillRect(0, 0, px, px);
+
+    ctx.fillStyle = 'rgba(14, 16, 20, 0.06)';
+    const step = 16 * (px / size);
+    for (let x = step / 2; x < px; x += step) {
+      for (let y = step / 2; y < px; y += step) {
         ctx.beginPath();
-        ctx.arc(x, y, 1.1, 0, Math.PI * 2);
+        ctx.arc(x, y, 1.2 * (px / size), 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    const cx = w / 2;
-    const cy = w * 0.56;
-    ctx.fillStyle = '#f6f1e4';
-    ctx.strokeStyle = '#0e1014';
-    ctx.lineWidth = 3.4 * s;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + 14 * s, 52 * s, 46 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#ff3d1f';
-    ctx.beginPath();
-    ctx.roundRect(cx - 36 * s, cy + 26 * s, 72 * s, 13 * s, 6 * s);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#f6f1e4';
-    ctx.beginPath();
-    ctx.arc(cx - 15 * s, cy - 30 * s, 12 * s, 0, Math.PI * 2);
-    ctx.arc(cx, cy - 36 * s, 13 * s, 0, Math.PI * 2);
-    ctx.arc(cx + 15 * s, cy - 30 * s, 12 * s, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    for (const dx of [-15, 15]) {
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(cx + dx * s, cy - 4 * s, 8.5 * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#0e1014';
-      ctx.beginPath();
-      ctx.arc(cx + dx * s, cy - 3 * s, 4 * s, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    ctx.strokeStyle = '#0e1014';
-    ctx.lineWidth = 3.4 * s;
-    ctx.beginPath();
-    if (emotion === 'laugh') ctx.arc(cx, cy + 12 * s, 13 * s, 0, Math.PI);
-    else ctx.arc(cx, cy + 2 * s, 13 * s, 0.25 * Math.PI, 0.75 * Math.PI);
-    ctx.stroke();
-  }, [emotion, size]);
+    drawCharacter(ctx, DEFAULT_CHARACTERS[0], {
+      x: px / 2,
+      y: px * 0.93,
+      scale: s * 0.86,
+      emotion,
+      armPose,
+      mouthOpen: 0,
+      isSpeaking: false,
+      hideShadow: true,
+      boilEnabled: false,
+      time: 0.3,
+    });
+  }, [emotion, armPose, px, size]);
 
   return (
     <canvas
       ref={canvasRef}
-      width={size}
-      height={size}
+      width={px}
+      height={px}
       className={className}
       style={{ width: size, height: size }}
       aria-hidden="true"
@@ -179,15 +160,20 @@ function MascotBadge({
 }
 
 /**
- * Maskotka w sekcji hero — celowo NIE używa silnika scen (`drawScene`, ~250 kB).
+ * Maskotka w sekcji hero — ODLOTek rysowany TYM SAMYM rysownikiem, co postacie
+ * w studiu (`drawCharacter`), a nie osobną karykaturą.
  *
- * Wcześniej strona główna ładowała cały renderer scen tylko po to, żeby
- * narysować jedną postać, co podwajało pierwsze wczytanie na telefonie.
- * Ten mini-renderer rysuje wyłącznie odlotkową owieczkę w stylu komiksowym:
- * prosty gryzoń, oczy, usta i ręce. Zero zależności, ~2 kB kodu.
+ * Wcześniej stał tu własny mini-renderer („kreskówkowa owieczka”), który rósł
+ * w siłę wraz z poprawkami i w końcu narysował coś, czego nie ma w żadnym
+ * odcinku. Teraz jest jeden rysownik na całe studio i stronę — postać na
+ * stronie głównej wygląda dokładnie jak w filmie.
+ *
+ * Silnik scen (`drawScene`, ~250 kB) nadal NIE jest tu ładowany: wchodzi
+ * tylko rysownik postaci (~47 kB), więc start strony się nie wydłuża.
  */
 function HeroMascotCanvas({ emotion, armPose, bg }: { emotion: Emotion; armPose: ArmPose; bg: string }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const odlotek = useMemo(() => DEFAULT_CHARACTERS[0], []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -205,13 +191,12 @@ function HeroMascotCanvas({ emotion, armPose, bg }: { emotion: Emotion; armPose:
       const h = canvas.height;
       const cx = w / 2;
       const cy = h * 0.58;
-      const s = Math.min(w, h) / 320; // skala niezależna od rozmiaru płótna
 
       ctx.clearRect(0, 0, w, h);
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
 
-      // Kropki halftone
+      // Kropki halftone (komiksowa faktura tła)
       ctx.fillStyle = 'rgba(14, 16, 20, 0.07)';
       for (let x = 14; x < w; x += 24) {
         for (let y = 14; y < h; y += 24) {
@@ -230,122 +215,51 @@ function HeroMascotCanvas({ emotion, armPose, bg }: { emotion: Emotion; armPose:
         const a = (i / 10) * Math.PI * 2;
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.arc(0, 0, 118 * s, a, a + 0.16);
+        ctx.arc(0, 0, 118, a, a + 0.16);
         ctx.closePath();
         ctx.fill();
       }
       ctx.restore();
 
-      const bounce = Math.sin(t * 1.8) * 3 * s;
-      const bodyY = cy + bounce;
-
-      // Cień
-      ctx.fillStyle = 'rgba(14, 16, 20, 0.16)';
-      ctx.beginPath();
-      ctx.ellipse(cx, bodyY + 74 * s, 52 * s, 10 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Tułów / futro
-      ctx.fillStyle = '#f6f1e4';
+      // Samolocik — znak firmowy ODLOTka
+      ctx.save();
+      const planeX = w * 0.83 + Math.sin(t * 1.4) * 6;
+      const planeY = h * 0.16 + Math.cos(t * 1.6) * 5;
+      ctx.translate(planeX, planeY);
+      ctx.rotate(-0.22 + Math.sin(t * 1.4) * 0.06);
+      ctx.fillStyle = '#ffffff';
       ctx.strokeStyle = '#0e1014';
-      ctx.lineWidth = 4 * s;
+      ctx.lineWidth = 3.4;
+      ctx.lineJoin = 'round';
       ctx.beginPath();
-      ctx.ellipse(cx, bodyY + 18 * s, 62 * s, 56 * s, 0, 0, Math.PI * 2);
+      ctx.moveTo(-21, 6);
+      ctx.lineTo(23, -8);
+      ctx.lineTo(-3, 18);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
-
-      // Kolorowy szalik (akcent marki)
-      ctx.fillStyle = '#ff3d1f';
       ctx.beginPath();
-      ctx.roundRect(cx - 44 * s, bodyY + 34 * s, 88 * s, 16 * s, 8 * s);
-      ctx.fill();
+      ctx.moveTo(23, -8);
+      ctx.lineTo(-8, 11);
       ctx.stroke();
+      ctx.restore();
 
-      // Sierść na czubku
-      ctx.fillStyle = '#f6f1e4';
-      ctx.beginPath();
-      ctx.arc(cx - 18 * s, bodyY - 36 * s, 14 * s, 0, Math.PI * 2);
-      ctx.arc(cx, bodyY - 44 * s, 15 * s, 0, Math.PI * 2);
-      ctx.arc(cx + 18 * s, bodyY - 36 * s, 14 * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Oczy
-      const blink = t % 3.4 > 3.24;
-      const eyeY = bodyY - 4 * s;
-      if (blink) {
-        ctx.strokeStyle = '#0e1014';
-        ctx.lineWidth = 3.5 * s;
-        ctx.beginPath();
-        ctx.moveTo(cx - 26 * s, eyeY);
-        ctx.lineTo(cx - 10 * s, eyeY);
-        ctx.moveTo(cx + 10 * s, eyeY);
-        ctx.lineTo(cx + 26 * s, eyeY);
-        ctx.stroke();
-      } else {
-        for (const dx of [-18, 18]) {
-          ctx.fillStyle = '#ffffff';
-          ctx.strokeStyle = '#0e1014';
-          ctx.lineWidth = 3.5 * s;
-          ctx.beginPath();
-          ctx.arc(cx + dx * s, eyeY, 10 * s, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#0e1014';
-          ctx.beginPath();
-          ctx.arc(cx + dx * s, eyeY + 1 * s, 4.6 * s, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      // Usta wg emocji
-      ctx.strokeStyle = '#0e1014';
-      ctx.lineWidth = 4 * s;
-      ctx.beginPath();
-      if (emotion === 'laugh') {
-        ctx.arc(cx, bodyY + 16 * s, 16 * s, 0, Math.PI);
-      } else if (emotion === 'shock') {
-        ctx.ellipse(cx, bodyY + 22 * s, 7 * s, 10 * s, 0, 0, Math.PI * 2);
-      } else if (emotion === 'angry' || emotion === 'serious') {
-        ctx.moveTo(cx - 14 * s, bodyY + 24 * s);
-        ctx.lineTo(cx + 14 * s, bodyY + 24 * s);
-      } else {
-        ctx.arc(cx, bodyY + 6 * s, 16 * s, 0.25 * Math.PI, 0.75 * Math.PI);
-      }
-      ctx.stroke();
-
-      // Łapki wg pozy
-      ctx.strokeStyle = '#0e1014';
-      ctx.lineWidth = 7 * s;
-      ctx.lineCap = 'round';
-      const armY = bodyY + 20 * s;
-      if (armPose === 'both-up' || armPose === 'wave') {
-        ctx.beginPath();
-        ctx.moveTo(cx - 50 * s, armY);
-        ctx.lineTo(cx - 76 * s, armY - 40 * s + Math.sin(t * 6) * 6 * s);
-        ctx.moveTo(cx + 50 * s, armY);
-        ctx.lineTo(cx + 76 * s, armY - 40 * s - Math.sin(t * 6) * 6 * s);
-        ctx.stroke();
-      } else if (armPose === 'point') {
-        ctx.beginPath();
-        ctx.moveTo(cx + 50 * s, armY);
-        ctx.lineTo(cx + 92 * s, armY - 16 * s);
-        ctx.stroke();
-      } else if (armPose === 'shrug') {
-        ctx.beginPath();
-        ctx.moveTo(cx - 50 * s, armY);
-        ctx.lineTo(cx - 74 * s, armY - 6 * s);
-        ctx.moveTo(cx + 50 * s, armY);
-        ctx.lineTo(cx + 74 * s, armY - 6 * s);
-        ctx.stroke();
-      } else {
-        ctx.beginPath();
-        ctx.moveTo(cx - 52 * s, armY);
-        ctx.lineTo(cx - 66 * s, armY + 26 * s);
-        ctx.moveTo(cx + 52 * s, armY);
-        ctx.lineTo(cx + 66 * s, armY + 26 * s);
-        ctx.stroke();
-      }
+      // Postać: ten sam rysownik co w odcinkach. Ruch = delikatne unoszenie.
+      const scale = Math.min(w, h) / 300;
+      const bounce = Math.sin(t * 1.8) * 3;
+      drawCharacter(ctx, odlotek, {
+        x: cx,
+        y: h * 0.9 + bounce,
+        scale,
+        emotion,
+        armPose,
+        mouthOpen: emotion === 'laugh' ? 0.35 + Math.sin(t * 9) * 0.12 : 0,
+        blink: t % 3.4 > 3.24,
+        flipX: false,
+        isSpeaking: false,
+        time: t,
+        boilEnabled: true,
+      });
     };
 
     const loop = (now: number) => {
@@ -374,7 +288,7 @@ function HeroMascotCanvas({ emotion, armPose, bg }: { emotion: Emotion; armPose:
       cancelAnimationFrame(raf);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [emotion, armPose, bg]);
+  }, [odlotek, emotion, armPose, bg]);
 
   return <canvas ref={canvasRef} width={440} height={380} className="h-full w-full block select-none" />;
 }
