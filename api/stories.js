@@ -1,0 +1,158 @@
+import { getClientIp, hashIp, readJsonBody, sendJson } from './_lib/auth.js';
+import { isSupabaseConfigured, parseTotalFromRange, supabaseRest } from './_lib/supabase.js';
+
+const ALLOWED_TYPES = new Set(['real', 'fiction']);
+const ALLOWED_CATEGORIES = new Set([
+  'codziennosc',
+  'sklep',
+  'szkola_praca',
+  'znajomi',
+  'przypal',
+  'inne',
+]);
+
+function cleanSingleLine(str, maxLen) {
+  return String(str ?? '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function cleanMultiline(str, maxLen) {
+  return String(str ?? '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\n{4,}/g, '\n\n\n')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function cleanPublicHandle(raw) {
+  const s = String(raw ?? '').trim().replace(/^@+/, '');
+  if (!/^[a-zA-Z0-9._-]{2,40}$/.test(s)) return null;
+  return `@${s}`;
+}
+
+export default async function handler(req, res) {
+  // Public GET exposes ONLY total submission count + 3 public social handles (NEVER story text, author names, or private workspace!)
+  if (req.method === 'GET') {
+    if (!isSupabaseConfigured()) {
+      return sendJson(res, 200, { totalCount: 0, configured: false });
+    }
+    try {
+      const [storiesRes, wsRes] = await Promise.all([
+        supabaseRest('odlotek_stories?select=id&status=neq.rejected&limit=1', {
+          prefer: 'count=exact',
+        }),
+        supabaseRest('odlotek_workspace?id=eq.main&select=branding&limit=1').catch(() => null),
+      ]);
+      const br = Array.isArray(wsRes?.data) && wsRes.data[0]?.branding ? wsRes.data[0].branding : null;
+      const socials = br
+        ? {
+            youtubeHandle: cleanPublicHandle(br.youtubeHandle),
+            tiktokHandle: cleanPublicHandle(br.tiktokHandle),
+            instagramHandle: cleanPublicHandle(br.instagramHandle),
+          }
+        : undefined;
+      return sendJson(res, 200, {
+        totalCount: parseTotalFromRange(storiesRes.contentRange),
+        configured: true,
+        ...(socials ? { socials } : {}),
+      });
+    } catch (err) {
+      console.error('Stories count error:', err?.message);
+      return sendJson(res, 200, { totalCount: 0, configured: true });
+    }
+  }
+
+  if (req.method === 'POST') {
+    if (!isSupabaseConfigured()) {
+      return sendJson(res, 503, { error: 'Baza historii jest chwilowo niedostępna.' });
+    }
+
+    let body;
+    try {
+      body = await readJsonBody(req, 32 * 1024);
+    } catch (err) {
+      if (err?.message === 'PAYLOAD_TOO_LARGE') {
+        return sendJson(res, 413, { error: 'Historia jest za długa (maksymalnie 6000 znaków).' });
+      }
+      return sendJson(res, 400, { error: 'Nieprawidłowy format danych.' });
+    }
+
+    // Silent honeypot for spam bots
+    if (typeof body?.website === 'string' && body.website.trim().length > 0) {
+      return sendJson(res, 201, { ok: true, id: 'accepted' });
+    }
+
+    const storyType = ALLOWED_TYPES.has(body?.storyType) ? body.storyType : null;
+    if (!storyType) {
+      return sendJson(res, 400, { error: 'Wybierz, czy historia jest z życia wzięta, czy wymyślona.' });
+    }
+
+    const isAnonymous = body?.isAnonymous !== false;
+    const rawAuthor = cleanSingleLine(body?.authorName, 50);
+    if (!isAnonymous && rawAuthor.length < 2) {
+      return sendJson(res, 400, { error: 'Podaj podpis (min. 2 znaki) albo zaznacz „Anonimowo”.' });
+    }
+
+    const category = ALLOWED_CATEGORIES.has(body?.category) ? body.category : 'codziennosc';
+    const title = cleanSingleLine(body?.title, 120);
+    const content = cleanMultiline(body?.content, 6000);
+    const consentYoutube = body?.consentYoutube === true;
+
+    if (title.length < 3) {
+      return sendJson(res, 400, { error: 'Wpisz krótki tytuł historii (min. 3 znaki).' });
+    }
+    if (content.length < 30) {
+      return sendJson(res, 400, { error: 'Rozwiń trochę historię (minimum 30 znaków).' });
+    }
+    if (!consentYoutube) {
+      return sendJson(res, 400, { error: 'Zaznacz zgodę na wykorzystanie historii w filmie ODLOTek.' });
+    }
+
+    const ipHash = hashIp(getClientIp(req));
+    try {
+      // Rate limit: max 5 stories per IP hash per hour
+      const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const { contentRange } = await supabaseRest(
+        `odlotek_stories?select=id&ip_hash=eq.${encodeURIComponent(ipHash)}&created_at=gte.${encodeURIComponent(oneHourAgo)}&limit=1`,
+        { prefer: 'count=exact' }
+      );
+      if (parseTotalFromRange(contentRange) >= 5) {
+        return sendJson(res, 429, {
+          error: 'Wysłałeś już kilka historii w ostatniej godzinie. Odpocznij chwilę i wróć później!',
+        });
+      }
+
+      const { data } = await supabaseRest('odlotek_stories?select=id,created_at', {
+        method: 'POST',
+        prefer: 'return=representation',
+        body: {
+          story_type: storyType,
+          is_anonymous: isAnonymous,
+          author_name: isAnonymous ? null : rawAuthor,
+          category,
+          title,
+          content,
+          consent_youtube: true,
+          status: 'new',
+          ip_hash: ipHash,
+        },
+      });
+
+      const created = Array.isArray(data) ? data[0] : data;
+      return sendJson(res, 201, {
+        ok: true,
+        id: created?.id || null,
+        createdAt: created?.created_at || new Date().toISOString(),
+      });
+    } catch (err) {
+      console.error('Story submit error:', err?.message);
+      return sendJson(res, 500, { error: 'Nie udało się zapisać historii. Spróbuj ponownie za chwilę.' });
+    }
+  }
+
+  res.setHeader('Allow', 'GET, POST');
+  return sendJson(res, 405, { error: 'Metoda niedozwolona.' });
+}

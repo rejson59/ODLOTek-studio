@@ -1,0 +1,169 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  --font-comic: "Shantell Sans", "Fredoka", "Comic Sans MS", cursive, sans-serif;
+  --font-display: "Fredoka", "Space Grotesk", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+:root {
+  color-scheme: dark;
+  --bg-root: #0d0f13;
+  --bg-panel: #14171e;
+  --bg-card: #1b1f29;
+  --bg-elevated: #232836;
+  --border-subtle: #2a3040;
+  --accent-yellow: #ffe600;
+  --accent-red: #ff3d1f;
+  --accent-cyan: #00d8ff;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-root);
+  color: #f4f5f7;
+  font-family: var(--font-sans);
+  overscroll-behavior-y: none;
+}
+
+button,
+select,
+input,
+textarea {
+  touch-action: manipulation;
+}
+
+/* Custom sleek studio scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #101319;
+}
+::-webkit-scrollbar-thumb {
+  background: #2d3446;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #434d66;
+}
+
+/* Hide scrollbars on horizontal swipe rows on mobile */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Safe area helpers for notched phones */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Styled range inputs (larger touch target on phones!) */
+input[type="range"] {
+  accent-color: #ffe600;
+  cursor: pointer;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+/* Comic 2D marker utilities matching ODLOTek video aesthetics */
+.bg-odlot-dots {
+  background-image: radial-gradient(rgba(255, 230, 0, 0.14) 1.4px, transparent 1.4px);
+  background-size: 22px 22px;
+}
+
+.bg-odlot-dots-dark {
+  background-image: radial-gradient(rgba(14, 16, 20, 0.16) 1.5px, transparent 1.5px);
+  background-size: 16px 16px;
+}
+
+.comic-card {
+  border: 3px solid #0e1014;
+  box-shadow: 6px 6px 0 #0e1014;
+}
+
+.comic-card-sm {
+  border: 2.5px solid #0e1014;
+  box-shadow: 4px 4px 0 #0e1014;
+}
+
+.comic-btn {
+  border: 3px solid #0e1014;
+  box-shadow: 4px 4px 0 #0e1014;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+}
+
+.comic-btn:hover:not(:disabled) {
+  transform: translate(-1.5px, -1.5px);
+  box-shadow: 5.5px 5.5px 0 #0e1014;
+}
+
+.comic-btn:active:not(:disabled) {
+  transform: translate(2.5px, 2.5px);
+  box-shadow: 1.5px 1.5px 0 #0e1014;
+}
+
+@media (pointer: coarse) {
+  input[type="range"] {
+    height: 26px;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    width: 20px;
+    height: 20px;
+  }
+  /* Prevent iOS Safari accidental zoom when focusing inputs */
+  input[type="text"],
+  input[type="password"],
+  input:not([type]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+  select.compact-select {
+    font-size: 13px !important;
+  }
+}
+
+@keyframes rec-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.92); }
+}
+
+.animate-rec {
+  animation: rec-pulse 1.05s ease-in-out infinite;
+}
+
+/* Tiny motion only on visual guides: alive, but never distracting. */
+@keyframes odlot-float {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-4px) rotate(2deg); }
+}
+
+.odlot-float {
+  animation: odlot-float 2.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .odlot-float,
+  .animate-rec {
+    animation: none;
+  }
+}

@@ -1,0 +1,437 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  ChevronRight,
+  Clock3,
+  Download,
+  Film,
+  LayoutList,
+  Mic,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  Upload,
+  Video,
+} from 'lucide-react';
+import { blobToDataUrl, dataUrlToBlob, loadAudioBlob, saveAudioBlob } from '../lib/audioStore';
+import { parseScriptToScenes } from '../lib/scriptParser';
+import { removeRetiredDemoEpisodes } from '../lib/episodePolicy';
+import type { AspectRatio, CharacterConfig, Episode } from '../types/studio';
+
+interface EpisodesTabProps {
+  episodes: Episode[];
+  activeEpisodeId: string;
+  characters: CharacterConfig[];
+  onSelectEpisode: (id: string) => void;
+  onChangeEpisodes: (next: Episode[]) => void;
+  onChangeCharacters: (next: CharacterConfig[]) => void;
+  onOpenStudio: () => void;
+}
+
+type EpisodeFilter = 'all' | 'recording' | 'ready';
+type EpisodeSort = 'recent' | 'title' | 'duration';
+
+function episodeDuration(ep: Episode) {
+  return ep.scenes.reduce((total, scene) => total + (scene.audioDurationSec || scene.durationSec) + scene.pauseAfterSec, 0);
+}
+
+function shortRuntime(seconds: number) {
+  const rounded = Math.max(0, Math.round(seconds));
+  if (rounded < 60) return `${rounded}s`;
+  return `${Math.floor(rounded / 60)}:${String(rounded % 60).padStart(2, '0')}`;
+}
+
+export const EpisodesTab: React.FC<EpisodesTabProps> = ({
+  episodes,
+  activeEpisodeId,
+  characters,
+  onSelectEpisode,
+  onChangeEpisodes,
+  onChangeCharacters,
+  onOpenStudio,
+}) => {
+  const [newTitle, setNewTitle] = useState('');
+  const [newAspect, setNewAspect] = useState<AspectRatio>('9:16');
+  const [rawScript, setRawScript] = useState('');
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<EpisodeFilter>('all');
+  const [sort, setSort] = useState<EpisodeSort>('recent');
+  const importRef = useRef<HTMLInputElement | null>(null);
+
+  const totals = useMemo(() => {
+    const sceneCount = episodes.reduce((total, ep) => total + ep.scenes.length, 0);
+    const recorded = episodes.reduce(
+      (total, ep) => total + ep.scenes.filter((scene) => Boolean(scene.audioId)).length,
+      0
+    );
+    const totalDuration = episodes.reduce((total, ep) => total + episodeDuration(ep), 0);
+    return { sceneCount, recorded, totalDuration, ready: episodes.filter((ep) => ep.scenes.length > 0 && ep.scenes.every((scene) => Boolean(scene.audioId))).length };
+  }, [episodes]);
+
+  const visibleEpisodes = useMemo(() => {
+    const normalizedQuery = query.trim().toLocaleLowerCase('pl-PL');
+    return episodes
+      .filter((ep) => {
+        const recorded = ep.scenes.filter((scene) => Boolean(scene.audioId)).length;
+        const matchesQuery = !normalizedQuery || `${ep.title} ${ep.description || ''}`.toLocaleLowerCase('pl-PL').includes(normalizedQuery);
+        const matchesFilter =
+          filter === 'all' ||
+          (filter === 'ready' && ep.scenes.length > 0 && recorded === ep.scenes.length) ||
+          (filter === 'recording' && recorded < ep.scenes.length);
+        return matchesQuery && matchesFilter;
+      })
+      .slice()
+      .sort((a, b) => {
+        if (sort === 'title') return a.title.localeCompare(b.title, 'pl');
+        if (sort === 'duration') return episodeDuration(b) - episodeDuration(a);
+        return b.updatedAt - a.updatedAt;
+      });
+  }, [episodes, filter, query, sort]);
+
+  const flash = (msg: string) => {
+    setStatusMsg(msg);
+    window.setTimeout(() => setStatusMsg(null), 3000);
+  };
+
+  const openEpisode = (id: string) => {
+    onSelectEpisode(id);
+    onOpenStudio();
+  };
+
+  const createFromScript = () => {
+    const scenes = parseScriptToScenes(rawScript, characters, newAspect === '9:16' ? 'solid-cyan' : 'solid-blue');
+    if (scenes.length === 0) {
+      flash('Wpisz chociaż jedną linijkę scenariusza.');
+      return;
+    }
+    const id = `ep-${Date.now()}`;
+    const ep: Episode = {
+      id,
+      title: newTitle.trim() || `Nowy odcinek (${newAspect})`,
+      description: 'Sceny z własnego tekstu twórcy',
+      aspectRatio: newAspect,
+      subtitleStyle: newAspect === '9:16' ? 'shorts-pop' : 'classic',
+      bgmId: 'elevator',
+      bgmVolume: 0.13,
+      bgmDucking: true,
+      boilEnabled: true,
+      includeIntro: true,
+      includeOutro: true,
+      outroText: 'Wyślij swoją historię: odlotek.vercel.app',
+      demoVoiceMode: 'babble',
+      updatedAt: Date.now(),
+      scenes,
+    };
+    onChangeEpisodes([ep, ...episodes]);
+    onSelectEpisode(id);
+    setNewTitle('');
+    setRawScript('');
+    onOpenStudio();
+  };
+
+  const deleteEpisode = (id: string) => {
+    if (episodes.length <= 1) return;
+    const next = episodes.filter((episode) => episode.id !== id);
+    onChangeEpisodes(next);
+    if (activeEpisodeId === id) onSelectEpisode(next[0].id);
+  };
+
+  /** Export full studio backup including microphone recordings */
+  const handleExportBackup = async () => {
+    const audioMap: Record<string, string> = {};
+    for (const ep of episodes) {
+      for (const scene of ep.scenes) {
+        if (scene.audioId && !audioMap[scene.audioId]) {
+          const blob = await loadAudioBlob(scene.audioId);
+          if (blob) audioMap[scene.audioId] = await blobToDataUrl(blob);
+        }
+      }
+    }
+    const payload = { version: 1, exportedAt: new Date().toISOString(), characters, episodes, audioMap };
+    const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `ODLOTek-studio-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    flash('Pobrano kopię z odcinkami i nagraniami.');
+  };
+
+  const handleImportBackup = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (data.audioMap && typeof data.audioMap === 'object') {
+        for (const [id, dataUrl] of Object.entries(data.audioMap)) {
+          if (typeof dataUrl === 'string' && dataUrl.startsWith('data:')) {
+            await saveAudioBlob(id, await dataUrlToBlob(dataUrl));
+          }
+        }
+      }
+      if (Array.isArray(data.characters) && data.characters.length > 0) onChangeCharacters(data.characters);
+      if (Array.isArray(data.episodes)) {
+        const importedEpisodes = removeRetiredDemoEpisodes(data.episodes);
+        if (importedEpisodes.length > 0) {
+          onChangeEpisodes(importedEpisodes);
+          onSelectEpisode(importedEpisodes[0].id);
+        }
+      }
+      flash('Wczytano kopię studia.');
+    } catch {
+      flash('Nie udało się odczytać kopii JSON.');
+    }
+    event.target.value = '';
+  };
+
+  return (
+    <main className="mx-auto max-w-[1540px] space-y-4 p-3 sm:p-5 lg:p-7">
+      {statusMsg && (
+        <div role="status" className="rounded-2xl border border-[#ffe600]/40 bg-[#ffe600]/10 px-4 py-3 text-xs font-bold text-[#ffe600] shadow-lg shadow-[#ffe600]/5">
+          {statusMsg}
+        </div>
+      )}
+
+      <section className="relative overflow-hidden rounded-3xl border border-[#30384b] bg-[radial-gradient(circle_at_84%_0%,rgba(0,216,255,.17),transparent_34%),linear-gradient(135deg,#171c28,#11141c_58%,#171221)] p-4 sm:p-6">
+        <div className="absolute -right-10 -top-16 h-48 w-48 rounded-full border border-[#ffe600]/15 bg-[#ffe600]/5 blur-2xl" />
+        <div className="relative flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
+          <div>
+            <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-[#00d8ff]/30 bg-[#00d8ff]/10 px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#7ceeff]">
+              <LayoutList className="h-3.5 w-3.5" /> Biblioteka produkcji
+            </div>
+            <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">Odcinki gotowe do ogarnięcia</h1>
+            <p className="mt-1 max-w-xl text-sm text-slate-400">Wybierz projekt, sprawdź nagrania i wróć prosto do sceny.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={handleExportBackup}
+              className="inline-flex items-center gap-2 rounded-xl border border-[#35405a] bg-[#151a26]/90 px-3.5 py-2 text-xs font-bold text-slate-200 transition hover:border-[#ffe600] hover:text-white active:scale-95"
+              title="Pobierz kopię wszystkich projektów i nagrań"
+            >
+              <Download className="h-4 w-4 text-[#ffe600]" /> Kopia
+            </button>
+            <button
+              onClick={() => importRef.current?.click()}
+              className="inline-flex items-center gap-2 rounded-xl border border-[#35405a] bg-[#151a26]/90 px-3.5 py-2 text-xs font-bold text-slate-200 transition hover:border-[#00d8ff] hover:text-white active:scale-95"
+            >
+              <Upload className="h-4 w-4 text-[#00d8ff]" /> Wczytaj
+            </button>
+            <input ref={importRef} type="file" accept="application/json" onChange={handleImportBackup} className="hidden" />
+          </div>
+        </div>
+
+        <div className="relative mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {[
+            { label: 'Odcinki', value: episodes.length, icon: Film, color: 'text-[#ffe600]', bg: 'bg-[#ffe600]/10' },
+            { label: 'Sceny', value: totals.sceneCount, icon: Video, color: 'text-[#00d8ff]', bg: 'bg-[#00d8ff]/10' },
+            { label: 'Nagrane', value: `${totals.recorded}/${totals.sceneCount}`, icon: Mic, color: 'text-emerald-300', bg: 'bg-emerald-500/10' },
+            { label: 'Czas', value: shortRuntime(totals.totalDuration), icon: Clock3, color: 'text-violet-300', bg: 'bg-violet-500/10' },
+          ].map(({ label, value, icon: Icon, color, bg }) => (
+            <div key={label} className="rounded-2xl border border-white/[.07] bg-[#0b0f17]/60 p-3 backdrop-blur-sm">
+              <div className={`mb-2 flex h-7 w-7 items-center justify-center rounded-lg ${bg}`}><Icon className={`h-4 w-4 ${color}`} /></div>
+              <div className="text-lg font-black text-white">{value}</div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.18fr)_minmax(390px,.82fr)]">
+        <section className="overflow-hidden rounded-3xl border border-[#293145] bg-[#11151e]">
+          <div className="border-b border-[#252c3d] p-4 sm:p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-base font-black text-white">Twoje odcinki</h2>
+                <p className="mt-0.5 text-xs text-slate-500">{totals.ready} gotowe do eksportu • {episodes.length - totals.ready} w trakcie</p>
+              </div>
+              <div className="relative w-full sm:max-w-[240px]">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+                <input
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Szukaj odcinka..."
+                  className="w-full rounded-xl border border-[#30394e] bg-[#0d1119] py-2 pl-9 pr-3 text-xs font-semibold text-white placeholder:text-slate-600 focus:border-[#00d8ff] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div className="flex rounded-xl border border-[#30394e] bg-[#0c1018] p-1">
+                {([
+                  ['all', 'Wszystkie'],
+                  ['recording', 'Do nagrania'],
+                  ['ready', 'Gotowe'],
+                ] as Array<[EpisodeFilter, string]>).map(([id, label]) => (
+                  <button
+                    key={id}
+                    onClick={() => setFilter(id)}
+                    className={`rounded-lg px-2.5 py-1.5 text-[10px] font-extrabold transition ${filter === id ? 'bg-[#ffe600] text-[#11151e]' : 'text-slate-400 hover:text-white'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="ml-auto flex items-center gap-1.5 text-[10px] text-slate-500">
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                <select
+                  value={sort}
+                  onChange={(event) => setSort(event.target.value as EpisodeSort)}
+                  className="rounded-lg border border-[#30394e] bg-[#0c1018] px-2 py-1.5 text-[10px] font-bold text-slate-300 focus:border-[#00d8ff] focus:outline-none"
+                >
+                  <option value="recent">Ostatnio zmieniane</option>
+                  <option value="title">Tytuł A–Z</option>
+                  <option value="duration">Najdłuższe</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2 p-3 sm:p-4">
+            {visibleEpisodes.map((episode, index) => {
+              const active = episode.id === activeEpisodeId;
+              const recorded = episode.scenes.filter((scene) => Boolean(scene.audioId)).length;
+              const duration = episodeDuration(episode);
+              const completed = episode.scenes.length > 0 && recorded === episode.scenes.length;
+              const progress = episode.scenes.length ? Math.round((recorded / episode.scenes.length) * 100) : 0;
+              const accent = episode.aspectRatio === '9:16' ? '#00d8ff' : '#ffe600';
+              return (
+                <article
+                  key={episode.id}
+                  className={`group relative overflow-hidden rounded-2xl border transition ${
+                    active ? 'border-[#ffe600]/80 bg-[#1d2331] shadow-[0_8px_30px_rgba(255,230,0,.06)]' : 'border-[#293145] bg-[#151a24] hover:border-[#4b5874]'
+                  }`}
+                >
+                  <div className="absolute inset-y-0 left-0 w-1" style={{ backgroundColor: active ? '#ffe600' : accent }} />
+                  <div className="flex gap-3 p-3 pl-4 sm:p-4 sm:pl-5">
+                    <button
+                      onClick={() => openEpisode(episode.id)}
+                      className="flex min-w-0 flex-1 items-start gap-3 text-left"
+                      title={`Otwórz ${episode.title} w Studio`}
+                    >
+                      <div className={`flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl border ${episode.aspectRatio === '9:16' ? 'border-[#00d8ff]/35 bg-[#00d8ff]/10' : 'border-[#ffe600]/35 bg-[#ffe600]/10'}`}>
+                        <span className={`font-mono text-[10px] font-black ${episode.aspectRatio === '9:16' ? 'text-[#00d8ff]' : 'text-[#ffe600]'}`}>#{index + 1}</span>
+                        <span className="text-[9px] font-extrabold text-slate-300">{episode.aspectRatio}</span>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {active && <span className="rounded-full bg-[#ffe600] px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-[#101319]">otwarty</span>}
+                          {completed ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-300"><CheckCircle2 className="h-3 w-3" /> gotowy</span>
+                          ) : (
+                            <span className="text-[10px] font-bold text-amber-300">{progress}% głosu</span>
+                          )}
+                        </div>
+                        <h3 className="mt-1 truncate text-sm font-black text-white">{episode.title}</h3>
+                        {episode.description && <p className="mt-0.5 truncate text-xs text-slate-500">{episode.description}</p>}
+                        <div className="mt-2 flex items-center gap-3 text-[10px] font-semibold text-slate-400">
+                          <span>{episode.scenes.length} scen</span>
+                          <span>{shortRuntime(duration)}</span>
+                          <span className={recorded ? 'text-emerald-300' : 'text-slate-500'}>🎙 {recorded}/{episode.scenes.length}</span>
+                        </div>
+                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#0c1018]">
+                          <div className="h-full rounded-full transition-all" style={{ width: `${progress}%`, backgroundColor: completed ? '#34d399' : accent }} />
+                        </div>
+                      </div>
+                    </button>
+                    <div className="flex shrink-0 flex-col items-end justify-between gap-2">
+                      {episodes.length > 1 && (
+                        <button
+                          onClick={() => deleteEpisode(episode.id)}
+                          className="rounded-lg p-1.5 text-slate-600 transition hover:bg-red-500/15 hover:text-red-400"
+                          title="Usuń odcinek"
+                          aria-label={`Usuń ${episode.title}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                      <button
+                        onClick={() => openEpisode(episode.id)}
+                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-extrabold transition ${active ? 'bg-[#ffe600] text-[#101319]' : 'bg-[#262e40] text-slate-200 group-hover:bg-[#00d8ff] group-hover:text-[#101319]'}`}
+                      >
+                        Studio <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+
+            {visibleEpisodes.length === 0 && (
+              <div className="rounded-2xl border border-dashed border-[#35405a] bg-[#0d1119] px-5 py-10 text-center">
+                <Search className="mx-auto h-6 w-6 text-slate-600" />
+                <p className="mt-2 text-sm font-bold text-slate-300">Nie ma takiego odcinka</p>
+                <button onClick={() => { setQuery(''); setFilter('all'); }} className="mt-2 text-xs font-bold text-[#00d8ff] hover:text-white">Wyczyść filtry</button>
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section className="overflow-hidden rounded-3xl border border-[#30384b] bg-[#121722]">
+          <div className="border-b border-[#293145] bg-[linear-gradient(120deg,rgba(255,230,0,.11),transparent_45%)] p-4 sm:p-5">
+            <div className="flex items-center gap-2">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#ffe600] text-[#121722]"><Sparkles className="h-4 w-4" /></span>
+              <div>
+                <h2 className="text-base font-black text-white">Nowy odcinek z tekstu</h2>
+                <p className="text-xs text-slate-400">Studio układa technikę. Tekst zostaje Twój.</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-3 p-4 sm:p-5">
+            <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+              <input
+                value={newTitle}
+                onChange={(event) => setNewTitle(event.target.value)}
+                placeholder="Tytuł odcinka"
+                className="min-w-0 rounded-xl border border-[#30394e] bg-[#0c1018] px-3 py-2.5 text-xs font-semibold text-white placeholder:text-slate-600 focus:border-[#ffe600] focus:outline-none"
+              />
+              <div className="flex rounded-xl border border-[#30394e] bg-[#0c1018] p-1">
+                {(['9:16', '16:9'] as const).map((aspect) => (
+                  <button
+                    key={aspect}
+                    onClick={() => setNewAspect(aspect)}
+                    className={`rounded-lg px-2.5 py-1.5 text-[10px] font-black transition ${newAspect === aspect ? aspect === '9:16' ? 'bg-[#00d8ff] text-[#101319]' : 'bg-[#ffe600] text-[#101319]' : 'text-slate-500 hover:text-white'}`}
+                  >
+                    {aspect}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <textarea
+              rows={12}
+              value={rawScript}
+              onChange={(event) => setRawScript(event.target.value)}
+              className="w-full resize-y rounded-2xl border border-[#30394e] bg-[#0b0f17] p-3 font-mono text-xs leading-relaxed text-slate-100 placeholder:text-slate-600 focus:border-[#ffe600] focus:outline-none"
+              placeholder={'ODLOTEK [ironiczny]: Twoja kwestia...\nNARRATOR: Twój opis sceny...'}
+            />
+
+            <div className="grid grid-cols-3 gap-2 text-center">
+              {[
+                ['1', 'Wklej tekst'],
+                ['2', 'Wybierz kadr'],
+                ['3', 'Dograj głos'],
+              ].map(([number, label]) => (
+                <div key={number} className="rounded-xl border border-[#2a3347] bg-[#0c1018] p-2">
+                  <span className="font-mono text-xs font-black text-[#ffe600]">{number}</span>
+                  <p className="mt-0.5 text-[10px] font-bold text-slate-400">{label}</p>
+                </div>
+              ))}
+            </div>
+
+            <button
+              onClick={createFromScript}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#ffe600] py-3 text-sm font-black text-[#101319] transition hover:bg-[#ffed4a] active:scale-[.99]"
+            >
+              <Plus className="h-4 w-4" /> Utwórz sceny i otwórz Studio
+            </button>
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+};

@@ -1,0 +1,544 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  Clock,
+  Edit3,
+  Film,
+  Flame,
+  Inbox,
+  RefreshCw,
+  Save,
+  Sparkles,
+  Trash2,
+  UserCheck,
+  UserX,
+  X,
+  XCircle,
+} from 'lucide-react';
+import type { CharacterConfig, Episode } from '../types/studio';
+import { getProducedStoryEpisode, hasProducedStoryEpisode } from '../data/creatorStoryEpisodes';
+import { parseScriptToScenes } from '../lib/scriptParser';
+
+export interface SubmittedStory {
+  id: string;
+  created_at: string;
+  story_type: 'real' | 'fiction';
+  is_anonymous: boolean;
+  author_name: string | null;
+  category: string;
+  title: string;
+  content: string;
+  status: 'new' | 'planned' | 'recorded' | 'rejected';
+  admin_note: string | null;
+}
+
+const STATUS_META: Record<
+  SubmittedStory['status'],
+  { label: string; color: string; bg: string }
+> = {
+  new: { label: 'Nowa', color: 'text-[#ffe600]', bg: 'bg-[#ffe600]/15 border-[#ffe600]/40' },
+  planned: { label: 'W planach', color: 'text-[#00d8ff]', bg: 'bg-[#00d8ff]/15 border-[#00d8ff]/40' },
+  recorded: { label: 'Nagrana', color: 'text-[#4ade80]', bg: 'bg-[#22c55e]/15 border-[#22c55e]/40' },
+  rejected: { label: 'Odrzucona', color: 'text-slate-400', bg: 'bg-slate-500/15 border-slate-500/40' },
+};
+
+const CATEGORY_LABELS: Record<string, string> = {
+  codziennosc: '🚌 Codzienność',
+  sklep: '🛒 Sklep / kolejka',
+  znajomi: '🍕 Ze znajomymi',
+  szkola_praca: '💼 Szkoła / praca',
+  przypal: '💀 Totalny przypał',
+  inne: '🌀 Inne / absurd',
+};
+
+interface StoriesInboxTabProps {
+  characters: CharacterConfig[];
+  onConvertToEpisode: (ep: Episode) => void;
+  onNewCountChange?: (count: number) => void;
+  onUnauthorized?: () => void;
+}
+
+export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
+  characters,
+  onConvertToEpisode,
+  onNewCountChange,
+  onUnauthorized,
+}) => {
+  const [stories, setStories] = useState<SubmittedStory[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<'all' | SubmittedStory['status']>('all');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [localDev, setLocalDev] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState({ title: '', content: '' });
+  const [editError, setEditError] = useState<string | null>(null);
+
+  const loadStories = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/admin/stories', { credentials: 'include' });
+      if (res.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data?.error || 'Nie udało się pobrać historii.');
+        return;
+      }
+      const list: SubmittedStory[] = Array.isArray(data?.stories) ? data.stories : [];
+      setStories(list);
+      setLocalDev(Boolean(data?.localDev));
+      onNewCountChange?.(list.filter((s) => s.status === 'new').length);
+    } catch {
+      setError('Błąd połączenia z serwerem.');
+    } finally {
+      setLoading(false);
+    }
+  }, [onNewCountChange, onUnauthorized]);
+
+  useEffect(() => {
+    loadStories();
+  }, [loadStories]);
+
+  const counts = useMemo(() => {
+    const c = { all: stories.length, new: 0, planned: 0, recorded: 0, rejected: 0 };
+    for (const s of stories) c[s.status] += 1;
+    return c;
+  }, [stories]);
+
+  const filtered = useMemo(
+    () => (filter === 'all' ? stories : stories.filter((s) => s.status === filter)),
+    [stories, filter]
+  );
+
+  const updateStatus = async (id: string, status: SubmittedStory['status']) => {
+    setBusyId(id);
+    try {
+      const res = await fetch('/api/admin/stories', {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, status }),
+      });
+      if (res.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
+      if (!res.ok) return;
+      setStories((prev) => {
+        const next = prev.map((s) => (s.id === id ? { ...s, status } : s));
+        onNewCountChange?.(next.filter((s) => s.status === 'new').length);
+        return next;
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const deleteStory = async (id: string) => {
+    if (!window.confirm('Usunąć tę historię na stałe?')) return;
+    setBusyId(id);
+    try {
+      const res = await fetch(`/api/admin/stories?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (res.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
+      if (!res.ok) return;
+      setStories((prev) => {
+        const next = prev.filter((s) => s.id !== id);
+        onNewCountChange?.(next.filter((s) => s.status === 'new').length);
+        return next;
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const startEditing = (story: SubmittedStory) => {
+    setEditingId(story.id);
+    setEditDraft({ title: story.title, content: story.content });
+    setEditError(null);
+  };
+
+  const cancelEditing = () => {
+    setEditingId(null);
+    setEditDraft({ title: '', content: '' });
+    setEditError(null);
+  };
+
+  const saveEdits = async (id: string) => {
+    const title = editDraft.title.trim().replace(/\s+/g, ' ');
+    const content = editDraft.content.replace(/\r\n/g, '\n').trim();
+    if (title.length < 3) {
+      setEditError('Tytuł musi mieć minimum 3 znaki.');
+      return;
+    }
+    if (content.length < 30) {
+      setEditError('Treść musi mieć minimum 30 znaków.');
+      return;
+    }
+
+    setBusyId(id);
+    setEditError(null);
+    try {
+      const res = await fetch('/api/admin/stories', {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, title, content }),
+      });
+      if (res.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setEditError(data?.error || 'Nie udało się zapisać zmian.');
+        return;
+      }
+      const saved = data?.story;
+      setStories((prev) =>
+        prev.map((story) =>
+          story.id === id
+            ? { ...story, title: saved?.title || title, content: saved?.content || content }
+            : story
+        )
+      );
+      cancelEditing();
+    } catch {
+      setEditError('Błąd połączenia podczas zapisywania.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleImportEpisode = async (story: SubmittedStory) => {
+    // Only stories read and explicitly adapted from the real inbox have a hand-built production.
+    // Every other submission still gets the neutral, non-authoring scene formatter below.
+    const producedEpisode = getProducedStoryEpisode(story.id);
+    const authorLabel = story.is_anonymous ? 'anonimowy widz' : story.author_name || 'widz';
+    const typeLabel = story.story_type === 'real' ? 'Z życia wzięta' : 'Wymyślona / pasta';
+    const ep: Episode = producedEpisode ?? {
+      id: `ep-story-${Date.now()}`,
+      title: story.title,
+      description: `${typeLabel} • zgłoszenie: ${authorLabel}`,
+      aspectRatio: story.content.length < 700 ? '9:16' : '16:9',
+      subtitleStyle: story.content.length < 700 ? 'shorts-pop' : 'classic',
+      bgmId: 'lofi',
+      bgmVolume: 0.13,
+      bgmDucking: true,
+      boilEnabled: true,
+      includeIntro: true,
+      includeOutro: true,
+      outroText: story.is_anonymous
+        ? 'Wyślij swoją historię na odlotek.vercel.app!'
+        : `Dzięki ${authorLabel}! Wyślij swoją historię • ODLOTek`,
+      demoVoiceMode: 'babble',
+      updatedAt: Date.now(),
+      scenes: parseScriptToScenes(story.content, characters),
+    };
+    if (story.status === 'new') {
+      updateStatus(story.id, 'planned').catch(() => {});
+    }
+    onConvertToEpisode(ep);
+  };
+
+  const formatDate = (iso: string) => {
+    try {
+      return new Intl.DateTimeFormat('pl-PL', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(new Date(iso));
+    } catch {
+      return iso;
+    }
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-5xl px-4 py-6 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-black text-white flex items-center gap-2">
+            <Inbox className="h-5 w-5 text-[#ffe600]" />
+            Historie nadesłane przez widzów
+          </h2>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Prywatna skrzynka z Supabase — kliknij „Zamień w odcinek”, żeby od razu wygenerować sceny w Studiu.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={loadStories}
+          disabled={loading}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-[#2d3446] bg-[#1b1f29] px-3.5 py-2 text-xs font-bold text-slate-200 hover:border-[#ffe600] hover:text-white transition cursor-pointer disabled:opacity-60"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+          Odśwież
+        </button>
+      </div>
+
+      {localDev && (
+        <div className="rounded-xl border border-[#00d8ff]/40 bg-[#00d8ff]/10 px-4 py-2.5 text-xs text-[#bae6fd]">
+          Tryb lokalnego podglądu: zgłoszenia testowe zapisują się w pamięci serwera Vite. Na{' '}
+          <strong>odlotek.vercel.app</strong> skrzynka łączy się z prawdziwą bazą Supabase.
+        </div>
+      )}
+
+      {/* Filter pills */}
+      <div className="flex flex-wrap items-center gap-2">
+        {(
+          [
+            { id: 'all', label: 'Wszystkie' },
+            { id: 'new', label: 'Nowe' },
+            { id: 'planned', label: 'W planach' },
+            { id: 'recorded', label: 'Nagrane' },
+            { id: 'rejected', label: 'Odrzucone' },
+          ] as const
+        ).map((tab) => {
+          const active = filter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setFilter(tab.id)}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                active
+                  ? 'border-[#ffe600] bg-[#ffe600] text-[#0e1014]'
+                  : 'border-[#2a3040] bg-[#1b1f29] text-slate-300 hover:border-slate-500'
+              }`}
+            >
+              {tab.label}
+              <span
+                className={`rounded-full px-1.5 py-0.2 text-[10px] font-mono ${
+                  active ? 'bg-[#0e1014]/20 text-[#0e1014]' : 'bg-[#2a3040] text-slate-300'
+                }`}
+              >
+                {counts[tab.id]}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-[#ff3d1f]/50 bg-[#ff3d1f]/15 px-4 py-3 text-sm font-bold text-[#ffb4a8]">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="rounded-2xl border border-[#242936] bg-[#14171e] p-12 text-center text-sm text-slate-400">
+          Ładowanie historii z bazy...
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-[#2d3446] bg-[#14171e] p-12 text-center space-y-2">
+          <Inbox className="mx-auto h-10 w-10 text-slate-600" />
+          <p className="text-sm font-bold text-slate-300">Brak historii w tej zakładce</p>
+          <p className="text-xs text-slate-500">
+            Gdy widz wyśle zgłoszenie na stronie głównej, pojawi się tutaj automatycznie.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {filtered.map((st) => {
+            const meta = STATUS_META[st.status];
+            const isBusy = busyId === st.id;
+            const isEditing = editingId === st.id;
+            const hasProducedEpisode = hasProducedStoryEpisode(st.id);
+            return (
+              <article
+                key={st.id}
+                className="rounded-2xl border border-[#2a3040] bg-[#161a23] p-5 space-y-3"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold">
+                      <span className={`rounded-lg border px-2 py-0.5 ${meta.bg} ${meta.color}`}>
+                        {meta.label}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 ${
+                          st.story_type === 'real'
+                            ? 'border-[#ff3d1f]/40 bg-[#ff3d1f]/15 text-[#ff8a75]'
+                            : 'border-[#00d8ff]/40 bg-[#00d8ff]/15 text-[#7de7ff]'
+                        }`}
+                      >
+                        {st.story_type === 'real' ? (
+                          <>
+                            <Flame className="h-3 w-3" /> Z życia wzięta
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="h-3 w-3" /> Wymyślona
+                          </>
+                        )}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-lg border border-[#2d3446] bg-[#1f2430] px-2 py-0.5 text-slate-200">
+                        {st.is_anonymous ? (
+                          <>
+                            <UserX className="h-3 w-3 text-slate-400" /> Anonimowo
+                          </>
+                        ) : (
+                          <>
+                            <UserCheck className="h-3 w-3 text-[#4ade80]" /> {st.author_name}
+                          </>
+                        )}
+                      </span>
+                      <span className="rounded-lg bg-[#1f2430] px-2 py-0.5 text-slate-300">
+                        {CATEGORY_LABELS[st.category] || st.category}
+                      </span>
+                    </div>
+                    {isEditing ? (
+                      <label className="block pt-1">
+                        <span className="sr-only">Tytuł historii</span>
+                        <input
+                          value={editDraft.title}
+                          onChange={(e) => setEditDraft((prev) => ({ ...prev, title: e.target.value }))}
+                          maxLength={120}
+                          className="w-full rounded-lg border border-[#00d8ff]/55 bg-[#0d131c] px-3 py-2 text-base font-black text-white outline-none placeholder:text-slate-600 focus:border-[#00d8ff]"
+                        />
+                      </label>
+                    ) : (
+                      <h3 className="text-base sm:text-lg font-black text-white">{st.title}</h3>
+                    )}
+                  </div>
+
+                  <span className="inline-flex items-center gap-1 text-[11px] font-mono text-slate-400">
+                    <Clock className="h-3 w-3" />
+                    {formatDate(st.created_at)}
+                  </span>
+                </div>
+
+                {isEditing ? (
+                  <div className="space-y-2 rounded-xl border border-[#00d8ff]/45 bg-[#00d8ff]/8 p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-black uppercase tracking-wide text-[#7cecff]">Edytujesz tekst przed utworzeniem odcinka</span>
+                      <span className="text-[10px] font-mono text-slate-500">{editDraft.content.length}/6000</span>
+                    </div>
+                    <textarea
+                      value={editDraft.content}
+                      onChange={(e) => setEditDraft((prev) => ({ ...prev, content: e.target.value.slice(0, 6000) }))}
+                      rows={10}
+                      maxLength={6000}
+                      className="min-h-48 w-full resize-y rounded-lg border border-[#34445a] bg-[#101319] p-3 text-sm leading-relaxed text-slate-100 outline-none placeholder:text-slate-600 focus:border-[#00d8ff]"
+                    />
+                    {editError && <p className="text-xs font-bold text-[#ff9c8b]">{editError}</p>}
+                    <p className="text-[11px] text-slate-400">Zmiany są prywatne i to z tego tekstu powstaną sceny po kliknięciu „Zamień w odcinek”.</p>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-[#232836] bg-[#101319] p-3.5 text-sm leading-relaxed text-slate-200 whitespace-pre-wrap max-h-64 overflow-y-auto">
+                    {st.content}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => updateStatus(st.id, 'planned')}
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                        st.status === 'planned'
+                          ? 'border-[#00d8ff] bg-[#00d8ff]/20 text-[#00d8ff]'
+                          : 'border-[#2d3446] bg-[#1f2430] text-slate-300 hover:border-[#00d8ff]'
+                      }`}
+                    >
+                      W planach
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => updateStatus(st.id, 'recorded')}
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                        st.status === 'recorded'
+                          ? 'border-[#4ade80] bg-[#22c55e]/20 text-[#4ade80]'
+                          : 'border-[#2d3446] bg-[#1f2430] text-slate-300 hover:border-[#4ade80]'
+                      }`}
+                    >
+                      <CheckCircle2 className="h-3 w-3" /> Nagrana
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => updateStatus(st.id, 'rejected')}
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                        st.status === 'rejected'
+                          ? 'border-slate-400 bg-slate-500/20 text-slate-200'
+                          : 'border-[#2d3446] bg-[#1f2430] text-slate-400 hover:border-slate-500'
+                      }`}
+                    >
+                      <XCircle className="h-3 w-3" /> Odrzuć
+                    </button>
+                    {isEditing ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => saveEdits(st.id)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#00d8ff] bg-[#00d8ff] px-2.5 py-1.5 text-[11px] font-black text-[#061316] transition hover:bg-[#75f3ff] cursor-pointer disabled:opacity-50"
+                        >
+                          <Save className="h-3 w-3" /> {isBusy ? 'Zapis...' : 'Zapisz poprawki'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={cancelEditing}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#2d3446] bg-[#1f2430] px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:border-slate-400 transition cursor-pointer disabled:opacity-50"
+                        >
+                          <X className="h-3 w-3" /> Anuluj
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => startEditing(st)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#2d3446] bg-[#1f2430] px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:border-[#00d8ff] hover:text-[#7cecff] transition cursor-pointer disabled:opacity-50"
+                      >
+                        <Edit3 className="h-3 w-3" /> Edytuj
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => deleteStory(st.id)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#2d3446] bg-[#1f2430] px-2.5 py-1.5 text-[11px] font-bold text-slate-400 hover:border-[#ff3d1f] hover:text-[#ff6b52] transition cursor-pointer"
+                      title="Usuń historię"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+
+                  {isEditing ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#00d8ff]/35 bg-[#00d8ff]/10 px-3.5 py-2 text-xs font-bold text-[#7cecff]">
+                      <Edit3 className="h-3.5 w-3.5" /> Zapisz, potem zamień w odcinek
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleImportEpisode(st)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#ffe600] px-3.5 py-2 text-xs font-black text-[#0e1014] hover:bg-[#ffed4a] active:scale-95 transition cursor-pointer"
+                    >
+                      <Film className="h-3.5 w-3.5" />
+                      {hasProducedEpisode ? 'Otwórz realizację zgłoszenia' : `Zamień w odcinek (${st.content.length} zn.)`}
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
