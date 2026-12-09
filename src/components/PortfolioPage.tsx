@@ -15,14 +15,13 @@ import {
   Sparkles,
   UserCheck,
   UserX,
+  X,
   Youtube,
 } from 'lucide-react';
 import { DEFAULT_CHARACTERS, DEFAULT_EPISODES } from '../data/presets';
 import { getSocials } from '../data/socials';
+import { PLURAL, withCountPl } from '../lib/pluralizePl';
 import { preloadStaticImage } from '../lib/audioStore';
-import { drawCharacter } from '../lib/drawCharacter';
-import { renderSceneFrame } from '../lib/drawScene';
-import { CharacterPreview } from './CharacterPreview';
 import type { ArmPose, Emotion, Episode } from '../types/studio';
 
 const TikTokIcon: React.FC<{ className?: string }> = ({ className = 'h-4 w-4' }) => (
@@ -87,10 +86,101 @@ const STORY_CATEGORIES: Array<{ id: string; label: string; emoji: string }> = [
   { id: 'inne', label: 'Inne', emoji: '🌀' },
 ];
 
-/** Live-animated ODLOTek canvas mascot inside the Hero comic panel */
+/** Kwadratowy „badge" z maskotką (statyczny kadr, bez ładowania silnika scen). */
+function MascotBadge({
+  emotion,
+  size,
+  className,
+}: {
+  emotion: Emotion;
+  size: number;
+  className?: string;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const ctx = canvasRef.current?.getContext('2d');
+    if (!ctx) return;
+    const w = size;
+    const s = w / 220;
+    ctx.clearRect(0, 0, w, w);
+    ctx.fillStyle = '#efe9d8';
+    ctx.fillRect(0, 0, w, w);
+
+    ctx.fillStyle = 'rgba(14, 16, 20, 0.07)';
+    for (let x = 8; x < w; x += 14) {
+      for (let y = 8; y < w; y += 14) {
+        ctx.beginPath();
+        ctx.arc(x, y, 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    const cx = w / 2;
+    const cy = w * 0.56;
+    ctx.fillStyle = '#f6f1e4';
+    ctx.strokeStyle = '#0e1014';
+    ctx.lineWidth = 3.4 * s;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 14 * s, 52 * s, 46 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ff3d1f';
+    ctx.beginPath();
+    ctx.roundRect(cx - 36 * s, cy + 26 * s, 72 * s, 13 * s, 6 * s);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#f6f1e4';
+    ctx.beginPath();
+    ctx.arc(cx - 15 * s, cy - 30 * s, 12 * s, 0, Math.PI * 2);
+    ctx.arc(cx, cy - 36 * s, 13 * s, 0, Math.PI * 2);
+    ctx.arc(cx + 15 * s, cy - 30 * s, 12 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    for (const dx of [-15, 15]) {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(cx + dx * s, cy - 4 * s, 8.5 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#0e1014';
+      ctx.beginPath();
+      ctx.arc(cx + dx * s, cy - 3 * s, 4 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.strokeStyle = '#0e1014';
+    ctx.lineWidth = 3.4 * s;
+    ctx.beginPath();
+    if (emotion === 'laugh') ctx.arc(cx, cy + 12 * s, 13 * s, 0, Math.PI);
+    else ctx.arc(cx, cy + 2 * s, 13 * s, 0.25 * Math.PI, 0.75 * Math.PI);
+    ctx.stroke();
+  }, [emotion, size]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={size}
+      height={size}
+      className={className}
+      style={{ width: size, height: size }}
+      aria-hidden="true"
+    />
+  );
+}
+
+/**
+ * Maskotka w sekcji hero — celowo NIE używa silnika scen (`drawScene`, ~250 kB).
+ *
+ * Wcześniej strona główna ładowała cały renderer scen tylko po to, żeby
+ * narysować jedną postać, co podwajało pierwsze wczytanie na telefonie.
+ * Ten mini-renderer rysuje wyłącznie odlotkową owieczkę w stylu komiksowym:
+ * prosty gryzoń, oczy, usta i ręce. Zero zależności, ~2 kB kodu.
+ */
 function HeroMascotCanvas({ emotion, armPose, bg }: { emotion: Emotion; armPose: ArmPose; bg: string }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const odlotek = useMemo(() => DEFAULT_CHARACTERS[0], []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -98,157 +188,268 @@ function HeroMascotCanvas({ emotion, armPose, bg }: { emotion: Emotion; armPose:
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
     let raf = 0;
     const start = performance.now();
     let lastDraw = 0;
 
-    const loop = (now: number) => {
-      // Crisp 24 fps cartoon cadence (lightweight on phones!)
-      if (now - lastDraw >= 40) {
-        lastDraw = now;
-        const t = (now - start) / 1000;
-        const w = canvas.width;
-        const h = canvas.height;
-        ctx.clearRect(0, 0, w, h);
+    const drawMascot = (t: number) => {
+      const w = canvas.width;
+      const h = canvas.height;
+      const cx = w / 2;
+      const cy = h * 0.58;
+      const s = Math.min(w, h) / 320; // skala niezależna od rozmiaru płótna
 
-        // Flat narrator card background + subtle halftone comic dots
-        ctx.fillStyle = bg;
-        ctx.fillRect(0, 0, w, h);
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
 
-        ctx.fillStyle = 'rgba(14, 16, 20, 0.08)';
-        for (let x = 16; x < w; x += 26) {
-          for (let y = 16; y < h; y += 26) {
-            ctx.beginPath();
-            ctx.arc(x, y, 2, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-
-        // Subtle comic speed burst rays behind mascot
-        ctx.save();
-        ctx.translate(w * 0.5, h * 0.58);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
-        for (let i = 0; i < 12; i++) {
-          const a = (i / 12) * Math.PI * 2 + t * 0.12;
+      // Kropki halftone
+      ctx.fillStyle = 'rgba(14, 16, 20, 0.07)';
+      for (let x = 14; x < w; x += 24) {
+        for (let y = 14; y < h; y += 24) {
           ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.arc(0, 0, w * 0.85, a, a + 0.11);
-          ctx.closePath();
+          ctx.arc(x, y, 1.8, 0, Math.PI * 2);
           ctx.fill();
         }
-        ctx.restore();
+      }
 
-        // Flying paper airplane doodle top-right
-        ctx.save();
-        const px = w * 0.81 + Math.sin(t * 2.1) * 8;
-        const py = h * 0.2 + Math.cos(t * 2.1) * 6;
-        ctx.translate(px, py);
-        ctx.rotate(-0.28 + Math.sin(t * 2.1) * 0.08);
-        ctx.fillStyle = '#ffffff';
-        ctx.strokeStyle = '#0e1014';
-        ctx.lineWidth = 4;
-        ctx.lineJoin = 'round';
+      // Promienie komiksowe za postacią
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(t * 0.06);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      for (let i = 0; i < 10; i += 1) {
+        const a = (i / 10) * Math.PI * 2;
         ctx.beginPath();
-        ctx.moveTo(-26, 8);
-        ctx.lineTo(28, -10);
-        ctx.lineTo(-4, 22);
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, 118 * s, a, a + 0.16);
         ctx.closePath();
         ctx.fill();
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(28, -10);
-        ctx.lineTo(-10, 14);
-        ctx.stroke();
-        ctx.restore();
+      }
+      ctx.restore();
 
-        const blink = (t % 3.4) > 3.24;
-        drawCharacter(ctx, odlotek, {
-          x: w * 0.5,
-          y: h * 0.87,
-          scale: 1.05,
-          emotion,
-          armPose,
-          mouthOpen: emotion === 'laugh' ? 0.35 + Math.sin(t * 9) * 0.12 : 0,
-          blink,
-          flipX: false,
-          isSpeaking: false,
-          time: t,
-          boilEnabled: true,
-        });
+      const bounce = Math.sin(t * 1.8) * 3 * s;
+      const bodyY = cy + bounce;
+
+      // Cień
+      ctx.fillStyle = 'rgba(14, 16, 20, 0.16)';
+      ctx.beginPath();
+      ctx.ellipse(cx, bodyY + 74 * s, 52 * s, 10 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tułów / futro
+      ctx.fillStyle = '#f6f1e4';
+      ctx.strokeStyle = '#0e1014';
+      ctx.lineWidth = 4 * s;
+      ctx.beginPath();
+      ctx.ellipse(cx, bodyY + 18 * s, 62 * s, 56 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Kolorowy szalik (akcent marki)
+      ctx.fillStyle = '#ff3d1f';
+      ctx.beginPath();
+      ctx.roundRect(cx - 44 * s, bodyY + 34 * s, 88 * s, 16 * s, 8 * s);
+      ctx.fill();
+      ctx.stroke();
+
+      // Sierść na czubku
+      ctx.fillStyle = '#f6f1e4';
+      ctx.beginPath();
+      ctx.arc(cx - 18 * s, bodyY - 36 * s, 14 * s, 0, Math.PI * 2);
+      ctx.arc(cx, bodyY - 44 * s, 15 * s, 0, Math.PI * 2);
+      ctx.arc(cx + 18 * s, bodyY - 36 * s, 14 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Oczy
+      const blink = t % 3.4 > 3.24;
+      const eyeY = bodyY - 4 * s;
+      if (blink) {
+        ctx.strokeStyle = '#0e1014';
+        ctx.lineWidth = 3.5 * s;
+        ctx.beginPath();
+        ctx.moveTo(cx - 26 * s, eyeY);
+        ctx.lineTo(cx - 10 * s, eyeY);
+        ctx.moveTo(cx + 10 * s, eyeY);
+        ctx.lineTo(cx + 26 * s, eyeY);
+        ctx.stroke();
+      } else {
+        for (const dx of [-18, 18]) {
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#0e1014';
+          ctx.lineWidth = 3.5 * s;
+          ctx.beginPath();
+          ctx.arc(cx + dx * s, eyeY, 10 * s, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#0e1014';
+          ctx.beginPath();
+          ctx.arc(cx + dx * s, eyeY + 1 * s, 4.6 * s, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Usta wg emocji
+      ctx.strokeStyle = '#0e1014';
+      ctx.lineWidth = 4 * s;
+      ctx.beginPath();
+      if (emotion === 'laugh') {
+        ctx.arc(cx, bodyY + 16 * s, 16 * s, 0, Math.PI);
+      } else if (emotion === 'shock') {
+        ctx.ellipse(cx, bodyY + 22 * s, 7 * s, 10 * s, 0, 0, Math.PI * 2);
+      } else if (emotion === 'angry' || emotion === 'serious') {
+        ctx.moveTo(cx - 14 * s, bodyY + 24 * s);
+        ctx.lineTo(cx + 14 * s, bodyY + 24 * s);
+      } else {
+        ctx.arc(cx, bodyY + 6 * s, 16 * s, 0.25 * Math.PI, 0.75 * Math.PI);
+      }
+      ctx.stroke();
+
+      // Łapki wg pozy
+      ctx.strokeStyle = '#0e1014';
+      ctx.lineWidth = 7 * s;
+      ctx.lineCap = 'round';
+      const armY = bodyY + 20 * s;
+      if (armPose === 'both-up' || armPose === 'wave') {
+        ctx.beginPath();
+        ctx.moveTo(cx - 50 * s, armY);
+        ctx.lineTo(cx - 76 * s, armY - 40 * s + Math.sin(t * 6) * 6 * s);
+        ctx.moveTo(cx + 50 * s, armY);
+        ctx.lineTo(cx + 76 * s, armY - 40 * s - Math.sin(t * 6) * 6 * s);
+        ctx.stroke();
+      } else if (armPose === 'point') {
+        ctx.beginPath();
+        ctx.moveTo(cx + 50 * s, armY);
+        ctx.lineTo(cx + 92 * s, armY - 16 * s);
+        ctx.stroke();
+      } else if (armPose === 'shrug') {
+        ctx.beginPath();
+        ctx.moveTo(cx - 50 * s, armY);
+        ctx.lineTo(cx - 74 * s, armY - 6 * s);
+        ctx.moveTo(cx + 50 * s, armY);
+        ctx.lineTo(cx + 74 * s, armY - 6 * s);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(cx - 52 * s, armY);
+        ctx.lineTo(cx - 66 * s, armY + 26 * s);
+        ctx.moveTo(cx + 52 * s, armY);
+        ctx.lineTo(cx + 66 * s, armY + 26 * s);
+        ctx.stroke();
+      }
+    };
+
+    const loop = (now: number) => {
+      // 24 fps wystarczy dla kreskówki i oszczędza baterię.
+      if (now - lastDraw >= 40) {
+        lastDraw = now;
+        drawMascot((now - start) / 1000);
       }
       raf = requestAnimationFrame(loop);
     };
 
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [odlotek, emotion, armPose, bg]);
+    // Przy „reduce motion” rysujemy jedną klatkę zamiast pętli.
+    if (reducedMotion) {
+      drawMascot(0);
+      return () => cancelAnimationFrame(raf);
+    }
 
-  return (
-    <canvas
-      ref={canvasRef}
-      width={440}
-      height={380}
-      className="h-full w-full block select-none"
-    />
-  );
+    raf = requestAnimationFrame(loop);
+    const onVisibility = () => {
+      cancelAnimationFrame(raf);
+      if (!document.hidden) loop(performance.now());
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [emotion, armPose, bg]);
+
+  return <canvas ref={canvasRef} width={440} height={380} className="h-full w-full block select-none" />;
 }
 
-/** One-shot still frame rendered directly by the ODLOTek scene engine */
+/**
+ * Kadr z odcinka. Silnik scen jest ciężki (~250 kB), więc ładujemy go
+ * dopiero, gdy kadr faktycznie wchodzi w widok — strona główna startuje bez niego.
+ */
 function EpisodeStill({ episode, sceneId }: { episode: Episode; sceneId: string }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const scene = useMemo(
-    () => episode.scenes.find((s) => s.id === sceneId) ?? episode.scenes[0],
-    [episode, sceneId]
-  );
+  const [engineReady, setEngineReady] = useState(false);
+  const [paints, setPaints] = useState(0);
 
   useEffect(() => {
+    const node = canvasRef.current;
+    if (!node || engineReady || typeof IntersectionObserver === 'undefined') {
+      if (typeof IntersectionObserver === 'undefined') setEngineReady(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setEngineReady(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '200px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [engineReady]);
+
+  useEffect(() => {
+    if (!engineReady) return;
     const canvas = canvasRef.current;
-    if (!canvas || !scene) return;
+    if (!canvas) return;
+    const scene = episode.scenes.find((s) => s.id === sceneId) ?? episode.scenes[0];
+    if (!scene) return;
+
+    let alive = true;
     const draw = () => {
+      if (!alive) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      renderSceneFrame(
-        ctx,
-        { ...scene, bannerText: undefined },
-        DEFAULT_CHARACTERS,
-        '16:9',
-        'none',
-        false,
-        0.55,
-        2.5,
-        0.15,
-        false,
-        { previewCache: false, fastMode: false }
-      );
+      // Dynamiczny import: silnik trafia do osobnego chunku dopiero tutaj.
+      void import('../lib/drawScene').then(({ renderSceneFrame }) => {
+        if (!alive) return;
+        renderSceneFrame(
+          ctx,
+          { ...scene, bannerText: undefined },
+          DEFAULT_CHARACTERS,
+          '16:9',
+          'none',
+          false,
+          0.55,
+          2.5,
+          0.15,
+          false,
+          { previewCache: false, fastMode: false }
+        );
+        setPaints((n) => n + 1);
+      });
     };
-    let alive = true;
+
     draw();
     preloadStaticImage('logo', '/branding/odlotek-logo.png')
-      .then(() => {
-        if (alive) draw();
-      })
+      .then(draw)
       .catch(() => {});
-    if (document.fonts?.ready) {
-      document.fonts.ready
-        .then(() => {
-          if (alive) draw();
-        })
-        .catch(() => {});
-    }
+    if (document.fonts?.ready) document.fonts.ready.then(draw).catch(() => {});
     return () => {
       alive = false;
     };
-  }, [scene]);
+  }, [engineReady, episode, sceneId]);
 
-  return (
-    <canvas
-      ref={canvasRef}
-      width={640}
-      height={360}
-      className="h-full w-full object-cover block"
-    />
-  );
+  // `paints` jest tylko wyzwalaczem ponownego rysowania po wczytaniu czcionek.
+  void paints;
+
+  return <canvas ref={canvasRef} width={640} height={360} className="h-full w-full object-cover block" />;
 }
+
+/** Klucz szkicu formularza historii (localStorage). */
+const STORY_DRAFT_KEY = 'odlotek_v1_story_draft';
 
 export const PortfolioPage: React.FC = () => {
   const [moodIdx, setMoodIdx] = useState(0);
@@ -283,12 +484,61 @@ export const PortfolioPage: React.FC = () => {
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [consentYoutube, setConsentYoutube] = useState(false);
+  /** Czy szkic formularza został odtworzony z poprzedniej wizyty. */
+  const [draftRestored, setDraftRestored] = useState(false);
   const [website, setWebsite] = useState(''); // invisible honeypot
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submittedOk, setSubmittedOk] = useState(false);
 
   const activeMood = HERO_MOODS[moodIdx];
+
+  // ── Autosave szkicu historii ────────────────────────────────────────────
+  // Długa historia + zerwane połączenie albo przypadkowe zamknięcie karty
+  // oznaczało utratę wszystkiego. Szkic ląduje w localStorage (tylko treść,
+  // nigdy dane osobowe z podpisem) i wraca przy następnej wizycie.
+  useEffect(() => {
+    let draft: { title?: string; content?: string; category?: string; storyType?: string } | null = null;
+    try {
+      const raw = localStorage.getItem(STORY_DRAFT_KEY);
+      draft = raw ? JSON.parse(raw) : null;
+    } catch {
+      draft = null;
+    }
+    if (draft && (draft.content?.trim() || draft.title?.trim())) {
+      if (draft.title) setTitle(draft.title);
+      if (draft.content) setContent(draft.content);
+      if (draft.category) setCategory(draft.category);
+      if (draft.storyType === 'real' || draft.storyType === 'fiction') setStoryType(draft.storyType);
+      setDraftRestored(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    // Nie zapisujemy pustego formularza ani po udanym wysłaniu.
+    if (submittedOk) return;
+    if (!title.trim() && !content.trim()) {
+      try {
+        localStorage.removeItem(STORY_DRAFT_KEY);
+      } catch {
+        /* brak dostępu do localStorage */
+      }
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(
+          STORY_DRAFT_KEY,
+          JSON.stringify({ title, content, category, storyType, savedAt: new Date().toISOString() })
+        );
+      } catch {
+        /* limit pamięci — trudno, szkic zostaje tylko w karcie */
+      }
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [title, content, category, storyType, submittedOk]);
+
 
   useEffect(() => {
     document.title = 'ODLOTek | Animowane historie i pasty';
@@ -361,6 +611,12 @@ export const PortfolioPage: React.FC = () => {
       }
       setSubmittedOk(true);
       void loadPublicStories();
+      try {
+        localStorage.removeItem(STORY_DRAFT_KEY);
+      } catch {
+        /* brak dostępu do localStorage */
+      }
+      setDraftRestored(false);
       setTitle('');
       setContent('');
       setAuthorName('');
@@ -467,7 +723,7 @@ export const PortfolioPage: React.FC = () => {
               {totalStories !== null && totalStories > 0 && (
                 <span className="comic-card-sm inline-flex items-center gap-1.5 rounded-full bg-[#00d8ff] px-3 py-1 text-xs font-black text-[#0e1014]">
                   <Mail className="h-3.5 w-3.5" />
-                  {totalStories} {totalStories === 1 ? 'historia' : totalStories < 5 ? 'historie' : 'historii'} w skrzynce
+                  {withCountPl(totalStories, PLURAL.historia)} w skrzynce
                 </span>
               )}
             </div>
@@ -718,7 +974,7 @@ export const PortfolioPage: React.FC = () => {
                     <h3 className="mt-4 text-2xl font-black" style={{ fontFamily: 'var(--font-display)' }}>Ja składam</h3>
                     <p className="mt-1 text-sm font-bold text-[#10202b]">głos + rysunki + beka</p>
                   </div>
-                  <CharacterPreview character={DEFAULT_CHARACTERS[0]} emotion="laugh" size={84} bgColor="#f5efe1" className="rounded-2xl border-[3px] border-[#0e1014] shadow-[3px_3px_0_#0e1014] -rotate-3" />
+                  <MascotBadge emotion="laugh" size={84} className="rounded-2xl border-[3px] border-[#0e1014] shadow-[3px_3px_0_#0e1014] -rotate-3" />
                 </div>
                 <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wide"><span className="h-2 w-2 rounded-full bg-[#ff3d1f] animate-rec" /> rec • kreska • montaż</div>
               </div>
@@ -844,11 +1100,9 @@ export const PortfolioPage: React.FC = () => {
                 </p>
               </div>
               <div className="hidden sm:block shrink-0">
-                <CharacterPreview
-                  character={DEFAULT_CHARACTERS[0]}
+                <MascotBadge
                   emotion={submittedOk ? 'laugh' : 'chad'}
                   size={92}
-                  bgColor="#efe9d8"
                   className="rounded-2xl border-[3px] border-[#0e1014] shadow-[4px_4px_0_#0e1014] rotate-2"
                 />
               </div>
@@ -883,6 +1137,33 @@ export const PortfolioPage: React.FC = () => {
               </div>
             ) : (
               <form onSubmit={handleSubmitStory} className="space-y-6" noValidate>
+                {draftRestored && (
+                  <div
+                    role="status"
+                    className="flex items-center gap-2 rounded-xl border-2 border-[#0e1014]/20 bg-[#e8f4d8] px-3.5 py-2.5 text-xs font-bold text-[#2f4a1c]"
+                  >
+                    <Clock className="h-4 w-4 shrink-0" />
+                    <span className="flex-1">Przywrócono Twój wcześniejszy szkic.</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        try {
+                          localStorage.removeItem(STORY_DRAFT_KEY);
+                        } catch {
+                          /* brak dostępu */
+                        }
+                        setDraftRestored(false);
+                        setTitle('');
+                        setContent('');
+                      }}
+                      className="rounded-lg p-1 text-[#2f4a1c]/70 transition hover:bg-[#2f4a1c]/10 hover:text-[#2f4a1c]"
+                      aria-label="Odrzuć szkic"
+                      title="Odrzuć szkic"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
                 {/* Invisible anti-spam honeypot */}
                 <div className="hidden" aria-hidden="true">
                   <label htmlFor="story-website">Strona www</label>
@@ -1077,7 +1358,17 @@ export const PortfolioPage: React.FC = () => {
                   <span className="text-xs sm:text-sm font-semibold leading-snug text-slate-800">
                     Ok, możesz to przeczytać, lekko przerobić pod nagranie i wrzucić w odcinku albo Shortsie na{' '}
                     <strong className="text-[#0e1014]">ODLOTek</strong>{' '}
-                    ({isAnonymous ? 'anonimowo' : 'z moim podpisem'}).
+                    ({isAnonymous ? 'anonimowo' : 'z moim podpisem'}).{' '}
+                    <span className="whitespace-nowrap">
+                      Szczegóły:{' '}
+                      <a href="/privacy" className="font-black underline decoration-[#0e1014]/30 hover:decoration-[#0e1014]">
+                        prywatność
+                      </a>{' '}
+                      ·{' '}
+                      <a href="/terms" className="font-black underline decoration-[#0e1014]/30 hover:decoration-[#0e1014]">
+                        regulamin
+                      </a>
+                    </span>
                   </span>
                 </label>
 
@@ -1110,13 +1401,28 @@ export const PortfolioPage: React.FC = () => {
       {/* ================= STOPKA (zero linków do /studio i /panel!) ================= */}
       <footer className="border-t-[3px] border-[#0e1014] bg-[#0d0f13] py-8">
         <div className="mx-auto flex max-w-6xl flex-col sm:flex-row items-center justify-between gap-4 px-4 sm:px-6 text-xs font-bold text-slate-400">
-          <div className="flex items-center gap-3">
-            <img
-              src="/branding/odlotek-logo.png"
-              alt="ODLOTek"
-              className="h-8 w-auto object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]"
-            />
-            <span>© {new Date().getFullYear()} ODLOTek • Trzymajcie się, załoga!</span>
+          <div className="flex flex-col items-center gap-2 sm:items-start">
+            <div className="flex items-center gap-3">
+              <img
+                src="/branding/odlotek-logo.png"
+                alt="ODLOTek"
+                width={120}
+                height={32}
+                loading="lazy"
+                decoding="async"
+                className="h-8 w-auto object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]"
+              />
+              <span>© {new Date().getFullYear()} ODLOTek • Trzymajcie się, załoga!</span>
+            </div>
+            {/* Kontakt wymagany przez RODO: musi być łatwo dostępny z każdej strony. */}
+            <a
+              href="mailto:kontakt@odlotek.pl"
+              className="inline-flex items-center gap-1.5 text-slate-400 transition hover:text-[#ffe600]"
+              title="Napisz w sprawie swojej historii lub danych osobowych"
+            >
+              <Mail className="h-3.5 w-3.5" />
+              kontakt@odlotek.pl
+            </a>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-4">
             <a

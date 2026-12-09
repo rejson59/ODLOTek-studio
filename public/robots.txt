@@ -3,3 +3,5 @@ Allow: /
 Disallow: /studio
 Disallow: /panel
 Disallow: /api/
+
+Sitemap: https://odlotek.vercel.app/sitemap.xml
