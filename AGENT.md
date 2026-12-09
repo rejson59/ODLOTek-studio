@@ -210,7 +210,10 @@ Branch został przesunięty na kod, który **faktycznie dział na produkcji**
 
 ### Wdrożone na produkcję (2026-12-09)
 
-- Deploy `dpl_9pehDhcic2N4G9bC5pH8xeUrFXtg` — target **production**,
+- **Aktualny deploy:** `dpl_28SaQdd9WfhetumhzxDLeCcBRSEJ` — production,
+  commit `8602ed7` (poprawka przycinania migawek), **READY / PROMOTED**,
+  alias **`odlotek.vercel.app`**, build 24 s.
+- Poprzedni deploy: `dpl_9pehDhcic2N4G9bC5pH8xeUrFXtg` — target **production**,
   branch `arena/f4e9a24d-odlotek-studio`, commit `adc4095`, status **READY /
   PROMOTED**, alias **`odlotek.vercel.app`** aktywny.
 - Build przechodzi w chmurze: `tsc -b && tsc -p tsconfig.api.json && vite build`
@@ -227,9 +230,21 @@ Branch został przesunięty na kod, który **faktycznie dział na produkcji**
 - [ ] Ustawić `SOCIAL_TOKEN_SECRET` + `STORY_IP_SALT` + `VERCEL_DEPLOY_HOOK`
       w zmiennych środowiskowych Vercela (teraz brak — nowe tokeny OAuth
       lecą na fallbacku `v2` z `STUDIO_SESSION_SECRET`, a przycisk publikacji
-      zwróci 501).
+      zwróci 501). **Sprawdzone 2026-12-09:** ustawienie `SOCIAL_TOKEN_SECRET`
+      jest bezpieczne — sesje studia są już w `v2` (sessionVersion 2 +
+      64-znakowy `envFingerprint`), a token YouTube leży w `v1` i jest czytany
+      starym kluczem, więc zmiana nie wyloguje ani nie odetnie konta.
 - [ ] Zmergować `main` z bieżącym kodem (produkcja stoi na niezmargowanym
-      branchu — `main` jest 39 commitów z tyłu). **Nie deployuj z `main`!**
+      branchu — `main` jest 43 commity z tyłu). **Nie deployuj z `main`!**
+- [ ] **Zaplanowana publikacja nie działa** — `odlotek_publish_queue.scheduled_for`
+      jest zapisywane i typowane w UI, ale nie ma żadnego crona ani workera,
+      który by je odpalał. Albo dodać `crons` w `vercel.json` + endpoint,
+      albo usunąć pole z UI, żeby nie obiecywać funkcji, której nie ma.
+- [ ] Sprzątnąć nadmiarowe migawki w bazie (68 wierszy przy `MAX_SNAPSHOTS = 20`;
+      kod naprawiony w `8602ed7`, ale stare wiersze zostaną do pierwszego zapisu
+      migawki — można je też usunąć jednorazowym SQL-em).
+- [ ] Zmienić typ sekretów w Vercelu z `encrypted` na `sensitive`
+      (`readable-secret` w audycie — wartość da się odczytać przez API).
 - [ ] Rozważyć ESLint/Prettier (na razie `tsc` pełni rolę lintu).
 - [ ] Fonty z `latin-ext` (polskie znaki w Shantell Sans bywają zastępowane).
 
