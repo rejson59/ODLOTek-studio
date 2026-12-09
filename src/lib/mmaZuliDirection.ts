@@ -9,6 +9,20 @@ const fighter = (slot: StageSlot, emotion: Emotion = 'angry', arm: ArmPose = 'gu
 const driver = (slot: StageSlot, emotion: Emotion = 'angry', arm: ArmPose = 'guard', scale = .88) => cast('mma-kierowca-nocny', slot, emotion, arm, scale, true);
 const onlookers = (emotion: Emotion = 'serious'): SceneCastMember[] => [fighter('peek-left', emotion, 'rest', .57), fighter('left', emotion, 'rest', .60), fighter('right', emotion, 'rest', .60), fighter('peek-right', emotion, 'rest', .57)];
 
+/** Same final pose and first pose across the knockout cut, then a fall in the next shot. */
+export function getMmaDriverKnockoutPose(id: string, time: number, duration: number) {
+  const ease = (n: number) => { const p = Math.max(0, Math.min(1, n)); return p * p * (3 - 2 * p); };
+  if (id === 'mma-zuli-11-knockout') {
+    const recoil = ease((time / Math.max(.4, duration) - .68) / .27);
+    return { x: .61 + .05 * recoil, yOffset: -.04 * recoil, rotation: .4 * recoil, recoil };
+  }
+  if (id === 'sc-1796836905161') {
+    const fall = ease(time / .65);
+    return { x: .66 + .03 * fall, yOffset: -.04 - .18 * fall, rotation: .4 + .95 * fall, recoil: 1 };
+  }
+  return null;
+}
+
 export function directMmaZuliScene(original: Scene, time: number, duration: number): Scene {
   const id = original.id;
   const staged = (extras: SceneCastMember[], overrides: Partial<Scene> = {}): Scene => ({
@@ -45,8 +59,11 @@ export function directMmaZuliScene(original: Scene, time: number, duration: numb
       return staged([...onlookers('serious'), time < duration * .58 ? hero('center', 'shock', 'rest', 1) : cast('mma-spioch-korona', 'center', 'chad', 'both-up', 1)]);
     case 'sc-1796836953106':
       return staged([cast('mma-spioch-korona', 'closeup-center', 'chad', 'rest', 1.15)]);
-    case 'mma-zuli-17-credit':
-      return {...original, speakerSlot:'closeup-center', speakerScale:1, extras:[], emotion: time >= duration * .46 ? 'laugh' : original.emotion};
+    case 'mma-zuli-17-credit': {
+      const index = original.text.toLocaleLowerCase('pl').indexOf('dzięki');
+      const fraction = index < 0 ? .5 : index / Math.max(1, original.text.length);
+      return {...original, speakerSlot:'closeup-center', speakerScale:1, extras:[], emotion: time >= duration * fraction ? 'laugh' : original.emotion};
+    }
     default: return original;
   }
 }

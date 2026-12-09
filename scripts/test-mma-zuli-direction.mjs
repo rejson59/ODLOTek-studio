@@ -7,7 +7,7 @@ globalThis.document = { createElement: () => createCanvas(300, 150) };
 const outdir = path.resolve('tmp/mma-zuli-test');
 await build({entryPoints:['src/lib/drawScene.ts','src/lib/mmaZuliDirection.ts','src/data/featuredEpisodes.ts','src/data/presets.ts'],outdir,bundle:true,platform:'node',format:'esm',splitting:true});
 const {renderSceneFrame} = await import(`${outdir}/lib/drawScene.js`);
-const {directMmaZuliScene} = await import(`${outdir}/lib/mmaZuliDirection.js`);
+const {directMmaZuliScene, getMmaDriverKnockoutPose} = await import(`${outdir}/lib/mmaZuliDirection.js`);
 const {createMmaZuliAutobusEpisode} = await import(`${outdir}/data/featuredEpisodes.js`);
 const {DEFAULT_CHARACTERS} = await import(`${outdir}/data/presets.js`);
 const base = createMmaZuliAutobusEpisode().scenes[3];
@@ -18,6 +18,13 @@ for (const id of ['sc-1796836485754','sc-1796836536746','sc-1796836591785','mma-
   assert.deepEqual(source,before,`${id} must not mutate source`);
   for (const key of ['text','audioId','audioTrimStart','collabNote']) assert.deepEqual(directed[key],before[key],`${id} must preserve ${key}`);
 }
+const knockoutEnd = getMmaDriverKnockoutPose('mma-zuli-11-knockout', 6.3, 6.3);
+const fallStart = getMmaDriverKnockoutPose('sc-1796836905161', 0, 3.6);
+assert.deepEqual(knockoutEnd, fallStart, 'driver should not jump back upright across the cut');
+const credit = {...scene('mma-zuli-17-credit'), text:'I tak właśnie zdobywa się szacunek na dzielni! Dzięki za historię Jajasamuraja2137!'};
+const thankStart = credit.text.toLocaleLowerCase('pl').indexOf('dzięki') / credit.text.length;
+assert.notEqual(directMmaZuliScene(credit, 4 * (thankStart - .01), 4).emotion, 'laugh');
+assert.equal(directMmaZuliScene(credit, 4 * (thankStart + .01), 4).emotion, 'laugh');
 assert.equal(directMmaZuliScene(scene('sc-1796836485754'),0,4).extras[0].eyesClosed,false);
 assert.equal(directMmaZuliScene(scene('sc-1796836485754'),3,4).extras[0].eyesClosed,true);
 assert.equal(directMmaZuliScene(scene('sc-1796836536746'),1,4).background,'room-bus-morning');
