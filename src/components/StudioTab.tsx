@@ -7,6 +7,7 @@ import {
   ArrowDown,
   ArrowUp,
   Camera,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -2015,8 +2016,9 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       </div>
 
       {/* MOBILE EXPANDABLE EPISODE SETTINGS DRAWER */}
-      {mobileSettingsOpen && (
-        <div className="shrink-0 max-h-[45vh] overflow-y-auto space-y-2 border-b border-[#2a3040] bg-[#161a24] px-4 py-3 text-xs lg:ml-auto lg:w-[440px] lg:rounded-b-xl lg:border lg:shadow-xl">
+      <div className={`studio-settings-drawer ${mobileSettingsOpen ? 'is-open' : ''}`} aria-hidden={!mobileSettingsOpen} inert={!mobileSettingsOpen}>
+        <div className="studio-settings-inner">
+        <div className="max-h-[45vh] overflow-y-auto space-y-2 border-b border-[#2a3040] bg-[#161a24] px-4 py-3 text-xs lg:ml-auto lg:w-[440px] lg:rounded-b-xl lg:border lg:shadow-xl">
           <div className="flex items-center gap-2 pb-1"><span className="text-xs font-bold text-white">Format filmu</span>{(['16:9', '9:16'] as const).map((ar) => <button key={ar} type="button" onClick={() => patchEpisode({ aspectRatio: ar, subtitleStyle: ar === '9:16' && episode.subtitleStyle === 'classic' ? 'shorts-pop' : episode.subtitleStyle })} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${episode.aspectRatio === ar ? 'bg-[#ffe600] text-[#111]' : 'bg-[#252b38] text-slate-300'}`}>{ar}</button>)}</div>
           <div className="grid grid-cols-2 gap-2">
             <div>
@@ -2110,7 +2112,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             </span>
           </div>
         </div>
-      )}
+        </div>
+      </div>
 
       {/* A single, quiet project bar. Less-used settings live in the expandable panel above. */}
       <div className="studio-desktop-toolbar hidden lg:flex shrink-0 items-center gap-3 border-b border-[#252a34] bg-[#11141a] px-4 py-2.5">
@@ -2126,9 +2129,9 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       </div>
 
       {/* Main Responsive Workbench: CapCut stacked on mobile; BIG 2-col stage + inspector on lg+ with horizontal DesktopTimeline docked at bottom! */}
-      <div className="studio-workbench flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] overflow-hidden">
+      <div className={`studio-workbench flex min-h-0 flex-1 flex-col lg:grid lg:grid-rows-[minmax(0,1fr)] overflow-hidden ${storyboardOpen && !isFullscreen ? 'studio-library-open' : ''} ${isFullscreen ? 'studio-workbench-fullscreen' : ''}`}>
         {/* Desktop episode library; mobile retains its scene list because the timeline is desktop-only. */}
-        <aside className={`studio-episode-library order-first min-h-0 flex-col border-r border-[#242936] bg-[#11141b] lg:col-span-2 ${!isFullscreen && storyboardOpen ? 'hidden lg:flex' : 'hidden'}`} aria-label="Lista odcinków">
+        <aside className={`studio-episode-library order-first min-h-0 flex-col border-r border-[#242936] bg-[#11141b] hidden lg:flex ${storyboardOpen && !isFullscreen ? 'is-open' : ''}`} aria-label="Lista odcinków" aria-hidden={!storyboardOpen || isFullscreen} inert={!storyboardOpen || isFullscreen}>
           <div className="flex shrink-0 items-center justify-between border-b border-[#252a34] px-4 py-4">
             <div><h2 className="text-sm font-bold text-white">Odcinki</h2><p className="mt-1 text-[11px] text-slate-500">{episodes.filter((ep) => !ep.published).length} w pracy</p></div>
             <FolderOpen className="h-4 w-4 text-slate-500" />
@@ -2152,7 +2155,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         </aside>
         {/* MOBILE ONLY TAB 'scenes': Scene / Script List (on PC replaced by horizontal multi-track DesktopTimeline at the bottom!) */}
         <aside
-          className={`order-3 min-h-0 flex-1 flex-col bg-[#11141b] lg:!hidden ${
+          key={mobileSheetTab === 'scenes' ? 'mobile-scenes-open' : 'mobile-scenes-closed'}
+          className={`studio-mobile-sheet order-3 min-h-0 flex-1 flex-col bg-[#11141b] lg:!hidden ${
             isFullscreen ? 'hidden' : mobileSheetTab === 'scenes' ? 'flex' : 'hidden'
           }`}
         >
@@ -2345,7 +2349,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         </aside>
 
         {/* BIG LEFT STAGE (Desktop lg:col-span-8!) / PINNED TOP STAGE (Mobile): Live Canvas + Transport */}
-        <section className={`studio-stage order-1 lg:order-1 lg:h-full flex shrink-0 lg:shrink lg:min-h-0 flex-col bg-[#0a0c10] ${storyboardOpen && !isFullscreen ? 'lg:col-span-7' : 'lg:col-span-9'}`}>
+        <section className="studio-stage order-1 lg:order-1 lg:h-full flex shrink-0 lg:shrink lg:min-h-0 flex-col bg-[#0a0c10]">
           {/* Canvas viewport — compact pinned height on phone, full flex on desktop, OR clean non-overlapping fullscreen theater! */}
           <div
             ref={fsContainerRef}
@@ -2922,7 +2926,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
         {/* RIGHT (Desktop) / TABS 'voice' | 'scene' | 'fx' (Mobile): Scene Inspector (hidden during fullscreen to save GPU/RAM!) */}
         <aside
-          className={`studio-tablet-inspector order-3 min-h-0 flex-1 lg:flex-none lg:h-full flex-col bg-[#11141b] lg:col-span-3 lg:border-l lg:border-[#242936] ${
+          className={`studio-tablet-inspector order-3 min-h-0 flex-1 lg:flex-none lg:h-full flex-col bg-[#11141b] lg:border-l lg:border-[#242936] ${
             isFullscreen ? 'hidden' : mobileSheetTab !== 'scenes' ? 'flex' : 'hidden lg:flex'
           } ${tabletInspectorOpen ? 'studio-tablet-inspector-open' : ''}`}
         >
@@ -2938,12 +2942,12 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           )}
           {/* Horizontal, collapsible tools */}
           <div className="hidden lg:block shrink-0 border-b border-[#252a34] bg-[#101318]">
-            <button type="button" onClick={() => setToolsOpen(v => !v)} aria-expanded={toolsOpen} className="flex w-full items-center justify-between px-3 py-2 text-xs font-bold text-slate-300 hover:text-white"><span>Narzędzia</span><span>{toolsOpen ? '−' : '+'}</span></button>
-            {toolsOpen && <div className="studio-tools-reveal flex gap-1 overflow-x-auto px-2 pb-2" aria-label="Narzędzia sceny">
+            <button type="button" onClick={() => setToolsOpen(v => !v)} aria-expanded={toolsOpen} className="flex w-full items-center justify-between px-3 py-2 text-xs font-bold text-slate-300 hover:text-white"><span>Narzędzia</span><ChevronDown className={`h-4 w-4 transition-transform duration-300 ${toolsOpen ? 'rotate-180' : ''}`} /></button>
+            <div className={`studio-tools-drawer ${toolsOpen ? 'is-open' : ''}`} aria-hidden={!toolsOpen} inert={!toolsOpen}><div className="studio-tools-inner"><div className="flex gap-1 overflow-x-auto px-2 pb-2" aria-label="Narzędzia sceny">
               {([['voice', 'Tekst', Mic], ['scene', 'Postacie', Users], ['motion', 'Animacja', Sparkles], ['background', 'Tło', Image], ['fx', 'Kamera', Camera], ['props', 'Rekwizyty', Package], ['sound', 'Dźwięk', Music]] as const).map(([id, label, Icon]) => (
                 <button key={id} type="button" onClick={() => { setFocusedElement(null); setInspectorTab(id); }} aria-pressed={inspectorTab === id} title={label} className={`flex shrink-0 flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-[9px] font-bold transition ${inspectorTab === id ? 'bg-[#ffe600] text-[#0e1014]' : 'text-slate-400 hover:bg-[#1e2330] hover:text-white'}`}><Icon className="h-4 w-4" /><span>{label}</span></button>
               ))}
-            </div>}
+            </div></div></div>
           </div>
 
           {selectedScene && (

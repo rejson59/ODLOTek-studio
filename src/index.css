@@ -397,7 +397,80 @@ html {
 @keyframes studio-reveal { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 .studio-workspace-enter { animation: studio-enter .3s ease-out; }
 .studio-inspector-reveal, .studio-tools-reveal { animation: studio-reveal .2s ease-out; }
-.studio-episode-library, .studio-tablet-inspector-open { animation: studio-enter .22s ease-out; }
+
 @media (prefers-reduced-motion: reduce) {
   .studio-workspace-enter, .studio-inspector-reveal, .studio-tools-reveal, .studio-episode-library, .studio-tablet-inspector-open { animation: none; }
 }
+
+/* Workbench transitions: keep drawers mounted so they can animate both ways. */
+.studio-settings-drawer, .studio-tools-drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 380ms cubic-bezier(.22, 1, .36, 1), opacity 240ms ease;
+}
+.studio-settings-drawer.is-open, .studio-tools-drawer.is-open { grid-template-rows: 1fr; opacity: 1; }
+.studio-settings-inner, .studio-tools-inner { min-height: 0; overflow: hidden; }
+.studio-settings-inner > div { transform: translateY(-12px); transition: transform 380ms cubic-bezier(.22, 1, .36, 1); }
+.studio-settings-drawer.is-open .studio-settings-inner > div { transform: translateY(0); }
+.studio-tools-inner > div { transform: translateY(-8px); transition: transform 380ms cubic-bezier(.22, 1, .36, 1); }
+.studio-tools-drawer.is-open .studio-tools-inner > div { transform: translateY(0); }
+
+@media (min-width: 1024px) {
+  .studio-workbench {
+    grid-template-columns: minmax(0, 0fr) minmax(0, 9fr) minmax(0, 3fr);
+    transition: grid-template-columns 480ms cubic-bezier(.22, 1, .36, 1);
+  }
+  .studio-workbench.studio-library-open { grid-template-columns: minmax(0, 2fr) minmax(0, 7fr) minmax(0, 3fr); }
+  .studio-workbench.studio-workbench-fullscreen { grid-template-columns: minmax(0, 0fr) minmax(0, 1fr) minmax(0, 0fr); }
+  .studio-episode-library {
+    grid-column: 1;
+    overflow: hidden;
+    opacity: 0;
+    transform: translateX(-22px);
+    visibility: hidden;
+    transition: transform 440ms cubic-bezier(.22, 1, .36, 1), opacity 280ms ease, visibility 0s linear 440ms;
+  }
+  .studio-episode-library.is-open { opacity: 1; transform: translateX(0); visibility: visible; transition-delay: 0s; }
+  .studio-stage { grid-column: 2; min-width: 0; }
+  .studio-tablet-inspector { grid-column: 3; min-width: 0; }
+}
+
+/* On touch tablets the inspector is an overlay, so slide it instead of toggling display. */
+@media (min-width: 1024px) and (max-width: 1365px) and (max-height: 900px) and (pointer: coarse) and (orientation: landscape) {
+  .studio-tablet-inspector {
+    display: flex !important;
+    transform: translateX(105%);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: transform 460ms cubic-bezier(.22, 1, .36, 1), opacity 300ms ease, visibility 0s linear 460ms;
+  }
+  .studio-tablet-inspector.studio-tablet-inspector-open {
+    transform: translateX(0);
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition-delay: 0s;
+  }
+  .studio-workbench, .studio-workbench.studio-library-open { grid-template-columns: minmax(0, 1fr); }
+}
+
+.studio-desktop-toolbar button, .studio-episode-library button, .studio-tools-drawer button {
+  transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease, transform 200ms cubic-bezier(.22, 1, .36, 1);
+}
+.studio-desktop-toolbar button:active, .studio-episode-library button:active, .studio-tools-drawer button:active { transform: scale(.96); }
+.studio-inspector-reveal { animation: studio-content-in 340ms cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes studio-content-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-workbench, .studio-settings-drawer, .studio-tools-drawer, .studio-settings-inner > div, .studio-tools-inner > div,
+  .studio-episode-library, .studio-tablet-inspector, .studio-desktop-toolbar button, .studio-episode-library button, .studio-tools-drawer button { transition: none !important; }
+  .studio-inspector-reveal { animation: none; }
+}
+
+.studio-mobile-sheet { animation: studio-content-in 340ms cubic-bezier(.22, 1, .36, 1) both; }
+@media (min-width: 1024px) and (max-width: 1365px) and (max-height: 900px) and (pointer: coarse) and (orientation: landscape) {
+  .studio-workbench-fullscreen .studio-tablet-inspector { visibility: hidden; opacity: 0; pointer-events: none; }
+}
+@media (prefers-reduced-motion: reduce) { .studio-mobile-sheet { animation: none; } }
