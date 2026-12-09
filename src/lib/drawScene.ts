@@ -6522,9 +6522,22 @@ const easeInOut = (value: number) => {
  * but the spider owns its action: three descents on silk, three returns to a different corner, then a shovel reaction.
  */
 function getSpiderStoryBeat(sceneId: string, time: number): SpiderStoryBeat | null {
-  if (!sceneId.startsWith('spider-lopata-')) return null;
+  // The creator split the narration into separate shots; keep these IDs aligned with the same silk blocking.
+  const aliases: Record<string, string> = {
+    'sc-1796834207697': 'descent', 'sc-1796834305898': 'hover',
+    'sc-1796834321282': 'hover', 'sc-1796834407026': 'descent',
+    'sc-1796834420129': 'hover', 'sc-1796834490394': 'descent',
+    'sc-1796834499554': 'hover', 'sc-1796834531857': 'hover',
+  };
+  sceneId = aliases[sceneId] ?? sceneId;
   const sway = Math.sin(time * 4.4) * 0.012;
   switch (sceneId) {
+    case 'descent': {
+      const p = easeOutCubic(time / 1.15);
+      return { xN: 0.83 + sway, yN: 0.18 + p * 0.16, scale: 0.68, rotation: Math.sin(time * 3.3) * 0.025, thread: true, anchorXN: 0.83 };
+    }
+    case 'hover':
+      return { xN: 0.83 + sway * 0.65, yN: 0.34, scale: 0.68, rotation: Math.sin(time * 3.3) * 0.025, thread: true, anchorXN: 0.83 };
     case 'spider-lopata-01-narrator-arrival': {
       const p = easeOutCubic(time / 1.18);
       return { xN: 0.83 - p * 0.13 + sway, yN: 0.18 + p * 0.55, scale: 0.58 + p * 0.18, rotation: Math.sin(time * 5.2) * 0.045, thread: true, anchorXN: 0.83 };
@@ -6533,28 +6546,20 @@ function getSpiderStoryBeat(sceneId: string, time: number): SpiderStoryBeat | nu
       return { xN: 0.83 + sway * 0.65, yN: 0.34, scale: 0.68, rotation: Math.sin(time * 3.3) * 0.025, thread: true, anchorXN: 0.83 };
     case 'spider-lopata-03-narrator-corner-one': {
       const p = easeInOut(time / 1.12);
-      return { xN: 0.70 + p * 0.20 + sway, yN: 0.72 - p * 0.53, scale: 0.76 - p * 0.40, rotation: p * 0.08, thread: true, anchorXN: 0.90 };
+      return { xN: 0.83 + p * 0.07 + sway, yN: 0.34 - p * 0.15, scale: 0.68 - p * 0.32, rotation: p * 0.08, thread: true, anchorXN: 0.90 };
     }
-    case 'spider-lopata-04-narrator-day-two': {
-      const p = easeOutCubic(time / 1.06);
-      return { xN: 0.18 + p * 0.16 - sway, yN: 0.18 + p * 0.55, scale: 0.58 + p * 0.18, rotation: -Math.sin(time * 5.6) * 0.045, thread: true, anchorXN: 0.18 };
-    }
+    case 'spider-lopata-04-narrator-day-two':
+      return { xN: 0.90, yN: 0.19, scale: 0.36, rotation: 0, thread: true, anchorXN: 0.90 };
     case 'spider-lopata-05-man-no-shovel':
-      return { xN: 0.21 - sway * 0.7, yN: 0.34, scale: 0.68, rotation: -Math.sin(time * 3.2) * 0.025, thread: true, anchorXN: 0.18 };
-    case 'spider-lopata-06-narrator-corner-two': {
-      const p = easeInOut(time / 1.08);
-      return { xN: 0.32 - p * 0.22 - sway, yN: 0.72 - p * 0.53, scale: 0.76 - p * 0.40, rotation: -p * 0.09, thread: true, anchorXN: 0.10 };
-    }
-    case 'spider-lopata-07-narrator-day-three': {
-      const p = easeOutCubic(time / 0.78);
-      return { xN: 0.50 + sway * 0.5, yN: 0.17 + p * 0.51, scale: 0.66 + p * 0.20, rotation: Math.sin(time * 7) * 0.06, thread: true, anchorXN: 0.50 };
-    }
     case 'spider-lopata-08-man-yes':
-      return { xN: 0.73 + Math.sin(time * 7.2) * 0.032, yN: 0.75 + Math.abs(Math.sin(time * 7.2)) * 0.010, scale: 0.82, rotation: Math.sin(time * 7.2) * 0.07, thread: false, anchorXN: 0.73 };
+      return { xN: 0.83 + sway * 0.65, yN: 0.34, scale: 0.68, rotation: Math.sin(time * 3.3) * 0.025, thread: true, anchorXN: 0.83 };
+    case 'spider-lopata-06-narrator-corner-two':
     case 'spider-lopata-09-narrator-corner-final': {
-      const p = easeInOut(time / 1.02);
-      return { xN: 0.73 + p * 0.20 + sway, yN: 0.74 - p * 0.55, scale: 0.82 - p * 0.46, rotation: p * 0.11, thread: true, anchorXN: 0.93 };
+      const p = easeInOut(time / 1.12);
+      return { xN: 0.83 + p * 0.07 + sway, yN: 0.34 - p * 0.15, scale: 0.68 - p * 0.32, rotation: p * 0.08, thread: true, anchorXN: 0.90 };
     }
+    case 'spider-lopata-07-narrator-day-three':
+      return { xN: 0.90, yN: 0.19, scale: 0.36, rotation: 0, thread: true, anchorXN: 0.90 };
     default:
       return null;
   }
@@ -6563,7 +6568,7 @@ function getSpiderStoryBeat(sceneId: string, time: number): SpiderStoryBeat | nu
 /** Silk is action, not scenery: it is drawn only while the submitted spider is descending or returning to a corner. */
 function drawSpiderStoryThread(ctx: CanvasRenderingContext2D, scene: Scene, w: number, h: number, time: number) {
   const beat = getSpiderStoryBeat(scene.id, time);
-  if (!beat?.thread) return;
+  if (!beat?.thread || !scene.extras.some((extra) => extra.characterId === 'pajaczek-mietek')) return;
   const unit = Math.min(w, h) / 720;
   const anchorX = beat.anchorXN * w;
   const endX = beat.xN * w;
@@ -6970,6 +6975,10 @@ export function renderSceneFrame(
         if (slot === 'peek-left') x = w * 0.135;
         else if (slot === 'left') x = w * 0.365;
       }
+    }
+    // The third-day arrival starts at the door and ends at the same mark as the following shots.
+    if (scene.id === 'spider-lopata-07-narrator-day-three' && charId === 'spider-mezczyzna' && isPlaying) {
+      x += w * 0.35 * (1 - easeInOut(sceneTime / 1.35));
     }
     // User placement and motion are applied last so authored background blocking stays
     // unchanged for older projects. The same transform is used by hands and held props.
@@ -7578,7 +7587,7 @@ export function renderSceneFrame(
     orderedExtras.forEach((ex, idx) => drawOneExtra(ex, idx, false));
     // Day three is narrated, not spoken by the man, but the submitted plot says he arrives carrying the shovel.
     // Put that object in the on-stage extra's hand before the spider descends to ask the repeated question.
-    if (scene.id === 'spider-lopata-07-narrator-day-three' && scene.prop?.id === 'lopata') {
+    if (scene.background === 'room-spider-door' && scene.speakerId === 'narrator' && scene.prop?.id === 'lopata' && scene.prop.anchor === 'hand') {
       drawExtraHandProp('spider-mezczyzna', scene.prop, -0.018);
     }
     if (speaker) {
@@ -7957,6 +7966,7 @@ export function renderSceneFrame(
   if (
     activeProp &&
     propAction !== 'money-rain' &&
+    !(scene.background === 'room-spider-door' && scene.speakerId === 'narrator' && activeProp.id === 'lopata' && propAnchor === 'hand' && scene.extras.some(ex => ex.characterId === 'spider-mezczyzna')) &&
     (propAnchor === 'badge' || propAnchor === 'free' || (propAnchor === 'hand' && !speaker))
   ) {
     ctx.save();
