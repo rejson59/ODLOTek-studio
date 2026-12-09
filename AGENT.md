@@ -205,15 +205,15 @@ Branch został przesunięty na kod, który **faktycznie dział na produkcji**
 ### Weryfikacja przed deployem
 
 - `npm run typecheck` → 0 błędów (src + api + scripts)
-- `npm test` → 11/11 zielonych
+- `npm test` → 16/16 zielonych (11 zestawów; `test-crypto-env-independence.mjs`
+  pilnuje, że klucz tokenów OAuth nie zależy od `STUDIO_PASSWORD`)
 - `npx vite build` → OK; `drawScene` w osobnym chunku (251 kB, lazy)
 
 ### Wdrożone na produkcję (2026-12-09)
 
 - **Aktualny deploy:** `dpl_AvZSHvNbTa8baYC635x4pZ6BswUq` — production,
   commit `816f113`, **READY / PROMOTED**, alias **`odlotek.vercel.app`**,
-  build 20 s. Ten deploy ma już nowe sekrety (`SOCIAL_TOKEN_SECRET`,
-  `STORY_IP_SALT`) i wszystkie zmienne w typie `sensitive`.
+  build 20 s. Wszystkie zmienne w typie `sensitive` (bez `readable-secret`).
 - Wcześniejsze: `dpl_28SaQdd9WfhetumhzxDLeCcBRSEJ` @ `8602ed7` (przycinanie
   migawek).
 - Poprzedni deploy: `dpl_9pehDhcic2N4G9bC5pH8xeUrFXtg` — target **production**,
@@ -230,8 +230,14 @@ Branch został przesunięty na kod, który **faktycznie dział na produkcji**
 
 ### Do zrobienia (kolejne sesje)
 
-- [x] **ZROBIONE 2026-12-09:** `SOCIAL_TOKEN_SECRET` i `STORY_IP_SALT`
-      ustawione (typ `sensitive`, produkcja+preview+development).
+- [x] **DECYZJA 2026-12-09: `SOCIAL_TOKEN_SECRET` i `STORY_IP_SALT` NIE są
+      ustawiane.** Właściciel nie chce zarządzać dodatkowymi kluczami i to jest
+      uzasadnione — aplikacja działa bez nich poprawnie. Klucze były chwilowo
+      ustawione, następnie **usunięte z Vercela**. Kod nie wymaga ich do niczego.
+      Zamiast tego: (a) szyfrowanie zostało jawnie udokumentowane jako
+      niezależne od hasła, (b) `scripts/test-crypto-env-independence.mjs`
+      pilnuje, żeby tak zostało, (c) awaria odszyfrowania daje komunikat
+      „połącz konto ponownie" zamiast cichego „konto niepołączone".
 - [x] **ZROBIONE 2026-12-09:** wszystkie sekrety w Vercelu przekonwertowane
       z `encrypted` na `sensitive` — audyt nie pokazuje już `readable-secret`.
 - [ ] Zostało: `VERCEL_DEPLOY_HOOK` — bez niego przycisk „Publikuj na stronie”
@@ -251,6 +257,39 @@ Branch został przesunięty na kod, który **faktycznie dział na produkcji**
       obcej aplikacji).
 - [ ] Rozważyć ESLint/Prettier (na razie `tsc` pełni rolę lintu).
 - [ ] Fonty z `latin-ext` (polskie znaki w Shantell Sans bywają zastępowane).
+
+### Jak sprawdzić, że zmiana env nie zepsuła logowania (bez klikania w UI)
+
+`studio_auth` w bazie trzyma `envFingerprint`. `fingerprintMatches` akceptuje
+**dwa** formaty — i to jest celowe (migracja):
+
+- nowy: `HMAC-SHA256(STUDIO_SESSION_SECRET || SOCIAL_TOKEN_SECRET, STUDIO_PASSWORD)`
+- stary:  `SHA256('odlotek-env-fp:' + STUDIO_PASSWORD)`
+
+W bazie (2026-12-09) leży **stary** format. To normalne, nie znaczy „zepsute".
+Test: policz oba warianty z wartości z Vercela i porównaj z `envFingerprint`;
+jeśli którykolwiek pasuje — hasło w env jest nietknięte. Użyte przy konwersji
+`encrypted → sensitive`, żeby potwierdzić, że `update_env_var` nie zjadł
+wartości.
+
+### Sekrety szyfrujące — dlaczego NIE trzeba ich ustawiać
+
+Dawniej istniało realne ryzyko: klucz do tokenów OAuth (`v1`) był liczony
+z `STUDIO_PASSWORD`, więc **zmiana hasła w panelu rozłączała YouTube/TikTok**
+i wyglądało to jak przypadkowa awaria. Dzisiejszy kod (`v2`) liczy klucz
+z `SOCIAL_TOKEN_SECRET`, a gdy go brak — z `STUDIO_SESSION_SECRET`.
+**Hasło nie bierze w tym udziału w żadnym wariancie**, więc wspomniana wpadka
+jest niemożliwa bez względu na to, czy dodatkowe sekrety są ustawione.
+
+Właściciel zdecydował, że nie chce zarządzać dwoma dodatkowymi kluczami.
+To znaczy: **nie ustawiaj `SOCIAL_TOKEN_SECRET` ani `STORY_IP_SALT`.**
+Aplikacja używa wtedy `STUDIO_SESSION_SECRET` i wszystko działa. Koszt tej
+decyzji jest realny, ale mały: klucz sesji i klucz tokenów to ten sam sekret,
+więc ewentualna jego wymiana wymaga ponownego połączenia kont (2 kliknięcia).
+
+Jeśli kiedyś ktoś będzie chciał je dodać — można, są opcjonalne. Zasada, którą
+pilnuje `scripts/test-crypto-env-independence.mjs`: **żadna wersja klucza
+tokenów nie może zależeć od `STUDIO_PASSWORD`.**
 
 ### Jak sprawdzić, że zmiana env nie zepsuła logowania (bez klikania w UI)
 

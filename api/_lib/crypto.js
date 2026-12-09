@@ -14,6 +14,12 @@ import crypto from 'node:crypto';
  *
  * Odczytywane są obie wersje, więc tokeny zapisane przed migracją działają,
  * a po pierwszym odświeżeniu same przechodzą na `v2`.
+ *
+ * ZASADA: klucz `v2` celowo NIE zależy od `STUDIO_PASSWORD`. Dzięki temu
+ * zmiana hasła nie unieważnia tokenów integracji — i tylko tego tu pilnujemy.
+ * Świadomie NIE dodajemy tu kolejnych zależności od zmiennych środowiskowych:
+ * każda taka zależność to okazja, żeby „wystarczy zmienić jedną zmienną"
+ * cicho zablokowało połączenie z YouTube/TikTokiem.
  */
 
 const KEY_CONTEXT = 'odlotek-aes256';

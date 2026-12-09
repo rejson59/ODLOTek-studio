@@ -58,8 +58,8 @@ Pełna lista z opisami: **[`.env.example`](.env.example)**.
 | `SUPABASE_SERVICE_ROLE_KEY` | ✅ | klucz serwerowy (tylko `api/`) |
 | `STUDIO_PASSWORD` | ✅ | hasło do `/studio` i `/panel` |
 | `STUDIO_SESSION_SECRET` | ✅ | podpis ciasteczek sesji (32+ znaki) |
-| `SOCIAL_TOKEN_SECRET` | ⬜ zalecane | klucz AES dla tokenów OAuth (niezależny od hasła) |
-| `STORY_IP_SALT` | ⬜ zalecane | sól hashy IP dla limitu zgłoszeń |
+| `SOCIAL_TOKEN_SECRET` | ⬜ opcjonalne | osobny klucz AES dla tokenów OAuth; bez niego używany jest `STUDIO_SESSION_SECRET` (bezpieczne) |
+| `STORY_IP_SALT` | ⬜ opcjonalne | sól hashy IP dla limitu zgłoszeń; bez niej używany jest `STUDIO_SESSION_SECRET` |
 | `VERCEL_DEPLOY_HOOK` | ⬜ zalecane | Deploy Hook — przycisk „Publikuj na stronie” w studiu |
 | `PUBLIC_SITE_URL` | ⬜ | bazowy adres (linki CTA, redirect OAuth) |
 | `YOUTUBE_*`, `TIKTOK_*`, `META_*` | ⬜ | klucze aplikacji OAuth (albo z panelu) |

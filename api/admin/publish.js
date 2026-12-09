@@ -127,7 +127,19 @@ async function loadAccountWithToken(platform) {
   }
   const tok = decryptSecretJson(row.token_enc);
   if (!tok?.accessToken) {
-    throw new Error(`Brak ważnego tokena dla ${platform}. Połącz konto ponownie.`);
+    // Rozróżniamy dwa przypadki, bo wymagają różnych działań:
+    // (a) koperta istnieje, ale nie da się jej odszyfrować → zmienił się sekret
+    //     szyfrujący; jedyne wyjście to połączyć konto na nowo (2 kliknięcia),
+    //     nie trzeba nic odzyskiwać ani nic wiedzieć o kluczach;
+    // (b) koperta się odszyfrowała, ale brak w niej accessToken → zwykłe wygaśnięcie.
+    const undecryptable = !tok;
+    throw new Error(
+      undecryptable
+        ? `Nie udało się odczytać tokena ${platform} (zmienił się sekret szyfrujący). ` +
+          `Nie trzeba nic naprawiać ręcznie — wystarczy połączyć konto ponownie: ` +
+          `Panel → Integracje → „Połącz ${platform}”. Stare połączenie zostanie nadpisane.`
+        : `Brak ważnego tokena dla ${platform}. Połącz konto ponownie w Panelu → Integracje.`
+    );
   }
   return { row, tok };
 }

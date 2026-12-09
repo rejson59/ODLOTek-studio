@@ -350,6 +350,18 @@ export async function syncYouTubeAccount(fallbackHandle = '@ODLOTek-yt') {
   const apiKey = cfg.youtubeApiKey || '';
   const useOAuth = Boolean(tokenObj?.accessToken || tokenObj?.refreshToken);
 
+  if (row?.token_enc && !tokenObj) {
+    // Koperta jest, ale się nie odszyfrowała → zmienił się sekret szyfrujący.
+    // Bez tego sprawdzenia użytkownik widziałby „konto niepołączone" bez
+    // wyjaśnienia i szukałby przyczyny w kluczach. Rozwiązanie jest proste:
+    // połączyć konto ponownie (nadpisuje stary token), nic nie trzeba odzyskiwać.
+    const reason =
+      'Nie udało się odczytać tokena YouTube — zmienił się sekret szyfrujący. ' +
+      'Połącz konto ponownie w Panelu → Integracje (stary token zostanie nadpisany).';
+    await markAccountError('youtube', reason);
+    return { ok: false, skipped: true, reason, needsReconnect: true };
+  }
+
   if (!useOAuth && !apiKey) {
     return { ok: false, skipped: true, reason: 'Konto YouTube nie jest jeszcze połączone (brak OAuth ani klucza API).' };
   }
@@ -508,6 +520,17 @@ async function refreshTikTokTokenIfNeeded(tokenObj) {
 export async function syncTikTokAccount(fallbackHandle = '@rejson059') {
   const row = await getAccountRow('tiktok');
   let tokenObj = row?.token_enc ? decryptSecretJson(row.token_enc) : null;
+
+  if (row?.token_enc && !tokenObj) {
+    // Jak wyżej: koperta istnieje, ale nie da się jej otworzyć. Mówimy to
+    // wprost i podajemy jedyne potrzebne działanie — ponowne połączenie.
+    const reason =
+      'Nie udało się odczytać tokena TikTok — zmienił się sekret szyfrujący. ' +
+      'Połącz konto ponownie w Panelu → Integracje (stary token zostanie nadpisany).';
+    await markAccountError('tiktok', reason);
+    return { ok: false, skipped: true, reason, needsReconnect: true };
+  }
+
   if (!tokenObj?.accessToken && !tokenObj?.refreshToken) {
     return { ok: false, skipped: true, reason: 'Konto TikTok nie jest jeszcze połączone przez OAuth.' };
   }
