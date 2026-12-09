@@ -52,7 +52,7 @@ const STORAGE_KEYS = {
   polishRev: 'odlotek_v1_polish_rev',
 };
 
-const CURRENT_POLISH_REV = 25;
+const CURRENT_POLISH_REV = 26;
 const RETIRED_MMA_CAST_IDS = new Set([
   'mma-ziomek', 'mma-ziomek-crowned', 'mma-kierowca', 'mma-menel-1',
   'mma-maks', 'mma-trenerka-nela', 'mma-dawid',
@@ -91,8 +91,8 @@ function applyRev24EpisodeLibrary(episodes: Episode[], characters: CharacterConf
   };
 }
 
-/** Rev 25: make the submitted spider story visibly cute and split narration from the man's three direct lines. */
-function applyRev25SpiderPolish(episodes: Episode[], characters: CharacterConfig[]) {
+/** Rev 26: direct the submitted spider story as visible arrivals, silk descents, and corner returns while preserving its cute mascot and speech split. */
+function applyRev26SpiderStoryDirection(episodes: Episode[], characters: CharacterConfig[]) {
   const base = applyRev24EpisodeLibrary(episodes, characters);
   let changed = base.changed;
   const nextEpisodes = base.episodes.map((episode) => {
@@ -495,13 +495,13 @@ function loadMergedInitialState() {
       )
     : [];
   const mergedEpisodes = refreshedSavedEps ? [...newBuiltInEps, ...refreshedSavedEps] : DEFAULT_EPISODES;
-  // Rev 24 grounds the two productions in submissions; Rev 25 improves the Spider mascot and separates narration from dialogue lip-sync.
+  // Rev 24 grounds the two productions in submissions; Rev 26 keeps the cute Spider speech split and adds source-bound arrival, descent, shovel, and corner-return direction.
   // Later user deletions remain respected because this runs only while crossing the revision boundary.
-  const rev25Library = prevPolishRev < CURRENT_POLISH_REV
-    ? applyRev25SpiderPolish(mergedEpisodes, baseCharacters)
+  const rev26Library = prevPolishRev < CURRENT_POLISH_REV
+    ? applyRev26SpiderStoryDirection(mergedEpisodes, baseCharacters)
     : { episodes: mergedEpisodes, characters: baseCharacters };
-  const episodes = rev25Library.episodes;
-  const characters = rev25Library.characters;
+  const episodes = rev26Library.episodes;
+  const characters = rev26Library.characters;
 
   // Auto-open the brand-new imported sushi episode on first refresh so user sees it right away
   const hasNewSushi = newBuiltInEps.some((e) => e.id === 'ep-sushi-main');
@@ -643,10 +643,10 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           let remoteEpisodes = removeRetiredDemoEpisodes(remote.episodes);
           const remoteHadRetiredDemos = remoteEpisodes.length !== remote.episodes.length;
           let remoteCharacters = remote.characters || [];
-          // Rev 24 grounds productions in their inbox stories; Rev 25 adds the cute Spider and exact narrator/dialogue lip-sync split.
+          // Rev 24 grounds productions in their inbox stories; Rev 26 adds source-bound Spider action direction while retaining the exact narrator/dialogue lip-sync split.
           // Existing unrelated episodes and recordings stay intact.
           const libraryRefresh = remotePolishRev < CURRENT_POLISH_REV
-            ? applyRev25SpiderPolish(remoteEpisodes, remoteCharacters)
+            ? applyRev26SpiderStoryDirection(remoteEpisodes, remoteCharacters)
             : { episodes: remoteEpisodes, characters: remoteCharacters, changed: false };
           remoteEpisodes = libraryRefresh.episodes;
           remoteCharacters = libraryRefresh.characters;

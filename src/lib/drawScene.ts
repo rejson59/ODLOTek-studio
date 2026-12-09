@@ -6430,6 +6430,104 @@ function drawMmaScenicBackdrop(ctx: CanvasRenderingContext2D, scene: Scene, w: n
   }
 }
 
+type SpiderStoryBeat = {
+  xN: number;
+  yN: number;
+  scale: number;
+  rotation: number;
+  thread: boolean;
+  anchorXN: number;
+};
+
+const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
+const easeOutCubic = (value: number) => 1 - Math.pow(1 - clamp01(value), 3);
+const easeInOut = (value: number) => {
+  const t = clamp01(value);
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+};
+
+/**
+ * Visual blocking for the literal spider submission. The set stays deliberately only a flat colour and a door,
+ * but the spider owns its action: three descents on silk, three returns to a different corner, then a shovel reaction.
+ */
+function getSpiderStoryBeat(sceneId: string, time: number): SpiderStoryBeat | null {
+  if (!sceneId.startsWith('spider-lopata-')) return null;
+  const sway = Math.sin(time * 4.4) * 0.012;
+  switch (sceneId) {
+    case 'spider-lopata-01-narrator-arrival': {
+      const p = easeOutCubic(time / 1.18);
+      return { xN: 0.83 - p * 0.13 + sway, yN: 0.18 + p * 0.55, scale: 0.58 + p * 0.18, rotation: Math.sin(time * 5.2) * 0.045, thread: true, anchorXN: 0.83 };
+    }
+    case 'spider-lopata-02-man-no':
+      return { xN: 0.83 + sway * 0.65, yN: 0.34, scale: 0.68, rotation: Math.sin(time * 3.3) * 0.025, thread: true, anchorXN: 0.83 };
+    case 'spider-lopata-03-narrator-corner-one': {
+      const p = easeInOut(time / 1.12);
+      return { xN: 0.70 + p * 0.20 + sway, yN: 0.72 - p * 0.53, scale: 0.76 - p * 0.40, rotation: p * 0.08, thread: true, anchorXN: 0.90 };
+    }
+    case 'spider-lopata-04-narrator-day-two': {
+      const p = easeOutCubic(time / 1.06);
+      return { xN: 0.18 + p * 0.16 - sway, yN: 0.18 + p * 0.55, scale: 0.58 + p * 0.18, rotation: -Math.sin(time * 5.6) * 0.045, thread: true, anchorXN: 0.18 };
+    }
+    case 'spider-lopata-05-man-no-shovel':
+      return { xN: 0.21 - sway * 0.7, yN: 0.34, scale: 0.68, rotation: -Math.sin(time * 3.2) * 0.025, thread: true, anchorXN: 0.18 };
+    case 'spider-lopata-06-narrator-corner-two': {
+      const p = easeInOut(time / 1.08);
+      return { xN: 0.32 - p * 0.22 - sway, yN: 0.72 - p * 0.53, scale: 0.76 - p * 0.40, rotation: -p * 0.09, thread: true, anchorXN: 0.10 };
+    }
+    case 'spider-lopata-07-narrator-day-three': {
+      const p = easeOutCubic(time / 0.78);
+      return { xN: 0.50 + sway * 0.5, yN: 0.17 + p * 0.51, scale: 0.66 + p * 0.20, rotation: Math.sin(time * 7) * 0.06, thread: true, anchorXN: 0.50 };
+    }
+    case 'spider-lopata-08-man-yes':
+      return { xN: 0.73 + Math.sin(time * 7.2) * 0.032, yN: 0.75 + Math.abs(Math.sin(time * 7.2)) * 0.010, scale: 0.82, rotation: Math.sin(time * 7.2) * 0.07, thread: false, anchorXN: 0.73 };
+    case 'spider-lopata-09-narrator-corner-final': {
+      const p = easeInOut(time / 1.02);
+      return { xN: 0.73 + p * 0.20 + sway, yN: 0.74 - p * 0.55, scale: 0.82 - p * 0.46, rotation: p * 0.11, thread: true, anchorXN: 0.93 };
+    }
+    default:
+      return null;
+  }
+}
+
+/** Silk is action, not scenery: it is drawn only while the submitted spider is descending or returning to a corner. */
+function drawSpiderStoryThread(ctx: CanvasRenderingContext2D, scene: Scene, w: number, h: number, time: number) {
+  const beat = getSpiderStoryBeat(scene.id, time);
+  if (!beat?.thread) return;
+  const unit = Math.min(w, h) / 720;
+  const anchorX = beat.anchorXN * w;
+  const endX = beat.xN * w;
+  const endY = Math.max(h * 0.04, beat.yN * h - h * 0.105 * beat.scale);
+  const wave = Math.sin(time * 4.4) * w * 0.012;
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255, 245, 255, 0.90)';
+  ctx.lineWidth = Math.max(1.35, 2.2 * unit);
+  ctx.beginPath();
+  ctx.moveTo(anchorX, -h * 0.025);
+  ctx.bezierCurveTo(anchorX + wave, h * 0.18, endX - wave * 1.4, endY * 0.72, endX, endY);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(89, 45, 131, 0.42)';
+  ctx.lineWidth = Math.max(0.7, 0.9 * unit);
+  ctx.beginPath();
+  ctx.moveTo(anchorX + 2 * unit, -h * 0.025);
+  ctx.bezierCurveTo(anchorX + wave + 2 * unit, h * 0.18, endX - wave * 1.4 + 2 * unit, endY * 0.72, endX + 2 * unit, endY);
+  ctx.stroke();
+
+  // Tiny corner web glint gives each return a destination without introducing room furniture.
+  const starY = h * 0.075;
+  ctx.strokeStyle = 'rgba(255, 221, 246, 0.74)';
+  ctx.lineWidth = Math.max(0.9, 1.4 * unit);
+  for (let i = 0; i < 4; i++) {
+    const a = (Math.PI * 2 * i) / 4 + time * 0.12;
+    ctx.beginPath();
+    ctx.moveTo(anchorX, starY);
+    ctx.lineTo(anchorX + Math.cos(a) * 8 * unit, starY + Math.sin(a) * 8 * unit);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // ============================================================
 // RENDER SINGLE SCENE FRAME (3-layer 2.5D parallax: BG -> Characters -> Foreground!)
 // ============================================================
@@ -6577,6 +6675,7 @@ export function renderSceneFrame(
   ctx.save();
   applyCamera(0.9);
   drawMmaDirectionLayer(ctx, scene, w, h, sceneTime, 'behind');
+  drawSpiderStoryThread(ctx, scene, w, h, sceneTime);
   ctx.restore();
 
   // 2. Character + prop midground layer (1.0x camera)
@@ -6822,23 +6921,32 @@ export function renderSceneFrame(
     const tr = adjustSlot(ex.slot, ch.id);
     const isPeek = ex.slot.startsWith('peek-');
     const isBusSeat = Boolean(ex.seated && (scene.background === 'room-bus-night' || scene.background === 'room-bus-morning'));
-    drawCharacter(ctx, ch, {
-      x: tr.x,
+    // This is not a generic slot adjustment: the submitted spider moves through the sparse door set on its own silk.
+    // Keep the source scene slots for its default/speaker relationship, then replace its visual transform per story beat.
+    const spiderBeat = ch.id === 'pajaczek-mietek' ? getSpiderStoryBeat(scene.id, sceneTime) : null;
+    const baseScale = tr.scale * ex.scale * (isPeek ? (behindCounter ? 0.98 : 0.94) : 1);
+    const visualScale = spiderBeat ? spiderBeat.scale : baseScale;
+    const visualX = spiderBeat ? spiderBeat.xN * w : tr.x;
+    const visualY = spiderBeat
+      ? spiderBeat.yN * h
       // A seated bus passenger lives low in the seat, not upright in the aisle.
-      y: isBusSeat ? h * (h > w ? 0.745 : 0.748) : tr.y - (isPeek && !behindCounter ? h * 0.012 : 0),
-      scale: tr.scale * ex.scale * (isPeek ? (behindCounter ? 0.98 : 0.94) : 1),
-      rotation: tr.rotation,
+      : isBusSeat ? h * (h > w ? 0.745 : 0.748) : tr.y - (isPeek && !behindCounter ? h * 0.012 : 0);
+    drawCharacter(ctx, ch, {
+      x: visualX,
+      y: visualY,
+      scale: visualScale,
+      rotation: spiderBeat ? spiderBeat.rotation : tr.rotation,
       emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
       armPose: getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose),
       mouthOpen: 0,
       blink: isBlinkingAt(sceneTime, idx + 2.1),
       eyesClosed: Boolean(ex.eyesClosed),
-      flipX: ex.flipX,
+      flipX: spiderBeat ? false : ex.flipX,
       isSpeaking: false,
       time: sceneTime,
       boilEnabled,
-      hideFeet: ex.slot.startsWith('closeup-') || isBusSeat,
-      hideShadow: hasFg || behindCounter || Math.abs(tr.rotation) > 0.15,
+      hideFeet: ex.slot.startsWith('closeup-') || isBusSeat || Boolean(spiderBeat),
+      hideShadow: hasFg || behindCounter || Boolean(spiderBeat) || Math.abs(tr.rotation) > 0.15,
       phaseOffset: (idx + 1) * 1.45,
       entranceProgress: isPlaying ? Math.min(1, Math.max(0, (sceneTime - 0.03 * idx) / 0.22)) : 1,
       depthBlurPx: isPeek && !behindCounter && !fastMode && !skipCharBlur ? 1.45 * rs : 0,
@@ -7201,8 +7309,8 @@ export function renderSceneFrame(
     }
   };
 
-  /** Attach a visual-only MMA prop to an extra's rendered hand. This mirrors Sushi's hand-prop continuity without changing creator scene data. */
-  const drawMmaExtraHandProp = (holderId: string, prop: SceneProp, yNudge = 0) => {
+  /** Attach a directed prop to an extra's rendered hand without rewriting the creator's cast record. */
+  const drawExtraHandProp = (holderId: string, prop: SceneProp, yNudge = 0) => {
     const ex = scene.extras.find((item) => item.characterId === holderId);
     const ch = characters.find((item) => item.id === holderId);
     if (!ex || !ch) return;
@@ -7349,18 +7457,23 @@ export function renderSceneFrame(
   } else {
     // Standard stage layering (all extras -> speaker -> speaker's hand prop -> floor prop)
     orderedExtras.forEach((ex, idx) => drawOneExtra(ex, idx, false));
+    // Day three is narrated, not spoken by the man, but the submitted plot says he arrives carrying the shovel.
+    // Put that object in the on-stage extra's hand before the spider descends to ask the repeated question.
+    if (scene.id === 'spider-lopata-07-narrator-day-three' && scene.prop?.id === 'lopata') {
+      drawExtraHandProp('spider-mezczyzna', scene.prop, -0.018);
+    }
     if (speaker) {
       drawSpeakerBody(false);
       // MMA uses the same precise physical-anchor principle as Sushi hand props, but keeps its creator scene data read-only.
       if (scene.id === 'mma06-zegarek') {
-        drawMmaExtraHandProp('mma-ziomek', { id: 'zegarek', x: 0, y: 0, scale: 0.74, rotation: 0, stickerOutline: false, anchor: 'free' });
+        drawExtraHandProp('mma-ziomek', { id: 'zegarek', x: 0, y: 0, scale: 0.74, rotation: 0, stickerOutline: false, anchor: 'free' });
       }
       if (scene.id === 'mma22-rollo') {
-        drawMmaExtraHandProp('mma-ziomek-crowned', { id: 'kebab', x: 0, y: 0, scale: 0.82, rotation: 0, stickerOutline: false, anchor: 'free' }, -0.035);
-        drawMmaExtraHandProp('mma-menel-1', { id: 'kebab', x: 0, y: 0, scale: 0.60, rotation: 0, stickerOutline: false, anchor: 'free' }, -0.025);
+        drawExtraHandProp('mma-ziomek-crowned', { id: 'kebab', x: 0, y: 0, scale: 0.82, rotation: 0, stickerOutline: false, anchor: 'free' }, -0.035);
+        drawExtraHandProp('mma-menel-1', { id: 'kebab', x: 0, y: 0, scale: 0.60, rotation: 0, stickerOutline: false, anchor: 'free' }, -0.025);
       }
       if (scene.id === 'mma23-szacunek') {
-        drawMmaExtraHandProp('mma-ziomek-crowned', { id: 'kebab', x: 0, y: 0, scale: 0.78, rotation: 0, stickerOutline: false, anchor: 'free' }, -0.03);
+        drawExtraHandProp('mma-ziomek-crowned', { id: 'kebab', x: 0, y: 0, scale: 0.78, rotation: 0, stickerOutline: false, anchor: 'free' }, -0.03);
       }
       if (scene.id === 'mma17-bilet-po-kontroli') {
         drawProp(ctx, { id: 'bilet-ulgowy', x: h > w ? 0.49 : 0.515, y: h > w ? 0.79 : 0.80, scale: h > w ? 0.56 : 0.62, rotation: -6, stickerOutline: false, anchor: 'free' }, w, h, sceneTime, fastMode, { contactShadow: true, surfaceBottomPx: h * (h > w ? 0.805 : 0.816) });

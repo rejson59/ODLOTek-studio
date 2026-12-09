@@ -321,7 +321,7 @@ export function createPajaczekLopataEpisode(): Episode {
         camera: 'slow-zoom',
         extras: [
           cast('spider-mezczyzna', 'left', 'sick', 'rest', false, 0.88),
-          cast('pajaczek-mietek', 'peek-right', 'suspicious', 'rest', true, 0.94),
+          cast('pajaczek-mietek', 'right', 'suspicious', 'rest', true, 0.94),
         ],
         sfx: [cue('spider-lopata-sfx-01', 'ping', 'end', 0.18)],
       }),
@@ -357,8 +357,8 @@ export function createPajaczekLopataEpisode(): Episode {
         background: 'room-spider-door',
         camera: 'slow-zoom',
         extras: [
-          cast('spider-mezczyzna', 'left', 'sick', 'rest', false, 0.88),
-          cast('pajaczek-mietek', 'peek-right', 'suspicious', 'rest', true, 0.94),
+          cast('spider-mezczyzna', 'right', 'sick', 'rest', true, 0.88),
+          cast('pajaczek-mietek', 'left', 'suspicious', 'rest', false, 0.94),
         ],
       }),
       makeShot({
@@ -368,8 +368,8 @@ export function createPajaczekLopataEpisode(): Episode {
         voiceNote: 'Mężczyzna mówi tylko swoją drugą odpowiedź. To jedyny moment ruchu jego ust w tej wymianie.',
         background: 'room-spider-door',
         camera: 'static',
-        emotion: 'awkward', armPose: 'shrug', speakerSlot: 'left', speakerScale: 0.88,
-        extras: [cast('pajaczek-mietek', 'right', 'chill', 'rest', true, 0.88)],
+        emotion: 'awkward', armPose: 'shrug', speakerSlot: 'right', speakerScale: 0.88,
+        extras: [cast('pajaczek-mietek', 'left', 'chill', 'rest', false, 0.88)],
       }),
       makeShot({
         id: 'spider-lopata-06-narrator-corner-two',
@@ -379,8 +379,8 @@ export function createPajaczekLopataEpisode(): Episode {
         background: 'room-spider-door',
         camera: 'zoom-out',
         extras: [
-          cast('spider-mezczyzna', 'left', 'deadpan', 'rest', false, 0.88),
-          cast('pajaczek-mietek', 'right', 'chill', 'rest', true, 0.82),
+          cast('spider-mezczyzna', 'right', 'deadpan', 'rest', true, 0.88),
+          cast('pajaczek-mietek', 'left', 'chill', 'rest', false, 0.82),
         ],
         pauseAfterSec: 0.36,
       }),
@@ -392,9 +392,11 @@ export function createPajaczekLopataEpisode(): Episode {
         background: 'room-spider-door',
         camera: 'punch-zoom',
         extras: [
+          // He enters holding the shovel; the renderer pins it to this extra's hand during the narrated arrival.
           cast('spider-mezczyzna', 'left', 'shock', 'hold', false, 0.88),
-          cast('pajaczek-mietek', 'right', 'suspicious', 'rest', true, 0.94),
+          cast('pajaczek-mietek', 'center', 'suspicious', 'rest', false, 0.98),
         ],
+        prop: { id: 'lopata', x: 0.27, y: 0.56, scale: 0.92, rotation: -16, stickerOutline: false, anchor: 'hand' },
         overlay: 'speed-lines', sfx: [cue('spider-lopata-sfx-07', 'drama', 'start', 0.17)],
       }),
       makeShot({

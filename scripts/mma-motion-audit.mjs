@@ -27,6 +27,48 @@ const presets = await import(path.join(bundleDir, 'data/presets.js'));
 const episode = episodeKey === 'spider'
   ? featured.createPajaczekLopataEpisode()
   : featured.createMmaZuliAutobusEpisode();
+
+// The small Spider short has non-negotiable authored facts: only literal replies move the man's mouth,
+// the third arrival visibly carries a shovel, and the same sparse door set must still play as three actions.
+const spiderStoryChecks = episodeKey === 'spider' ? (() => {
+  const expectedIds = [
+    'spider-lopata-01-narrator-arrival',
+    'spider-lopata-02-man-no',
+    'spider-lopata-03-narrator-corner-one',
+    'spider-lopata-04-narrator-day-two',
+    'spider-lopata-05-man-no-shovel',
+    'spider-lopata-06-narrator-corner-two',
+    'spider-lopata-07-narrator-day-three',
+    'spider-lopata-08-man-yes',
+    'spider-lopata-09-narrator-corner-final',
+  ];
+  const actualIds = episode.scenes.map((scene) => scene.id);
+  if (JSON.stringify(actualIds) !== JSON.stringify(expectedIds)) {
+    throw new Error(`Spider chronology drifted: expected ${expectedIds.join(', ')}, got ${actualIds.join(', ')}`);
+  }
+  const manSpeech = episode.scenes
+    .filter((scene) => scene.speakerId === 'spider-mezczyzna')
+    .map((scene) => scene.id);
+  const expectedManSpeech = [
+    'spider-lopata-02-man-no',
+    'spider-lopata-05-man-no-shovel',
+    'spider-lopata-08-man-yes',
+  ];
+  if (JSON.stringify(manSpeech) !== JSON.stringify(expectedManSpeech)) {
+    throw new Error(`Spider lip-sync role split drifted: expected ${expectedManSpeech.join(', ')}, got ${manSpeech.join(', ')}`);
+  }
+  const thirdArrival = episode.scenes.find((scene) => scene.id === 'spider-lopata-07-narrator-day-three');
+  const yesReply = episode.scenes.find((scene) => scene.id === 'spider-lopata-08-man-yes');
+  if (thirdArrival?.prop?.id !== 'lopata' || yesReply?.prop?.id !== 'lopata') {
+    throw new Error('Spider day three must show the shovel both on arrival and during “Tak, mam łopatę.”');
+  }
+  return {
+    sceneChronology: 'pass',
+    manLipSyncScenes: manSpeech,
+    dayThreeShovelArrival: 'pass',
+    finalReturnScene: 'spider-lopata-09-narrator-corner-final',
+  };
+})() : null;
 const fps = 30;
 const output = process.argv.find((arg) => arg.startsWith('--out='))?.slice('--out='.length) || `tmp/${episodeKey}-motion-audit`;
 const audits = [
@@ -131,9 +173,19 @@ for (const auditSpec of audits) {
     scenes: sceneResults,
   });
 }
+if (episodeKey === 'spider') {
+  const motionFailures = allResults.flatMap((aspect) => aspect.scenes
+    .filter((scene) => scene.motionFrames < 10)
+    .map((scene) => `${aspect.aspect}/${scene.id}: ${scene.motionFrames}`));
+  if (motionFailures.length) {
+    throw new Error(`Spider action audit found insufficiently animated scenes: ${motionFailures.join('; ')}`);
+  }
+}
+
 const summary = {
   fps,
   audit: 'Every playback frame is retained as an ordered PNG sequence and can be played back at 30 FPS in review.html. Contact images remain temporal navigation aids, not substitutes for frame-by-frame review.',
+  spiderStoryChecks,
   aspects: allResults,
 };
 fs.writeFileSync(`${output}/summary.json`, JSON.stringify(summary, null, 2));
