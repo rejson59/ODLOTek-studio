@@ -2,42 +2,48 @@
 --  ODLOTek Studio — pełny schemat bazy Supabase
 --  Projekt: hzbqzfimtroixnldzjeq (region eu-central-1)
 --
---  Ten plik jest ŹRÓDŁEM PRAWDY dla struktury bazy. Odtworzenie projektu od
---  zera = utworzenie projektu w Supabase + uruchomienie tego skryptu +
---  ustawienie zmiennych środowiskowych (patrz .env.example).
+--  Ten plik jest ŹRÓDŁEM PRAWDY dla struktury bazy. Został odtworzony
+--  z żywej bazy 2026-12-09 (information_schema + pg_constraint + pg_indexes
+--  + storage.buckets), więc nazwy kolumn, typy, wartości domyślne, ograniczenia
+--  i indeksy odpowiadają produkcji 1:1.
 --
---  Idempotentny: można uruchamiać wielokrotnie (if not exists / drop+add
---  dla ograniczeń). NIE kasuje danych.
+--  Odtworzenie projektu od zera = nowy projekt Supabase + ten skrypt +
+--  zmienne środowiskowe (patrz .env.example).
+--
+--  Idempotentny: można uruchamiać wielokrotnie. NIE kasuje danych.
 --
 --  Uwaga: aplikacja łączy się wyłącznie kluczem service_role po stronie
 --  serwera (api/*.js). Klient nigdy nie dotyka bazy bezpośrednio, dlatego
 --  RLS jest włączone, a polityki celowo nie istnieją (deny-all dla anon).
 -- =============================================================================
 
-create extension if not exists "pgcrypto";
+create extension if not exists "pgcrypto" with schema extensions;
 
 -- =============================================================================
 -- 1. WORKSPACE — jeden wiersz z całym projektem studia
 -- =============================================================================
 create table if not exists public.odlotek_workspace (
-  id                text primary key default 'main',
+  id                text        primary key default 'main',
   revision          bigint      not null default 1,
   updated_at        timestamptz not null default now(),
-  updated_by        text,
+  updated_by        text        not null default 'studio',
   client_id         text,
-  polish_rev        integer     not null default 1,
+  polish_rev        integer     not null default 13,
   active_episode_id text,
   characters        jsonb       not null default '[]'::jsonb,
   episodes          jsonb       not null default '[]'::jsonb,
   thumbnail         jsonb       not null default '{}'::jsonb,
   branding          jsonb       not null default '{}'::jsonb,
   audio_manifest    jsonb       not null default '[]'::jsonb,
-  summary           jsonb       not null default '{}'::jsonb,
-  constraint odlotek_workspace_singleton check (id = 'main')
+  summary           jsonb       not null default '{}'::jsonb
 );
 
+alter table public.odlotek_workspace
+  add column if not exists polish_rev integer not null default 13,
+  add column if not exists summary    jsonb   not null default '{}'::jsonb;
+
 comment on table  public.odlotek_workspace is
-  'Cały projekt studia w jednym wierszu. revision rośnie przy każdym zapisie (optymistyczne blokady 409).';
+  'Cały projekt studia w jednym wierszu. revision rośnie przy każdym zapisie (blokada optymistyczna → HTTP 409).';
 comment on column public.odlotek_workspace.polish_rev is
   'Wersja migracji treści (applyRev* w App.tsx). NIE podnosić bez nowej migracji.';
 comment on column public.odlotek_workspace.audio_manifest is
@@ -48,15 +54,16 @@ comment on column public.odlotek_workspace.audio_manifest is
 -- =============================================================================
 create table if not exists public.odlotek_workspace_snapshots (
   id           uuid        primary key default gen_random_uuid(),
-  workspace_id text        not null default 'main',
+  workspace_id text        not null default 'main'
+                           references public.odlotek_workspace (id) on delete cascade,
   revision     bigint      not null,
   created_at   timestamptz not null default now(),
-  label        text,
+  label        text        not null default 'Auto-zapis',
   summary      jsonb       not null default '{}'::jsonb,
-  payload      jsonb       not null default '{}'::jsonb
+  payload      jsonb       not null
 );
 
-create index if not exists odlotek_workspace_snapshots_created_idx
+create index if not exists idx_odlotek_ws_snap_created
   on public.odlotek_workspace_snapshots (workspace_id, created_at desc);
 
 comment on table public.odlotek_workspace_snapshots is
@@ -71,22 +78,36 @@ create table if not exists public.odlotek_stories (
   story_type      text        not null,
   is_anonymous    boolean     not null default true,
   author_name     text,
-  category        text,
+  category        text        not null default 'codziennosc',
   title           text        not null,
   content         text        not null,
-  consent_youtube boolean     not null default false,
+  consent_youtube boolean     not null default true,
   status          text        not null default 'new',
-  admin_note      text,
   ip_hash         text,
+  admin_note      text,
   public_title    text,
   video_url       text,
+  constraint odlotek_stories_story_type_check check (story_type in ('real', 'fiction')),
+  constraint odlotek_stories_category_check
+    check (category in ('codziennosc', 'sklep', 'szkola_praca', 'znajomi', 'przypal', 'inne')),
+  constraint odlotek_stories_title_check check (char_length(title) >= 3 and char_length(title) <= 120),
+  constraint odlotek_stories_content_check
+    check (char_length(content) >= 30 and char_length(content) <= 6000),
   constraint odlotek_stories_status_check
     check (status in ('new', 'planned', 'processing', 'recorded', 'rejected'))
 );
 
-create index if not exists odlotek_stories_created_idx on public.odlotek_stories (created_at desc);
-create index if not exists odlotek_stories_ip_idx      on public.odlotek_stories (ip_hash);
-create index if not exists odlotek_stories_status_idx  on public.odlotek_stories (status);
+-- Migracja z 20261209 (publiczna tabela historii) — bezpieczna do powtórzenia.
+alter table public.odlotek_stories
+  add column if not exists public_title text,
+  add column if not exists video_url    text;
+
+create index if not exists idx_odlotek_stories_created_at
+  on public.odlotek_stories (created_at desc);
+create index if not exists idx_odlotek_stories_ip_created
+  on public.odlotek_stories (ip_hash, created_at desc);
+create index if not exists idx_odlotek_stories_status
+  on public.odlotek_stories (status, created_at desc);
 
 comment on table  public.odlotek_stories is
   'Zgłoszenia widzów. Treść i podpis są PRYWATNE — publicznie wychodzi wyłącznie public_title/status/video_url przez api/_lib/publicStories.js.';
@@ -100,20 +121,29 @@ comment on column public.odlotek_stories.ip_hash is
 -- =============================================================================
 create table if not exists public.odlotek_social_accounts (
   platform         text        primary key,
-  handle           text,
   status           text        not null default 'disconnected',
+  handle           text        not null default '',
+  display_name     text,
+  avatar_url       text,
+  external_id      text,
   token_enc        text,
+  followers        bigint      not null default 0,
+  total_views      bigint      not null default 0,
+  total_likes      bigint      not null default 0,
+  total_comments   bigint      not null default 0,
+  video_count      integer     not null default 0,
   last_sync_at     timestamptz,
   last_sync_source text,
   last_error       text,
-  created_at       timestamptz not null default now(),
   updated_at       timestamptz not null default now(),
   constraint odlotek_social_accounts_platform_check
-    check (platform in ('youtube', 'tiktok', 'instagram'))
+    check (platform in ('youtube', 'tiktok', 'instagram')),
+  constraint odlotek_social_accounts_status_check
+    check (status in ('disconnected', 'connected', 'manual', 'error'))
 );
 
 comment on table  public.odlotek_social_accounts is
-  'Konta OAuth. token_enc to koperta AES-256-GCM (v2.<iv>.<tag>.<ct>) z api/_lib/crypto.js — nigdy nie wraca do przeglądarki.';
+  'Konta OAuth. token_enc to koperta AES-256-GCM z api/_lib/crypto.js — v1 (klucz z sesji/hasła) lub v2 (SOCIAL_TOKEN_SECRET). Szyfrogram nigdy nie wraca do przeglądarki.';
 comment on column public.odlotek_social_accounts.last_sync_at is
   'UWAGA: kolumna nazywa się last_sync_at, NIE last_synced_at. Pomyłka dawała pustą datę w kolejce publikacji.';
 
@@ -121,43 +151,49 @@ comment on column public.odlotek_social_accounts.last_sync_at is
 -- 5. SOCIAL SNAPSHOTS — dzienne migawki statystyk (wykres w panelu)
 -- =============================================================================
 create table if not exists public.odlotek_social_snapshots (
-  id             uuid        primary key default gen_random_uuid(),
+  id             bigint      primary key generated always as identity,
   platform       text        not null,
   snapshot_date  date        not null default current_date,
   followers      bigint      not null default 0,
-  views          bigint      not null default 0,
-  likes          bigint      not null default 0,
-  comments       bigint      not null default 0,
-  shares         bigint      not null default 0,
-  videos_count   integer     not null default 0,
+  total_views    bigint      not null default 0,
+  total_likes    bigint      not null default 0,
+  total_comments bigint      not null default 0,
+  video_count    integer     not null default 0,
+  source         text        not null default 'manual',
   created_at     timestamptz not null default now(),
-  unique (platform, snapshot_date)
+  constraint odlotek_social_snapshots_platform_check
+    check (platform in ('youtube', 'tiktok', 'instagram')),
+  constraint odlotek_social_snapshots_platform_snapshot_date_key unique (platform, snapshot_date)
 );
 
-create index if not exists odlotek_social_snapshots_lookup_idx
-  on public.odlotek_social_snapshots (platform, snapshot_date desc);
+create index if not exists idx_odlotek_social_snapshots_date
+  on public.odlotek_social_snapshots (snapshot_date desc, platform);
 
 -- =============================================================================
 -- 6. SOCIAL VIDEOS — pojedyncze filmy z ich statystykami
 -- =============================================================================
 create table if not exists public.odlotek_social_videos (
-  id           uuid        primary key default gen_random_uuid(),
-  platform     text        not null,
-  external_id  text        not null,
-  title        text,
-  episode_key  text,
-  published_at timestamptz,
-  views        bigint      not null default 0,
-  likes        bigint      not null default 0,
-  comments     bigint      not null default 0,
-  shares       bigint      not null default 0,
-  created_at   timestamptz not null default now(),
-  updated_at   timestamptz not null default now(),
-  unique (platform, external_id)
+  id            text        primary key,
+  platform      text        not null,
+  external_id   text,
+  episode_key   text,
+  title         text        not null,
+  url           text,
+  thumbnail_url text,
+  published_at  timestamptz,
+  views         bigint      not null default 0,
+  likes         bigint      not null default 0,
+  comments      bigint      not null default 0,
+  shares        bigint      not null default 0,
+  duration_sec  integer,
+  source        text        not null default 'manual',
+  updated_at    timestamptz not null default now(),
+  constraint odlotek_social_videos_platform_check
+    check (platform in ('youtube', 'tiktok', 'instagram'))
 );
 
-create index if not exists odlotek_social_videos_platform_idx
-  on public.odlotek_social_videos (platform, published_at desc);
+create index if not exists idx_odlotek_social_videos_platform_views
+  on public.odlotek_social_videos (platform, views desc);
 
 comment on column public.odlotek_social_videos.episode_key is
   'Powiązanie z odcinkiem studia — pozwala pokazać „ten film to odcinek X”.';
@@ -166,33 +202,50 @@ comment on column public.odlotek_social_videos.episode_key is
 -- 7. PUBLISH QUEUE — kolejka publikacji (ręczna i automatyczna)
 -- =============================================================================
 create table if not exists public.odlotek_publish_queue (
-  id               uuid        primary key default gen_random_uuid(),
+  id               text        primary key,
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now(),
+  created_by       text        not null default 'owner',
   platform         text        not null,
-  kind             text        not null default 'full',
+  kind             text        not null default 'video',
   status           text        not null default 'idea',
   episode_id       text,
-  title            text,
-  description      text,
-  tags             text[],
+  part_label       text        not null default '',
+  title            text        not null default '',
+  caption          text        not null default '',
+  pinned_comment   text        not null default '',
+  tags             text        not null default '',
   visibility       text        not null default 'private',
+  scheduled_for    timestamptz,
   media_path       text,
   media_filename   text,
   media_size_bytes bigint,
   thumb_path       text,
   remote_id        text,
   remote_url       text,
-  remote_status    text,
-  published_at     timestamptz,
   last_error       text,
-  created_at       timestamptz not null default now(),
-  updated_at       timestamptz not null default now()
+  notes            text        not null default '',
+  constraint odlotek_publish_queue_platform_check
+    check (platform in ('youtube', 'tiktok', 'instagram')),
+  constraint odlotek_publish_queue_kind_check
+    check (kind in ('video', 'short', 'part', 'teaser', 'reel')),
+  constraint odlotek_publish_queue_status_check
+    check (status in ('idea', 'draft', 'ready', 'scheduled', 'uploading', 'sent_draft', 'published', 'failed')),
+  constraint odlotek_publish_queue_visibility_check
+    check (visibility in ('private', 'unlisted', 'public', 'draft')),
+  constraint odlotek_publish_queue_created_by_check
+    check (created_by in ('owner', 'agent'))
 );
 
-create index if not exists odlotek_publish_queue_updated_idx
-  on public.odlotek_publish_queue (updated_at desc);
+create index if not exists idx_odlotek_publish_queue_status
+  on public.odlotek_publish_queue (status, updated_at desc);
 
 comment on table  public.odlotek_publish_queue is
   'Kolejka publikacji. Pliki leżą w Storage (media_path); przeglądarka wysyła je bezpośrednio signed URL-em, omijając limit 4,5 MB Vercela.';
+comment on column public.odlotek_publish_queue.id is
+  'TEXT (nie uuid) — identyfikator tworzony po stronie klienta przy dodawaniu wpisu.';
+comment on column public.odlotek_publish_queue.tags is
+  'TEXT (nie text[]) — tagi trzymane jako jeden string rozdzielany przecinkami.';
 
 -- =============================================================================
 -- 8. ADMIN SETTINGS — klucz/wartość (hasło studia, konfiguracja OAuth)
@@ -204,28 +257,35 @@ create table if not exists public.odlotek_admin_settings (
 );
 
 comment on table public.odlotek_admin_settings is
-  'Ustawienia serwerowe: studio_auth (hash hasła scrypt + odcisk hasła z env), klucze OAuth aplikacji.';
+  'Ustawienia serwerowe: studio_auth (hash hasła scrypt, sessionVersion, envFingerprint), klucze OAuth aplikacji.';
 
 -- =============================================================================
--- STORAGE — buckety na nagrania i materiały wideo
+-- STORAGE — buckety na nagrania i materiały wideo (oba prywatne)
 -- =============================================================================
-insert into storage.buckets (id, name, public)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values
-  ('odlotek-audio', 'odlotek-audio', false),
-  ('odlotek-media', 'odlotek-media', false)
-on conflict (id) do nothing;
+  ('odlotek-audio', 'odlotek-audio', false, 15728640, null),
+  ('odlotek-media', 'odlotek-media', false, 157286400,
+   array['video/mp4', 'video/webm', 'video/quicktime', 'image/png', 'image/jpeg', 'image/webp'])
+on conflict (id) do update
+  set public             = excluded.public,
+      file_size_limit    = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+comment on table storage.buckets is
+  'odlotek-audio: 15 MB/plik (API i tak tnie do 4,2 MB przez limit ciała żądania Vercela). odlotek-media: 150 MB/plik na MP4 i miniatury.';
 
 -- =============================================================================
 -- RLS — wszystko zamknięte; dostęp tylko przez service_role na serwerze
 -- =============================================================================
-alter table public.odlotek_workspace            enable row level security;
-alter table public.odlotek_workspace_snapshots  enable row level security;
-alter table public.odlotek_stories              enable row level security;
-alter table public.odlotek_social_accounts      enable row level security;
-alter table public.odlotek_social_snapshots     enable row level security;
-alter table public.odlotek_social_videos        enable row level security;
-alter table public.odlotek_publish_queue        enable row level security;
-alter table public.odlotek_admin_settings       enable row level security;
+alter table public.odlotek_workspace           enable row level security;
+alter table public.odlotek_workspace_snapshots enable row level security;
+alter table public.odlotek_stories             enable row level security;
+alter table public.odlotek_social_accounts     enable row level security;
+alter table public.odlotek_social_snapshots    enable row level security;
+alter table public.odlotek_social_videos       enable row level security;
+alter table public.odlotek_publish_queue       enable row level security;
+alter table public.odlotek_admin_settings      enable row level security;
 
 -- Brak polityk = brak dostępu dla anon/authenticated.
 -- service_role omija RLS (tak działa Supabase), a klucz service_role istnieje
