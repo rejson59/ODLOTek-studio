@@ -6634,6 +6634,30 @@ export function renderSceneFrame(
   // A zoom-out made the spider visibly shrink during each return despite a fixed body scale.
   if (scene.camera === 'zoom-out' && ['spider-lopata-03-narrator-corner-one', 'spider-lopata-06-narrator-corner-two', 'spider-lopata-09-narrator-corner-final'].includes(scene.id)) zoom = 1;
 
+  // Only the three creator-authored question shots get this cut-in. A different
+  // camera choice remains authoritative, and narration/recordings are untouched.
+  const spiderQuestion = scene.background === 'room-spider-door' && scene.camera === 'static' &&
+    (scene.id === 'sc-1796834305898' || scene.id === 'sc-1796834420129' || scene.id === 'sc-1796834499554') &&
+    (scene.speakerId === 'pajaczek-mietek' || (scene.id === 'sc-1796834420129' && scene.speakerId === 'narrator'));
+  const focusMan = spiderQuestion ? scene.extras.find(ex => ex.characterId === 'spider-mezczyzna') : undefined;
+  const focusManCharacter = characters.find(ch => ch.id === 'spider-mezczyzna');
+  if (focusMan && focusManCharacter && !focusMan.slot.startsWith('closeup-')) {
+    const isVert = aspect === '9:16';
+    const position = resolveSlotTransform(focusMan.slot, w, h, aspect);
+    const slotX: Partial<Record<StageSlot, number>> = {
+      left: isVert ? .27 : .30, center: .5, right: isVert ? .72 : .68,
+      'peek-left': isVert ? .13 : .16, 'peek-right': isVert ? .84 : .82,
+    };
+    const manScale = position.scale * (isVert ? .90 : .94) * focusMan.scale;
+    const manX = (slotX[focusMan.slot] ?? position.x / w) * w;
+    const faceX = manX + 66 * manScale;
+    const faceY = h * (isVert ? .79 : .83) - 248 * focusManCharacter.heightScale * .68 * manScale;
+    zoom = 3.5;
+    camX = w * .52 - w / 2 - zoom * (faceX - w / 2);
+    camY = h * .43 - h / 2 - zoom * (faceY - h / 2);
+    rot = 0;
+  }
+
   const applyCamera = (parallax: number) => {
     // Keep bg scale >= zoom during motion so edges NEVER expose canvas gaps; static shots stay 1.0x uncropped!
     const z =
@@ -6642,7 +6666,8 @@ export function renderSceneFrame(
         : parallax < 1
         ? Math.max(zoom, 1 + (zoom - 1) * parallax + 0.025)
         : 1 + (zoom - 1) * parallax;
-    ctx.translate(w / 2 + camX * parallax, h / 2 + camY * parallax);
+    const cameraParallax = spiderQuestion && focusMan && focusManCharacter ? 1 : parallax;
+    ctx.translate(w / 2 + camX * cameraParallax, h / 2 + camY * cameraParallax);
     if (rot) ctx.rotate(rot);
     ctx.scale(z, z);
     ctx.translate(-w / 2, -h / 2);
@@ -7020,6 +7045,7 @@ export function renderSceneFrame(
     // This is not a generic slot adjustment: the submitted spider moves through the sparse door set on its own silk.
     // Keep the source scene slots for its default/speaker relationship, then replace its visual transform per story beat.
     const spiderTransform = ch.id === 'pajaczek-mietek' ? spiderBeat : null;
+    const narratedSpiderQuestion = Boolean(spiderTransform && scene.id === 'sc-1796834420129' && scene.speakerId === 'narrator' && isPlaying && sceneTime <= speakDuration);
     const baseScale = tr.scale * ex.scale * (isPeek ? (behindCounter ? 0.98 : 0.94) : 1);
     const visualScale = spiderTransform ? spiderTransform.scale : baseScale;
     const visualX = spiderTransform ? spiderTransform.x : tr.x;
@@ -7034,11 +7060,11 @@ export function renderSceneFrame(
       rotation: spiderTransform ? 0 : tr.rotation,
       emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
       armPose: getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose),
-      mouthOpen: 0,
+      mouthOpen: narratedSpiderQuestion ? mouthOpen : 0,
       blink: isBlinkingAt(sceneTime, idx + 2.1),
       eyesClosed: Boolean(ex.eyesClosed),
       flipX: spiderTransform ? false : ex.flipX,
-      isSpeaking: false,
+      isSpeaking: narratedSpiderQuestion && mouthOpen > 0.08,
       time: sceneTime,
       boilEnabled,
       hideFeet: ex.slot.startsWith('closeup-') || isBusSeat || Boolean(spiderTransform),
@@ -7553,7 +7579,9 @@ export function renderSceneFrame(
     }
   } else {
     // Standard stage layering (all extras -> speaker -> speaker's hand prop -> floor prop)
-    orderedExtras.forEach((ex, idx) => drawOneExtra(ex, idx, false));
+    orderedExtras.forEach((ex, idx) => {
+      if (!(spiderBeat && manIsSpeaker && ex.characterId === 'pajaczek-mietek')) drawOneExtra(ex, idx, false);
+    });
     // Day three is narrated, not spoken by the man, but the submitted plot says he arrives carrying the shovel.
     // Put that object in the on-stage extra's hand before the spider descends to ask the repeated question.
     if (scene.background === 'room-spider-door' && scene.speakerId !== 'spider-mezczyzna' && scene.prop?.id === 'lopata' && scene.prop.anchor === 'hand') {
@@ -7598,6 +7626,11 @@ export function renderSceneFrame(
         ctx.fillText(ln, w / 2, ly);
       });
     }
+
+    // The spider hangs in front of the man's face even while he is speaking.
+    if (spiderBeat && manIsSpeaker) orderedExtras.forEach((ex, idx) => {
+      if (ex.characterId === 'pajaczek-mietek') drawOneExtra(ex, idx, false);
+    });
 
     // Floor-grounded surface prop when scene has no foreground table (1.0x camera matches floor!)
     if (activeProp && propAnchor === 'surface' && !hasFg) {

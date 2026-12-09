@@ -29,6 +29,30 @@ function render(s) { const canvas=createCanvas(720,1280); renderSceneFrame(canva
 const withDuplicate = render(scene);
 const withoutDuplicate = render({...scene, extras:[man]});
 assert.deepEqual(withDuplicate.data(),withoutDuplicate.data(), 'speaker must not be drawn twice');
+// The recorded, creator-authored question shots are close-ups; an explicitly
+// changed camera is not silently replaced. The narrated second question also
+// animates the spider to its existing voice rather than changing the speaker.
+for (const id of ['sc-1796834305898','sc-1796834420129','sc-1796834499554']) {
+  const q = {...scene, id, speakerId: id === 'sc-1796834420129' ? 'narrator' : 'pajaczek-mietek'};
+  const close = render(q).data();
+  const otherCamera = render({...q, camera:'slow-zoom'}).data();
+  assert.notDeepEqual(close, otherCamera, `question ${id} should get a close-up`);
+  if (q.speakerId === 'narrator') {
+    const canvas = createCanvas(720,1280);
+    renderSceneFrame(canvas.getContext('2d'), q, DEFAULT_CHARACTERS, '9:16', 'none', false, 1, 2, 0, true);
+    assert.notDeepEqual(close, canvas.data(), 'narrated spider question must use the recorded mouth amplitude');
+  }
+}
+const answer = {...base, id:'spider-lopata-02-man-no', speakerId:'spider-mezczyzna', speakerSlot:'left', speakerScale:.88, extras:[spider], camera:'static'};
+const answerWithSpider = render(answer);
+const answerWithoutSpider = render({...answer, extras:[]});
+const withPixels = answerWithSpider.data(), withoutPixels = answerWithoutSpider.data();
+let changedNearFace = 0;
+for (let y = 815; y < 870; y++) for (let x = 235; x < 280; x++) {
+  const p = (y * 720 + x) * 4;
+  if (withPixels[p] !== withoutPixels[p] || withPixels[p+1] !== withoutPixels[p+1] || withPixels[p+2] !== withoutPixels[p+2]) changedNearFace++;
+}
+assert(changedNearFace > 100, 'spider must remain visible in front of the speaking man');
 fs.mkdirSync('tmp/spider-review',{recursive:true});
 fs.writeFileSync('tmp/spider-review/question.png',withDuplicate.toBuffer('image/png'));
 console.log('Spider constant scale, face position, continuity, and duplicate-speaker rendering: OK');
