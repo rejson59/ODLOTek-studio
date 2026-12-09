@@ -23,6 +23,7 @@ import { StoriesInboxTab } from './components/StoriesInboxTab';
 import {
   createMmaZuliAutobusEpisode,
   createPajaczekLopataEpisode,
+  PAJACZEK_LOPATA_EPISODE_ID,
 } from './data/featuredEpisodes';
 import { CloudSyncMenu, type CloudSyncState } from './components/CloudSyncMenu';
 import { TikTokRenameReminder } from './components/TikTokRenameReminder';
@@ -51,7 +52,7 @@ const STORAGE_KEYS = {
   polishRev: 'odlotek_v1_polish_rev',
 };
 
-const CURRENT_POLISH_REV = 24;
+const CURRENT_POLISH_REV = 25;
 const RETIRED_MMA_CAST_IDS = new Set([
   'mma-ziomek', 'mma-ziomek-crowned', 'mma-kierowca', 'mma-menel-1',
   'mma-maks', 'mma-trenerka-nela', 'mma-dawid',
@@ -88,6 +89,33 @@ function applyRev24EpisodeLibrary(episodes: Episode[], characters: CharacterConf
     characters: nextCharacters,
     changed: missing.length > 0 || withoutSuperseded.length !== episodes.length || nextCharacters.length !== characters.length,
   };
+}
+
+/** Rev 25: make the submitted spider story visibly cute and split narration from the man's three direct lines. */
+function applyRev25SpiderPolish(episodes: Episode[], characters: CharacterConfig[]) {
+  const base = applyRev24EpisodeLibrary(episodes, characters);
+  let changed = base.changed;
+  const nextEpisodes = base.episodes.map((episode) => {
+    if (episode.id !== PAJACZEK_LOPATA_EPISODE_ID) return episode;
+    // Do not silently discard a creator's recorded performance. The current authored Spider project is silent,
+    // so it receives the requested scene split and exact lip-sync mapping on this revision.
+    if (episode.scenes.some((scene) => Boolean(scene.audioId))) return episode;
+    changed = true;
+    return createPajaczekLopataEpisode();
+  });
+  const referenced = episodeCharacterIds(nextEpisodes);
+  const spiderPreset = DEFAULT_CHARACTERS.find((character) => character.id === 'pajaczek-mietek');
+  const nextCharacters = base.characters.map((character) =>
+    character.id === 'pajaczek-mietek' && spiderPreset ? { ...spiderPreset } : character
+  );
+  const existing = new Set(nextCharacters.map((character) => character.id));
+  DEFAULT_CHARACTERS
+    .filter((character) => referenced.has(character.id) && !existing.has(character.id))
+    .forEach((character) => {
+      nextCharacters.push(character);
+      changed = true;
+    });
+  return { episodes: nextEpisodes, characters: nextCharacters, changed };
 }
 
 /** One-time non-destructive Rev 14 upgrade: swap casual friendly 'laugh' (XD) smiles to new 'smile' (:D), keeping su50 mega-laugh XD and NEVER touching user recordings/pitch/text! */
@@ -467,13 +495,13 @@ function loadMergedInitialState() {
       )
     : [];
   const mergedEpisodes = refreshedSavedEps ? [...newBuiltInEps, ...refreshedSavedEps] : DEFAULT_EPISODES;
-  // Rev 24 replaces the ungrounded prior projects with productions tied to their submitted stories.
+  // Rev 24 grounds the two productions in submissions; Rev 25 improves the Spider mascot and separates narration from dialogue lip-sync.
   // Later user deletions remain respected because this runs only while crossing the revision boundary.
-  const rev24Library = prevPolishRev < CURRENT_POLISH_REV
-    ? applyRev24EpisodeLibrary(mergedEpisodes, baseCharacters)
+  const rev25Library = prevPolishRev < CURRENT_POLISH_REV
+    ? applyRev25SpiderPolish(mergedEpisodes, baseCharacters)
     : { episodes: mergedEpisodes, characters: baseCharacters };
-  const episodes = rev24Library.episodes;
-  const characters = rev24Library.characters;
+  const episodes = rev25Library.episodes;
+  const characters = rev25Library.characters;
 
   // Auto-open the brand-new imported sushi episode on first refresh so user sees it right away
   const hasNewSushi = newBuiltInEps.some((e) => e.id === 'ep-sushi-main');
@@ -615,10 +643,10 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           let remoteEpisodes = removeRetiredDemoEpisodes(remote.episodes);
           const remoteHadRetiredDemos = remoteEpisodes.length !== remote.episodes.length;
           let remoteCharacters = remote.characters || [];
-          // Rev 24 removes the two prior ungrounded projects and adds productions based on their actual inbox submissions.
+          // Rev 24 grounds productions in their inbox stories; Rev 25 adds the cute Spider and exact narrator/dialogue lip-sync split.
           // Existing unrelated episodes and recordings stay intact.
           const libraryRefresh = remotePolishRev < CURRENT_POLISH_REV
-            ? applyRev24EpisodeLibrary(remoteEpisodes, remoteCharacters)
+            ? applyRev25SpiderPolish(remoteEpisodes, remoteCharacters)
             : { episodes: remoteEpisodes, characters: remoteCharacters, changed: false };
           remoteEpisodes = libraryRefresh.episodes;
           remoteCharacters = libraryRefresh.characters;

@@ -2941,6 +2941,7 @@ export const PROP_METRICS: Record<BuiltinPropId | 'custom', PropMetric> = {
   'mini-sushi': { bottomY: 36, shadowRx: 34, gripX: 44, gripY: -12, badgeR: 68 },
   'soy-sauce': { bottomY: 48, shadowRx: 62, gripX: 0, gripY: 36, badgeR: 84 },
   'giant-sushi': { bottomY: 66, shadowRx: 60, gripX: -14, gripY: 34, badgeR: 84 },
+  lopata: { bottomY: 70, shadowRx: 30, gripX: -4, gripY: 24, badgeR: 88 },
   custom: { bottomY: 78, shadowRx: 60, gripX: 0, gripY: 42, badgeR: 94 },
 };
 
@@ -3511,6 +3512,61 @@ export function drawProp(
         ctx.beginPath();
         ctx.roundRect(-44, 20, 88, 24, 6);
         ctx.fill();
+        ctx.stroke();
+        break;
+      }
+
+      case 'lopata': {
+        // One clean, friendly story prop for the spider Short — a carried shovel, never set dressing.
+        const shaft = ctx.createLinearGradient(-7, 0, 7, 0);
+        shaft.addColorStop(0, '#8b4b23');
+        shaft.addColorStop(0.52, '#e9a454');
+        shaft.addColorStop(1, '#743817');
+        ctx.strokeStyle = '#0e1014';
+        ctx.lineWidth = 17;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, 55);
+        ctx.lineTo(0, -52);
+        ctx.stroke();
+        ctx.strokeStyle = shaft;
+        ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.moveTo(0, 55);
+        ctx.lineTo(0, -52);
+        ctx.stroke();
+        // Warm D-handle keeps it playful and readable at phone size.
+        ctx.strokeStyle = '#0e1014';
+        ctx.lineWidth = 14;
+        ctx.beginPath();
+        ctx.roundRect(-23, -76, 46, 29, 12);
+        ctx.stroke();
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.roundRect(-23, -76, 46, 29, 12);
+        ctx.stroke();
+        // Rounded steel scoop with a small highlight, so it reads as a shovel rather than furniture.
+        const scoop = ctx.createLinearGradient(-35, 34, 35, 72);
+        scoop.addColorStop(0, '#eff8ff');
+        scoop.addColorStop(0.45, '#9db4c7');
+        scoop.addColorStop(1, '#5d778c');
+        ctx.fillStyle = scoop;
+        ctx.strokeStyle = '#0e1014';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.moveTo(-34, 31);
+        ctx.quadraticCurveTo(0, 18, 34, 31);
+        ctx.lineTo(28, 69);
+        ctx.quadraticCurveTo(0, 84, -28, 69);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.72)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-17, 38);
+        ctx.quadraticCurveTo(0, 31, 17, 38);
         ctx.stroke();
         break;
       }

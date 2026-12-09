@@ -505,14 +505,24 @@ export const DEFAULT_CHARACTERS: CharacterConfig[] = [
     headgear: 'beanie', headgearColor: '#312e81', glasses: 'none', facialHair: 'stubble', defaultVoicePreset: 'seba', demoPitchHz: 142,
   },
   {
+    id: 'spider-mezczyzna',
+    name: 'Mężczyzna od łopaty',
+    role: 'Shorts • lokator, którego usta mówią wyłącznie jego kwestie',
+    tagColor: '#7dd3fc',
+    bodyShape: 'pill', widthScale: 0.86, heightScale: 1.02, strokeWidth: 12,
+    bodyColor: '#fffefa', strokeColor: '#0e1014', eyeStyle: 'oval', eyeSpacing: 1.0, eyeSize: 0.95,
+    noseStyle: 'curve', browStyle: 'calm-flat', defaultEmotion: 'chill', outfit: 'hoodie', outfitColor: '#315a8b', outfitAccent: '#9ddcff', badge: 'none',
+    headgear: 'short-neat', headgearColor: '#35271f', glasses: 'none', facialHair: 'none', defaultVoicePreset: 'buddy', demoPitchHz: 165,
+  },
+  {
     id: 'pajaczek-mietek',
     name: 'Pajączek Mietek',
-    role: 'Shorts • najmniejszy współlokator',
-    tagColor: '#c4b5fd',
-    bodyShape: 'spider', widthScale: 0.84, heightScale: 0.84, strokeWidth: 10,
-    bodyColor: '#30234f', strokeColor: '#0e1014', eyeStyle: 'dots', eyeSpacing: 1, eyeSize: 1,
-    noseStyle: 'none', browStyle: 'none', defaultEmotion: 'chill', outfit: 'none', outfitColor: '#30234f', outfitAccent: '#c4b5fd', badge: 'none',
-    headgear: 'none', headgearColor: '#30234f', glasses: 'none', facialHair: 'none', defaultVoicePreset: 'chipmunk', demoPitchHz: 390,
+    role: 'Shorts • słodziutki najmniejszy współlokator',
+    tagColor: '#ff9ecf',
+    bodyShape: 'spider', widthScale: 0.92, heightScale: 0.92, strokeWidth: 10,
+    bodyColor: '#443363', strokeColor: '#0e1014', eyeStyle: 'dots', eyeSpacing: 1, eyeSize: 1,
+    noseStyle: 'none', browStyle: 'none', defaultEmotion: 'chill', outfit: 'none', outfitColor: '#443363', outfitAccent: '#ff9ecf', badge: 'none',
+    headgear: 'none', headgearColor: '#443363', glasses: 'none', facialHair: 'none', defaultVoicePreset: 'chipmunk', demoPitchHz: 390,
   },
   {
     id: 'szef',
@@ -829,6 +839,7 @@ export const BUILTIN_PROPS: Array<{ id: BuiltinPropId; label: string }> = [
   { id: 'mini-sushi', label: 'Mała rolka sushi (pałeczki)' },
   { id: 'soy-sauce', label: 'Sos sojowy (miseczka)' },
   { id: 'giant-sushi', label: 'GIGANTYCZNA rolka sushi' },
+  { id: 'lopata', label: 'Łopata (pajączkowa zagadka)' },
 ];
 
 export function estimatePolishDuration(text: string): number {

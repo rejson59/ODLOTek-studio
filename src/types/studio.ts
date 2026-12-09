@@ -207,7 +207,8 @@ export type BuiltinPropId =
   | 'sushi-plate'
   | 'mini-sushi'
   | 'soy-sauce'
-  | 'giant-sushi';
+  | 'giant-sushi'
+  | 'lopata';
 
 export type SfxId =
   | 'boom'

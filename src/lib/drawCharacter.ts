@@ -2580,6 +2580,35 @@ function drawSpiderCharacter(ctx: CanvasRenderingContext2D, char: CharacterConfi
     ctx.fill();
   });
 
+  // Pajączek is deliberately extra cute: two oversized, soft blush cheeks brighten the otherwise tiny silhouette.
+  // They are part of the mascot itself, so narrator shots stay charming even while its mouth is still.
+  const cheekY = bodyY + bodyR * 0.29;
+  const cheekPulse = 1 + Math.sin(t * 3.4) * 0.035;
+  [-1, 1].forEach((side) => {
+    const cheekX = side * bodyR * 0.51;
+    const blush = ctx.createRadialGradient(
+      cheekX - side * bodyR * 0.08,
+      cheekY - bodyR * 0.08,
+      bodyR * 0.025,
+      cheekX,
+      cheekY,
+      bodyR * 0.32 * cheekPulse
+    );
+    blush.addColorStop(0, 'rgba(255, 231, 246, 0.98)');
+    blush.addColorStop(0.42, 'rgba(255, 142, 196, 0.92)');
+    blush.addColorStop(1, 'rgba(255, 102, 177, 0.2)');
+    ctx.fillStyle = blush;
+    ctx.beginPath();
+    ctx.ellipse(cheekX, cheekY, bodyR * 0.31 * cheekPulse, bodyR * 0.20 * cheekPulse, side * 0.13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.78)';
+    ctx.lineWidth = Math.max(1.1, bodyR * 0.028);
+    ctx.beginPath();
+    ctx.moveTo(cheekX - side * bodyR * 0.12, cheekY - bodyR * 0.045);
+    ctx.lineTo(cheekX - side * bodyR * 0.02, cheekY - bodyR * 0.085);
+    ctx.stroke();
+  });
+
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = Math.max(1.4, bodyR * 0.06);
   ctx.lineCap = 'round';
