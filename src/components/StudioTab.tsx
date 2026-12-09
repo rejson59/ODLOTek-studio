@@ -2601,7 +2601,41 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         </section>
 
         {!isFullscreen && <>
-          {mobileMoreOpen && <div className="mobile-more-panel lg:hidden" role="group" aria-label="Więcej narzędzi"><div className="flex items-center justify-between px-1 pb-2"><span className="text-sm font-bold text-white">Więcej narzędzi</span><button type="button" onClick={() => setMobileMoreOpen(false)} aria-label="Zamknij" className="grid h-10 w-10 place-items-center text-slate-300"><X className="h-4 w-4" /></button></div><div className="grid grid-cols-2 gap-2">{([['motion', 'Animacja', Sparkles], ['fx', 'Kamera', Camera], ['props', 'Rekwizyty', Package]] as const).map(([id, label, Icon]) => <button key={id} type="button" onClick={() => { setFocusedElement(null); setInspectorTab(id); setMobileSheetTab(id); setMobilePanelOpen(true); setMobileMoreOpen(false); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Icon className="h-4 w-4 text-[#ffe600]" />{label}</button>)}<button type="button" onClick={() => { setMobileMoreOpen(false); stopPlayback(); setTeleprompterStartId(selectedScene?.id); setTeleprompterOpen(true); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Radio className="h-4 w-4 text-emerald-300" />Teleprompter</button><button type="button" onClick={() => { setMobileMoreOpen(false); addNarratorCardAfter(); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Plus className="h-4 w-4 text-[#ffe600]" />Plansza</button><button type="button" disabled={!historyCounts.redo} onClick={() => { handleRedo(); setMobileMoreOpen(false); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white disabled:opacity-40"><Redo2 className="h-4 w-4" />Ponów</button><button type="button" onClick={() => { setMobileMoreOpen(false); if (isPlaying && playMode === 'scene') stopPlayback(false); else startPlayback('scene'); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Play className="h-4 w-4" />Odtwórz scenę</button><button type="button" onClick={() => { setMobileMoreOpen(false); startPlayback('episode', undefined, 0); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><RotateCcw className="h-4 w-4" />Od początku</button><button type="button" onClick={toggleLiteMode} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Gauge className="h-4 w-4" />Podgląd: {liteMode ? 'Lekki' : 'HD'}</button><button type="button" onClick={() => { setMobileMoreOpen(false); setMobileSettingsOpen(v => !v); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Settings2 className="h-4 w-4 text-slate-300" />Ustawienia odcinka</button></div></div>}
+          {mobileMoreOpen && (
+            <div className="mobile-more-panel lg:hidden" role="group" aria-label="Więcej narzędzi">
+              <div className="mb-2 flex items-center justify-between px-1">
+                <span className="text-sm font-bold text-white">Więcej</span>
+                <button type="button" onClick={() => setMobileMoreOpen(false)} aria-label="Zamknij" className="grid h-10 w-10 place-items-center text-slate-300"><X className="h-4 w-4" /></button>
+              </div>
+              {/* Kafelki: ikona + jedno słowo. Wcześniej 11 przycisków z pełnymi
+                  nazwami w dwóch kolumnach — trzeba było czytać i przewijać. */}
+              <div className="grid grid-cols-4 gap-2">
+                {([
+                  ['Animacja', Sparkles, () => { setFocusedElement(null); setInspectorTab('motion'); setMobileSheetTab('motion'); setMobilePanelOpen(true); setMobileMoreOpen(false); }],
+                  ['Kamera', Camera, () => { setFocusedElement(null); setInspectorTab('fx'); setMobileSheetTab('fx'); setMobilePanelOpen(true); setMobileMoreOpen(false); }],
+                  ['Rekwizyty', Package, () => { setFocusedElement(null); setInspectorTab('props'); setMobileSheetTab('props'); setMobilePanelOpen(true); setMobileMoreOpen(false); }],
+                  ['Teleprompter', Radio, () => { setMobileMoreOpen(false); stopPlayback(); setTeleprompterStartId(selectedScene?.id); setTeleprompterOpen(true); }],
+                  ['Plansza', Plus, () => { setMobileMoreOpen(false); addNarratorCardAfter(); }],
+                  ['Ponów', Redo2, () => { handleRedo(); setMobileMoreOpen(false); }],
+                  [isPlaying && playMode === 'scene' ? 'Stop' : 'Scena', Play, () => { setMobileMoreOpen(false); if (isPlaying && playMode === 'scene') stopPlayback(false); else startPlayback('scene'); }],
+                  ['Od nowa', RotateCcw, () => { setMobileMoreOpen(false); startPlayback('episode', undefined, 0); }],
+                  [`Podgląd ${liteMode ? 'lekki' : 'HD'}`, Gauge, toggleLiteMode],
+                  ['Odcinek', Settings2, () => { setMobileMoreOpen(false); setMobileSettingsOpen(v => !v); }],
+                ] as const).map(([label, Icon, action]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={action}
+                    disabled={label === 'Ponów' && !historyCounts.redo}
+                    className="flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-xl bg-white/5 px-1 text-center text-[11px] font-semibold leading-tight text-slate-200 active:bg-white/15 disabled:opacity-35"
+                  >
+                    <Icon className="h-5 w-5" />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <MobileEditorDock activeTab={mobileSheetTab} panelOpen={mobilePanelOpen} moreOpen={mobileMoreOpen} storyboardOpen={mobileStoryboardOpen} onScenes={() => { if (mobilePanelOpen || mobileMoreOpen) { setMobilePanelOpen(false); setMobileMoreOpen(false); setMobileStoryboardOpen(true); } else setMobileStoryboardOpen(v => !v); }} onTab={(id) => { setMobileMoreOpen(false); setFocusedElement(null); if (mobilePanelOpen && mobileSheetTab === id) setMobilePanelOpen(false); else { setInspectorTab(id); setMobileSheetTab(id); setMobilePanelOpen(true); setMobilePanelExpanded(false); } }} onMore={() => { setMobilePanelOpen(false); setMobileMoreOpen(v => !v); }} />
           {mobileNav && mobileNav.length > 0 && onNavigate && (
             <AppDock
