@@ -2150,12 +2150,12 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               </button>
             </div>
           </div>
-          {sceneTemplatesOpen && <div className="grid grid-cols-3 gap-1 border-b border-[#30394d] p-2">
+          <div className={`studio-template-drawer ${sceneTemplatesOpen ? 'is-open' : ''}`} aria-hidden={!sceneTemplatesOpen} inert={!sceneTemplatesOpen}><div><div className="grid grid-cols-3 gap-1 border-b border-[#30394d] p-2">
             {([['talk', '💬', 'Rozmowa'], ['dialogue', '🎭', 'Dwie osoby'], ['reaction', '😲', 'Reakcja']] as const).map(([id, icon, label]) => (
               <button key={id} type="button" onClick={() => addSceneTemplate(id)} className="rounded-lg border border-[#30394d] bg-[#1a202c] p-2 text-center hover:border-[#ffe600]/60"><span className="block text-lg">{icon}</span><span className="text-[10px] font-bold text-slate-200">{label}</span></button>
             ))}
             <p className="col-span-3 text-[10px] text-slate-500">Nowa scena pojawi się po zaznaczonej, bez kopiowania nagrania.</p>
-          </div>}
+          </div></div></div>
           <div className="flex-1 space-y-2 overflow-y-auto p-2 pb-4">
             {episode.scenes.map((sc, idx) => {
               const ch = characters.find((c) => c.id === sc.speakerId);

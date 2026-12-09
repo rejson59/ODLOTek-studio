@@ -511,3 +511,38 @@ html {
   .studio-shell input[type="range"]::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -7.5px; }
   .studio-shell input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; }
 }
+
+/* Animated timeline retains both views, so expansion and collapse are equally smooth. */
+@media (min-width: 1024px) {
+  .studio-timeline-dock, .studio-timeline-dock.studio-timeline-is-collapsed {
+    height: var(--timeline-height);
+    min-height: var(--timeline-height);
+    max-height: var(--timeline-height);
+    flex: 0 0 var(--timeline-height);
+    overflow: hidden;
+    transition: height 520ms cubic-bezier(.22, 1, .36, 1), min-height 520ms cubic-bezier(.22, 1, .36, 1), max-height 520ms cubic-bezier(.22, 1, .36, 1), flex-basis 520ms cubic-bezier(.22, 1, .36, 1);
+  }
+  .studio-timeline-views { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+  .studio-timeline-view { position: absolute; inset: 0; opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity 240ms ease, transform 380ms cubic-bezier(.22, 1, .36, 1), visibility 0s linear 380ms; }
+  .studio-timeline-view.is-visible { opacity: 1; visibility: visible; transform: translateY(0); transition-delay: 70ms, 0s, 0s; }
+  .studio-timeline-collapsed-strip { height: 100%; }
+}
+.studio-template-drawer { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 400ms cubic-bezier(.22, 1, .36, 1), opacity 260ms ease; }
+.studio-template-drawer.is-open { grid-template-rows: 1fr; opacity: 1; }
+.studio-template-drawer > div { min-height: 0; overflow: hidden; }
+.studio-timeline-toolbar button, .studio-timeline-collapsed-strip button, .studio-template-drawer button, .studio-transport button {
+  transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease, transform 200ms cubic-bezier(.22, 1, .36, 1), box-shadow 200ms ease;
+}
+.studio-timeline-toolbar button:active:not(:disabled), .studio-timeline-collapsed-strip button:active, .studio-template-drawer button:active, .studio-transport button:active:not(:disabled) { transform: scale(.96); }
+.studio-timeline-collapsed-strip button:hover, .studio-template-drawer button:hover { transform: translateY(-2px); }
+.studio-motion-disabled .studio-timeline-dock, .studio-motion-disabled .studio-timeline-view,
+.studio-motion-disabled .studio-template-drawer, .studio-motion-disabled .studio-timeline-toolbar button,
+.studio-motion-disabled .studio-timeline-collapsed-strip button, .studio-motion-disabled .studio-template-drawer button,
+.studio-motion-disabled .studio-transport button { transition: none !important; animation: none !important; }
+.studio-motion-disabled .studio-timeline-collapsed-strip button:hover, .studio-motion-disabled .studio-template-drawer button:hover,
+.studio-motion-disabled .studio-timeline-toolbar button:active, .studio-motion-disabled .studio-transport button:active { transform: none; }
+
+.studio-voice-drawer { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 420ms cubic-bezier(.22, 1, .36, 1), opacity 250ms ease; }
+.studio-voice-drawer.is-open { grid-template-rows: 1fr; opacity: 1; }
+.studio-voice-drawer > div { min-height: 0; overflow: hidden; }
+.studio-motion-disabled .studio-voice-drawer { transition: none !important; }

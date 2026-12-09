@@ -300,6 +300,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
   return (
     <section
       aria-label="Oś czasu scen (Timeline)"
+      style={{ '--timeline-height': `${(collapsed ? 84 : (compactHeight ? 134 : 177) - (showVoice ? 0 : compactHeight ? 18 : 27)) + (showTemplates ? 48 : 0)}px` } as React.CSSProperties}
       className={`studio-timeline-dock hidden lg:flex flex-col shrink-0 border-t-2 border-[#262c3b] bg-[#0e1117] select-none ${collapsed ? 'studio-timeline-is-collapsed' : ''}`}
     >
       {/* Timeline Toolbar */}
@@ -445,6 +446,8 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
             onClick={() => setCollapsed((v) => !v)}
             title={collapsed ? 'Pokaż pełny timeline' : 'Zwiń timeline, aby powiększyć podgląd'}
             aria-label={collapsed ? 'Pokaż pełny timeline' : 'Zwiń timeline'}
+            aria-expanded={!collapsed}
+            aria-controls="studio-full-tracks"
             className={`min-h-8 rounded-md border px-2 text-[10px] font-bold cursor-pointer transition ${
               collapsed
                 ? 'border-white/10 bg-white/[.04] text-slate-300 hover:text-white'
@@ -456,8 +459,9 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
         </div>
       </div>
 
-      {showTemplates && <div className="flex flex-wrap items-center gap-2 border-b border-[#252a34] px-3 py-2 text-xs text-slate-400"><span>Nowa scena:</span>{([['talk', '💬 Rozmowa'], ['dialogue', '🎭 Dwie osoby'], ['reaction', '😲 Reakcja']] as const).map(([kind, label]) => <button type="button" key={kind} onClick={() => { onAddSceneTemplate(kind); setShowTemplates(false); }} className="rounded-lg bg-[#202632] px-3 py-1.5 text-slate-200 hover:bg-[#30394a]">{label}</button>)}</div>}
-      {collapsed ? (
+      <div className={`studio-template-drawer ${showTemplates ? 'is-open' : ''}`} aria-hidden={!showTemplates} inert={!showTemplates}><div><div className="flex flex-wrap items-center gap-2 border-b border-[#252a34] px-3 py-2 text-xs text-slate-400"><span>Nowa scena:</span>{([['talk', '💬 Rozmowa'], ['dialogue', '🎭 Dwie osoby'], ['reaction', '😲 Reakcja']] as const).map(([kind, label]) => <button type="button" key={kind} onClick={() => { onAddSceneTemplate(kind); setShowTemplates(false); }} className="rounded-lg bg-[#202632] px-3 py-1.5 text-slate-200 hover:bg-[#30394a]">{label}</button>)}</div></div></div>
+      <div className="studio-timeline-views">
+      <div className={`studio-timeline-view ${collapsed ? 'is-visible' : ''}`} aria-hidden={!collapsed} inert={!collapsed}>
         <div className="studio-timeline-collapsed-strip flex min-h-0 items-stretch gap-1 overflow-x-auto px-2 py-1.5">
           {episode.scenes.map((scene, index) => {
             const character = charMap.get(scene.speakerId);
@@ -485,9 +489,10 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
             );
           })}
         </div>
-      ) : (
-      /* Track Headers + Horizontal Scrollable Multi-Track Canvas */
-      <div className="flex min-h-0 overflow-hidden">
+      </div>
+      {/* Track Headers + Horizontal Scrollable Multi-Track Canvas, kept mounted for both-way transitions */}
+      <div id="studio-full-tracks" className={`studio-timeline-view studio-timeline-tracks ${!collapsed ? 'is-visible' : ''}`} aria-hidden={collapsed} inert={collapsed}>
+      <div className="flex min-h-0 h-full overflow-hidden">
         {/* Sticky left track label column */}
         <div className={`${compactHeight ? 'w-[58px]' : 'w-[74px]'} shrink-0 border-r border-[#222838] bg-[#11151d] flex flex-col text-[9.5px] font-bold uppercase tracking-wider text-slate-400`}>
           <div className="h-[22px] border-b border-[#1d2331] flex items-center justify-center text-[9px] font-mono text-slate-500">
@@ -497,10 +502,10 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
             <Film className="h-3.5 w-3.5 text-[#ffe600]" />
             <span>Sceny</span>
           </div>
-          {showVoice && <div className={`${voiceTrackH} border-b border-[#1d2331] flex items-center justify-center gap-1 px-1`}>
+          <div className={`studio-voice-drawer ${showVoice ? 'is-open' : ''}`} aria-hidden={!showVoice} inert={!showVoice}><div><div className={`${voiceTrackH} border-b border-[#1d2331] flex items-center justify-center gap-1 px-1`}>
             <Mic className="h-3 w-3 text-emerald-400" />
             <span>Głos</span>
-          </div>}
+          </div></div></div>
 
         </div>
 
@@ -711,7 +716,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
             </div>
 
             {/* ---- TRACK 2: VOICE / MIC ---- */}
-            {showVoice && <div className={`relative ${voiceTrackH} border-b border-[#1b202d] bg-[#0d1118]`}>
+            <div className={`studio-voice-drawer ${showVoice ? 'is-open' : ''}`} aria-hidden={!showVoice} inert={!showVoice}><div><div className={`relative ${voiceTrackH} border-b border-[#1b202d] bg-[#0d1118]`}>
               {layout.blocks.map((b) => {
                 if (b.kind !== 'scene' || !b.scene) return null;
                 const sc = b.scene;
@@ -759,9 +764,8 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
                   </button>
                 );
               })}
-            </div>
+            </div></div></div>
 
-            }
             {/* ---- LIVE PLAYHEAD NEEDLE (positioned directly via DOM ref — zero React re-renders!) ---- */}
             <div
               ref={playheadRef}
@@ -773,7 +777,8 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
           </div>
         </div>
       </div>
-      )}
+      </div>
+      </div>
     </section>
   );
 };

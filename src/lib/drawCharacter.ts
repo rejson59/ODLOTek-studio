@@ -721,28 +721,21 @@ function drawFace(
     }
 
     if (emotion === 'confused') {
-      // One wide eye and one smaller eye looking sideways make the expression readable at thumbnail size.
-      const rx = eyeR * (side === -1 ? 1.22 : 1.58);
-      const ry = eyeR * (side === -1 ? 0.78 : 1.55);
-      ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = Math.max(2.8, strokeW * 0.25);
+      // The usual solid-dot eyes: uneven sizes and a sideways glance, not a new eye style.
       ctx.beginPath();
-      ctx.ellipse(cx, 0, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = strokeColor;
-      ctx.beginPath();
-      ctx.arc(cx - rx * 0.32, ry * 0.16, Math.max(2.5, eyeR * 0.48), 0, Math.PI * 2);
+      ctx.arc(cx - eyeR * 0.24, side === -1 ? eyeR * 0.12 : -eyeR * 0.08,
+        eyeR * (side === -1 ? 0.88 : 1.08), 0, Math.PI * 2);
       ctx.fill();
       return;
     }
 
-    if (emotion === 'tired') {
+    if (emotion === 'tired' || emotion === 'drunk') {
+      // The same minimal half-lidded dots for both; expression comes from the mouth.
+      const lidY = emotion === 'drunk' && side === 1 ? -eyeR * 0.35 : -eyeR * 0.25;
       ctx.lineWidth = Math.max(3, strokeW * 0.32);
       ctx.beginPath();
-      ctx.moveTo(cx - eyeR * 1.25, -eyeR * 0.25);
-      ctx.lineTo(cx + eyeR * 1.25, eyeR * 0.1);
+      ctx.moveTo(cx - eyeR * 1.25, lidY);
+      ctx.lineTo(cx + eyeR * 1.25, lidY + eyeR * 0.35);
       ctx.stroke();
       ctx.beginPath();
       ctx.arc(cx, eyeR * 0.48, eyeR * 0.48, 0, Math.PI * 2);
@@ -795,34 +788,6 @@ function drawFace(
       ctx.beginPath();
       ctx.arc(cx + eyeR * 0.45, 2, eyeR * 0.72, 0, Math.PI * 2);
       ctx.fill();
-      return;
-    }
-
-    if (emotion === 'drunk') {
-      // Open whites under uneven heavy lids, with pupils visibly inside (not a closed-eye line).
-      const rx = eyeR * 1.38;
-      const top = side === -1 ? -eyeR * 0.12 : -eyeR * 0.42;
-      const bottom = side === -1 ? eyeR * 1.28 : eyeR * 1.55;
-      ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = Math.max(2.4, strokeW * 0.22);
-      ctx.beginPath();
-      ctx.moveTo(cx - rx, top);
-      ctx.quadraticCurveTo(cx, top + eyeR * 0.2, cx + rx, top);
-      ctx.quadraticCurveTo(cx + rx * 0.86, bottom, cx, bottom);
-      ctx.quadraticCurveTo(cx - rx * 0.86, bottom, cx - rx, top);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = strokeColor;
-      ctx.beginPath();
-      ctx.arc(cx + (side === -1 ? eyeR * 0.25 : -eyeR * 0.25), top + (bottom - top) * 0.48, Math.max(2.2, eyeR * 0.36), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.lineWidth = Math.max(3, strokeW * 0.28);
-      ctx.beginPath();
-      ctx.moveTo(cx - rx, top);
-      ctx.quadraticCurveTo(cx, top + eyeR * 0.2, cx + rx, top);
-      ctx.stroke();
       return;
     }
 
