@@ -236,10 +236,12 @@ Branch został przesunięty na kod, który **faktycznie dział na produkcji**
       starym kluczem, więc zmiana nie wyloguje ani nie odetnie konta.
 - [ ] Zmergować `main` z bieżącym kodem (produkcja stoi na niezmargowanym
       branchu — `main` jest 43 commity z tyłu). **Nie deployuj z `main`!**
-- [ ] **Zaplanowana publikacja nie działa** — `odlotek_publish_queue.scheduled_for`
-      jest zapisywane i typowane w UI, ale nie ma żadnego crona ani workera,
-      który by je odpalał. Albo dodać `crons` w `vercel.json` + endpoint,
-      albo usunąć pole z UI, żeby nie obiecywać funkcji, której nie ma.
+- [ ] **Zaplanowana publikacja nie działa i dziś nie może działać sama.** Fakty:
+      w UI nie ma nawet pola na datę (`scheduledFor` jest tylko typowane, API je
+      przyjmie, ale formularz go nie wysyła); nie ma crona; a upload YouTube
+      wymaga przeglądarki (resumable `uploadUrl` + `PUT` z plikiem z klienta),
+      więc cron nie umie „opublikować" sam. Realny wariant: cron tylko
+      oznacza „gotowe do publikacji" i notyfikuje — kliknięcie zostaje ludzkie.
 - [ ] Sprzątnąć nadmiarowe migawki w bazie (68 wierszy przy `MAX_SNAPSHOTS = 20`;
       kod naprawiony w `8602ed7`, ale stare wiersze zostaną do pierwszego zapisu
       migawki — można je też usunąć jednorazowym SQL-em).
@@ -247,6 +249,47 @@ Branch został przesunięty na kod, który **faktycznie dział na produkcji**
       (`readable-secret` w audycie — wartość da się odczytać przez API).
 - [ ] Rozważyć ESLint/Prettier (na razie `tsc` pełni rolę lintu).
 - [ ] Fonty z `latin-ext` (polskie znaki w Shantell Sans bywają zastępowane).
+
+### Kolejność wdrożenia sekretów — WAŻNE, okno się zamyka
+
+`api/_lib/crypto.js` ma dwie wersje kopert:
+
+- `v1` — klucz z `STUDIO_SESSION_SECRET` (fallback `STUDIO_PASSWORD`), tylko odczyt.
+- `v2` — klucz z `SOCIAL_TOKEN_SECRET` (fallback `STUDIO_SESSION_SECRET`), zapis.
+
+**`v2` NIE ma fallbacku na stary klucz.** Jeśli zaszyfrujesz coś `v2` przy
+sekrecie A, a potem zmienisz sekret na B — ten blob jest nie do odzyskania
+(`decryptSecretJson` zwraca `null`, aplikacja widzi „konto niepołączone").
+
+Stan zmierzony 2026-12-09 (nie zgadywać, sprawdzać przed każdą zmianą):
+
+| miejsce | wersja koperty |
+|---|---|
+| `odlotek_social_accounts.token_enc` (YouTube) | `v1` |
+| `odlotek_admin_settings['social_oauth_apps'].value_json.enc` | `v1` |
+
+Czyli **na produkcji nie ma jeszcze ani jednego `v2`**. Zmierzone zachowanie:
+
+1. Dziś (brak `SOCIAL_TOKEN_SECRET`): `v1` czytelne. ✔
+2. Po ustawieniu `SOCIAL_TOKEN_SECRET`: `v1` **nadal** czytelne, nowe zapisy
+   idą jako `v2`. ✔
+3. Po **zmianie** `SOCIAL_TOKEN_SECRET` przy istniejących `v2`: stare `v2`
+   **przestają się czytać**. ✘
+
+Dlatego: **ustaw `SOCIAL_TOKEN_SECRET` RAZ i nigdy go nie zmieniaj.**
+Dopóki nie ma żadnego `v2`, jego wartość jest jeszcze swobodna (żadnej migracji
+nie trzeba). Po pierwszym zapisie `v2` — rotacja wymaga już przepisania tokenów.
+
+Pierwszy zapis `v2` następuje, gdy:
+- w `/panel` zapiszesz klucze aplikacji OAuth (`social_oauth_apps`), albo
+- sync YouTube odświeży access token (tylko po ręcznym kliknięciu „Synchronizuj”
+  w `/panel` — nie ma auto-syncu przy ładowaniu strony).
+
+Uwaga: samo ustawienie `SOCIAL_TOKEN_SECRET` **nie unieważnia** sesji studia —
+`signed cookie` używa wyłącznie `STUDIO_SESSION_SECRET`/`STUDIO_PASSWORD`.
+`getEnvPasswordFingerprint` używa `STUDIO_SESSION_SECRET` z pierwszeństwem nad
+`SOCIAL_TOKEN_SECRET`, ale i tak dochodzi do `sessionVersion` + migracji, więc
+wylogowania nie ma.
 
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
