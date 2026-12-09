@@ -6501,106 +6501,50 @@ function drawMmaScenicBackdrop(ctx: CanvasRenderingContext2D, scene: Scene, w: n
   }
 }
 
-type SpiderStoryBeat = {
-  xN: number;
-  yN: number;
-  scale: number;
-  rotation: number;
-  thread: boolean;
-  anchorXN: number;
-};
+type SpiderStoryBeat = { x: number; y: number; scale: number; anchorX: number };
 
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
-const easeOutCubic = (value: number) => 1 - Math.pow(1 - clamp01(value), 3);
 const easeInOut = (value: number) => {
   const t = clamp01(value);
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 };
 
-/**
- * Visual blocking for the literal spider submission. The set stays deliberately only a flat colour and a door,
- * but the spider owns its action: three descents on silk, three returns to a different corner, then a shovel reaction.
- */
-function getSpiderStoryBeat(sceneId: string, time: number): SpiderStoryBeat | null {
-  // The creator split the narration into separate shots; keep these IDs aligned with the same silk blocking.
-  const aliases: Record<string, string> = {
-    'sc-1796834207697': 'descent', 'sc-1796834305898': 'hover',
-    'sc-1796834321282': 'hover', 'sc-1796834407026': 'descent',
-    'sc-1796834420129': 'hover', 'sc-1796834490394': 'descent',
-    'sc-1796834499554': 'hover', 'sc-1796834531857': 'hover',
-  };
-  sceneId = aliases[sceneId] ?? sceneId;
-  const sway = Math.sin(time * 4.4) * 0.012;
-  switch (sceneId) {
-    case 'descent': {
-      const p = easeOutCubic(time / 1.15);
-      return { xN: 0.83 + sway, yN: 0.18 + p * 0.16, scale: 0.68, rotation: Math.sin(time * 3.3) * 0.025, thread: true, anchorXN: 0.83 };
-    }
-    case 'hover':
-      return { xN: 0.83 + sway * 0.65, yN: 0.34, scale: 0.68, rotation: Math.sin(time * 3.3) * 0.025, thread: true, anchorXN: 0.83 };
-    case 'spider-lopata-01-narrator-arrival': {
-      const p = easeOutCubic(time / 1.18);
-      return { xN: 0.83 - p * 0.13 + sway, yN: 0.18 + p * 0.55, scale: 0.58 + p * 0.18, rotation: Math.sin(time * 5.2) * 0.045, thread: true, anchorXN: 0.83 };
-    }
-    case 'spider-lopata-02-man-no':
-      return { xN: 0.83 + sway * 0.65, yN: 0.34, scale: 0.68, rotation: Math.sin(time * 3.3) * 0.025, thread: true, anchorXN: 0.83 };
-    case 'spider-lopata-03-narrator-corner-one': {
-      const p = easeInOut(time / 1.12);
-      return { xN: 0.83 + p * 0.07 + sway, yN: 0.34 - p * 0.15, scale: 0.68 - p * 0.32, rotation: p * 0.08, thread: true, anchorXN: 0.90 };
-    }
-    case 'spider-lopata-04-narrator-day-two':
-      return { xN: 0.90, yN: 0.19, scale: 0.36, rotation: 0, thread: true, anchorXN: 0.90 };
-    case 'spider-lopata-05-man-no-shovel':
-    case 'spider-lopata-08-man-yes':
-      return { xN: 0.83 + sway * 0.65, yN: 0.34, scale: 0.68, rotation: Math.sin(time * 3.3) * 0.025, thread: true, anchorXN: 0.83 };
-    case 'spider-lopata-06-narrator-corner-two':
-    case 'spider-lopata-09-narrator-corner-final': {
-      const p = easeInOut(time / 1.12);
-      return { xN: 0.83 + p * 0.07 + sway, yN: 0.34 - p * 0.15, scale: 0.68 - p * 0.32, rotation: p * 0.08, thread: true, anchorXN: 0.90 };
-    }
-    case 'spider-lopata-07-narrator-day-three':
-      return { xN: 0.90, yN: 0.19, scale: 0.36, rotation: 0, thread: true, anchorXN: 0.90 };
-    default:
-      return null;
-  }
+/** Block the split spider story against the man's face, not an unrelated screen slot. */
+export function getSpiderStoryBeat(sceneId: string, time: number, w: number, h: number,
+  man: { x: number; y: number; scale: number; heightScale: number }): SpiderStoryBeat | null {
+  const descentIds = ['sc-1796834207697', 'sc-1796834407026', 'sc-1796834490394', 'spider-lopata-01-narrator-arrival'];
+  const hoverIds = ['sc-1796834305898', 'sc-1796834321282', 'sc-1796834420129', 'sc-1796834499554', 'sc-1796834531857', 'spider-lopata-02-man-no', 'spider-lopata-05-man-no-shovel', 'spider-lopata-08-man-yes'];
+  const returnIds = ['spider-lopata-03-narrator-corner-one', 'spider-lopata-06-narrator-corner-two', 'spider-lopata-09-narrator-corner-final'];
+  const cornerIds = ['spider-lopata-04-narrator-day-two', 'spider-lopata-07-narrator-day-three'];
+  let towardFace: number;
+  if (descentIds.includes(sceneId)) towardFace = easeInOut(time / 1.15);
+  else if (hoverIds.includes(sceneId)) towardFace = 1;
+  else if (returnIds.includes(sceneId)) towardFace = 1 - easeInOut(time / 1.12);
+  else if (cornerIds.includes(sceneId)) towardFace = 0;
+  else return null;
+  const scale = man.scale * 0.25;
+  const faceX = man.x + 66 * man.scale;
+  // Spider's drawing origin is at its feet; its body centre is above that origin.
+  const faceY = man.y - 248 * man.heightScale * 0.68 * man.scale + 52 * 1.08 * scale * 0.9;
+  const cornerX = w * 0.88;
+  const cornerY = h * 0.16;
+  const x = cornerX + (faceX - cornerX) * towardFace;
+  const y = cornerY + (faceY - cornerY) * towardFace;
+  return { x, y, scale, anchorX: x };
 }
 
-/** Silk is action, not scenery: it is drawn only while the submitted spider is descending or returning to a corner. */
-function drawSpiderStoryThread(ctx: CanvasRenderingContext2D, scene: Scene, w: number, h: number, time: number) {
-  const beat = getSpiderStoryBeat(scene.id, time);
-  if (!beat?.thread || !scene.extras.some((extra) => extra.characterId === 'pajaczek-mietek')) return;
+/** Draw silk in the same camera layer as the spider, attached to the top of its body. */
+function drawSpiderStoryThread(ctx: CanvasRenderingContext2D, beat: SpiderStoryBeat, spider: CharacterConfig, w: number, h: number) {
   const unit = Math.min(w, h) / 720;
-  const anchorX = beat.anchorXN * w;
-  const endX = beat.xN * w;
-  const endY = Math.max(h * 0.04, beat.yN * h - h * 0.105 * beat.scale);
-  const wave = Math.sin(time * 4.4) * w * 0.012;
-
+  const endY = beat.y - 52 * beat.scale * spider.widthScale * 1.96;
   ctx.save();
   ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(255, 245, 255, 0.90)';
-  ctx.lineWidth = Math.max(1.35, 2.2 * unit);
+  ctx.strokeStyle = 'rgba(255, 245, 255, 0.95)';
+  ctx.lineWidth = Math.max(1.2, 2.2 * unit);
   ctx.beginPath();
-  ctx.moveTo(anchorX, -h * 0.025);
-  ctx.bezierCurveTo(anchorX + wave, h * 0.18, endX - wave * 1.4, endY * 0.72, endX, endY);
+  ctx.moveTo(beat.anchorX, 0);
+  ctx.lineTo(beat.x, endY);
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(89, 45, 131, 0.42)';
-  ctx.lineWidth = Math.max(0.7, 0.9 * unit);
-  ctx.beginPath();
-  ctx.moveTo(anchorX + 2 * unit, -h * 0.025);
-  ctx.bezierCurveTo(anchorX + wave + 2 * unit, h * 0.18, endX - wave * 1.4 + 2 * unit, endY * 0.72, endX + 2 * unit, endY);
-  ctx.stroke();
-
-  // Tiny corner web glint gives each return a destination without introducing room furniture.
-  const starY = h * 0.075;
-  ctx.strokeStyle = 'rgba(255, 221, 246, 0.74)';
-  ctx.lineWidth = Math.max(0.9, 1.4 * unit);
-  for (let i = 0; i < 4; i++) {
-    const a = (Math.PI * 2 * i) / 4 + time * 0.12;
-    ctx.beginPath();
-    ctx.moveTo(anchorX, starY);
-    ctx.lineTo(anchorX + Math.cos(a) * 8 * unit, starY + Math.sin(a) * 8 * unit);
-    ctx.stroke();
-  }
   ctx.restore();
 }
 
@@ -6687,6 +6631,9 @@ export function renderSceneFrame(
     }
   }
 
+  // A zoom-out made the spider visibly shrink during each return despite a fixed body scale.
+  if (scene.camera === 'zoom-out' && ['spider-lopata-03-narrator-corner-one', 'spider-lopata-06-narrator-corner-two', 'spider-lopata-09-narrator-corner-final'].includes(scene.id)) zoom = 1;
+
   const applyCamera = (parallax: number) => {
     // Keep bg scale >= zoom during motion so edges NEVER expose canvas gaps; static shots stay 1.0x uncropped!
     const z =
@@ -6751,7 +6698,6 @@ export function renderSceneFrame(
   ctx.save();
   applyCamera(0.9);
   drawMmaDirectionLayer(ctx, scene, w, h, sceneTime, 'behind');
-  drawSpiderStoryThread(ctx, scene, w, h, sceneTime);
   ctx.restore();
 
   // 2. Character + prop midground layer (1.0x camera)
@@ -6994,6 +6940,21 @@ export function renderSceneFrame(
     return { x, y, scale, rotation };
   };
 
+  const spiderCharacter = characters.find(c => c.id === 'pajaczek-mietek');
+  const manCharacter = characters.find(c => c.id === 'spider-mezczyzna');
+  const manExtra = scene.extras.find(ex => ex.characterId === 'spider-mezczyzna');
+  const manIsSpeaker = scene.speakerId === 'spider-mezczyzna';
+  const manSlot = manIsSpeaker ? scene.speakerSlot : manExtra?.slot;
+  const manTr = manSlot && manCharacter ? adjustSlot(manSlot, manCharacter.id) : null;
+  const spiderOnStage = scene.speakerId === 'pajaczek-mietek' || scene.extras.some(ex => ex.characterId === 'pajaczek-mietek');
+  const spiderBeat = spiderOnStage && spiderCharacter && manCharacter && manTr
+    ? getSpiderStoryBeat(scene.id, sceneTime, w, h, {
+        x: manTr.x, y: manTr.y,
+        scale: manTr.scale * (manIsSpeaker ? scene.speakerScale : manExtra!.scale),
+        heightScale: manCharacter.heightScale,
+      }) : null;
+  if (spiderBeat && spiderCharacter) drawSpiderStoryThread(ctx, spiderBeat, spiderCharacter, w, h);
+
   if (options?.onHitRegions) {
     const regions: SceneHitRegion[] = [];
     const matrix = ctx.getTransform();
@@ -7007,12 +6968,19 @@ export function renderSceneFrame(
       const character = characters.find(c => c.id === id);
       if (!character) return;
       const tr = adjustSlot(slot, id);
+      if (id === 'pajaczek-mietek' && spiderBeat) {
+        const radius = 100 * spiderBeat.scale * character.widthScale;
+        addRect(kind, spiderBeat.x - radius, spiderBeat.y - radius * 1.2, radius * 2, radius * 1.4, index);
+        return;
+      }
       const sc = tr.scale * scale;
       const width = 240 * character.widthScale * sc;
       const height = 290 * character.heightScale * sc;
       addRect(kind, tr.x - width / 2, tr.y - height, width, height + 20 * sc, index);
     };
-    scene.extras.forEach((ex, i) => addCharacter('extra', ex.characterId, ex.slot, ex.scale, i));
+    scene.extras.forEach((ex, i) => {
+      if (!(spiderBeat && scene.speakerId === 'pajaczek-mietek' && ex.characterId === scene.speakerId)) addCharacter('extra', ex.characterId, ex.slot, ex.scale, i);
+    });
     if (scene.speakerId !== 'narrator') addCharacter('speaker', scene.speakerId, scene.speakerSlot, scene.speakerScale);
     if (activeProp) {
       const size = Math.min(w, h) * .28 * activeProp.scale;
@@ -7032,7 +7000,7 @@ export function renderSceneFrame(
   }
 
   // Extra characters (listeners — draw peek-* behind left/right with subtle DOF blur & slight dim!)
-  const orderedExtras = [...scene.extras].sort((a, b) => {
+  const orderedExtras = scene.extras.filter(ex => !(spiderBeat && scene.speakerId === 'pajaczek-mietek' && ex.characterId === 'pajaczek-mietek')).sort((a, b) => {
     const aPeek = a.slot.startsWith('peek-') ? 0 : 1;
     const bPeek = b.slot.startsWith('peek-') ? 0 : 1;
     return aPeek - bPeek;
@@ -7051,32 +7019,32 @@ export function renderSceneFrame(
     const isBusSeat = Boolean(ex.seated && (scene.background === 'room-bus-night' || scene.background === 'room-bus-morning'));
     // This is not a generic slot adjustment: the submitted spider moves through the sparse door set on its own silk.
     // Keep the source scene slots for its default/speaker relationship, then replace its visual transform per story beat.
-    const spiderBeat = ch.id === 'pajaczek-mietek' ? getSpiderStoryBeat(scene.id, sceneTime) : null;
+    const spiderTransform = ch.id === 'pajaczek-mietek' ? spiderBeat : null;
     const baseScale = tr.scale * ex.scale * (isPeek ? (behindCounter ? 0.98 : 0.94) : 1);
-    const visualScale = spiderBeat ? spiderBeat.scale : baseScale;
-    const visualX = spiderBeat ? spiderBeat.xN * w : tr.x;
-    const visualY = spiderBeat
-      ? spiderBeat.yN * h
+    const visualScale = spiderTransform ? spiderTransform.scale : baseScale;
+    const visualX = spiderTransform ? spiderTransform.x : tr.x;
+    const visualY = spiderTransform
+      ? spiderTransform.y
       // A seated bus passenger lives low in the seat, not upright in the aisle.
       : isBusSeat ? h * (h > w ? 0.745 : 0.748) : tr.y - (isPeek && !behindCounter ? h * 0.012 : 0);
     drawCharacter(ctx, ch, {
       x: visualX,
       y: visualY,
       scale: visualScale,
-      rotation: spiderBeat ? spiderBeat.rotation : tr.rotation,
+      rotation: spiderTransform ? 0 : tr.rotation,
       emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
       armPose: getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose),
       mouthOpen: 0,
       blink: isBlinkingAt(sceneTime, idx + 2.1),
       eyesClosed: Boolean(ex.eyesClosed),
-      flipX: spiderBeat ? false : ex.flipX,
+      flipX: spiderTransform ? false : ex.flipX,
       isSpeaking: false,
       time: sceneTime,
       boilEnabled,
-      hideFeet: ex.slot.startsWith('closeup-') || isBusSeat || Boolean(spiderBeat),
-      hideShadow: hasFg || behindCounter || Boolean(spiderBeat) || Math.abs(tr.rotation) > 0.15,
+      hideFeet: ex.slot.startsWith('closeup-') || isBusSeat || Boolean(spiderTransform),
+      hideShadow: hasFg || behindCounter || Boolean(spiderTransform) || Math.abs(tr.rotation) > 0.15,
       phaseOffset: (idx + 1) * 1.45,
-      entranceProgress: isPlaying ? Math.min(1, Math.max(0, (sceneTime - 0.03 * idx) / 0.22)) : 1,
+      entranceProgress: spiderTransform ? 1 : isPlaying ? Math.min(1, Math.max(0, (sceneTime - 0.03 * idx) / 0.22)) : 1,
       depthBlurPx: isPeek && !behindCounter && !fastMode && !skipCharBlur ? 1.45 * rs : 0,
       dimAmount: isPeek ? (behindCounter ? 0.05 : fastMode || skipCharBlur ? 0.12 : 0.1) : ex.slot.startsWith('closeup-') ? 0 : 0.03,
     });
@@ -7241,14 +7209,15 @@ export function renderSceneFrame(
   const drawSpeakerBody = (behindCounter: boolean) => {
     if (!speaker) return;
     const tr = adjustSlot(scene.speakerSlot, speaker.id);
-    const spkScale = tr.scale * scene.speakerScale;
+    const spiderSpeaker = speaker.id === 'pajaczek-mietek' ? spiderBeat : null;
+    const spkScale = spiderSpeaker?.scale ?? tr.scale * scene.speakerScale;
     drawCharacter(ctx, speaker, {
-      x: tr.x + actionShakeX * 0.35,
-      y: tr.y + actionShakeY * 0.25,
+      x: spiderSpeaker?.x ?? (tr.x + actionShakeX * 0.35),
+      y: spiderSpeaker?.y ?? (tr.y + actionShakeY * 0.25),
       scale: spkScale,
       emotion: getMmaActionEmotion(scene.id, speaker.id, sceneTime, scene.emotion),
       armPose: getMmaActionPose(scene.id, speaker.id, sceneTime, scene.armPose),
-      rotation: tr.rotation,
+      rotation: spiderSpeaker ? 0 : tr.rotation,
       mouthOpen: actionMouthOverride,
       blink: isBlinkingAt(sceneTime, 0.4),
       flipX: scene.speakerFlipX,
@@ -7256,9 +7225,9 @@ export function renderSceneFrame(
       time: sceneTime,
       boilEnabled,
       hideFeet: scene.speakerSlot.startsWith('closeup-'),
-      hideShadow: hasFg || behindCounter,
+      hideShadow: Boolean(spiderSpeaker) || hasFg || behindCounter,
       phaseOffset: 0,
-      entranceProgress: entrance,
+      entranceProgress: spiderSpeaker ? 1 : entrance,
       handTargetOverride: actionHandTarget,
       puffCheeks: actionPuffCheeks,
     });
@@ -7587,7 +7556,7 @@ export function renderSceneFrame(
     orderedExtras.forEach((ex, idx) => drawOneExtra(ex, idx, false));
     // Day three is narrated, not spoken by the man, but the submitted plot says he arrives carrying the shovel.
     // Put that object in the on-stage extra's hand before the spider descends to ask the repeated question.
-    if (scene.background === 'room-spider-door' && scene.speakerId === 'narrator' && scene.prop?.id === 'lopata' && scene.prop.anchor === 'hand') {
+    if (scene.background === 'room-spider-door' && scene.speakerId !== 'spider-mezczyzna' && scene.prop?.id === 'lopata' && scene.prop.anchor === 'hand') {
       drawExtraHandProp('spider-mezczyzna', scene.prop, -0.018);
     }
     if (speaker) {
@@ -7607,7 +7576,7 @@ export function renderSceneFrame(
         drawProp(ctx, { id: 'bilet-ulgowy', x: h > w ? 0.49 : 0.515, y: h > w ? 0.79 : 0.80, scale: h > w ? 0.56 : 0.62, rotation: -6, stickerOutline: false, anchor: 'free' }, w, h, sceneTime, fastMode, { contactShadow: true, surfaceBottomPx: h * (h > w ? 0.805 : 0.816) });
       }
       // During dip-and-eat, draw the dipping chopsticks OVER the grounded soy bowl inside step 3c!
-      if (propAction !== 'dip-and-eat') {
+      if (propAction !== 'dip-and-eat' && !(spiderBeat && speaker.id === 'pajaczek-mietek' && activeProp?.id === 'lopata')) {
         drawSpeakerHandProp();
       }
     } else if (scene.bannerText) {

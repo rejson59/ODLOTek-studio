@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+import { createCanvas, Image } from '@napi-rs/canvas';
+import path from 'node:path';
+import fs from 'node:fs';
+class BrowserImage extends Image { set src(v) { super.src = typeof v === 'string' && v.startsWith('/assets/') ? path.resolve('public', `.${v}`) : v; } }
+globalThis.Image = BrowserImage;
+globalThis.document = { createElement: () => createCanvas(300, 150) };
+const outdir = path.resolve('tmp/spider-test-bundle');
+await build({entryPoints:['src/lib/drawScene.ts', 'src/data/featuredEpisodes.ts', 'src/data/presets.ts'], outdir, bundle:true, platform:'node', format:'esm', splitting:true});
+const { getSpiderStoryBeat, renderSceneFrame } = await import(`${outdir}/lib/drawScene.js`);
+const { createPajaczekLopataEpisode } = await import(`${outdir}/data/featuredEpisodes.js`);
+const { DEFAULT_CHARACTERS } = await import(`${outdir}/data/presets.js`);
+for (const [w,h] of [[720,1280],[1280,720]]) {
+  const man = {x:w*.27,y:h*.79,scale:1,heightScale:1.02};
+  const down = [0,.2,.6,1.15,2].map(t => getSpiderStoryBeat('sc-1796834207697',t,w,h,man));
+  const up = [0,.2,.6,1.12,2].map(t => getSpiderStoryBeat('spider-lopata-03-narrator-corner-one',t,w,h,man));
+  assert(down.every(b => b.scale === .25) && up.every(b => b.scale === .25));
+  assert.deepEqual([down.at(-1).x,down.at(-1).y],[up[0].x,up[0].y]);
+  assert.deepEqual([down[0].x,down[0].y],[up.at(-1).x,up.at(-1).y]);
+  assert.equal(down.at(-1).x, man.x + 66);
+  assert(Math.abs(down.at(-1).y - 52 * 1.08 * .25 * .9 - (man.y - 248 * 1.02 * .68)) < .001);
+}
+const base = createPajaczekLopataEpisode().scenes[1];
+const man = {characterId:'spider-mezczyzna',slot:'left',emotion:'tired',armPose:'rest',flipX:false,scale:.88};
+const spider = {characterId:'pajaczek-mietek',slot:'right',emotion:'chill',armPose:'rest',flipX:true,scale:.88};
+const scene = {...base, id:'sc-1796834305898', speakerId:'pajaczek-mietek', extras:[man,spider], text:'A masz łopatę?',camera:'static'};
+function render(s) { const canvas=createCanvas(720,1280); renderSceneFrame(canvas.getContext('2d'),s,DEFAULT_CHARACTERS,'9:16','none',false,1,2,.6,true); return canvas; }
+const withDuplicate = render(scene);
+const withoutDuplicate = render({...scene, extras:[man]});
+assert.deepEqual(withDuplicate.data(),withoutDuplicate.data(), 'speaker must not be drawn twice');
+fs.mkdirSync('tmp/spider-review',{recursive:true});
+fs.writeFileSync('tmp/spider-review/question.png',withDuplicate.toBuffer('image/png'));
+console.log('Spider constant scale, face position, continuity, and duplicate-speaker rendering: OK');
