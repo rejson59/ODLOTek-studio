@@ -2517,7 +2517,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               <button
                 onClick={goPrevScene}
                 disabled={selectedSceneIndex <= 0}
-                className="lg:hidden rounded-lg border border-[#2d3446] bg-[#1b1f29] p-1.5 text-slate-200 disabled:opacity-30 active:scale-95"
+                className="lg:hidden grid h-10 w-10 place-items-center rounded-lg border border-[#2d3446] bg-[#1b1f29] text-slate-200 disabled:opacity-30 active:scale-95"
                 aria-label="Poprzednia scena"
               >
                 <ChevronLeft className="h-4 w-4" />
@@ -2569,7 +2569,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               <button
                 onClick={goNextScene}
                 disabled={selectedSceneIndex >= episode.scenes.length - 1}
-                className="lg:hidden rounded-lg border border-[#2d3446] bg-[#1b1f29] p-1.5 text-slate-200 disabled:opacity-30 active:scale-95"
+                className="lg:hidden grid h-10 w-10 place-items-center rounded-lg border border-[#2d3446] bg-[#1b1f29] text-slate-200 disabled:opacity-30 active:scale-95"
                 aria-label="Następna scena"
               >
                 <ChevronRight className="h-4 w-4" />
@@ -2609,7 +2609,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 onClick={enterFullscreen}
                 title="Pełny ekran (F)"
                 aria-label="Pełny ekran"
-                className="rounded-lg border border-[#2d3446] bg-[#1b1f29] p-1.5 text-slate-200 hover:border-[#ffe600] hover:text-[#ffe600] active:scale-95 cursor-pointer"
+                className="grid h-10 w-10 place-items-center rounded-lg border border-[#2d3446] bg-[#1b1f29] text-slate-200 hover:border-[#ffe600] hover:text-[#ffe600] active:scale-95 cursor-pointer lg:h-auto lg:w-auto lg:p-1.5"
               >
                 <Maximize2 className="h-3.5 w-3.5" />
               </button>

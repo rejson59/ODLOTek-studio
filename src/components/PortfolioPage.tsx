@@ -10,6 +10,7 @@ import {
   Instagram,
   Laugh,
   Mail,
+  Menu,
   Mic,
   PenLine,
   Pizza,
@@ -461,6 +462,8 @@ export const PortfolioPage: React.FC = () => {
   const [moodIdx, setMoodIdx] = useState(0);
   const [totalStories, setTotalStories] = useState<number | null>(null);
   const [socials, setSocials] = useState(DEFAULT_SOCIALS);
+  /** Menu sekcji na telefonie — na desktopie pasek nawigacji jest zawsze widoczny. */
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [publicStories, setPublicStories] = useState<Array<{ title: string | null; status: 'new' | 'planned' | 'processing' | 'recorded'; videoUrl: string | null }>>([]);
   const [storyPage, setStoryPage] = useState(0);
   const [storyListError, setStoryListError] = useState(false);
@@ -709,8 +712,47 @@ export const PortfolioPage: React.FC = () => {
               <Send className="h-3.5 w-3.5" />
               Wyślij historię
             </a>
+            {/* Menu mobilne: na desktopie sekcje są w pasku, na telefonie pasek jest
+                ukryty i bez tego nie da się przeskoczyć do sekcji. */}
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen((v) => !v)}
+              aria-expanded={mobileNavOpen}
+              aria-controls="mobile-nav"
+              aria-label={mobileNavOpen ? 'Zamknij menu' : 'Otwórz menu'}
+              className="md:hidden grid h-10 w-10 shrink-0 place-items-center rounded-xl border-2 border-[#2e3545] bg-[#1b1f29] text-slate-200 active:scale-95"
+            >
+              {mobileNavOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
           </div>
         </div>
+
+        {mobileNavOpen && (
+          <nav
+            id="mobile-nav"
+            aria-label="Sekcje strony"
+            className="md:hidden border-t-2 border-[#0e1014] bg-[#121417] px-4 py-3"
+          >
+            <ul className="flex flex-col gap-1">
+              {[
+                ['#o-kanale', 'O co tu chodzi'],
+                ['#jak-to-leci', 'Jak to leci'],
+                ['#zapowiedzi', 'Filmy'],
+                ['#wyslane-historie', 'Wysłane historie'],
+              ].map(([href, label]) => (
+                <li key={href}>
+                  <a
+                    href={href}
+                    onClick={() => setMobileNavOpen(false)}
+                    className="flex min-h-12 items-center rounded-xl px-3 text-sm font-bold text-slate-200 active:bg-[#1e232e]"
+                  >
+                    {label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
       </header>
 
       {/* ================= HERO ================= */}

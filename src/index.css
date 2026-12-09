@@ -571,6 +571,36 @@ html {
   .studio-shell input:not([type='range']):not([type='checkbox']):not([type='radio']),
   .studio-shell textarea, .studio-shell select { font-size: 16px; }
 }
+/* Checkboxy i radio w studiu mają domyślnie ~13px — palcem prawie nie do trafienia.
+   Powiększamy sam kwadracik i powiększamy obszar klikalny przez padding labela. */
+@media (max-width: 1023px) {
+  .studio-shell input[type='checkbox'],
+  .studio-shell input[type='radio'] {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 auto;
+  }
+  .studio-shell label:has(> input[type='checkbox']),
+  .studio-shell label:has(> input[type='radio']) {
+    min-height: 40px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+}
+
+/* Na telefonie tekst 9-11px jest nieczytelny, a powiększanie 80 miejsc po kolei
+   grozi rozjechaniem layoutu. Podnosimy dolny limit czcionki globalnie:
+   to jedna reguła zamiast osiemdziesięciu, więc nie da się jej zapomnieć
+   w nowym miejscu i nie zmienia układu na desktopie. */
+@media (max-width: 1023px) {
+  .studio-shell .text-\[9px\],
+  .studio-shell .text-\[10px\],
+  .studio-shell .text-\[11px\] {
+    font-size: 12px;
+    line-height: 1.25;
+  }
+}
+
 @media (max-width: 1023px) and (max-height: 530px) {
   .studio-tablet-inspector { height: calc(100% - 62px - env(safe-area-inset-bottom, 0px)); }
 }
