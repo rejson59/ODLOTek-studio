@@ -238,6 +238,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('voice');
   const [mobileSheetTab, setMobileSheetTab] = useState<MobileSheetTab>('scenes');
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
+  const [tabletInspectorOpen, setTabletInspectorOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [teleprompterOpen, setTeleprompterOpen] = useState(false);
   const [teleprompterStartId, setTeleprompterStartId] = useState<string | undefined>(undefined);
@@ -2509,6 +2510,19 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               )}
             </div>
 
+            {!isFullscreen && (
+              <button
+                type="button"
+                onClick={() => setTabletInspectorOpen((open) => !open)}
+                className="tablet-inspector-toggle absolute right-3 top-3 z-20 hidden items-center gap-1.5 rounded-lg border border-white/15 bg-[#111722]/90 px-3 py-2 text-[11px] font-extrabold text-white shadow-lg backdrop-blur hover:border-[#00d8ff] hover:text-[#8ceeff] cursor-pointer"
+                aria-expanded={tabletInspectorOpen}
+                aria-label={tabletInspectorOpen ? 'Ukryj panel edycji' : 'Pokaż panel edycji'}
+              >
+                <Settings2 className="h-3.5 w-3.5" />
+                {tabletInspectorOpen ? 'Zamknij edytor' : 'Edytuj scenę'}
+              </button>
+            )}
+
             {/* Floating quick Fullscreen button in normal studio view */}
             {!isFullscreen && !isRecording && countdown === null && (
               <button
@@ -2937,10 +2951,20 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
         {/* RIGHT (Desktop) / TABS 'voice' | 'scene' | 'fx' (Mobile): Scene Inspector (hidden during fullscreen to save GPU/RAM!) */}
         <aside
-          className={`order-3 min-h-0 flex-1 lg:flex-none lg:h-full flex-col bg-[#11141b] lg:col-span-4 lg:border-l lg:border-[#242936] ${
+          className={`studio-tablet-inspector order-3 min-h-0 flex-1 lg:flex-none lg:h-full flex-col bg-[#11141b] lg:col-span-4 lg:border-l lg:border-[#242936] ${
             isFullscreen ? 'hidden' : mobileSheetTab !== 'scenes' ? 'flex' : 'hidden lg:flex'
-          }`}
+          } ${tabletInspectorOpen ? 'studio-tablet-inspector-open' : ''}`}
         >
+          {tabletInspectorOpen && (
+            <button
+              type="button"
+              onClick={() => setTabletInspectorOpen(false)}
+              className="tablet-inspector-close absolute right-2 top-2 z-30 hidden h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-[#111722]/95 text-slate-200 hover:border-[#ff3d1f] hover:text-white cursor-pointer"
+              aria-label="Zamknij panel edycji"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
           {/* Desktop Inspector Mini-Tabs */}
           <div className="hidden lg:grid grid-cols-3 border-b border-[#202533] bg-[#14171e] p-1 gap-1 shrink-0">
             {([

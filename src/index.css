@@ -296,13 +296,46 @@ html {
   }
 
   .studio-workbench {
+    position: relative;
     min-height: 0;
     grid-template-rows: minmax(0, 1fr);
   }
 
+  .studio-production-hud {
+    display: none;
+  }
+
   .studio-stage {
+    grid-column: 1 / -1 !important;
     min-height: 0;
     height: 100%;
+  }
+
+  .studio-tablet-inspector {
+    position: absolute;
+    z-index: 40;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    display: none !important;
+    width: min(420px, 42vw);
+    height: 100%;
+    border-left: 1px solid #30394d;
+    background: rgba(13, 16, 23, 0.97);
+    box-shadow: -18px 0 50px rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(16px);
+  }
+
+  .studio-tablet-inspector.studio-tablet-inspector-open {
+    display: flex !important;
+  }
+
+  .studio-tablet-inspector-close {
+    display: flex !important;
+  }
+
+  .tablet-inspector-toggle {
+    display: flex !important;
   }
 
   .studio-stage-preview {
