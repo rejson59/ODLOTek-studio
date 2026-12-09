@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useConfirm } from './ConfirmDialog';
 import {
   AlertCircle,
   Check,
@@ -186,6 +187,7 @@ export const PublishHubTab: React.FC<PublishHubTabProps> = ({ localDev, onOpenSe
   const [filter, setFilter] = useState<'all' | Platform | 'agent'>('all');
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [showCliHelp, setShowCliHelp] = useState(false);
 
   // Per-item active upload progress
@@ -279,7 +281,13 @@ export const PublishHubTab: React.FC<PublishHubTabProps> = ({ localDev, onOpenSe
   };
 
   const handleDelete = async (item: QueueItem) => {
-    if (!window.confirm(`Usunąć wpis „${item.title || item.id}” z kolejki?`)) return;
+    const accepted = await confirm({
+      title: 'Usunąć wpis z kolejki?',
+      description: `„${item.title || item.id}” zniknie z kolejki publikacji. Samego filmu na YouTube to nie usuwa.`,
+      confirmLabel: 'Usuń wpis',
+      tone: 'danger',
+    });
+    if (!accepted) return;
     try {
       const r = await fetch('/api/admin/publish?action=delete', {
         method: 'POST',
@@ -378,7 +386,12 @@ export const PublishHubTab: React.FC<PublishHubTabProps> = ({ localDev, onOpenSe
     const safeVis = item.visibility === 'public' ? 'public' : item.visibility === 'unlisted' ? 'unlisted' : 'private';
     if (
       safeVis === 'public' &&
-      !window.confirm('Ten wpis ma widoczność PUBLICZNY. Na pewno opublikować od razu publicznie na YouTube?')
+      !(await confirm({
+        title: 'Publikacja PUBLICZNA na YouTube',
+        description: 'Ten wpis ma widoczność publiczną. Film będzie od razu widoczny dla wszystkich.',
+        confirmLabel: 'Publikuj publicznie',
+        tone: 'warning',
+      }))
     ) {
       return;
     }
@@ -470,7 +483,14 @@ export const PublishHubTab: React.FC<PublishHubTabProps> = ({ localDev, onOpenSe
       setToast({ kind: 'err', text: 'Najpierw kliknij „Podepnij MP4” przy tym wpisie.' });
       return;
     }
-    if (!window.confirm('Wysłać ten plik do skrzynki TikToka jako SZKIC (nie opublikuje się publicznie)?')) {
+    if (
+      !(await confirm({
+        title: 'Wyślij szkic do TikToka',
+        description: 'Plik trafi do skrzynki jako szkic — nie opublikuje się publicznie bez Twojej akceptacji w aplikacji.',
+        confirmLabel: 'Wyślij szkic',
+        tone: 'default',
+      }))
+    ) {
       return;
     }
     setItemBusy(item.id, { label: 'Wysyłanie szkicu do TikToka...' });
@@ -501,9 +521,13 @@ export const PublishHubTab: React.FC<PublishHubTabProps> = ({ localDev, onOpenSe
       return;
     }
     if (
-      !window.confirm(
-        'Instagram API nie obsługuje prywatnych szkiców — po przetworzeniu Rolka zostanie OPUBLIKOWANA na @odlotek_yt. Kontynuować?'
-      )
+      !(await confirm({
+        title: 'Rolka zostanie opublikowana',
+        description:
+          'Instagram API nie obsługuje prywatnych szkiców — po przetworzeniu Rolka będzie widoczna publicznie na @odlotek_yt.',
+        confirmLabel: 'Opublikuj Rolku',
+        tone: 'warning',
+      }))
     ) {
       return;
     }
@@ -577,6 +601,8 @@ export const PublishHubTab: React.FC<PublishHubTabProps> = ({ localDev, onOpenSe
   }
 
   return (
+    <>
+      {confirmDialog}
     <div className="space-y-4">
       {toast && (
         <div
@@ -1235,5 +1261,6 @@ npm run cli -- upload-yt ./sushi-1080p.mp4 --id q-sushi-yt-full --thumb ./miniat
         </div>
       )}
     </div>
+    </>
   );
 };

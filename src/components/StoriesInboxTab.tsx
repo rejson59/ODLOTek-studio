@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { CharacterConfig, Episode } from '../types/studio';
 import { getProducedStoryEpisode, hasProducedStoryEpisode } from '../data/creatorStoryEpisodes';
+import { useConfirm } from './ConfirmDialog';
 import { parseScriptToScenes } from '../lib/scriptParser';
 
 export interface SubmittedStory {
@@ -86,6 +87,7 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState({ title: '', content: '' });
   const [editError, setEditError] = useState<string | null>(null);
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   const loadStories = useCallback(async () => {
     setLoading(true);
@@ -164,7 +166,13 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
   };
 
   const deleteStory = async (id: string) => {
-    if (!window.confirm('Usunąć tę historię na stałe?')) return;
+    const accepted = await confirm({
+      title: 'Usunąć tę historię?',
+      description: 'Zniknie na stałe razem z treścią i notatkami. Tej operacji nie można cofnąć.',
+      confirmLabel: 'Usuń historię',
+      tone: 'danger',
+    });
+    if (!accepted) return;
     setBusyId(id);
     try {
       const res = await fetch(`/api/admin/stories?id=${encodeURIComponent(id)}`, {
@@ -290,6 +298,8 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
   };
 
   return (
+    <>
+      {confirmDialog}
     <div className="mx-auto w-full max-w-5xl px-4 py-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -570,5 +580,6 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
         </div>
       )}
     </div>
+    </>
   );
 };

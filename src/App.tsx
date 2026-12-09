@@ -29,6 +29,7 @@ import {
 } from './data/featuredEpisodes';
 import { createNajdrozszaWyplataEpisode } from './data/najdrozszaWyplataEpisode';
 import { CloudSyncMenu, type CloudSyncState } from './components/CloudSyncMenu';
+import { useConfirm } from './components/ConfirmDialog';
 import { TikTokRenameReminder } from './components/TikTokRenameReminder';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { removeAudioBlob } from './lib/audioStore';
@@ -607,6 +608,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
   });
   const [cloudSavedAt, setCloudSavedAt] = useState<string | null>(null);
   const [cloudError, setCloudError] = useState<string | null>(null);
+  const { confirm: confirmDialogConfirm, dialog: confirmDialog } = useConfirm();
   const [cloudAudioCount, setCloudAudioCount] = useState<number>(0);
   const [audioProgress, setAudioProgress] = useState<string | null>(null);
 
@@ -1045,7 +1047,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
     setBranding((prev) => ({ ...prev, avatarCharId: charId, avatarEmotion: emotion }));
   };
 
-  const handleResetDefaults = () => {
+  const handleResetDefaults = async () => {
     const currentEpisodes = latestPayloadRef.current.episodes;
 
     // Reset wcześniej tylko podmieniał postacie i odcinki — nagrania starych
@@ -1056,16 +1058,24 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
     const after = new Set(collectReferencedAudioIds(DEFAULT_EPISODES));
     const orphans = Array.from(before).filter((id) => !after.has(id));
 
-    const orphanInfo = orphans.length
-      ? `\n\nUsunięte zostanie też ${orphans.length} ${orphans.length === 1 ? 'nagranie' : 'nagrań'} starych scen.`
-      : '';
-    if (
-      !window.confirm(
-        `Przywrócić domyślne postacie i projekt „Śliskie wyjście na sushi”?${orphanInfo}`
-      )
-    ) {
-      return;
-    }
+    const accepted = await confirmDialogConfirm({
+      title: 'Przywrócić domyślne ustawienia?',
+      description: (
+        <>
+          Postacie i odcinki wrócą do projektu „Śliskie wyjście na sushi”.
+          {orphans.length > 0 && (
+            <>
+              {' '}
+              Usunięte zostanie też <strong>{orphans.length}</strong>{' '}
+              {orphans.length === 1 ? 'nagranie' : 'nagrań'} starych scen — w tej przeglądarce i w chmurze.
+            </>
+          )}
+        </>
+      ),
+      confirmLabel: 'Przywróć domyślne',
+      tone: 'danger',
+    });
+    if (!accepted) return;
 
     setCharacters(DEFAULT_CHARACTERS);
     setEpisodes(DEFAULT_EPISODES);
@@ -1118,6 +1128,8 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
   const activeNav = navItems.find((n) => n.id === tab);
 
   return (
+    <>
+      {confirmDialog}
     <div className={`studio-shell flex flex-col bg-[#0d0f13] text-[#f4f5f7] ${isStudio ? 'studio-edit-shell h-[100dvh] overflow-hidden' : 'min-h-[100dvh]'}`}>
       {/* Top Studio Header (uncluttered h-12 on mobile, h-[58px] on desktop) */}
       <header className="studio-app-header sticky top-0 z-30 flex h-12 lg:h-[58px] shrink-0 items-center justify-between gap-2 border-b border-[#242936] bg-[#101217]/95 px-3 lg:px-5 backdrop-blur">
@@ -1444,6 +1456,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
         }}
       />
     </div>
+    </>
   );
 };
 

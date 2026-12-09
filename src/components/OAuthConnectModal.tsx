@@ -19,6 +19,7 @@ import {
   Youtube,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { useConfirm } from './ConfirmDialog';
 
 export type OAuthPlatform = 'youtube' | 'tiktok' | 'instagram';
 
@@ -153,6 +154,7 @@ export const OAuthConnectModal: React.FC<OAuthConnectModalProps> = ({
   onSyncYouTube,
 }) => {
   const [clientId, setClientId] = useState('');
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [clientSecret, setClientSecret] = useState('');
   const [ytApiKey, setYtApiKey] = useState('');
   const [saving, setSaving] = useState<'save' | 'connect' | 'apikey' | 'clear' | null>(null);
@@ -280,7 +282,13 @@ export const OAuthConnectModal: React.FC<OAuthConnectModalProps> = ({
   };
 
   const handleClear = async () => {
-    if (!window.confirm(`Usunąć zapisane w panelu klucze dla ${doc.name}?`)) return;
+    const accepted = await confirm({
+      title: `Usunąć klucze ${doc.name}?`,
+      description: 'Zapisane Client ID / Secret znikną z bazy. Aplikację w konsoli dostawcy i tak trzeba odwołać ręcznie.',
+      confirmLabel: 'Usuń klucze',
+      tone: 'danger',
+    });
+    if (!accepted) return;
     setSaving('clear');
     setMsg(null);
     try {
@@ -304,6 +312,8 @@ export const OAuthConnectModal: React.FC<OAuthConnectModalProps> = ({
   };
 
   return (
+    <>
+      {confirmDialog}
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-4 backdrop-blur-sm">
       <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-t-2xl sm:rounded-2xl border border-[#2d3446] bg-[#14171e] shadow-2xl overflow-hidden">
         {/* Header */}
@@ -505,5 +515,6 @@ export const OAuthConnectModal: React.FC<OAuthConnectModalProps> = ({
         </div>
       </div>
     </div>
+    </>
   );
 };

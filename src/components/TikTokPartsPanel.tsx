@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import type { BrandingConfig, CharacterConfig, Episode, ThumbnailConfig } from '../types/studio';
 import { getSocials } from '../data/socials';
+import { useConfirm } from './ConfirmDialog';
 import {
   buildSceneTimings,
   buildTikTokPartsPlan,
@@ -135,6 +136,7 @@ export const TikTokPartsPanel: React.FC<TikTokPartsPanelProps> = ({
   const recommendedParts = useMemo(() => suggestTikTokPartCount(episode), [episode]);
 
   const [partCount, setPartCount] = useState<number>(() => recommendedParts);
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [cutEnds, setCutEnds] = useState<number[]>(() =>
     suggestTikTokPartCuts(episode, recommendedParts)
   );
@@ -441,10 +443,15 @@ export const TikTokPartsPanel: React.FC<TikTokPartsPanelProps> = ({
     );
   };
 
-  const handleSaveAsEpisodes = () => {
+  const handleSaveAsEpisodes = async () => {
     if (!onCreateShortEpisode || isBusy) return;
-    const msg = `Dodać ${partsPlan.length} gotowych odcinków (${forceVertical ? '9:16' : episode.aspectRatio}) do zakładki „Odcinki & Pasty”? Twoje nagrania głosu zostaną podpięte automatycznie bez duplikowania plików audio.`;
-    if (!window.confirm(msg)) return;
+    const accepted = await confirm({
+      title: `Dodać ${partsPlan.length} odcinków?`,
+      description: `Gotowe party (${forceVertical ? '9:16' : episode.aspectRatio}) trafią do „Odcinki & Pasty”. Nagrania głosu zostaną podpięte automatycznie, bez duplikowania plików audio.`,
+      confirmLabel: `Dodaj ${partsPlan.length}`,
+      tone: 'default',
+    });
+    if (!accepted) return;
     // Reverse order so Part 1 ends up at the top of the list
     for (const part of [...partsPlan].reverse()) {
       const epCopy = createTikTokPartEpisode(episode, part, branding, {
@@ -459,10 +466,13 @@ export const TikTokPartsPanel: React.FC<TikTokPartsPanelProps> = ({
 
   if (episode.scenes.length < 4) {
     return (
-      <div className="rounded-xl border border-[#2a3040] bg-[#1a1f2b] p-5 text-center text-xs text-slate-300">
-        Ten odcinek ma tylko <strong>{episode.scenes.length}</strong> scen — do podziału na party
-        potrzebne są co najmniej 4 sceny.
-      </div>
+      <>
+        {confirmDialog}
+        <div className="rounded-xl border border-[#2a3040] bg-[#1a1f2b] p-5 text-center text-xs text-slate-300">
+          Ten odcinek ma tylko <strong>{episode.scenes.length}</strong> scen — do podziału na party
+          potrzebne są co najmniej 4 sceny.
+        </div>
+      </>
     );
   }
 
@@ -483,6 +493,8 @@ export const TikTokPartsPanel: React.FC<TikTokPartsPanelProps> = ({
       : partPct;
 
   return (
+    <>
+      {confirmDialog}
     <div className="space-y-3.5">
       {/* Intro explainer */}
       <div className="rounded-xl border border-[#ffe600]/30 bg-gradient-to-br from-[#ffe600]/10 via-[#181c26] to-[#ff3d1f]/10 p-3.5 space-y-2">
@@ -1051,5 +1063,6 @@ export const TikTokPartsPanel: React.FC<TikTokPartsPanelProps> = ({
         pobrania (bez ponownego renderu).
       </p>
     </div>
+    </>
   );
 };

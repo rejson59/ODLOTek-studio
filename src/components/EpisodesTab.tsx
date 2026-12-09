@@ -17,6 +17,7 @@ import {
   Upload,
   Video,
 } from 'lucide-react';
+import { useConfirm } from './ConfirmDialog';
 import { blobToDataUrl, dataUrlToBlob, loadAudioBlob, saveAudioBlob } from '../lib/audioStore';
 import { parseScriptToScenes } from '../lib/scriptParser';
 import { removeRetiredDemoEpisodes } from '../lib/episodePolicy';
@@ -59,6 +60,7 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
   const [rawScript, setRawScript] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [filter, setFilter] = useState<EpisodeFilter>('all');
   const [showPublished, setShowPublished] = useState(false);
   const [sort, setSort] = useState<EpisodeSort>('recent');
@@ -135,11 +137,30 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
     onOpenStudio();
   };
 
-  const deleteEpisode = (id: string) => {
+  const deleteEpisode = async (id: string) => {
     if (episodes.length <= 1) return;
     const episode = episodes.find((item) => item.id === id);
-    if (!window.confirm(`Usunąć odcinek „${episode?.title ?? 'bez tytułu'}”? Tej operacji nie można cofnąć. Przed usunięciem możesz pobrać kopię projektu.`)) return;
-    const next = episodes.filter((episode) => episode.id !== id);
+    const recordings = episode?.scenes.filter((scene) => scene.audioId).length ?? 0;
+    const accepted = await confirm({
+      title: `Usunąć odcinek „${episode?.title ?? 'bez tytułu'}”?`,
+      description: (
+        <>
+          Tej operacji nie można cofnąć.
+          {recordings > 0 && (
+            <>
+              {' '}
+              Odcinek ma <strong>{recordings}</strong>{' '}
+              {recordings === 1 ? 'nagranie' : recordings < 5 ? 'nagrania' : 'nagrań'} — znikną razem z nim.
+            </>
+          )}{' '}
+          Jeśli chcesz zachować kopię, najpierw pobierz backup projektu.
+        </>
+      ),
+      confirmLabel: 'Usuń odcinek',
+      tone: 'danger',
+    });
+    if (!accepted) return;
+    const next = episodes.filter((item) => item.id !== id);
     onChangeEpisodes(next);
     if (activeEpisodeId === id) onSelectEpisode(next[0].id);
   };
@@ -195,6 +216,7 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
 
   return (
     <main className="mx-auto max-w-[1540px] space-y-4 p-3 sm:p-5 lg:p-7">
+      {confirmDialog}
       {statusMsg && (
         <div role="status" className="rounded-2xl border border-[#ffe600]/40 bg-[#ffe600]/10 px-4 py-3 text-xs font-bold text-[#ffe600] shadow-lg shadow-[#ffe600]/5">
           {statusMsg}

@@ -40,6 +40,7 @@ import { ChangePasswordModal } from './ChangePasswordModal';
 import { TemplatesKit } from './TemplatesKit';
 import { PublishHubTab } from './PublishHubTab';
 import { OAuthConnectModal, type OAuthMaskedMap } from './OAuthConnectModal';
+import { useConfirm } from './ConfirmDialog';
 
 type PlatformId = 'youtube' | 'tiktok' | 'instagram';
 
@@ -248,6 +249,7 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
   const [data, setData] = useState<PanelPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [syncing, setSyncing] = useState<PlatformId | 'all' | null>(null);
   const [banner, setBanner] = useState<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -456,9 +458,13 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
   };
 
   const handleDisconnect = async (platform: PlatformId) => {
-    if (!window.confirm(`Odłączyć token OAuth dla ${PLATFORM_META[platform].name}? Historia wykresu pozostanie zapisana.`)) {
-      return;
-    }
+    const accepted = await confirm({
+      title: `Odłączyć ${PLATFORM_META[platform].name}?`,
+      description: 'Token OAuth zostanie usunięty. Historia wykresu i zapisane statystyki pozostaną w panelu.',
+      confirmLabel: 'Odłącz',
+      tone: 'warning',
+    });
+    if (!accepted) return;
     try {
       const json = await postPanel({ action: 'disconnect', platform });
       setData(json as PanelPayload);
@@ -538,7 +544,13 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
   };
 
   const handleDeleteVideo = async (videoId: string, title: string) => {
-    if (!window.confirm(`Usunąć „${title}” z listy w panelu?`)) return;
+    const accepted = await confirm({
+      title: `Usunąć „${title}”?`,
+      description: 'Film zniknie z listy w panelu. Nie usuwa go z YouTube ani TikToka.',
+      confirmLabel: 'Usuń z listy',
+      tone: 'danger',
+    });
+    if (!accepted) return;
     try {
       const json = await postPanel({ action: 'delete_video', id: videoId });
       setData(json as PanelPayload);
@@ -694,6 +706,8 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
   const hoveredPoint = hoverIdx !== null && chartSeries[hoverIdx] ? chartSeries[hoverIdx] : null;
 
   return (
+    <>
+      {confirmDialog}
     <div className="min-h-screen bg-[#0d0f13] text-[#f4f5f7] flex flex-col">
       {/* Sticky Private Header */}
       <header className="sticky top-0 z-40 border-b border-[#252b38] bg-[#101217]/95 backdrop-blur-md">
@@ -2250,6 +2264,7 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
         }}
       />
     </div>
+    </>
   );
 };
 

@@ -38,6 +38,7 @@ import {
 import { exportEpisodeVideo, type ExportResult, type ExportThermalMode } from '../lib/videoExporter';
 import { TikTokPartsPanel } from './TikTokPartsPanel';
 import { TeaserMakerPanel } from './TeaserMakerPanel';
+import { useConfirm } from './ConfirmDialog';
 
 interface ExportModalProps {
   open: boolean;
@@ -121,6 +122,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onCreateShortEpisode,
 }) => {
   const [modalTab, setModalTab] = useState<ModalTab>('render');
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [platform, setPlatform] = useState<SocialPlatform>('youtube');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [srtSpeakerNames, setSrtSpeakerNames] = useState(false);
@@ -323,19 +325,27 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     }
   };
 
-  const handleCancel = () => {
+  const handleCancel = async () => {
     if (exporting) {
       abortRef.current?.abort();
       setExporting(false);
       setStage('Anulowano.');
-    } else if (partsBusy) {
-      if (window.confirm('Trwa renderowanie partów TikTok. Przerwać i zamknąć okno?')) {
+      return;
+    }
+    if (partsBusy) {
+      const accepted = await confirm({
+        title: 'Przerwać renderowanie partów?',
+        description: 'Gotowe party zostaną na dysku, ale bieżący render przepadnie.',
+        confirmLabel: 'Przerwij i zamknij',
+        tone: 'warning',
+      });
+      if (accepted) {
         setPartsBusy(false);
         onClose();
       }
-    } else {
-      onClose();
+      return;
     }
+    onClose();
   };
 
   const handleDownload = () => {
@@ -363,6 +373,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const doneCheckCount = CHECKLIST_ITEMS.filter((it) => checklist[it.id]).length;
 
   return (
+    <>
+      {confirmDialog}
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-4 backdrop-blur-sm">
       <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-t-2xl sm:rounded-2xl border border-[#2d3446] bg-[#14171e] shadow-2xl overflow-hidden pb-safe">
         {/* Header */}
@@ -1234,5 +1246,6 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         </div>
       </div>
     </div>
+    </>
   );
 };

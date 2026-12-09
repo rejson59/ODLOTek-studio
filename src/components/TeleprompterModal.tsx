@@ -30,6 +30,7 @@ import {
 import { loadAudioBlob, removeAudioBlob, saveAudioBlob } from '../lib/audioStore';
 import type { CharacterConfig, Episode, Scene } from '../types/studio';
 import { CharacterPreview } from './CharacterPreview';
+import { useConfirm } from './ConfirmDialog';
 
 export interface ContinuousTakeScenePatch {
   sceneId: string;
@@ -59,6 +60,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
   onClose,
 }) => {
   const [onlyUnrecorded, setOnlyUnrecorded] = useState(false);
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [continuousStoryMode, setContinuousStoryMode] = useState(false);
   const [rangeStart, setRangeStart] = useState(() => Math.max(0, episode.scenes.findIndex(s => s.id === initialSceneId)));
   const [rangeEnd, setRangeEnd] = useState(episode.scenes.length - 1);
@@ -220,7 +222,17 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
 
   const applyContinuousTake = useCallback(
     async (buffer: AudioBuffer, targetScenes: Scene[], cuts: number[]) => {
-      if (targetScenes.some(s => s.audioId) && !window.confirm('Wybrane sceny mają już nagrania. Zastąpić je nowym dublem?')) return;
+      if (
+        targetScenes.some((s) => s.audioId) &&
+        !(await confirm({
+          title: 'Zastąpić istniejące nagrania?',
+          description: 'Niektóre z wybranych scen mają już nagrany głos. Nowy dubel nadpisze je bez możliwości cofnięcia.',
+          confirmLabel: 'Zastąp nagrania',
+          tone: 'warning',
+        }))
+      ) {
+        return;
+      }
       stopPreviewAudio();
       reviewAudioRef.current?.pause();
       setIsApplyingContinuousTake(true);
@@ -488,12 +500,22 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
     if (queueIdx < queue.length - 1) setCurrentSceneId(queue[queueIdx + 1].id);
   }, [isRecording, stopRecording, stopPreviewAudio, onlyUnrecorded, episode.scenes, fullSceneNumber, scene?.id, queueIdx, queue, continuousStoryMode]);
 
-  const closeTeleprompter = useCallback(() => {
+  const closeTeleprompter = useCallback(async () => {
     if (isRecording || isStarting || isFinalizing || isApplyingContinuousTake) {
       setError('Najpierw zatrzymaj nagrywanie i poczekaj na jego przygotowanie.');
       return;
     }
-    if (pendingTake && !window.confirm('Odrzucić niezapisany dubel?')) return;
+    if (
+      pendingTake &&
+      !(await confirm({
+        title: 'Odrzucić niezapisany dubel?',
+        description: 'Nagranie nie zostało jeszcze zapisane w scenach — po zamknięciu przepadnie.',
+        confirmLabel: 'Odrzuć i zamknij',
+        tone: 'danger',
+      }))
+    ) {
+      return;
+    }
     stopRecording();
     stopPreviewAudio();
     onClose();
@@ -539,6 +561,8 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
   const isIntertitle = scene.speakerId === 'narrator';
 
   return (
+    <>
+      {confirmDialog}
     <div className="fixed inset-0 z-50 flex flex-col bg-[#0b0d12]/97 backdrop-blur-md text-white">
       {/* Top Bar */}
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#242a38] bg-[#11151e] px-4 py-3 sm:px-6">
@@ -742,7 +766,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                 </div>
               )}
               {lastSpoken >= 0 && takeBuffer && !validTakeCuts(takeCuts, lastSpoken + 1) && <p className="text-xs text-amber-300">Nagranie jest za krótkie dla tylu scen. Wybierz mniej scen lub nagraj ponownie.</p>}
-              <div className="flex flex-wrap gap-2"><button type="button" disabled={isApplyingContinuousTake || lastSpoken < 0 || !takeBuffer || !validTakeCuts(takeCuts, lastSpoken + 1)} onClick={() => { setError(null); if (takeBuffer) void applyContinuousTake(takeBuffer, spokenScenes(pendingTake.scenes, lastSpoken), takeCuts); }} className="rounded-xl bg-[#ffe600] px-4 py-2 text-xs font-bold text-[#101319] disabled:opacity-50">{lastSpoken < 0 ? 'Zapisz sceny' : `Zapisz ${lastSpoken + 1} scen`}</button><button type="button" disabled={isApplyingContinuousTake} onClick={() => { if (window.confirm('Odrzucić niezapisany dubel?')) { setPendingTake(null); setError(null); } }} className="rounded-xl border border-[#465166] px-4 py-2 text-xs font-bold text-slate-200 disabled:opacity-50">Odrzuć dubel</button></div>
+              <div className="flex flex-wrap gap-2"><button type="button" disabled={isApplyingContinuousTake || lastSpoken < 0 || !takeBuffer || !validTakeCuts(takeCuts, lastSpoken + 1)} onClick={() => { setError(null); if (takeBuffer) void applyContinuousTake(takeBuffer, spokenScenes(pendingTake.scenes, lastSpoken), takeCuts); }} className="rounded-xl bg-[#ffe600] px-4 py-2 text-xs font-bold text-[#101319] disabled:opacity-50">{lastSpoken < 0 ? 'Zapisz sceny' : `Zapisz ${lastSpoken + 1} scen`}</button><button type="button" disabled={isApplyingContinuousTake} onClick={async () => { if (await confirm({ title: 'Odrzucić niezapisany dubel?', description: 'Nagranie przepadnie bez zapisu.', confirmLabel: 'Odrzuć', tone: 'danger' })) { setPendingTake(null); setError(null); } }} className="rounded-xl border border-[#465166] px-4 py-2 text-xs font-bold text-slate-200 disabled:opacity-50">Odrzuć dubel</button></div>
             </div>
           )}
 
@@ -960,5 +984,6 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
         <span><kbd className="rounded bg-[#1f2534] px-1.5 py-0.5 font-mono text-slate-200">Esc</kbd> Zamknij</span>
       </footer>
     </div>
+    </>
   );
 };

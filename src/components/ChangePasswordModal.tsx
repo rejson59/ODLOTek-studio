@@ -42,7 +42,14 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
       if (e.key === 'Escape' && !saving) onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+
+    // Blokada przewijania tła — modal nie może „uciekać” pod palcem.
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previousOverflow;
+    };
   }, [open, saving, onClose]);
 
   useEffect(() => {

@@ -10,6 +10,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import type { WorkspaceSnapshotMeta } from '../lib/cloudSync';
+import { useConfirm } from './ConfirmDialog';
 
 export type CloudSyncState =
   | 'idle'
@@ -66,6 +67,7 @@ export const CloudSyncMenu: React.FC<CloudSyncMenuProps> = ({
   onRestoreSnapshot,
 }) => {
   const [open, setOpen] = useState(false);
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [noteLabel, setNoteLabel] = useState('');
   const [snapshots, setSnapshots] = useState<WorkspaceSnapshotMeta[]>([]);
   const [loadingSnaps, setLoadingSnaps] = useState(false);
@@ -134,6 +136,8 @@ export const CloudSyncMenu: React.FC<CloudSyncMenuProps> = ({
   })();
 
   return (
+    <>
+      {confirmDialog}
     <div ref={wrapRef} className="relative">
       <button
         type="button"
@@ -269,7 +273,13 @@ export const CloudSyncMenu: React.FC<CloudSyncMenuProps> = ({
                       type="button"
                       disabled={busy}
                       onClick={async () => {
-                        if (!window.confirm(`Przywrócić kopię v${sn.revision} (${sn.label})?`)) return;
+                        const accepted = await confirm({
+                          title: `Przywrócić kopię v${sn.revision}?`,
+                          description: `„${sn.label}” zastąpi aktualny stan projektu w chmurze. Bieżąca wersja zostanie zapisana jako nowa migawka.`,
+                          confirmLabel: 'Przywróć kopię',
+                          tone: 'warning',
+                        });
+                        if (!accepted) return;
                         setBusy(true);
                         try {
                           await onRestoreSnapshot(sn.id, sn.revision);
@@ -296,5 +306,6 @@ export const CloudSyncMenu: React.FC<CloudSyncMenuProps> = ({
         </div>
       )}
     </div>
+    </>
   );
 };
