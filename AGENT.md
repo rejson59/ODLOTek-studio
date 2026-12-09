@@ -208,14 +208,28 @@ Branch został przesunięty na kod, który **faktycznie dział na produkcji**
 - `npm test` → 11/11 zielonych
 - `npx vite build` → OK; `drawScene` w osobnym chunku (251 kB, lazy)
 
+### Wdrożone na produkcję (2026-12-09)
+
+- Deploy `dpl_9pehDhcic2N4G9bC5pH8xeUrFXtg` — target **production**,
+  branch `arena/f4e9a24d-odlotek-studio`, commit `adc4095`, status **READY /
+  PROMOTED**, alias **`odlotek.vercel.app`** aktywny.
+- Build przechodzi w chmurze: `tsc -b && tsc -p tsconfig.api.json && vite build`
+  → 1652 moduły, `found 0 vulnerabilities`, 16 s.
+- Weryfikacja na żywo: strona główna (`7 historii w skrzynce` — poprawna
+  odmiana), `/privacy` (data 9 grudnia 2026, sekcja o historiach), sitemap.xml,
+  manifest.webmanifest, `/api/stories` (`totalCount: 7`, `publicCount: 0`).
+- **Uwaga o sieci:** z sandboxa `curl https://odlotek.vercel.app` kończy się
+  błędem TLS (`SSL_ERROR_SYSCALL`) — to whitelist hostów sandboxa, nie awaria
+  Vercela. Weryfikuj przez `fetch_page` lub connector Vercel.
+
 ### Do zrobienia (kolejne sesje)
 
-- [ ] **Deploy na produkcję** (auto-deploy z Gita wyłączony!) i weryfikacja
-      `https://odlotek.vercel.app` — patrz sekcja 2.
-- [ ] Ustawić `VERCEL_DEPLOY_HOOK` + `SOCIAL_TOKEN_SECRET` + `STORY_IP_SALT`
-      w zmiennych środowiskowych Vercela.
+- [ ] Ustawić `SOCIAL_TOKEN_SECRET` + `STORY_IP_SALT` + `VERCEL_DEPLOY_HOOK`
+      w zmiennych środowiskowych Vercela (teraz brak — nowe tokeny OAuth
+      lecą na fallbacku `v2` z `STUDIO_SESSION_SECRET`, a przycisk publikacji
+      zwróci 501).
 - [ ] Zmergować `main` z bieżącym kodem (produkcja stoi na niezmargowanym
-      branchu — `main` jest 39 commitów z tyłu).
+      branchu — `main` jest 39 commitów z tyłu). **Nie deployuj z `main`!**
 - [ ] Rozważyć ESLint/Prettier (na razie `tsc` pełni rolę lintu).
 - [ ] Fonty z `latin-ext` (polskie znaki w Shantell Sans bywają zastępowane).
 
