@@ -1343,7 +1343,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
       />
 
       {/* Main Active Tab */}
-      <main className={isStudio ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : 'flex-1 pb-20 lg:pb-6'}>
+      <main className={isStudio ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : 'flex-1 pb-nav-safe lg:pb-6'}>
         {tab === 'studio' && activeEpisode && (
           <StudioTab
             episodes={episodes}
