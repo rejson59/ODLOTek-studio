@@ -241,7 +241,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('voice');
   const [mobileSheetTab, setMobileSheetTab] = useState<MobileSheetTab>('scenes');
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
-  const [storyboardOpen, setStoryboardOpen] = useState(true);
+  const [storyboardOpen, setStoryboardOpen] = useState(false);
   const [sceneTemplatesOpen, setSceneTemplatesOpen] = useState(false);
   const [stageEdit, setStageEdit] = useState<'none' | 'speaker' | 'prop'>('none');
   const [dragGuide, setDragGuide] = useState<{ x: number; y: number } | null>(null);
@@ -2305,7 +2305,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         </aside>
 
         {/* BIG LEFT STAGE (Desktop lg:col-span-8!) / PINNED TOP STAGE (Mobile): Live Canvas + Transport */}
-        <section className={`studio-stage order-1 lg:order-1 lg:h-full flex shrink-0 lg:shrink lg:min-h-0 flex-col bg-[#0a0c10] ${storyboardOpen && !isFullscreen ? 'lg:col-span-6' : 'lg:col-span-8'}`}>
+        <section className={`studio-stage order-1 lg:order-1 lg:h-full flex shrink-0 lg:shrink lg:min-h-0 flex-col bg-[#0a0c10] ${storyboardOpen && !isFullscreen ? 'lg:col-span-7' : 'lg:col-span-9'}`}>
           {/* Canvas viewport — compact pinned height on phone, full flex on desktop, OR clean non-overlapping fullscreen theater! */}
           <div
             ref={fsContainerRef}
@@ -2447,8 +2447,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                     ? 'h-full w-full bg-black object-contain cursor-pointer'
                     : `rounded-xl border-2 border-[#252b38] bg-black shadow-2xl ${
                         episode.aspectRatio === '9:16'
-                          ? 'h-full lg:max-h-[540px] w-auto aspect-[9/16]'
-                          : 'max-h-full max-w-full lg:w-full lg:max-w-[780px] h-auto aspect-video'
+                          ? 'h-full max-w-full w-auto aspect-[9/16] object-contain'
+                          : 'max-h-full max-w-full w-auto h-auto aspect-video object-contain'
                       }`
                 }
               />
@@ -2828,47 +2828,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               )}
             </div>
 
-            {/* Desktop BGM bar */}
-            <div className="hidden lg:flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
-              <Music className="h-3.5 w-3.5 text-[#00d8ff] shrink-0" />
-              <select
-                value={episode.bgmId}
-                onChange={(e) => patchEpisode({ bgmId: e.target.value as BgmId })}
-                className="rounded-md border border-[#2a3040] bg-[#181c25] px-2 py-1 text-[11px] text-white"
-              >
-                {BGM_LIST.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    Muzyka: {b.label}
-                  </option>
-                ))}
-              </select>
-              {episode.bgmId !== 'none' && (
-                <>
-                  <input
-                    type="range"
-                    min={0.02}
-                    max={0.45}
-                    step={0.01}
-                    value={episode.bgmVolume}
-                    onChange={(e) => patchEpisode({ bgmVolume: Number(e.target.value) })}
-                    className="w-20"
-                    title="Głośność muzyki"
-                  />
-                  <span className="font-mono text-[10px] text-slate-400">
-                    {Math.round(episode.bgmVolume * 100)}%
-                  </span>
-                  <label className="ml-auto flex items-center gap-1 text-[10px] text-slate-400 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={episode.bgmDucking}
-                      onChange={(e) => patchEpisode({ bgmDucking: e.target.checked })}
-                      className="accent-[#00d8ff]"
-                    />
-                    Auto-cisz pod głos
-                  </label>
-                </>
-              )}
-            </div>
           </div>
         </section>
 
@@ -2908,7 +2867,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
         {/* RIGHT (Desktop) / TABS 'voice' | 'scene' | 'fx' (Mobile): Scene Inspector (hidden during fullscreen to save GPU/RAM!) */}
         <aside
-          className={`studio-tablet-inspector order-3 min-h-0 flex-1 lg:flex-none lg:h-full flex-col bg-[#11141b] lg:col-span-4 lg:border-l lg:border-[#242936] ${
+          className={`studio-tablet-inspector order-3 min-h-0 flex-1 lg:flex-none lg:h-full flex-col lg:flex-row bg-[#11141b] lg:col-span-3 lg:border-l lg:border-[#242936] ${
             isFullscreen ? 'hidden' : mobileSheetTab !== 'scenes' ? 'flex' : 'hidden lg:flex'
           } ${tabletInspectorOpen ? 'studio-tablet-inspector-open' : ''}`}
         >
@@ -2923,7 +2882,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             </button>
           )}
           {/* Desktop Inspector Mini-Tabs */}
-          <div className="hidden lg:flex flex-wrap border-b border-[#252a34] bg-[#11141a] p-2 gap-1 shrink-0" aria-label="Narzędzia sceny">
+          <div className="hidden lg:flex w-14 shrink-0 flex-col items-center gap-1 border-r border-[#252a34] bg-[#101318] p-1.5" aria-label="Narzędzia sceny">
             {([
               ['voice', 'Głos i tekst', Mic],
               ['scene', 'Postacie', Users],
@@ -2937,37 +2896,32 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 key={id}
                 onClick={() => setInspectorTab(id)}
                 aria-pressed={inspectorTab === id}
-                className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[11px] font-semibold transition cursor-pointer ${
+                title={label}
+                aria-label={label}
+                className={`flex h-10 w-10 items-center justify-center rounded-xl transition cursor-pointer ${
                   inspectorTab === id
                     ? 'bg-[#ffe600] text-[#0e1014]'
                     : 'text-slate-400 hover:bg-[#1e2330] hover:text-white'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
-                {label}
+                <Icon className="h-[18px] w-[18px]" />
               </button>
             ))}
           </div>
 
           {selectedScene && (
-            <div className="flex-1 space-y-3.5 overflow-y-auto p-3 lg:p-3.5 pb-6">
-              <div className="flex items-center gap-3 rounded-xl border border-[#30394d] bg-[#1a202c] px-3 py-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#ffe600] text-sm font-black text-[#101319]">{selectedSceneIndex + 1}</span>
-                <div className="min-w-0">
-                  <div className="text-xs font-extrabold text-white">{({ voice: 'Głos i tekst', scene: 'Postacie', motion: 'Gotowe ujęcia', background: 'Tło sceny', fx: 'Kamera i efekty', props: 'Rekwizyty', sound: 'Dźwięk sceny' } as const)[inspectorTab]}</div>
-                  <div className="truncate text-[11px] text-slate-400">Scena {selectedSceneIndex + 1} · {selectedScene.text || 'Bez tekstu'}</div>
-                </div>
-                <span className={`ml-auto shrink-0 rounded-lg px-2 py-1 text-[10px] font-bold ${selectedScene.audioId ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>
-                  {selectedScene.audioId ? 'Głos nagrany' : 'Głos demo'}
-                </span>
+            <div className="min-w-0 flex-1 space-y-4 overflow-y-auto p-4 lg:p-5 pb-8">
+              <div className="flex items-center justify-between border-b border-white/[.06] pb-4">
+                <div><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-slate-500">Scena {selectedSceneIndex + 1}</p><h2 className="mt-1 text-base font-bold text-white">{({ voice: 'Tekst i głos', scene: 'Postacie', motion: 'Animacja', background: 'Tło', fx: 'Kamera', props: 'Rekwizyty', sound: 'Dźwięk' } as const)[inspectorTab]}</h2></div>
+                <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${selectedScene.audioId ? 'bg-emerald-500/10 text-emerald-300' : 'bg-white/5 text-slate-400'}`}>{selectedScene.audioId ? 'Nagrano' : 'Demo'}</span>
               </div>
               {/* TAB 1: VOICE & SCRIPT */}
               {inspectorTab === 'voice' && (
                 <>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 gap-2">
                     <div>
                       <label className="mb-1 block text-[10px] font-bold uppercase text-slate-400">
-                        Kto mówi (Scena #{selectedSceneIndex + 1})
+                        Postać
                       </label>
                       <select
                         value={selectedScene.speakerId}
@@ -2987,33 +2941,22 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                         <option value="narrator">📋 Plansza / Narrator</option>
                       </select>
                     </div>
-                    <div>
-                      <label className="mb-1 block text-[10px] font-bold uppercase text-slate-400">
-                        Napis u góry (opcjonalnie)
-                      </label>
-                      <input
-                        value={selectedScene.bannerText ?? ''}
-                        placeholder="np. 23:14 • BLOK"
-                        onChange={(e) => updateScene(selectedScene.id, { bannerText: e.target.value || undefined })}
-                        className="w-full rounded-lg border border-[#2d3446] bg-[#181c25] px-2.5 py-1.5 text-xs text-white"
-                      />
-                    </div>
                   </div>
 
                   {selectedScene.voiceNote && (
-                    <div className="flex items-start gap-2 rounded-xl border border-[#ffe600]/35 bg-[#ffe600]/10 px-2.5 py-2 text-[11px] leading-snug text-[#ffe600]">
+                    <details className="rounded-lg bg-white/[.03] px-3 py-2 text-xs text-slate-400"><summary className="cursor-pointer font-semibold text-slate-300">Wskazówka do nagrania</summary><div className="mt-2 leading-relaxed">
                       <span className="shrink-0">🎬</span>
                       <span>
-                        <strong className="uppercase tracking-wide text-[10px]">Jak zagrać: </strong>
-                        <span className="text-amber-100">{selectedScene.voiceNote}</span>
+
+                        <span>{selectedScene.voiceNote}</span>
                       </span>
-                    </div>
+                    </div></details>
                   )}
 
                   <div>
                     <div className="mb-1 flex items-center justify-between gap-2">
                       <label className="text-[10px] font-bold uppercase text-slate-400">
-                        Kwestia do przeczytania (i napisy)
+                        Tekst sceny
                       </label>
                       {selectedScene.muteBgm && (
                         <span className="rounded bg-[#ff3d1f]/20 px-1.5 py-0.5 text-[9px] font-bold text-[#ff7661]">
@@ -3035,8 +2978,21 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                     />
                   </div>
 
-                  {/* Short cloud-synced handoff note — clear it as soon as the request is done. */}
-                  <div className="rounded-xl border border-violet-500/30 bg-violet-500/8 p-2.5 space-y-1">
+                  <details className="rounded-xl border border-white/[.07] bg-white/[.02] p-3 text-xs text-slate-300">
+                    <summary className="cursor-pointer font-semibold">Dodatkowe informacje{selectedScene.collabNote?.trim() ? ' • notatka' : ''}</summary>
+                    <div className="mt-3 space-y-3">
+                    <div>
+                      <label className="mb-1 block text-[10px] font-bold uppercase text-slate-400">
+                        Napis u góry (opcjonalnie)
+                      </label>
+                      <input
+                        value={selectedScene.bannerText ?? ''}
+                        placeholder="np. 23:14 • BLOK"
+                        onChange={(e) => updateScene(selectedScene.id, { bannerText: e.target.value || undefined })}
+                        className="w-full rounded-lg border border-[#2d3446] bg-[#181c25] px-2.5 py-1.5 text-xs text-white"
+                      />
+                    </div>
+                  <div className="space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <label className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wide text-violet-300">
                         <MessageSquareText className="h-3 w-3" />
@@ -3067,9 +3023,13 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                     />
                   </div>
 
+                    </div>
+                  </details>
+
                   {/* MICROPHONE RECORDER CARD */}
                   <div className="space-y-2.5 rounded-xl border border-[#2d3446] bg-[#161a24] p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex items-center justify-between"><span className="text-sm font-semibold text-white">Nagranie</span></div>
+                    <details className="text-xs text-slate-400"><summary className="cursor-pointer">Opcje mikrofonu</summary><div className="mt-2 space-y-2">                    <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <span className="flex items-center gap-1.5 text-xs font-bold text-white">
                         <Mic className="h-4 w-4 text-[#ff3d1f]" />
                         Twój mikrofon (auto lip-sync!)
@@ -3119,6 +3079,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                         Auto-trim ciszy
                       </label>
                     </div>
+
+                    </div></details>
 
                     <div className="flex gap-2">
                       <button
@@ -3266,7 +3228,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                     )}
 
                     {/* Timing controls */}
-                    <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-400 pt-0.5">
+                    <details className="text-xs text-slate-400"><summary className="cursor-pointer">Czas i pauza</summary>
+                    <div className="mt-2 grid grid-cols-2 gap-2 text-[10px] text-slate-400 pt-0.5">
                       <div>
                         <span>
                           {selectedScene.audioId ? 'Czas demo (nieaktywny)' : `Czas kwestii: ${selectedScene.durationSec.toFixed(1)}s`}
@@ -3295,10 +3258,12 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                         />
                       </div>
                     </div>
+                    </details>
                   </div>
 
                   {/* VOICE CHANGER / DSP */}
-                  <div className="space-y-2.5 rounded-xl border border-[#252a38] bg-[#161a24] p-3">
+                  <details className="rounded-xl border border-white/[.07] bg-white/[.02] p-3"><summary className="cursor-pointer text-xs font-semibold text-slate-300">Efekty głosu</summary>
+                  <div className="mt-3 space-y-2.5">
                     <div className="flex items-center gap-1.5 text-xs font-bold text-[#00d8ff]">
                       <Sliders className="h-3.5 w-3.5" />
                       Zmieniacz głosu & obróbka YouTube
@@ -3463,6 +3428,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                       </div>
                     )}
                   </div>
+                  </details>
                 </>
               )}
 

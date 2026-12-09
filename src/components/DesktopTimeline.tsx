@@ -112,10 +112,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
     if (typeof window === 'undefined') return false;
     return window.innerHeight <= 850 || window.matchMedia('(pointer: coarse)').matches;
   });
-  const [collapsed, setCollapsed] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    return window.innerWidth >= 1024 && window.innerWidth <= 1365 && window.matchMedia('(pointer: coarse)').matches;
-  });
+  const [collapsed, setCollapsed] = useState(true);
   const [autoFollow, setAutoFollow] = useState(true);
   const [showVoice, setShowVoice] = useState(true);
   const [showMusic, setShowMusic] = useState(true);
@@ -353,7 +350,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
             <Plus className="h-3.5 w-3.5" />
             Scena
           </button>
-          <button
+          {!collapsed && <button
             type="button"
             onClick={onAddNarratorCard}
             title="Dodaj jednokolorową planszę narracji do widzów"
@@ -361,10 +358,10 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
           >
             <Plus className="h-3 w-3" />
             Narracja
-          </button>
+          </button>}
 
           {/* Fast batch voice teleprompter */}
-          <button
+          {!collapsed && <button
             type="button"
             onClick={() => onOpenTeleprompter()}
             title="Szybkie nagrywanie wszystkich kwestii po kolei spacją (klawisz T)"
@@ -375,9 +372,9 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
             <span className="rounded bg-emerald-500/25 px-1 font-mono text-[9.5px] text-emerald-100">
               {recordedCount}/{episode.scenes.length}
             </span>
-          </button>
+          </button>}
 
-          {notesScenes.length > 0 && (
+          {notesScenes.length > 0 && !collapsed && (
             <button
               type="button"
               onClick={jumpToNextNote}
@@ -392,7 +389,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
 
         {/* Right: Auto-follow + Zoom + Height */}
         <div className="flex items-center gap-2 shrink-0">
-          <button type="button" onClick={() => setShowVoice((v) => !v)} aria-pressed={showVoice} title="Pokaż lub ukryj ścieżkę głosu" className={`rounded-md border px-2 py-1 text-[10px] font-bold ${showVoice ? 'border-emerald-500/40 text-emerald-300' : 'border-[#252b38] text-slate-500'}`}><Mic className="inline h-3 w-3" /> Głos</button>
+          {!collapsed && <><button type="button" onClick={() => setShowVoice((v) => !v)} aria-pressed={showVoice} title="Pokaż lub ukryj ścieżkę głosu" className={`rounded-md border px-2 py-1 text-[10px] font-bold ${showVoice ? 'border-emerald-500/40 text-emerald-300' : 'border-[#252b38] text-slate-500'}`}><Mic className="inline h-3 w-3" /> Głos</button>
           <button type="button" onClick={() => setShowMusic((v) => !v)} aria-pressed={showMusic} title="Pokaż lub ukryj ścieżkę muzyki" className={`rounded-md border px-2 py-1 text-[10px] font-bold ${showMusic ? 'border-[#00d8ff]/40 text-[#00d8ff]' : 'border-[#252b38] text-slate-500'}`}><Music className="inline h-3 w-3" /> Muzyka</button>
           <label className="inline-flex items-center gap-1 rounded-md border border-[#252b38] bg-[#181c25] px-2 py-0.5 text-[10px] font-semibold text-slate-300 cursor-pointer">
             <input
@@ -442,6 +439,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
           >
             {compactHeight ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
           </button>
+          </>}
           <button
             type="button"
             onClick={() => setCollapsed((v) => !v)}
@@ -449,7 +447,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
             aria-label={collapsed ? 'Pokaż pełny timeline' : 'Zwiń timeline'}
             className={`min-h-8 rounded-md border px-2 text-[10px] font-bold cursor-pointer transition ${
               collapsed
-                ? 'border-[#00d8ff]/45 bg-[#00d8ff]/10 text-[#8beeff]'
+                ? 'border-white/10 bg-white/[.04] text-slate-300 hover:text-white'
                 : 'border-[#262c3b] bg-[#181c25] text-slate-300 hover:text-white'
             }`}
           >

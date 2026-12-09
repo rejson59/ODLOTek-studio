@@ -1063,9 +1063,6 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
             alt="ODLOTek"
             className="h-7 sm:h-8 lg:h-10 w-auto object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
           />
-          <span className="hidden lg:inline-block rounded-md bg-[#ffe600]/15 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#ffe600] border border-[#ffe600]/30">
-            STUDIO
-          </span>
           <span className="lg:hidden truncate rounded-md bg-[#ffe600]/15 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-[#ffe600] border border-[#ffe600]/30">
             {activeNav?.mobileLabel || 'Studio'}
           </span>
@@ -1079,14 +1076,17 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
               <button
                 key={id}
                 onClick={() => setTab(id)}
-                className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                title={label}
+                aria-label={label}
+                aria-current={active ? 'page' : undefined}
+                className={`flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition cursor-pointer ${
                   active
                     ? 'bg-[#ffe600] text-[#0e1014] shadow-md shadow-[#ffe600]/15'
                     : 'text-slate-300 hover:bg-[#1c212c] hover:text-white'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
-                <span>{label}</span>
+                {active && <span>{label}</span>}
                 {alertCount !== undefined && (
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[9px] font-black leading-none ${
@@ -1096,11 +1096,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
                     {alertCount}
                   </span>
                 )}
-                {badge && !active && (
-                  <span className="hidden xl:inline rounded bg-[#00d8ff]/20 px-1 py-0.5 text-[9px] font-extrabold text-[#00d8ff]">
-                    {badge}
-                  </span>
-                )}
+
               </button>
             );
           })}
