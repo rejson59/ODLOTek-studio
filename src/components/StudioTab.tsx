@@ -1067,6 +1067,11 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               window.speechSynthesis.cancel();
               const u = new SpeechSynthesisUtterance(sc.text);
               u.lang = 'pl-PL';
+              // Preferuj polski głos — domyślny bywa angielski i czyta „ł” po angielsku.
+              const polishVoice = window.speechSynthesis
+                .getVoices()
+                .find((voice) => voice.lang?.toLowerCase().startsWith('pl'));
+              if (polishVoice) u.voice = polishVoice;
               const sem = sc.voiceEffects.pitchSemitones;
               u.pitch = Math.max(0.5, Math.min(1.8, 1 + sem * 0.06));
               u.rate = Math.max(0.85, Math.min(1.4, sc.voiceEffects.speed * 1.05));

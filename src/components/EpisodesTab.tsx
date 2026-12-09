@@ -165,26 +165,85 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
     if (activeEpisodeId === id) onSelectEpisode(next[0].id);
   };
 
-  /** Export full studio backup including microphone recordings */
+  /**
+   * Eksport pełnej kopii studia (z nagraniami).
+   *
+   * Wcześniej cały JSON powstawał jednym `JSON.stringify` w pamięci — przy
+   * projekcie ze ~130 MB nagrań telefon kończył pracę crashem karty.
+   * Teraz plik jest składany z kawałków (`Blob` z części), a audio dokładamy
+   * jedno po drugim, więc w RAM trzymamy najwyżej jeden fragment naraz.
+   */
   const handleExportBackup = async () => {
-    const audioMap: Record<string, string> = {};
+    const audioIds = new Set<string>();
     for (const ep of episodes) {
       for (const scene of ep.scenes) {
-        if (scene.audioId && !audioMap[scene.audioId]) {
-          const blob = await loadAudioBlob(scene.audioId);
-          if (blob) audioMap[scene.audioId] = await blobToDataUrl(blob);
-        }
+        if (scene.audioId) audioIds.add(scene.audioId);
       }
     }
-    const payload = { version: 1, exportedAt: new Date().toISOString(), characters, episodes, audioMap };
-    const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
+
+    const header = JSON.stringify({
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      characters,
+      episodes,
+    });
+    // Zamiast doklejać audioMap do obiektu (i stringifikować całość), otwieramy
+    // obiekt ręcznie: bez zamykającego `}`, żeby wstawić kolejne pole.
+    const parts: BlobPart[] = [header.slice(0, -1) + ',"audioMap":{'];
+
+    let first = true;
+    let count = 0;
+    for (const audioId of audioIds) {
+      const blob = await loadAudioBlob(audioId);
+      if (!blob) continue;
+      const dataUrl = await blobToDataUrl(blob);
+      parts.push(`${first ? '' : ','}${JSON.stringify(audioId)}:${JSON.stringify(dataUrl)}`);
+      first = false;
+      count += 1;
+      // Oddech dla przeglądarki między plikami (UI nie zamarza).
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    parts.push('}}');
+
+    const backupBlob = new Blob(parts, { type: 'application/json' });
+    const filename = `ODLOTek-studio-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    const message = `Pobrano kopię: ${episodes.length} odc., ${count} nagrań.`;
+
+    // File System Access API (Chrome/Edge/Android): zapis strumieniowy na dysk,
+    // bez drugiej kopii pliku w pamięci.
+    const picker = (
+      window as unknown as {
+        showSaveFilePicker?: (opts: unknown) => Promise<{
+          createWritable: () => Promise<WritableStream<Uint8Array>>;
+        }>;
+      }
+    ).showSaveFilePicker;
+
+    if (typeof picker === 'function') {
+      try {
+        const handle = await picker({
+          suggestedName: filename,
+          types: [{ description: 'Kopia projektu ODLOTek', accept: { 'application/json': ['.json'] } }],
+        });
+        const writable = await handle.createWritable();
+        await backupBlob.stream().pipeTo(writable);
+        flash(message);
+        return;
+      } catch (err: unknown) {
+        // Anulowanie okna wyboru to nie błąd.
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        // Inny problem z zapisem → zwykłe pobranie niżej.
+      }
+    }
+
+    const url = URL.createObjectURL(backupBlob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `ODLOTek-studio-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = filename;
     link.click();
-    URL.revokeObjectURL(url);
-    flash('Pobrano kopię z odcinkami i nagraniami.');
+    // Zwolnij URL dopiero, gdy przeglądarka zacznie pobieranie.
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    flash(message);
   };
 
   const handleImportBackup = async (event: React.ChangeEvent<HTMLInputElement>) => {
