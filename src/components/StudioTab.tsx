@@ -270,7 +270,9 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [mobileStageTools, setMobileStageTools] = useState(false);
-  const [mobileStoryboardOpen, setMobileStoryboardOpen] = useState(true);
+  // Zwinięty na start: rozwinięty pas scen zabierał ~48 px podglądu na każdym
+  // ekranie telefonu. Otwiera się jednym dotknięciem z doku albo z nagłówka.
+  const [mobileStoryboardOpen, setMobileStoryboardOpen] = useState(false);
   const [mobilePanelExpanded, setMobilePanelExpanded] = useState(false);
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
   const [storyboardOpen, setStoryboardOpen] = useState(true);
@@ -2637,18 +2639,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             </div>
           )}
           <MobileEditorDock activeTab={mobileSheetTab} panelOpen={mobilePanelOpen} moreOpen={mobileMoreOpen} storyboardOpen={mobileStoryboardOpen} onScenes={() => { if (mobilePanelOpen || mobileMoreOpen) { setMobilePanelOpen(false); setMobileMoreOpen(false); setMobileStoryboardOpen(true); } else setMobileStoryboardOpen(v => !v); }} onTab={(id) => { setMobileMoreOpen(false); setFocusedElement(null); if (mobilePanelOpen && mobileSheetTab === id) setMobilePanelOpen(false); else { setInspectorTab(id); setMobileSheetTab(id); setMobilePanelOpen(true); setMobilePanelExpanded(false); } }} onMore={() => { setMobilePanelOpen(false); setMobileMoreOpen(v => !v); }} />
-          {mobileNav && mobileNav.length > 0 && onNavigate && (
-            <AppDock
-              entries={mobileNav}
-              activeId="studio"
-              onSelect={(id) => {
-                setMobilePanelOpen(false);
-                setMobileMoreOpen(false);
-                setMobileStoryboardOpen(false);
-                onNavigate(id);
-              }}
-            />
-          )}
         </>}
 
         {/* RIGHT (Desktop) / TABS 'voice' | 'scene' | 'fx' (Mobile): Scene Inspector (hidden during fullscreen to save GPU/RAM!) */}
@@ -3568,6 +3558,18 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           )}
         </aside>
       </div>
+              {mobileNav && mobileNav.length > 0 && onNavigate && (
+                <AppDock
+                  entries={mobileNav}
+                  activeId="studio"
+                  onSelect={(id) => {
+                    setMobilePanelOpen(false);
+                    setMobileMoreOpen(false);
+                    setMobileStoryboardOpen(false);
+                    onNavigate(id);
+                  }}
+                />
+              )}
 
       {/* DESKTOP CAPCUT-STYLE BOTTOM MULTI-TRACK TIMELINE */}
       {!isFullscreen && (
