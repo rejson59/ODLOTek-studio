@@ -228,6 +228,33 @@ Branch został przesunięty na kod, który **faktycznie dział na produkcji**
   błędem TLS (`SSL_ERROR_SYSCALL`) — to whitelist hostów sandboxa, nie awaria
   Vercela. Weryfikuj przez `fetch_page` lub connector Vercel.
 
+### Mobilne poprawki UX (2026-12-09, commit `51499ea`)
+
+Zrobione po audycie kodu (Playwright nie do pobrania w sandboxie — brak
+Chromium w sieci, więc ocena opierała się na analizie klas i CSS).
+
+**Studio** (było już solidne — `100dvh`, `safe-area-inset`, `--studio-visible-height`
+na pasek Safari, `font-size: 16px` w polach, żeby iOS nie zoomował):
+
+- `studio-transport`: poprzednia/następna scena i pełny ekran z `p-1.5` (≈28 px)
+  na `h-10 w-10` (40 px). Poniżej progu trafialności palcem.
+- `.studio-shell input[type=checkbox|radio]` 20 px + `label:has(> input)` min-h 40 px.
+- Dolny limit czcionki 12 px w `.studio-shell` dla `text-[9px|10px|11px]`
+  (było 82 wystąpień 9–11 px). **Jedna reguła globalna, nie 82 punktowe zmiany** —
+  dzięki temu nowe miejsca też są objęte i nie rusza desktopu.
+
+**Strona publiczna:**
+
+- Menu sekcji na telefonie (hamburger + panel `#mobile-nav`). Wcześniej pasek
+  nawigacji to `hidden md:flex` i **nic go nie zastępowało** — z telefonu nie
+  dało się przeskoczyć do żadnej z 5 sekcji.
+- `&subset=latin-ext` w Google Fonts. Wcześniej `ą/ę/ł/ś/ż/ź` mogły być
+  podmieniane na systemowe w Fredoka/Space Grotesk.
+
+Narzędzie na przyszłość: `npx vite preview --port 4173 --host 0.0.0.0` daje
+podgląd; **Playwright nie działa** (blokada pobrania Chromium), więc zrzutów
+ekranu nie da się tu robić — testować przez podgląd na własnym telefonie.
+
 ### Do zrobienia (kolejne sesje)
 
 - [x] **DECYZJA 2026-12-09: `SOCIAL_TOKEN_SECRET` i `STORY_IP_SALT` NIE są
