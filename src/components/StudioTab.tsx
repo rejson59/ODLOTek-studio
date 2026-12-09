@@ -49,7 +49,6 @@ import {
   EMOTIONS,
   estimatePolishDuration,
   OVERLAY_EFFECTS,
-  SFX_LIST,
   VOICE_PRESETS,
 } from '../data/presets';
 import {
@@ -66,7 +65,6 @@ import {
   getStudioMicConstraints,
   getStudioRecorderConfig,
   mixFullEpisodeAudio,
-  previewSfx,
   processVoiceBuffer,
   resolveSceneAudio,
   type ResolvedSceneAudio,
@@ -103,7 +101,6 @@ import type {
   OverlayEffect,
   PropAnchor,
   Scene,
-  SfxId,
   StageSlot,
   SubtitleStyle,
   ThumbnailConfig,
@@ -115,7 +112,6 @@ import { CharacterPreview } from './CharacterPreview';
 import { ExportModal } from './ExportModal';
 import { DesktopTimeline, type TimelineLayout } from './DesktopTimeline';
 import { TeleprompterModal } from './TeleprompterModal';
-import { ProductionReviewBoard } from './ProductionReviewBoard';
 
 interface StudioTabProps {
   episodes: Episode[];
@@ -194,7 +190,6 @@ function buildEpisodeAudioKey(ep: Episode, characters: CharacterConfig[], sample
   const sceneKey = ep.scenes
     .map((s) => {
       const fx = s.voiceEffects;
-      const sfxKey = s.sfx.map((c) => `${c.sfxId}@${c.at}:${c.volume}`).join(';');
       return [
         s.id,
         s.speakerId,
@@ -221,7 +216,6 @@ function buildEpisodeAudioKey(ep: Episode, characters: CharacterConfig[], sample
         fx.echoAmount,
         fx.reverbAmount,
         fx.subLayer ? 1 : 0,
-        sfxKey,
       ].join('|');
     })
     .join('##');
@@ -1695,7 +1689,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       background: base?.background ?? 'solid-blue',
       camera: 'static',
       overlay: 'none',
-      sfx: [],
       durationSec: 2.6,
       pauseAfterSec: 0.25,
       voiceEffects: cloneVoicePreset(
@@ -1740,7 +1733,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       background: picked,
       camera: 'slow-zoom',
       overlay: 'none',
-      sfx: [{ id: `sfx-${Date.now()}`, sfxId: 'pop', at: 'start', volume: 0.55 }],
       durationSec: 2.8,
       pauseAfterSec: 0.2,
       voiceEffects: cloneVoicePreset(
@@ -1762,7 +1754,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       audioId: undefined,
       audioDurationSec: undefined,
       audioWaveform: undefined,
-      sfx: sc.sfx.map((q, i) => ({ ...q, id: `sfx-${Date.now()}-${i}` })),
       extras: sc.extras.map((e) => ({ ...e })),
       voiceEffects: { ...sc.voiceEffects },
     };
@@ -1846,13 +1837,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       },
     });
     e.target.value = '';
-  };
-
-  const addSfxCue = (sfxId: SfxId, at: 'start' | 'mid' | 'end') => {
-    if (!selectedScene) return;
-    const cue = { id: `cue-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, sfxId, at, volume: 0.8 };
-    updateScene(selectedScene.id, { sfx: [...selectedScene.sfx, cue] });
-    previewSfx(sfxId, 0.55);
   };
 
   const recordedCount = episode.scenes.filter((s) => Boolean(s.audioId)).length;
@@ -2323,11 +2307,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                             🔇
                           </span>
                         )}
-                        {sc.sfx.map((q) => (
-                          <span key={q.id} className="rounded bg-[#ffe600]/15 px-1 py-0.5 text-[9px] text-[#ffe600]">
-                            {SFX_LIST.find((x) => x.id === q.sfxId)?.emoji}
-                          </span>
-                        ))}
                       </div>
                     </div>
                     {/* Desktop hover actions */}
@@ -2933,7 +2912,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             ['scenes', `Sceny (${episode.scenes.length})`, ListVideo],
             ['voice', 'Głos', Mic],
             ['scene', 'Postać', Users],
-            ['fx', 'FX / SFX', Sparkles],
+            ['fx', 'Kamera', Sparkles],
           ] as const).map(([id, label, Icon]) => {
             const active = mobileSheetTab === id;
             return (
@@ -2967,7 +2946,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             {([
               ['voice', 'Głos & Tekst', Mic],
               ['scene', 'Postacie & Tło', Users],
-              ['fx', 'Kamera & SFX', Sparkles],
+              ['fx', 'Kamera & rekwizyt', Sparkles],
             ] as const).map(([id, label, Icon]) => (
               <button
                 key={id}
@@ -2986,19 +2965,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
           {selectedScene && (
             <div className="flex-1 space-y-3.5 overflow-y-auto p-3 lg:p-3.5 pb-6">
-              <ProductionReviewBoard
-                episode={episode}
-                selectedSceneId={selectedScene.id}
-                onSelectScene={(id) => {
-                  selectSceneAndSnap(id);
-                  if (isPlaying) startPlayback('episode', id);
-                }}
-                onPlayFromScene={(id) => {
-                  selectSceneAndSnap(id);
-                  startPlayback('episode', id);
-                }}
-                isPlaying={isPlaying && playMode === 'episode'}
-              />
               {/* TAB 1: VOICE & SCRIPT */}
               {inspectorTab === 'voice' && (
                 <>
@@ -3737,7 +3703,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 </>
               )}
 
-              {/* TAB 3: CAMERA, PROP & SFX */}
+              {/* TAB 3: CAMERA & PROP */}
               {inspectorTab === 'fx' && (
                 <>
                   <div className="space-y-2 rounded-xl border border-[#252a38] bg-[#161a24] p-3">
@@ -3967,76 +3933,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                     />
                   </label>
 
-                  {/* SFX Soundboard */}
-                  <div className="space-y-2 rounded-xl border border-[#252a38] bg-[#161a24] p-3">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-[#ffe600]">
-                      Efekty dźwiękowe SFX (bez praw autorskich!)
-                    </span>
-
-                    {selectedScene.sfx.length > 0 && (
-                      <div className="space-y-1.5 pb-1">
-                        {selectedScene.sfx.map((cue) => {
-                          const meta = SFX_LIST.find((s) => s.id === cue.sfxId);
-                          return (
-                            <div key={cue.id} className="flex items-center gap-1.5 rounded-lg border border-[#ffe600]/30 bg-[#101319] px-2 py-1 text-[11px]">
-                              <span>{meta?.emoji}</span>
-                              <span className="font-bold text-white truncate flex-1">{meta?.label}</span>
-                              <select
-                                value={cue.at}
-                                onChange={(e) =>
-                                  updateScene(selectedScene.id, {
-                                    sfx: selectedScene.sfx.map((q) =>
-                                      q.id === cue.id ? { ...q, at: e.target.value as 'start' | 'mid' | 'end' } : q
-                                    ),
-                                  })
-                                }
-                                className="rounded bg-[#1b1f29] px-1 py-0.5 text-[10px] text-[#ffe600]"
-                              >
-                                <option value="start">Start</option>
-                                <option value="mid">Środek</option>
-                                <option value="end">Koniec</option>
-                              </select>
-                              <button
-                                onClick={() =>
-                                  updateScene(selectedScene.id, {
-                                    sfx: selectedScene.sfx.filter((q) => q.id !== cue.id),
-                                  })
-                                }
-                                className="p-0.5 text-red-400 hover:bg-red-500/20 rounded cursor-pointer"
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {SFX_LIST.map((sfx) => (
-                        <div
-                          key={sfx.id}
-                          className="flex items-center justify-between gap-1 rounded-lg border border-[#252b38] bg-[#101319] px-2 py-1.5 text-[10px]"
-                          title={sfx.hint}
-                        >
-                          <button
-                            onClick={() => previewSfx(sfx.id, 0.7)}
-                            className="flex min-w-0 flex-1 items-center gap-1 text-left font-semibold text-slate-200 hover:text-[#ffe600] cursor-pointer"
-                          >
-                            <span>{sfx.emoji}</span>
-                            <span className="truncate">{sfx.label}</span>
-                          </button>
-                          <button
-                            onClick={() => addSfxCue(sfx.id, 'start')}
-                            className="shrink-0 rounded bg-[#232838] px-1.5 py-0.5 text-[9px] font-bold text-[#ffe600] hover:bg-[#ffe600] hover:text-[#0e1014] cursor-pointer"
-                            title="Dodaj do sceny"
-                          >
-                            + Dodaj
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
                 </>
               )}
             </div>

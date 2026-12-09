@@ -580,7 +580,7 @@ export const TeaserMakerPanel: React.FC<TeaserMakerPanelProps> = ({
                 {activeRewindPos === pos && (
                   <div className="flex items-center justify-center gap-1.5 rounded-md border border-dashed border-[#00d8ff]/45 bg-[#00d8ff]/10 py-1 text-[10px] font-black text-[#7cecff]">
                     <Rewind className="h-3 w-3" />
-                    {rewindText.toUpperCase()} (1.0 s + scratch SFX)
+                    {rewindText.toUpperCase()} (1.0 s przerwy)
                   </div>
                 )}
               </React.Fragment>

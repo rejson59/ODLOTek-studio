@@ -1,5 +1,5 @@
 import { cloneVoicePreset, estimatePolishDuration } from '../data/presets';
-import type { BackgroundId, CharacterConfig, Emotion, Scene, SfxId } from '../types/studio';
+import type { BackgroundId, CharacterConfig, Emotion, Scene } from '../types/studio';
 
 const EMOTION_ALIASES: Record<string, Emotion> = {
   chill: 'chill',
@@ -62,40 +62,10 @@ const EMOTION_ALIASES: Record<string, Emotion> = {
   cwany: 'troll',
 };
 
-const SFX_ALIASES: Record<string, SfxId> = {
-  boom: 'boom',
-  vine: 'boom',
-  bum: 'boom',
-  drama: 'drama',
-  hit: 'drama',
-  beep: 'beep',
-  pik: 'beep',
-  cenzura: 'beep',
-  scratch: 'scratch',
-  stop: 'scratch',
-  trombone: 'trombone',
-  fail: 'trombone',
-  pop: 'pop',
-  slap: 'slap',
-  plask: 'slap',
-  ding: 'ding',
-  pomysl: 'ding',
-  boing: 'boing',
-  whoosh: 'whoosh',
-  airhorn: 'airhorn',
-  trabka: 'airhorn',
-  crickets: 'crickets',
-  swierszcze: 'crickets',
-  cisza: 'crickets',
-  ping: 'ping',
-  tada: 'tada',
-  tadam: 'tada',
-};
-
 /**
  * Parses simple pasted Polish copypasta script text into ready-to-animate scenes!
  * Supports formats like:
- *   ODLOTEK [szok]: Co ty robisz z tym czajnikiem?! (sfx:boom)
+ *   ODLOTEK [szok]: Co ty robisz z tym czajnikiem?!
  *   SZEF [wkurzony]: Do roboty!
  *   NARRATOR: Pięć minut później...
  *   Zwykła linijka bez imienia -> przypisuje do głównego ODLOTka!
@@ -128,17 +98,8 @@ export function parseScriptToScenes(
     let speakerId = mainChar?.id ?? 'odlotek';
     let emotion: Emotion = 'chill';
     let text = line;
-    const sfx: Scene['sfx'] = [];
-
-    // Extract optional (sfx:boom) tags
-    text = text.replace(/\(sfx:\s*([a-zA-Ząćęłńóśźż0-9_-]+)\s*\)/gi, (_, name: string) => {
-      const key = name.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
-      const mapped = SFX_ALIASES[key];
-      if (mapped) {
-        sfx.push({ id: `psfx-${Date.now()}-${i}-${sfx.length}`, sfxId: mapped, at: 'start', volume: 0.8 });
-      }
-      return '';
-    }).trim();
+    // Keep old pasted (sfx:...) annotations out of spoken text, but never create a sound cue.
+    text = text.replace(/\(sfx:\s*[a-zA-Ząćęłńóśźż0-9_-]+\s*\)/gi, '').trim();
 
     // Parse "SPEAKER [emotion]: text"
     const m = text.match(/^([A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż0-9_.\s-]{1,24}?)(?:\s*\[([^\]]+)\])?\s*:\s*(.+)$/);
@@ -168,11 +129,10 @@ export function parseScriptToScenes(
       speakerScale: isShout ? 1.15 : 1,
       extras: [],
       background: speakerId === 'narrator' ? 'solid-dark' : isShout ? 'solid-orange' : bgCycle[i % bgCycle.length],
-      camera: isShout ? 'shake' : sfx.some((c) => c.sfxId === 'boom' || c.sfxId === 'drama') ? 'punch-zoom' : 'static',
+      camera: isShout ? 'shake' : 'static',
       overlay: isShout ? 'speed-lines' : 'none',
-      sfx,
       durationSec: estimatePolishDuration(text),
-      pauseAfterSec: sfx.some((c) => c.sfxId === 'crickets') ? 0.7 : 0.25,
+      pauseAfterSec: 0.25,
       voiceEffects: cloneVoicePreset(char?.defaultVoicePreset ?? 'clean'),
       bannerText: speakerId === 'narrator' ? text.toUpperCase() : undefined,
     };

@@ -12,12 +12,11 @@ import {
   Redo2,
   Trash2,
   Undo2,
-  Volume2,
   VolumeX,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { EMOTIONS, SFX_LIST } from '../data/presets';
+import { EMOTIONS } from '../data/presets';
 import type { CharacterConfig, Episode, Scene } from '../types/studio';
 
 export interface TimelineSegment {
@@ -122,12 +121,6 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
     for (const c of characters) m.set(c.id, c);
     return m;
   }, [characters]);
-
-  const sfxLabelMap = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const s of SFX_LIST) m.set(s.id, s.label);
-    return m;
-  }, []);
 
   const emotionMap = useMemo(() => {
     const m = new Map<string, { label: string; badge: string }>();
@@ -297,7 +290,6 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
 
   const sceneTrackH = compactHeight ? 'h-[62px]' : 'h-[78px]';
   const voiceTrackH = compactHeight ? 'h-[22px]' : 'h-[27px]';
-  const sfxTrackH = compactHeight ? 'h-[19px]' : 'h-[22px]';
   const bgmTrackH = 'h-[16px]';
 
   return (
@@ -458,10 +450,6 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
           <div className={`${voiceTrackH} border-b border-[#1d2331] flex items-center justify-center gap-1 px-1`}>
             <Mic className="h-3 w-3 text-emerald-400" />
             <span>Głos</span>
-          </div>
-          <div className={`${sfxTrackH} border-b border-[#1d2331] flex items-center justify-center gap-1 px-1`}>
-            <Volume2 className="h-3 w-3 text-amber-400" />
-            <span>SFX</span>
           </div>
           <div className={`${bgmTrackH} flex items-center justify-center gap-1 px-1 text-[8.5px]`}>
             <Music className="h-2.5 w-2.5 text-[#00d8ff]" />
@@ -726,33 +714,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
               })}
             </div>
 
-            {/* ---- TRACK 3: SFX ---- */}
-            <div className={`relative ${sfxTrackH} border-b border-[#1b202d] bg-[#0d1017]`}>
-              {layout.blocks.map((b) => {
-                if (b.kind !== 'scene' || !b.scene || b.scene.sfx.length === 0) return null;
-                const sc = b.scene;
-                return sc.sfx.map((cue) => {
-                  const offFrac = cue.at === 'start' ? 0.02 : cue.at === 'mid' ? 0.4 : 0.72;
-                  const lx = b.leftPx + Math.round(b.widthPx * offFrac);
-                  const maxW = Math.max(28, b.leftPx + b.widthPx - lx - 2);
-                  const label = sfxLabelMap.get(cue.sfxId) ?? cue.sfxId;
-                  return (
-                    <button
-                      key={cue.id}
-                      type="button"
-                      onClick={() => onSelectScene(sc.id)}
-                      title={`SFX: ${label} (${cue.at}, ${Math.round(cue.volume * 100)}%)`}
-                      style={{ left: `${lx}px`, maxWidth: `${Math.min(98, maxW)}px` }}
-                      className="absolute top-[2px] bottom-[2px] rounded border border-amber-400/55 bg-amber-500/20 px-1 text-[8px] font-extrabold text-amber-200 truncate hover:bg-amber-500/35 cursor-pointer"
-                    >
-                      {label}
-                    </button>
-                  );
-                });
-              })}
-            </div>
-
-            {/* ---- TRACK 4: BGM & MUTE GAPS ---- */}
+            {/* ---- TRACK 3: BGM & MUTE GAPS ---- */}
             <div className={`relative ${bgmTrackH} bg-[#0b0e14]`}>
               {episode.bgmId === 'none' ? (
                 <div className="h-full flex items-center pl-2 text-[8px] text-slate-600">

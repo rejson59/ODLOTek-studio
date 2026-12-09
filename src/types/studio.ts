@@ -210,29 +210,6 @@ export type BuiltinPropId =
   | 'giant-sushi'
   | 'lopata';
 
-export type SfxId =
-  | 'boom'
-  | 'drama'
-  | 'beep'
-  | 'scratch'
-  | 'trombone'
-  | 'pop'
-  | 'slap'
-  | 'ding'
-  | 'boing'
-  | 'whoosh'
-  | 'airhorn'
-  | 'crickets'
-  | 'ping'
-  | 'tada';
-
-export interface SfxCue {
-  id: string;
-  sfxId: SfxId;
-  at: 'start' | 'mid' | 'end';
-  volume: number; // 0.1 to 1.5
-}
-
 export type BgmId = 'none' | 'elevator' | 'lofi' | 'detective' | 'chaos' | 'drama';
 
 export type StageSlot = 'left' | 'center' | 'right' | 'closeup-left' | 'closeup-right' | 'closeup-center' | 'peek-left' | 'peek-right';
@@ -282,7 +259,6 @@ export interface Scene {
   camera: CameraMove;
   overlay: OverlayEffect;
   prop?: SceneProp;
-  sfx: SfxCue[];
   durationSec: number;       // used if no mic recording, or overridden by recording
   pauseAfterSec: number;     // comedic beat pause after line (0..2.5s)
   audioId?: string;          // IndexedDB key for recorded/uploaded audio

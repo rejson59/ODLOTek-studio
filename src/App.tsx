@@ -11,6 +11,7 @@ import type {
   CharacterConfig,
   Emotion,
   Episode,
+  Scene,
   StudioTabId,
   ThumbnailConfig,
 } from './types/studio';
@@ -52,7 +53,7 @@ const STORAGE_KEYS = {
   polishRev: 'odlotek_v1_polish_rev',
 };
 
-const CURRENT_POLISH_REV = 26;
+const CURRENT_POLISH_REV = 27;
 const RETIRED_MMA_CAST_IDS = new Set([
   'mma-ziomek', 'mma-ziomek-crowned', 'mma-kierowca', 'mma-menel-1',
   'mma-maks', 'mma-trenerka-nela', 'mma-dawid',
@@ -116,6 +117,31 @@ function applyRev26SpiderStoryDirection(episodes: Episode[], characters: Charact
       changed = true;
     });
   return { episodes: nextEpisodes, characters: nextCharacters, changed };
+}
+
+
+/** Rev 27: remove legacy procedural sound-effect cues from all local and cloud episodes. */
+function stripLegacySoundEffects(episodes: Episode[]) {
+  let changed = false;
+  const cleanedEpisodes = episodes.map((episode) => {
+    let episodeChanged = false;
+    const cleanedScenes = episode.scenes.map((scene) => {
+      const legacyScene = scene as Scene & { sfx?: unknown };
+      if (!Object.prototype.hasOwnProperty.call(legacyScene, 'sfx')) return scene;
+      const { sfx: _removedSoundEffects, ...cleanScene } = legacyScene;
+      changed = true;
+      episodeChanged = true;
+      return cleanScene as Scene;
+    });
+    return episodeChanged ? { ...episode, scenes: cleanedScenes } : episode;
+  });
+  return { episodes: cleanedEpisodes, changed };
+}
+
+function applyRev27NoSoundEffects(episodes: Episode[], characters: CharacterConfig[]) {
+  const base = applyRev26SpiderStoryDirection(episodes, characters);
+  const stripped = stripLegacySoundEffects(base.episodes);
+  return { episodes: stripped.episodes, characters: base.characters, changed: base.changed || stripped.changed };
 }
 
 /** One-time non-destructive Rev 14 upgrade: swap casual friendly 'laugh' (XD) smiles to new 'smile' (:D), keeping su50 mega-laugh XD and NEVER touching user recordings/pitch/text! */
@@ -495,13 +521,13 @@ function loadMergedInitialState() {
       )
     : [];
   const mergedEpisodes = refreshedSavedEps ? [...newBuiltInEps, ...refreshedSavedEps] : DEFAULT_EPISODES;
-  // Rev 24 grounds the two productions in submissions; Rev 26 keeps the cute Spider speech split and adds source-bound arrival, descent, shovel, and corner-return direction.
+  // Rev 24 grounds the two productions in submissions; Rev 27 removes all procedural sound effects while retaining the source-bound Spider direction and speech split.
   // Later user deletions remain respected because this runs only while crossing the revision boundary.
-  const rev26Library = prevPolishRev < CURRENT_POLISH_REV
-    ? applyRev26SpiderStoryDirection(mergedEpisodes, baseCharacters)
+  const rev27Library = prevPolishRev < CURRENT_POLISH_REV
+    ? applyRev27NoSoundEffects(mergedEpisodes, baseCharacters)
     : { episodes: mergedEpisodes, characters: baseCharacters };
-  const episodes = rev26Library.episodes;
-  const characters = rev26Library.characters;
+  const episodes = rev27Library.episodes;
+  const characters = rev27Library.characters;
 
   // Auto-open the brand-new imported sushi episode on first refresh so user sees it right away
   const hasNewSushi = newBuiltInEps.some((e) => e.id === 'ep-sushi-main');
@@ -643,10 +669,10 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           let remoteEpisodes = removeRetiredDemoEpisodes(remote.episodes);
           const remoteHadRetiredDemos = remoteEpisodes.length !== remote.episodes.length;
           let remoteCharacters = remote.characters || [];
-          // Rev 24 grounds productions in their inbox stories; Rev 26 adds source-bound Spider action direction while retaining the exact narrator/dialogue lip-sync split.
+          // Rev 24 grounds productions in their inbox stories; Rev 27 removes legacy procedural SFX while retaining source-bound Spider direction and the exact narrator/dialogue lip-sync split.
           // Existing unrelated episodes and recordings stay intact.
           const libraryRefresh = remotePolishRev < CURRENT_POLISH_REV
-            ? applyRev26SpiderStoryDirection(remoteEpisodes, remoteCharacters)
+            ? applyRev27NoSoundEffects(remoteEpisodes, remoteCharacters)
             : { episodes: remoteEpisodes, characters: remoteCharacters, changed: false };
           remoteEpisodes = libraryRefresh.episodes;
           remoteCharacters = libraryRefresh.characters;

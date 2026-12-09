@@ -28,6 +28,14 @@ const episode = episodeKey === 'spider'
   ? featured.createPajaczekLopataEpisode()
   : featured.createMmaZuliAutobusEpisode();
 
+// Sound effects were retired globally: both fresh productions and every built-in episode must stay free of legacy cue payloads.
+const soundEffectLeaks = presets.DEFAULT_EPISODES.flatMap((candidate) => candidate.scenes
+  .filter((scene) => Object.prototype.hasOwnProperty.call(scene, 'sfx'))
+  .map((scene) => `${candidate.id}/${scene.id}`));
+if (soundEffectLeaks.length) {
+  throw new Error(`Legacy sound-effect cues remain in built-in content: ${soundEffectLeaks.join(', ')}`);
+}
+
 // The small Spider short has non-negotiable authored facts: only literal replies move the man's mouth,
 // the third arrival visibly carries a shovel, and the same sparse door set must still play as three actions.
 const spiderStoryChecks = episodeKey === 'spider' ? (() => {
@@ -66,6 +74,7 @@ const spiderStoryChecks = episodeKey === 'spider' ? (() => {
     sceneChronology: 'pass',
     manLipSyncScenes: manSpeech,
     dayThreeShovelArrival: 'pass',
+    soundEffects: 'removed from all built-in episodes',
     finalReturnScene: 'spider-lopata-09-narrator-corner-final',
   };
 })() : null;

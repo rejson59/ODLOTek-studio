@@ -493,7 +493,6 @@ export function createShortEpisodeFromRange(
     ...sc,
     id: `sh-${stamp.toString(36)}-${idx + 1}`,
     extras: sc.extras.map((ex) => ({ ...ex })),
-    sfx: sc.sfx.map((cue) => ({ ...cue })),
     voiceEffects: { ...sc.voiceEffects },
     prop: sc.prop ? { ...sc.prop } : undefined,
     collabNote: undefined,
@@ -588,11 +587,9 @@ const DANGLING_WORD_RE =
 const RESOLVED_PHRASE_RE =
   /\b(na szczęście|oszczędzimy|komplement|trzymajcie się|tyle w temacie|i tyle|koniec|spoko|zwykł|normalnie)\b/i;
 
-const DRAMATIC_SFX_IDS = new Set(['boom', 'drama', 'scratch', 'slap', 'airhorn', 'beep', 'trombone']);
-
 /**
  * Evaluates how addictive a cut RIGHT AFTER `scene` (before `nextScene`) feels for a TikTok/Reels multi-part video.
- * Works purely from dialogue punctuation, Polish suspense cues, emotion contrast, SFX hits and scene transitions —
+ * Works purely from dialogue punctuation, Polish suspense cues, emotion contrast and scene transitions —
  * no episode hardcoding!
  */
 export function scoreCliffhangerCut(scene: Scene, nextScene: Scene | undefined): CliffhangerRating {
@@ -668,9 +665,6 @@ export function scoreCliffhangerCut(scene: Scene, nextScene: Scene | undefined):
   const nextStartsQuote = /^[„"«]/.test(nextRaw);
   const emotionSpike =
     CALM_SETUP_EMOTIONS.has(scene.emotion) && HIGH_ENERGY_EMOTIONS.has(nextScene.emotion);
-  const nextHasDramaticSfx = nextScene.sfx.some((c) => DRAMATIC_SFX_IDS.has(c.sfxId));
-  const curHasDramaticSfx = scene.sfx.some((c) => DRAMATIC_SFX_IDS.has(c.sfxId));
-
   if (nextIsShout) {
     score += 24;
     reasons.push({
@@ -688,9 +682,6 @@ export function scoreCliffhangerCut(scene: Scene, nextScene: Scene | undefined):
       reason: 'Spokojne ujęcie tuż przed mocną reakcją w kolejnym parcie',
     });
   }
-
-  if (nextHasDramaticSfx) score += 10;
-  if (curHasDramaticSfx) score += 8;
 
   // 7. Location / background shift
   if (scene.background !== nextScene.background) {
@@ -1029,7 +1020,6 @@ function scoreHookScene(sc: Scene): number {
   const letters = txt.replace(/[^A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]/g, '');
   if (letters.length >= 4 && letters === letters.toUpperCase()) score += 45;
   if (HIGH_ENERGY_EMOTIONS.has(sc.emotion)) score += 32;
-  if (sc.sfx.some((c) => DRAMATIC_SFX_IDS.has(c.sfxId))) score += 20;
   if (/[!?]/.test(txt)) score += 16;
   if (txt.length >= 16 && txt.length <= 85) score += 14;
   // Slightly penalize super short 1-word scream alone if next is longer explanation (we pair them!)

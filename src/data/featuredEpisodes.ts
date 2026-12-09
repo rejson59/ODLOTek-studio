@@ -7,7 +7,6 @@ import type {
   OverlayEffect,
   Scene,
   SceneCastMember,
-  SfxCue,
   StageSlot,
   VoiceEffectSettings,
 } from '../types/studio';
@@ -48,7 +47,6 @@ const cast = (
   scale: number
 ): SceneCastMember => ({ characterId, slot, emotion, armPose, flipX, scale });
 
-const cue = (id: string, sfxId: SfxCue['sfxId'], at: SfxCue['at'], volume: number): SfxCue => ({ id, sfxId, at, volume });
 
 type AuthoredShot = {
   id: string;
@@ -65,7 +63,6 @@ type AuthoredShot = {
   extras?: SceneCastMember[];
   overlay?: OverlayEffect;
   prop?: Scene['prop'];
-  sfx?: SfxCue[];
   bannerText?: string;
   pauseAfterSec?: number;
   voiceEffects?: VoiceEffectSettings;
@@ -86,7 +83,6 @@ const makeShot = (shot: AuthoredShot): Scene => ({
   camera: shot.camera,
   overlay: shot.overlay ?? 'none',
   ...(shot.prop ? { prop: shot.prop } : {}),
-  sfx: shot.sfx ?? [],
   durationSec: shotDuration(shot.text),
   pauseAfterSec: shot.pauseAfterSec ?? 0.16,
   voiceEffects: shot.voiceEffects ?? cleanVoice(),
@@ -124,7 +120,6 @@ export function createMmaZuliAutobusEpisode(): Episode {
         camera: 'punch-zoom',
         emotion: 'shock', armPose: 'wave', speakerSlot: 'closeup-center', speakerScale: 1.02,
         bannerText: 'HISTORIA WIDZA • MMA W AUTOBUSIE',
-        sfx: [cue('mma-zuli-sfx-01', 'drama', 'start', 0.28)],
       }),
       makeShot({
         id: 'mma-zuli-02-rule',
@@ -144,7 +139,7 @@ export function createMmaZuliAutobusEpisode(): Episode {
         camera: 'zoom-out',
         emotion: 'chad', armPose: 'shrug', speakerSlot: 'peek-left', speakerScale: 0.5,
         extras: [cast('mma-spioch-korona', 'right', 'chad', 'rest', true, 0.9)],
-        overlay: 'spotlight', sfx: [cue('mma-zuli-sfx-03', 'tada', 'end', 0.24)],
+        overlay: 'spotlight',
         pauseAfterSec: 0.26,
       }),
       makeShot({
@@ -155,7 +150,7 @@ export function createMmaZuliAutobusEpisode(): Episode {
         camera: 'slow-zoom',
         emotion: 'chill', armPose: 'rest', speakerSlot: 'peek-left', speakerScale: 0.5,
         extras: [cast('mma-spioch', 'right', 'deadpan', 'rest', true, 0.82)],
-        overlay: 'vignette', sfx: [cue('mma-zuli-sfx-04', 'whoosh', 'end', 0.18)],
+        overlay: 'vignette',
       }),
       makeShot({
         id: 'mma-zuli-05-wakeup',
@@ -165,7 +160,7 @@ export function createMmaZuliAutobusEpisode(): Episode {
         camera: 'dutch-tilt',
         emotion: 'sick', armPose: 'facepalm', speakerSlot: 'peek-left', speakerScale: 0.5,
         extras: [cast('mma-spioch', 'center', 'sick', 'facepalm', false, 0.94)],
-        overlay: 'vignette', sfx: [cue('mma-zuli-sfx-05', 'ding', 'start', 0.22)],
+        overlay: 'vignette',
       }),
       makeShot({
         id: 'mma-zuli-06-circle',
@@ -175,7 +170,7 @@ export function createMmaZuliAutobusEpisode(): Episode {
         camera: 'pan-right',
         emotion: 'suspicious', armPose: 'point', speakerSlot: 'peek-left', speakerScale: 0.5,
         extras: [cast('mma-typ-z-kregu', 'center', 'angry', 'guard', false, 0.92), cast('mma-kierowca-nocny', 'right', 'angry', 'guard', true, 0.88)],
-        overlay: 'fight-dust', sfx: [cue('mma-zuli-sfx-06', 'drama', 'start', 0.3)],
+        overlay: 'fight-dust',
       }),
       makeShot({
         id: 'mma-zuli-07-driver',
@@ -185,7 +180,7 @@ export function createMmaZuliAutobusEpisode(): Episode {
         camera: 'punch-zoom',
         emotion: 'shock', armPose: 'both-up', speakerSlot: 'peek-left', speakerScale: 0.48,
         extras: [cast('mma-typ-z-kregu', 'left', 'angry', 'jab', false, 0.92), cast('mma-kierowca-nocny', 'right', 'angry', 'guard', true, 0.9)],
-        overlay: 'fight-dust', sfx: [cue('mma-zuli-sfx-07', 'slap', 'mid', 0.33), cue('mma-zuli-sfx-07b', 'boom', 'end', 0.27)],
+        overlay: 'fight-dust',
       }),
       makeShot({
         id: 'mma-zuli-08-target',
@@ -195,7 +190,7 @@ export function createMmaZuliAutobusEpisode(): Episode {
         camera: 'micro-shake',
         emotion: 'panic', armPose: 'both-up', speakerSlot: 'peek-left', speakerScale: 0.48,
         extras: [cast('mma-spioch', 'center', 'panic', 'facepalm', false, 0.96), cast('mma-typ-z-kregu', 'right', 'serious', 'point', true, 0.86)],
-        overlay: 'red-alert', sfx: [cue('mma-zuli-sfx-08', 'ping', 'mid', 0.22)],
+        overlay: 'red-alert',
       }),
       makeShot({
         id: 'mma-zuli-09-ring',
@@ -205,7 +200,7 @@ export function createMmaZuliAutobusEpisode(): Episode {
         camera: 'pan-right',
         emotion: 'panic', armPose: 'both-up', speakerSlot: 'peek-left', speakerScale: 0.5,
         extras: [cast('mma-spioch', 'center', 'panic', 'both-up', false, 0.98), cast('mma-typ-z-kregu', 'right', 'serious', 'point', true, 0.9)],
-        overlay: 'red-alert', sfx: [cue('mma-zuli-sfx-09', 'whoosh', 'end', 0.4)],
+        overlay: 'red-alert',
       }),
       makeShot({
         id: 'mma-zuli-10-survival',
@@ -225,7 +220,7 @@ export function createMmaZuliAutobusEpisode(): Episode {
         camera: 'shake',
         emotion: 'angry', armPose: 'jab', speakerSlot: 'peek-left', speakerScale: 0.48,
         extras: [cast('mma-spioch', 'left', 'angry', 'jab', false, 0.94), cast('mma-kierowca-nocny', 'right', 'shock', 'guard', true, 0.88)],
-        overlay: 'fight-dust', sfx: [cue('mma-zuli-sfx-11', 'boom', 'mid', 0.42)],
+        overlay: 'fight-dust',
       }),
       makeShot({
         id: 'mma-zuli-12-silence',
@@ -235,7 +230,7 @@ export function createMmaZuliAutobusEpisode(): Episode {
         camera: 'static',
         emotion: 'awkward', armPose: 'rest', speakerSlot: 'peek-left', speakerScale: 0.47,
         extras: [cast('mma-spioch', 'center', 'shock', 'rest', false, 0.92), cast('mma-typ-z-kregu', 'right', 'serious', 'rest', true, 0.8)],
-        muteBgm: true, sfx: [cue('mma-zuli-sfx-12', 'crickets', 'start', 0.17)], pauseAfterSec: 0.42,
+        muteBgm: true, pauseAfterSec: 0.42,
       }),
       makeShot({
         id: 'mma-zuli-13-crown',
@@ -245,7 +240,7 @@ export function createMmaZuliAutobusEpisode(): Episode {
         camera: 'zoom-out',
         emotion: 'chad', armPose: 'both-up', speakerSlot: 'peek-left', speakerScale: 0.48,
         extras: [cast('mma-spioch-korona', 'center', 'chad', 'both-up', false, 1.0), cast('mma-typ-z-kregu', 'right', 'serious', 'both-up', true, 0.84)],
-        overlay: 'spotlight', sfx: [cue('mma-zuli-sfx-13', 'tada', 'end', 0.34)],
+        overlay: 'spotlight',
       }),
       makeShot({
         id: 'mma-zuli-14-king',
@@ -255,7 +250,7 @@ export function createMmaZuliAutobusEpisode(): Episode {
         camera: 'punch-zoom',
         emotion: 'chad', armPose: 'wave', speakerSlot: 'peek-left', speakerScale: 0.48,
         extras: [cast('mma-spioch-korona', 'right', 'chad', 'both-up', true, 0.98)],
-        overlay: 'spotlight', sfx: [cue('mma-zuli-sfx-14', 'airhorn', 'end', 0.24)],
+        overlay: 'spotlight',
       }),
       makeShot({
         id: 'mma-zuli-15-ruler',
@@ -274,7 +269,6 @@ export function createMmaZuliAutobusEpisode(): Episode {
         camera: 'pan-right',
         emotion: 'smile', armPose: 'hold', speakerSlot: 'peek-left', speakerScale: 0.48,
         extras: [cast('mma-spioch-korona', 'center', 'chad', 'hold', false, 0.94), cast('mma-typ-z-kregu', 'right', 'smile', 'hold', true, 0.8)],
-        sfx: [cue('mma-zuli-sfx-16', 'ping', 'end', 0.22)],
       }),
       makeShot({
         id: 'mma-zuli-17-credit',
@@ -284,7 +278,7 @@ export function createMmaZuliAutobusEpisode(): Episode {
         camera: 'slow-zoom',
         emotion: 'smile', armPose: 'wave', speakerSlot: 'peek-left', speakerScale: 0.48,
         extras: [cast('mma-spioch-korona', 'right', 'chad', 'hold', true, 0.78)],
-        sfx: [cue('mma-zuli-sfx-17', 'tada', 'end', 0.23)], pauseAfterSec: 0.58,
+        pauseAfterSec: 0.58,
       }),
     ],
   };
@@ -323,7 +317,6 @@ export function createPajaczekLopataEpisode(): Episode {
           cast('spider-mezczyzna', 'left', 'sick', 'rest', false, 0.88),
           cast('pajaczek-mietek', 'right', 'suspicious', 'rest', true, 0.94),
         ],
-        sfx: [cue('spider-lopata-sfx-01', 'ping', 'end', 0.18)],
       }),
       // Only the three direct answers use the man's character as speaker, so only these have lip-sync.
       makeShot({
@@ -397,7 +390,7 @@ export function createPajaczekLopataEpisode(): Episode {
           cast('pajaczek-mietek', 'center', 'suspicious', 'rest', false, 0.98),
         ],
         prop: { id: 'lopata', x: 0.27, y: 0.56, scale: 0.92, rotation: -16, stickerOutline: false, anchor: 'hand' },
-        overlay: 'speed-lines', sfx: [cue('spider-lopata-sfx-07', 'drama', 'start', 0.17)],
+        overlay: 'speed-lines',
       }),
       makeShot({
         id: 'spider-lopata-08-man-yes',
@@ -409,7 +402,6 @@ export function createPajaczekLopataEpisode(): Episode {
         emotion: 'smile', armPose: 'hold', speakerSlot: 'left', speakerScale: 0.88,
         extras: [cast('pajaczek-mietek', 'right', 'chill', 'rest', true, 0.9)],
         prop: { id: 'lopata', x: 0.27, y: 0.56, scale: 0.92, rotation: -16, stickerOutline: false, anchor: 'hand' },
-        sfx: [cue('spider-lopata-sfx-08', 'ding', 'end', 0.18)],
       }),
       makeShot({
         id: 'spider-lopata-09-narrator-corner-final',
@@ -422,7 +414,7 @@ export function createPajaczekLopataEpisode(): Episode {
           cast('spider-mezczyzna', 'left', 'deadpan', 'hold', false, 0.88),
           cast('pajaczek-mietek', 'right', 'chad', 'rest', true, 0.84),
         ],
-        sfx: [cue('spider-lopata-sfx-09', 'trombone', 'end', 0.18)], pauseAfterSec: 0.64,
+        pauseAfterSec: 0.64,
       }),
     ],
   };
