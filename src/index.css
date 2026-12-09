@@ -73,11 +73,15 @@ textarea {
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
-/* Pasek „wcięcie" na dole listy, żeby ostatnia pozycja nie lądowała pod dolną
-   nawigacją (60 px + wcięcie systemowe). Wcześniej liczone na sztywno `pb-20`. */
-.pb-nav-safe {
-  padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px) + 12px);
+
+/* Dolny pasek działów (na telefonie): wysokość w jednej zmiennej, z której
+   liczą padding treści i dolne paski narzędzi. Na desktopie pasek nie istnieje,
+   więc dopełnienie zeruje się razem z nim — bez zapytań o szerokość w JS. */
+.studio-shell { --mobile-dock-h: 0px; }
+@media (max-width: 1023px) {
+  .studio-shell { --mobile-dock-h: 44px; }
 }
+.mobile-main-pad { padding-bottom: calc(var(--mobile-dock-h) + env(safe-area-inset-bottom, 0px) + 8px); }
 
 /* Styled range inputs (larger touch target on phones!) */
 input[type="range"] {
@@ -566,14 +570,26 @@ html {
   /* Wysokość doku w jednej zmiennej — wcześniej panel „Więcej" był zaczepiony
      o 57px, a dok urósł do 62px i panel wystawał 5px za ekran. Teraz oba
      czerpią z tego samego źródła, więc nie mogą się rozjechać. */
-  .studio-edit-shell { --mobile-dock-h: 44px; }
-  .mobile-editor-dock { position: relative; z-index: 43; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; flex: 0 0 auto; height: var(--mobile-dock-h); padding: 0 5px calc(2px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid #303747; background: #11151e; }
-  .studio-tablet-inspector { position: absolute; z-index: 42; left: 0; right: 0; bottom: calc(var(--mobile-dock-h) + env(safe-area-inset-bottom, 0px)); height: min(67%, 620px); min-height: 0; overflow: hidden; border: 1px solid #354056; border-bottom: 0; border-radius: 18px 18px 0 0; background: #111722; box-shadow: 0 -10px 35px #0009; }
-  .studio-tablet-inspector.mobile-panel-expanded { height: calc(100% - var(--mobile-dock-h) - env(safe-area-inset-bottom, 0px)); max-height: none; }
+  .studio-edit-shell {
+    /* --mobile-dock-h przychodzi z .studio-shell (44px na telefonie) */
+
+    --mobile-tool-h: 46px;   /* pasek narzędzi sceny, siedzi NAD działami */
+    --mobile-bottom-h: calc(var(--mobile-dock-h) + var(--mobile-tool-h) + env(safe-area-inset-bottom, 0px));
+  }
+  .mobile-editor-dock { position: relative; z-index: 43; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; flex: 0 0 auto; height: var(--mobile-tool-h); padding: 0 5px; border-top: 1px solid #303747; background: #11151e; }
+  /* Pasek działów (Studio / Postacie / Miniatury / Branding / Pasty / Historie) —
+     na telefonie na samym dole, pod narzędziami sceny. Bez podpisów, jak dok:
+     nazwy zostają w aria-label i title. */
+  .mobile-app-dock { flex: 0 0 auto; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); height: var(--mobile-dock-h); border-top: 1px solid #2a3040; background: #0c0f15; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .mobile-app-dock button { display: grid; place-items: center; position: relative; color: #94a3b8; }
+  .mobile-app-dock button.is-active { color: #ffe600; }
+  .mobile-app-dock button.is-active::before { content: ''; position: absolute; top: 0; width: 26px; height: 2px; border-radius: 999px; background: #ffe600; }
+  .studio-tablet-inspector { position: absolute; z-index: 42; left: 0; right: 0; bottom: var(--mobile-bottom-h); height: min(67%, 620px); min-height: 0; overflow: hidden; border: 1px solid #354056; border-bottom: 0; border-radius: 18px 18px 0 0; background: #111722; box-shadow: 0 -10px 35px #0009; }
+  .studio-tablet-inspector.mobile-panel-expanded { height: calc(100% - var(--mobile-bottom-h)); max-height: none; }
   .studio-inspector-reveal { overscroll-behavior: contain; padding-bottom: 36px; }
-  .studio-tablet-inspector:has(input:not([type='range']):not([type='checkbox']):not([type='radio']):focus, textarea:focus, select:focus) { height: calc(100% - var(--mobile-dock-h) - env(safe-area-inset-bottom, 0px)); max-height: none; }
+  .studio-tablet-inspector:has(input:not([type='range']):not([type='checkbox']):not([type='radio']):focus, textarea:focus, select:focus) { height: calc(100% - var(--mobile-bottom-h)); max-height: none; }
   .mobile-panel-handle { touch-action: pan-y; background: #171d29; }
-  .mobile-more-panel { position: absolute; z-index: 42; bottom: calc(var(--mobile-dock-h) + env(safe-area-inset-bottom, 0px)); left: 0; right: 0; max-height: calc(100% - var(--mobile-dock-h) - 8px); overflow-y: auto; border: 1px solid #354056; border-bottom: 0; border-radius: 18px 18px 0 0; background: #151b27; padding: 12px; box-shadow: 0 -10px 35px #0009; }
+  .mobile-more-panel { position: absolute; z-index: 42; bottom: var(--mobile-bottom-h); left: 0; right: 0; max-height: calc(100% - var(--mobile-bottom-h) - 8px); overflow-y: auto; border: 1px solid #354056; border-bottom: 0; border-radius: 18px 18px 0 0; background: #151b27; padding: 12px; box-shadow: 0 -10px 35px #0009; }
   .studio-transport { min-height: 48px; }
   .studio-transport button { min-height: 40px; min-width: 40px; }
   .mobile-project-bar button { min-height: 38px; min-width: 38px; }
@@ -611,7 +627,7 @@ html {
 }
 
 @media (max-width: 1023px) and (max-height: 530px) {
-  .studio-tablet-inspector { height: calc(100% - var(--mobile-dock-h) - env(safe-area-inset-bottom, 0px)); }
+  .studio-tablet-inspector { height: calc(100% - var(--mobile-bottom-h)); }
 }
 @media (max-width: 1023px) {
   .studio-motion-enabled .studio-tablet-inspector:not(.hidden),

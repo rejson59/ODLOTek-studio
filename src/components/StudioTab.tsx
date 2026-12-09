@@ -120,6 +120,7 @@ import type {
 import { ExportModal } from './ExportModal';
 import { DesktopTimeline, type TimelineLayout } from './DesktopTimeline';
 import { TeleprompterModal } from './TeleprompterModal';
+import { AppDock, type AppDockEntry } from './AppDock';
 
 interface StudioTabProps {
   episodes: Episode[];
@@ -130,6 +131,9 @@ interface StudioTabProps {
   onSelectEpisode: (id: string) => void;
   onUpdateEpisode: (ep: Episode) => void;
   onCreateEpisode?: (ep: Episode) => void;
+  /** Dolny pasek działów na telefonie (Studio, Postacie, Miniatury, …). */
+  mobileNav?: AppDockEntry[];
+  onNavigate?: (id: AppDockEntry['id']) => void;
   onAudioSaved?: (audioId: string, blob: Blob) => void;
   onAudioDeleted?: (audioId: string) => void;
 }
@@ -238,6 +242,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   thumbnailConfig,
   onSelectEpisode,
   onUpdateEpisode,
+  mobileNav,
+  onNavigate,
   onCreateEpisode,
   onAudioSaved,
   onAudioDeleted,
@@ -2597,6 +2603,18 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         {!isFullscreen && <>
           {mobileMoreOpen && <div className="mobile-more-panel lg:hidden" role="group" aria-label="Więcej narzędzi"><div className="flex items-center justify-between px-1 pb-2"><span className="text-sm font-bold text-white">Więcej narzędzi</span><button type="button" onClick={() => setMobileMoreOpen(false)} aria-label="Zamknij" className="grid h-10 w-10 place-items-center text-slate-300"><X className="h-4 w-4" /></button></div><div className="grid grid-cols-2 gap-2">{([['motion', 'Animacja', Sparkles], ['fx', 'Kamera', Camera], ['props', 'Rekwizyty', Package]] as const).map(([id, label, Icon]) => <button key={id} type="button" onClick={() => { setFocusedElement(null); setInspectorTab(id); setMobileSheetTab(id); setMobilePanelOpen(true); setMobileMoreOpen(false); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Icon className="h-4 w-4 text-[#ffe600]" />{label}</button>)}<button type="button" onClick={() => { setMobileMoreOpen(false); stopPlayback(); setTeleprompterStartId(selectedScene?.id); setTeleprompterOpen(true); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Radio className="h-4 w-4 text-emerald-300" />Teleprompter</button><button type="button" onClick={() => { setMobileMoreOpen(false); addNarratorCardAfter(); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Plus className="h-4 w-4 text-[#ffe600]" />Plansza</button><button type="button" disabled={!historyCounts.redo} onClick={() => { handleRedo(); setMobileMoreOpen(false); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white disabled:opacity-40"><Redo2 className="h-4 w-4" />Ponów</button><button type="button" onClick={() => { setMobileMoreOpen(false); if (isPlaying && playMode === 'scene') stopPlayback(false); else startPlayback('scene'); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Play className="h-4 w-4" />Odtwórz scenę</button><button type="button" onClick={() => { setMobileMoreOpen(false); startPlayback('episode', undefined, 0); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><RotateCcw className="h-4 w-4" />Od początku</button><button type="button" onClick={toggleLiteMode} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Gauge className="h-4 w-4" />Podgląd: {liteMode ? 'Lekki' : 'HD'}</button><button type="button" onClick={() => { setMobileMoreOpen(false); setMobileSettingsOpen(v => !v); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Settings2 className="h-4 w-4 text-slate-300" />Ustawienia odcinka</button></div></div>}
           <MobileEditorDock activeTab={mobileSheetTab} panelOpen={mobilePanelOpen} moreOpen={mobileMoreOpen} storyboardOpen={mobileStoryboardOpen} onScenes={() => { if (mobilePanelOpen || mobileMoreOpen) { setMobilePanelOpen(false); setMobileMoreOpen(false); setMobileStoryboardOpen(true); } else setMobileStoryboardOpen(v => !v); }} onTab={(id) => { setMobileMoreOpen(false); setFocusedElement(null); if (mobilePanelOpen && mobileSheetTab === id) setMobilePanelOpen(false); else { setInspectorTab(id); setMobileSheetTab(id); setMobilePanelOpen(true); setMobilePanelExpanded(false); } }} onMore={() => { setMobilePanelOpen(false); setMobileMoreOpen(v => !v); }} />
+          {mobileNav && mobileNav.length > 0 && onNavigate && (
+            <AppDock
+              entries={mobileNav}
+              activeId="studio"
+              onSelect={(id) => {
+                setMobilePanelOpen(false);
+                setMobileMoreOpen(false);
+                setMobileStoryboardOpen(false);
+                onNavigate(id);
+              }}
+            />
+          )}
         </>}
 
         {/* RIGHT (Desktop) / TABS 'voice' | 'scene' | 'fx' (Mobile): Scene Inspector (hidden during fullscreen to save GPU/RAM!) */}

@@ -32,6 +32,7 @@ import { CloudSyncMenu, type CloudSyncState } from './components/CloudSyncMenu';
 import { useConfirm } from './components/ConfirmDialog';
 import { TikTokRenameReminder } from './components/TikTokRenameReminder';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
+import { AppDock } from './components/AppDock';
 import { removeAudioBlob } from './lib/audioStore';
 import { getSafeActiveEpisodeId, removeRetiredDemoEpisodes } from './lib/episodePolicy';
 import {
@@ -1343,12 +1344,14 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
       />
 
       {/* Main Active Tab */}
-      <main className={isStudio ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : 'flex-1 pb-nav-safe lg:pb-6'}>
+      <main className={isStudio ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : 'flex-1 mobile-main-pad lg:pb-6'}>
         {tab === 'studio' && activeEpisode && (
           <StudioTab
             episodes={episodes}
             episode={activeEpisode}
             characters={minimalCharacters}
+            mobileNav={navItems.map(({ id, label, icon, alertCount }) => ({ id, label, icon, alertCount }))}
+            onNavigate={(id: StudioTabId) => setTab(id)}
             branding={branding}
             thumbnailConfig={thumbnail}
             onSelectEpisode={setActiveEpisodeId}
@@ -1411,42 +1414,18 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
         )}
       </main>
 
-      {/* Mobile Bottom Navigation Dock (CapCut / YT Studio style under your thumb!) */}
-      {!isStudio && <nav
-        aria-label="Nawigacja mobilna"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[#252b38] bg-[#101217]/95 backdrop-blur-md pb-safe"
-      >
-        <div className="grid grid-cols-6 h-[60px]">
-          {navItems.map(({ id, mobileLabel, icon: Icon, alertCount }) => {
-            const active = tab === id;
-            return (
-              <button
-                key={id}
-                onClick={() => {
-                  setTab(id);
-                  if (id !== 'studio') window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                className={`relative flex flex-col items-center justify-center gap-0.5 text-[9.5px] font-bold transition active:scale-95 cursor-pointer ${
-                  active ? 'text-[#ffe600]' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {active && (
-                  <span className="absolute top-0 h-0.5 w-7 rounded-full bg-[#ffe600]" />
-                )}
-                <span className="relative">
-                  <Icon className={`h-[19px] w-[19px] ${active ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
-                  {alertCount !== undefined && (
-                    <span className="absolute -right-2 -top-1 rounded-full bg-[#ff3d1f] px-1 text-[8px] font-black leading-tight text-white">
-                      {alertCount > 9 ? '9+' : alertCount}
-                    </span>
-                  )}
-                </span>
-                <span className="leading-none">{mobileLabel}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>}
+      {/* Dolny pasek działów na telefonie — ten sam komponent co w studiu,
+          bez podpisów (ikony mówią same, nazwy w aria-label/title). */}
+      {!isStudio && (
+        <AppDock
+          entries={navItems.map(({ id, label, icon, alertCount }) => ({ id, label, icon, alertCount }))}
+          activeId={tab}
+          onSelect={(id) => {
+            setTab(id);
+            if (id !== 'studio') window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      )}
       <ChangePasswordModal
         open={passwordModalOpen}
         onClose={() => setPasswordModalOpen(false)}
