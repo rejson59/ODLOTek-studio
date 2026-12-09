@@ -28,6 +28,9 @@ export interface DrawCharacterOptions {
   handTargetOverride?: { lx: number; ly: number; bringFront?: boolean };
   /** 0..1 cute puffed cheeks for chewing / stuffing huge sushi! */
   puffCheeks?: number;
+  /** Small details used by the creator-directed bus story only. */
+  brandedCardboardCrown?: boolean;
+  bruisedEye?: boolean;
 }
 
 /** Deterministic tiny jitter for 6 FPS hand-drawn boiling-line feel */
@@ -2468,7 +2471,8 @@ function drawCardboardCrownAdornment(
   W: number,
   H: number,
   strokeW: number,
-  strokeColor: string
+  strokeColor: string,
+  branded = false
 ) {
   if (char.headAdornment !== 'cardboard-crown') return;
   const isBuff = char.bodyShape === 'buff';
@@ -2501,6 +2505,14 @@ function drawCardboardCrownAdornment(
     ctx.lineTo(x + hw * 0.12, topY + 43);
     ctx.stroke();
   });
+  if (branded) {
+    ctx.fillStyle = '#eee0bd'; ctx.fillRect(-hw * .48, topY + 18, hw * .96, 24);
+    ctx.fillStyle = '#a32128'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = 'bold 12px sans-serif'; ctx.fillText('TYSKIE', -hw * .08, topY + 30, hw * .65);
+    ctx.fillStyle = '#e4e3dc'; ctx.strokeStyle = '#7c3031'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(hw * .27, topY + 21, 11, 17, 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#b12528'; ctx.fillRect(hw * .27, topY + 27, 11, 5);
+  }
   ctx.restore();
 }
 
@@ -2863,8 +2875,12 @@ export function drawCharacter(
 
   // 5. Headgear / Hair plus explicitly unbranded story adornments.
   drawHeadgear(ctx, char, baseW, baseH, strokeW, strokeColor, flipX);
-  drawCardboardCrownAdornment(ctx, char, baseW, baseH, strokeW, strokeColor);
+  drawCardboardCrownAdornment(ctx, char, baseW, baseH, strokeW, strokeColor, opts.brandedCardboardCrown);
 
+  if (opts.bruisedEye) {
+    ctx.fillStyle = 'rgba(87, 44, 115, .43)';
+    ctx.beginPath(); ctx.ellipse(-baseW * .19, -baseH * .67, baseW * .11, baseH * .045, 0, 0, Math.PI * 2); ctx.fill();
+  }
   // 6. Iconic clean face + slanted ')' nose + real-time lip-sync
   drawFace(ctx, char, baseW, baseH, emotion, mouthOpen, blink || eyesClosed, strokeW, strokeColor, tPh, puffCheeks);
 

@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+import { createCanvas, Image } from '@napi-rs/canvas';
+import path from 'node:path';
+globalThis.Image = Image;
+globalThis.document = { createElement: () => createCanvas(300, 150) };
+const outdir = path.resolve('tmp/mma-zuli-test');
+await build({entryPoints:['src/lib/drawScene.ts','src/lib/mmaZuliDirection.ts','src/data/featuredEpisodes.ts','src/data/presets.ts'],outdir,bundle:true,platform:'node',format:'esm',splitting:true});
+const {renderSceneFrame} = await import(`${outdir}/lib/drawScene.js`);
+const {directMmaZuliScene} = await import(`${outdir}/lib/mmaZuliDirection.js`);
+const {createMmaZuliAutobusEpisode} = await import(`${outdir}/data/featuredEpisodes.js`);
+const {DEFAULT_CHARACTERS} = await import(`${outdir}/data/presets.js`);
+const base = createMmaZuliAutobusEpisode().scenes[3];
+const scene = id => ({...base, id, camera:'static', background:'room-bus-morning', extras:[], speakerId:'odlotek', speakerSlot:'center', text:'test', collabNote:'zachowaj notatkę', audioId:'recording', audioTrimStart:.2});
+for (const id of ['sc-1796836485754','sc-1796836536746','sc-1796836591785','mma-zuli-06-circle','mma-zuli-07-driver','sc-1796836747297','mma-zuli-09-ring','sc-1796836822009','mma-zuli-11-knockout','sc-1796836905161','mma-zuli-12-silence','mma-zuli-13-crown','sc-1796836953106','mma-zuli-17-credit']) {
+  const source=scene(id), before=structuredClone(source);
+  const directed=directMmaZuliScene(source,1,4);
+  assert.deepEqual(source,before,`${id} must not mutate source`);
+  for (const key of ['text','audioId','audioTrimStart','collabNote']) assert.deepEqual(directed[key],before[key],`${id} must preserve ${key}`);
+}
+assert.equal(directMmaZuliScene(scene('sc-1796836485754'),0,4).extras[0].eyesClosed,false);
+assert.equal(directMmaZuliScene(scene('sc-1796836485754'),3,4).extras[0].eyesClosed,true);
+assert.equal(directMmaZuliScene(scene('sc-1796836536746'),1,4).background,'room-bus-morning');
+assert.equal(directMmaZuliScene(scene('mma-zuli-06-circle'),1,4).extras.length,4);
+assert.equal(directMmaZuliScene(scene('mma-zuli-13-crown'),0,4).extras.at(-1).characterId,'mma-spioch');
+assert.equal(directMmaZuliScene(scene('mma-zuli-13-crown'),3,4).extras.at(-1).characterId,'mma-spioch-korona');
+assert.equal(directMmaZuliScene(scene('mma-zuli-17-credit'),3,4).emotion,'laugh');
+for (const [w,h,aspect] of [[1280,720,'16:9'],[720,1280,'9:16']]) {
+  function frame(id,t) {const c=createCanvas(w,h);renderSceneFrame(c.getContext('2d'),scene(id),DEFAULT_CHARACTERS,aspect,'none',false,t,4,.4,true);return c.data();}
+  for (const id of ['sc-1796836485754','sc-1796836536746','sc-1796836591785','mma-zuli-09-ring','sc-1796836822009','mma-zuli-11-knockout','sc-1796836905161','mma-zuli-13-crown']) {
+    assert.notDeepEqual(frame(id,.3),frame(id,3.2),`${id} animates in ${aspect}`);
+  }
+  frame('sc-1796836953106',1);
+}
+console.log('MMA creator scenes: source preserved, story order and rendering checked in both formats');

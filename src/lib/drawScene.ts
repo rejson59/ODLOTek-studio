@@ -16,6 +16,7 @@ import type {
 } from '../types/studio';
 import { getCachedImage } from './audioStore';
 import { getSceneMotion } from './sceneMotion';
+import { directMmaZuliScene } from './mmaZuliDirection';
 import { getMmaShotPlan, type MmaSetVariant } from '../data/mmaShotPlan';
 import { drawCharacter, getCharacterHandPosition, getCharacterMouthLocal } from './drawCharacter';
 
@@ -4211,6 +4212,10 @@ function resolveSlotTransform(slot: StageSlot, w: number, h: number, aspect: Asp
 /** Runtime-only fight choreography. It gives the creator-authorized MMA cast actual actions without changing cloud dialogue or authored scene records. */
 function getMmaActionPose(sceneId: string, characterId: string, time: number, fallback: ArmPose): ArmPose {
   const exchange = Math.sin(time * 4.6) > 0;
+  if (sceneId === 'sc-1796836747297' || sceneId === 'mma-zuli-11-knockout') {
+    if (characterId === 'mma-spioch' || characterId === 'mma-typ-z-kregu') return exchange ? 'jab' : 'guard';
+    if (characterId === 'mma-kierowca-nocny') return exchange ? 'guard' : 'jab';
+  }
   if (sceneId === 'mma09-bójka') {
     if (characterId === 'mma-menel-1') return exchange ? 'jab' : 'guard';
     if (characterId === 'mma-kierowca') return exchange ? 'guard' : 'jab';
@@ -6572,6 +6577,7 @@ export function renderSceneFrame(
   isPlaying: boolean,
   options?: RenderFrameOptions
 ) {
+  scene = directMmaZuliScene(scene, sceneTime, Math.max(0.4, speakDuration));
   const usePreviewCache = !!options?.previewCache;
   const fastMode = !!options?.fastMode;
   const skipCharBlur = !!options?.skipCharBlur;
@@ -6834,6 +6840,35 @@ export function renderSceneFrame(
       else if (slot === 'peek-right') x = w * (isVert ? 0.85 : 0.87);
       scale *= isVert ? 0.86 : 0.91;
     }
+    // Choreography for the split creator edit, with clear approach before the grab.
+    const zuliProgress = Math.max(0, Math.min(1, sceneTime / Math.max(.4, speakDuration)));
+    if (scene.id === 'sc-1796836536746' && charId === 'mma-spioch') rotation = -.10 * easeInOut(zuliProgress / .4);
+    if (scene.id === 'sc-1796836591785' && charId === 'mma-spioch') {
+      x += Math.sin(zuliProgress * Math.PI * 2) * w * .035;
+      rotation = Math.sin(zuliProgress * Math.PI * 2) * .08;
+    }
+    if (scene.id === 'mma-zuli-09-ring' && charId === 'mma-typ-z-kregu' && slot === 'right') x -= w * .12 * zuliProgress;
+    if (scene.id === 'sc-1796836822009') {
+      const pull = easeInOut(zuliProgress);
+      if (charId === 'mma-spioch') { x = w * (.55 - .10 * pull); rotation = -.12 * Math.sin(pull * Math.PI); }
+      if (charId === 'mma-typ-z-kregu' && slot === 'right') x = w * (.67 - .10 * pull);
+    }
+    if (scene.id === 'sc-1796836747297' || scene.id === 'mma-zuli-11-knockout') {
+      const isMainFighter = (charId === 'mma-spioch' || charId === 'mma-typ-z-kregu') && slot === 'left';
+      const isDriver = charId === 'mma-kierowca-nocny';
+      const exchange = Math.sin(sceneTime * 5.2);
+      if (isMainFighter) { x = w * (.43 + Math.max(0, exchange) * .035); rotation = exchange * .045; }
+      if (isDriver) {
+        const fall = scene.id === 'mma-zuli-11-knockout' ? easeInOut((zuliProgress - .68) / .27) : 0;
+        x = w * (.61 - Math.max(0, -exchange) * .035 + fall * .05);
+        rotation = -exchange * .045 + fall * 1.35;
+        y -= fall * h * .22;
+      }
+    }
+    if (scene.id === 'sc-1796836905161' && charId === 'mma-kierowca-nocny') {
+      const fall = easeInOut(sceneTime / .65);
+      x = w * (.66 + .03 * fall); y -= h * .22 * fall; rotation = 1.35 * fall;
+    }
     // New MMA gym: all fighters share one clear mat plane, with the centre deliberately held open for the sparring pair.
     if (scene.background === 'room-mma-gym' && !slot.startsWith('closeup-')) {
       y = h * (isVert ? .75 : .805);
@@ -7047,9 +7082,15 @@ export function renderSceneFrame(
   const activeSpeaking = Boolean(speaker && isPlaying && sceneTime <= speakDuration && mouthOpen > 0.08);
 
   const drawOneExtra = (ex: Scene['extras'][number], idx: number, behindCounter: boolean) => {
-    const ch = characters.find((c) => c.id === ex.characterId);
-    if (!ch) return;
-    const tr = adjustSlot(ex.slot, ch.id);
+    const baseChar = characters.find((c) => c.id === ex.characterId);
+    if (!baseChar) return;
+    const crowdScenes = ['mma-zuli-06-circle', 'mma-zuli-07-driver', 'sc-1796836747297', 'mma-zuli-08-target', 'mma-zuli-09-ring', 'sc-1796836822009', 'mma-zuli-10-survival', 'mma-zuli-11-knockout', 'sc-1796836905161', 'mma-zuli-12-silence', 'mma-zuli-13-crown'];
+    const isCrowd = crowdScenes.includes(scene.id) && idx < 4 && ex.characterId === 'mma-typ-z-kregu';
+    const colors = ['#536050', '#76533b', '#464b67', '#734854'];
+    const hats = ['#493c32', '#58614b', '#3d3857', '#473c2e'];
+    const ch = isCrowd ? { ...baseChar, outfitColor: colors[idx], headgearColor: hats[idx], outfitAccent: '#a79b84' } : baseChar;
+    let tr = adjustSlot(ex.slot, ch.id);
+    if (isCrowd) tr = { ...tr, x: w * [.11,.27,.76,.91][idx], y: h * (h > w ? .755 : .79), scale: tr.scale * .82, rotation: 0 };
     const isPeek = ex.slot.startsWith('peek-');
     const isBusSeat = Boolean(ex.seated && (scene.background === 'room-bus-night' || scene.background === 'room-bus-morning'));
     // This is not a generic slot adjustment: the submitted spider moves through the sparse door set on its own silk.
@@ -7070,11 +7111,13 @@ export function renderSceneFrame(
       scale: visualScale,
       rotation: spiderTransform ? 0 : tr.rotation,
       emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
-      armPose: getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose),
+      armPose: isCrowd ? ex.armPose : getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose),
       mouthOpen: narratedSpiderQuestion ? mouthOpen : 0,
       blink: isBlinkingAt(sceneTime, idx + 2.1),
       eyesClosed: Boolean(ex.eyesClosed),
-      flipX: spiderTransform ? false : ex.flipX,
+      brandedCardboardCrown: (scene.id.startsWith('mma-zuli-') || scene.id === 'sc-1796836953106') && ch.id === 'mma-spioch-korona',
+      bruisedEye: scene.id === 'sc-1796836905161' && ch.id === 'mma-kierowca-nocny' && sceneTime > .35,
+      flipX: spiderTransform ? false : isCrowd ? idx >= 2 : ex.flipX,
       isSpeaking: narratedSpiderQuestion && mouthOpen > 0.08,
       time: sceneTime,
       boilEnabled,
@@ -7085,6 +7128,14 @@ export function renderSceneFrame(
       depthBlurPx: isPeek && !behindCounter && !fastMode && !skipCharBlur ? 1.45 * rs : 0,
       dimAmount: isPeek ? (behindCounter ? 0.05 : fastMode || skipCharBlur ? 0.12 : 0.1) : ex.slot.startsWith('closeup-') ? 0 : 0.03,
     });
+    if (isCrowd && idx === 1) {
+      const hand = getCharacterHandPosition(ch, { x: visualX, y: visualY, scale: visualScale, emotion: ex.emotion, armPose: ex.armPose, flipX: ex.flipX, time: sceneTime, phaseOffset: (idx + 1) * 1.45 });
+      const u = Math.min(w, h) / 720;
+      ctx.save(); ctx.translate(hand.x, hand.y); ctx.rotate(-.12);
+      ctx.fillStyle = '#c8c9c5'; ctx.strokeStyle = '#15191c'; ctx.lineWidth = Math.max(1.5, 2*u);
+      ctx.beginPath(); ctx.roundRect(-7*u,-20*u,14*u,22*u,3*u); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#b84539'; ctx.fillRect(-6*u,-14*u,12*u,6*u); ctx.restore();
+    }
   };
 
   // Keyframed hand-to-mouth / soy-sauce dipping / lottery money-rain animation state!
@@ -7464,6 +7515,15 @@ export function renderSceneFrame(
       phaseOffset: 1.45,
       entranceProgress: isPlaying ? Math.min(1, Math.max(0, sceneTime / 0.22)) : 1,
     });
+    if (scene.id === 'sc-1796836536746' && holderId === 'mma-spioch') {
+      const u = Math.min(w, h) / 720;
+      ctx.save(); ctx.translate(hand.x, hand.y); ctx.rotate(-.15);
+      ctx.fillStyle = '#17212b'; ctx.strokeStyle = '#090d13'; ctx.lineWidth = 3 * u;
+      ctx.beginPath(); ctx.roundRect(-27*u,-18*u,54*u,36*u,6*u); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#a8edce'; ctx.fillRect(-22*u,-13*u,44*u,26*u);
+      ctx.fillStyle = '#102c25'; ctx.font = `bold ${14*u}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('06:00',0,0);
+      ctx.restore(); return;
+    }
     drawProp(
       ctx,
       { ...prop, x: hand.x / w, y: hand.y / h + yNudge, stickerOutline: false, anchor: 'free' },
@@ -7602,6 +7662,9 @@ export function renderSceneFrame(
     if (speaker) {
       drawSpeakerBody(false);
       // MMA uses the same precise physical-anchor principle as Sushi hand props, but keeps its creator scene data read-only.
+      if (scene.id === 'sc-1796836536746') {
+        drawExtraHandProp('mma-spioch', { id: 'zegarek', x: 0, y: 0, scale: 0.72, rotation: 0, stickerOutline: false, anchor: 'free' });
+      }
       if (scene.id === 'mma06-zegarek') {
         drawExtraHandProp('mma-ziomek', { id: 'zegarek', x: 0, y: 0, scale: 0.74, rotation: 0, stickerOutline: false, anchor: 'free' });
       }

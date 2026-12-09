@@ -17,7 +17,7 @@ for (const [w,h,aspect] of [[1280,720,'16:9'],[720,1280,'9:16']]) {
       renderSceneFrame(canvas.getContext('2d'),{...scene,id},[],aspect,'none',false,1,3,0,true);
       return canvas.data();
     }
-    assert.deepEqual(render('mma-zuli-04-sleep'),render('sc-1796836485754'),`inserted and original ${background} shots must share the same bus set in ${aspect}`);
+    assert.deepEqual(render('mma-zuli-04-sleep'),render('sc-unmodified-inserted-shot'),`inserted and original ${background} shots must share the same bus set in ${aspect}`);
   }
 }
 console.log('MMA inserted and original bus backgrounds match in both aspect ratios: OK');
