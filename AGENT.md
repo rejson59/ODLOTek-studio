@@ -299,6 +299,42 @@ Naprawa (`src/components/PortfolioPage.tsx`):
 Zasada na przyszłość: **każda maskotka na stronie publicznej musi być rysowana
 przez `drawCharacter`** — inaczej rozjedzie się z tym, co widać w studiu.
 
+### Telefon: dolna nawigacja, panel „Więcej", koniec deploy hooka (2026-12-09)
+
+Zgoda właściciela: „Wszystko oprócz 2" — czyli 1, 3 i 4 z listy propozycji,
+a **strona główna (2) zostaje bez zmian**. Ważne: minimalizm studia NIE jest
+zaproszeniem do skracania strony publicznej.
+
+**1. Dolna nawigacja działów — `src/components/AppDock.tsx` (nowy).**
+Sześć ikon: Studio, Postacie, Miniatury, Branding, Pasty, Historie. Bez
+podpisów (nazwy w `aria-label`/`title`). Używana w studiu i w reszcie
+aplikacji — wcześniej studio nie miało ŻADNEJ dolnej nawigacji (trzeba było
+iść do ⋮ w prawym górnym rogu), a pozostałe działy miały własny pasek
+z podpisami. Teraz jeden komponent, zero duplikatów.
+
+**Wysokości (bezwzględna zasada):** na telefonie
+`--mobile-dock-h: 44px` (pasek działów) + `--mobile-tool-h: 46px` (dok
+narzędzi sceny) = `--mobile-bottom-h`. Z `--mobile-bottom-h` liczą się:
+`.studio-tablet-inspector` (wysokość i `bottom`), `.mobile-more-panel`.
+Padding treści działów to `.mobile-main-pad` = `--mobile-dock-h` + safe-area
++ 8px (na desktopie `--mobile-dock-h` = 0, więc dopełnienie samo znika).
+**Nie wpisywać tu pikseli na sztywno** — to była przyczyna dwóch regresji.
+
+**Pas scen zwinięty na start.** `mobileStoryboardOpen` = `false`. Rozwinięty
+pas („Sceny 1/52") zabierał ~48 px podglądu na każdym ekranie telefonu.
+Otwiera się z doku (Layers) albo z nagłówka pasa.
+
+**3. Panel „Więcej"** — siatka 4 kolumn, ikona + jedno słowo (Animacja,
+Kamera, Rekwizyty, Teleprompter, Plansza, Ponów, Scena/Stop, Od nowa,
+Podgląd lekki/HD, Odcinek). Wcześniej 11 przycisków z pełnymi nazwami
+w dwóch kolumnach do przewijania.
+
+**4. Deploy hook usunięty.** `api/admin/deploy.js` skasowany, w panelu chmury
+zamiast przycisku „Publikuj na stronie" jedna cicha linijka. Powód: przycisk
+wymagał `VERCEL_DEPLOY_HOOK`, którego właściciel nie chce; auto-deploy
+Vercela z `main` działa sam. `VERCEL_DEPLOY_HOOK` **nie jest już potrzebny
+do niczego** — nie wracać z tym tematem.
+
 ### Do zrobienia (kolejne sesje)
 
 - [x] **DECYZJA 2026-12-09: `SOCIAL_TOKEN_SECRET` i `STORY_IP_SALT` NIE są
