@@ -245,7 +245,9 @@ function HeroMascotCanvas({ emotion, armPose, bg }: { emotion: Emotion; armPose:
       ctx.restore();
 
       // Postać: ten sam rysownik co w odcinkach. Ruch = delikatne unoszenie.
-      const scale = Math.min(w, h) / 300;
+      // Skala dobrana tak, żeby postać zajmowała kadr, ale nie dotykała górnej
+      // krawędzi — przy scale 1 postać ma ~260 px wysokości.
+      const scale = Math.min(w, h) / 345;
       const bounce = Math.sin(t * 1.8) * 3;
       drawCharacter(ctx, odlotek, {
         x: cx,
