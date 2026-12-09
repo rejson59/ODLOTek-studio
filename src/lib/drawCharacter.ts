@@ -708,16 +708,34 @@ function drawFace(
     }
 
     if (emotion === 'laugh') {
-      // Iconic rotated "XD" meme face! Snug '>' and '<' chevrons forming a bold horizontal 'X' straight above the sideways 'D'!
-      ctx.lineWidth = Math.max(6, strokeW * 0.52);
-      const outerX = side * Math.min(faceW * 0.41, eyeX + eyeR * 0.65);
-      const innerX = side * Math.max(3.5, eyeX * 0.22);
-      const hSpan = Math.max(10.5, eyeR * 1.9);
+      // Two separate inward chevrons above a rotated D; keep a visible gap.
+      ctx.lineWidth = Math.max(4.5, strokeW * 0.43);
+      const half = Math.min(eyeR * 1.25, eyeX * 0.48);
+      const h = eyeR * 1.25;
       ctx.beginPath();
-      ctx.moveTo(outerX, -hSpan);
-      ctx.lineTo(innerX, 0);
-      ctx.lineTo(outerX, hSpan);
+      ctx.moveTo(cx + side * half, -h);
+      ctx.lineTo(cx - side * half, 0);
+      ctx.lineTo(cx + side * half, h);
       ctx.stroke();
+      return;
+    }
+
+    if (emotion === 'tired' || emotion === 'confused') {
+      ctx.lineWidth = Math.max(3, strokeW * 0.32);
+      ctx.beginPath();
+      ctx.moveTo(cx - eyeR * 1.25, emotion === 'confused' && side === 1 ? -eyeR : -eyeR * 0.25);
+      ctx.lineTo(cx + eyeR * 1.25, emotion === 'confused' && side === 1 ? -eyeR : eyeR * 0.1);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, eyeR * 0.48, eyeR * (emotion === 'confused' && side === 1 ? 0.8 : 0.48), 0, Math.PI * 2);
+      ctx.fill();
+      if (emotion === 'tired') {
+        ctx.lineWidth = Math.max(2, strokeW * 0.18);
+        ctx.beginPath();
+        ctx.moveTo(cx - eyeR, eyeR * 1.3);
+        ctx.quadraticCurveTo(cx, eyeR * 1.7, cx + eyeR, eyeR * 1.3);
+        ctx.stroke();
+      }
       return;
     }
 
@@ -1306,6 +1324,12 @@ function drawFace(
         ctx.moveTo(-14, my);
         ctx.lineTo(14, my);
         ctx.stroke();
+        break;
+      case 'tired':
+        ctx.moveTo(-11, my + 3); ctx.quadraticCurveTo(0, my, 11, my + 3); ctx.stroke();
+        break;
+      case 'confused':
+        ctx.moveTo(-12, my + 2); ctx.quadraticCurveTo(0, my - 3, 12, my + 4); ctx.stroke();
         break;
       case 'drunk':
         ctx.moveTo(-13, my + 1);
@@ -2245,6 +2269,15 @@ function drawArms(
     const pump = Math.sin(time * (isSpeaking ? 10.5 : 5.5)) * (isSpeaking ? 5 : 2.5);
     drawStub(-hw * 0.82, ay - 6, -hw * 1.24 - pump * 0.2, ay - 64 + pump, -hw * 1.18, ay - 30, 11.5);
     drawStub(hw * 0.82, ay - 6, hw * 1.24 + pump * 0.2, ay - 64 - pump, hw * 1.18, ay - 30, 11.5);
+  } else if (pose === 'thumbs-up') {
+    drawStub(-hw * 0.86, ay + 8, -hw * 1.08, ay + 34, -hw * 1.08, ay + 14);
+    drawStub(hw * 0.84, ay, hw * 1.34, ay - 40, hw * 1.3, ay + 8);
+    ctx.save();
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(6, strokeW * 0.65);
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(hw * 1.34, ay - 40); ctx.lineTo(hw * 1.34, ay - 57); ctx.stroke();
+    ctx.restore();
   } else if (pose === 'facepalm') {
     // 1. LEFT ARM (drawn behind torso when onlySide==='left', clearly visible slumped/tired resting arm — NEVER missing!)
     if (onlySide !== 'right') {
@@ -2283,7 +2316,7 @@ function drawArms(
 
       // Palm rests RIGHT across the forehead & right eye/brow ridge (leaves far eye peek, nose & mouth hilariously readable!)
       const palmX = fx + faceW * 0.08 + rub;
-      const palmY = fy - (isBuff ? 6 : isAthletic ? 7 : 8) + sighY;
+      const palmY = fy - (isBuff ? 23 : isAthletic ? 25 : 27) + sighY;
       const wristX = palmX + (isJacked ? 8 : 7.5);
       const wristY = palmY + (isJacked ? 14 : 13);
 
@@ -2766,22 +2799,6 @@ export function drawCharacter(
   ctx.translate(x + panicJitterX, y + talkBounceY * scale + shockHopY + enterDropY);
   ctx.scale((flipX ? -1 : 1) * scale * squashX, scale * stretchY);
   if (rotation || bodyTilt) ctx.rotate(rotation + bodyTilt);
-
-  // Mietek uses the same minimal capsule silhouette, with eight simple legs.
-  if (char.id === 'pajaczek-mietek') {
-    ctx.save();
-    ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = Math.max(6, strokeW * 0.8);
-    ctx.lineCap = 'round';
-    for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
-      const yLeg = -baseH * (0.26 + i * 0.11);
-      ctx.beginPath();
-      ctx.moveTo(side * baseW * 0.36, yLeg);
-      ctx.quadraticCurveTo(side * baseW * (0.78 + i * 0.025), yLeg - 34 + i * 9, side * baseW * (0.9 + i * 0.03), yLeg + 30 + i * 5);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
 
   const hasFrontHandOverride = Boolean(handTargetOverride?.bringFront);
   const isFrontTorsoPose =

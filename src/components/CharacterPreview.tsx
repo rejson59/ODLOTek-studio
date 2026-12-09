@@ -13,6 +13,7 @@ interface CharacterPreviewProps {
   overrideStrokeColor?: string;
   className?: string;
   animateTalk?: boolean;
+  animateIdle?: boolean;
 }
 
 // Shared offscreen thumbnail cache — avoids mounting 50+ simultaneous GPU <canvas> surfaces on 3 GB RAM phones/tablets!
@@ -89,12 +90,13 @@ export const CharacterPreview: React.FC<CharacterPreviewProps> = React.memo(({
   overrideStrokeColor,
   className = '',
   animateTalk = false,
+  animateIdle = false,
 }) => {
   const ref = useRef<HTMLCanvasElement | null>(null);
   const resolvedEmotion = emotion ?? character.defaultEmotion;
 
   const staticUrl = useMemo(() => {
-    if (animateTalk) return null;
+    if (animateTalk || animateIdle) return null;
     return getStaticThumbUrl(
       character,
       size,
@@ -105,10 +107,10 @@ export const CharacterPreview: React.FC<CharacterPreviewProps> = React.memo(({
       closeup,
       overrideStrokeColor
     );
-  }, [animateTalk, character, size, resolvedEmotion, armPose, mouthOpen, bgColor, closeup, overrideStrokeColor]);
+  }, [animateTalk, animateIdle, character, size, resolvedEmotion, armPose, mouthOpen, bgColor, closeup, overrideStrokeColor]);
 
   useEffect(() => {
-    if (!animateTalk && staticUrl) return;
+    if (!animateTalk && !animateIdle && staticUrl) return;
     const canvas = ref.current;
     if (!canvas) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -137,7 +139,7 @@ export const CharacterPreview: React.FC<CharacterPreviewProps> = React.memo(({
           armPose,
           mouthOpen: m,
           isSpeaking: animateTalk && m > 0.12,
-          blink: animateTalk && t % 3.2 > 3.07,
+          blink: (animateTalk || animateIdle) && t % 3.2 > 3.07,
           time: t,
           boilEnabled: animateTalk,
           overrideStrokeColor,
@@ -146,14 +148,14 @@ export const CharacterPreview: React.FC<CharacterPreviewProps> = React.memo(({
         });
         ctx.restore();
       }
-      if (animateTalk) raf = requestAnimationFrame(render);
+      if (animateTalk || animateIdle) raf = requestAnimationFrame(render);
     };
 
     render(performance.now());
     return () => cancelAnimationFrame(raf);
-  }, [animateTalk, staticUrl, character, size, resolvedEmotion, armPose, mouthOpen, bgColor, closeup, overrideStrokeColor]);
+  }, [animateTalk, animateIdle, staticUrl, character, size, resolvedEmotion, armPose, mouthOpen, bgColor, closeup, overrideStrokeColor]);
 
-  if (!animateTalk && staticUrl) {
+  if (!animateTalk && !animateIdle && staticUrl) {
     return (
       <img
         src={staticUrl}

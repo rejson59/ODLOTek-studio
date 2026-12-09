@@ -9678,14 +9678,14 @@ export function renderYouTubeBanner(
   const sx = w / 2560;
   const sy = h / 1440;
 
-  // Match exact dark charcoal tone from user's selected odlotek-logo.png!
-  ctx.fillStyle = '#101215';
+  // Bright channel-yellow banner, including exported PNG.
+  ctx.fillStyle = '#ffe600';
   ctx.fillRect(0, 0, w, h);
 
   // Subtle decorative comic corner bars
-  ctx.fillStyle = 'rgba(255, 230, 0, 0.08)';
+  ctx.fillStyle = 'rgba(20, 23, 30, 0.10)';
   ctx.fillRect(0, 0, w, 90 * sy);
-  ctx.fillStyle = 'rgba(0, 216, 255, 0.08)';
+  ctx.fillStyle = 'rgba(20, 23, 30, 0.07)';
   ctx.fillRect(0, h - 90 * sy, w, 90 * sy);
 
   // Safe area on YouTube Banner: center 1546 × 423 px
@@ -9695,7 +9695,7 @@ export function renderYouTubeBanner(
   const safeY = (h - safeH) / 2;
 
   // Subtle accent line top/bottom of desktop band
-  ctx.fillStyle = '#ffe600';
+  ctx.fillStyle = '#17191e';
   ctx.fillRect(0, safeY - 6 * sy, w, 6 * sy);
   ctx.fillStyle = '#00d8ff';
   ctx.fillRect(0, safeY + safeH, w, 6 * sy);
@@ -9719,7 +9719,7 @@ export function renderYouTubeBanner(
     ctx.drawImage(logo, logoCenterX - targetW / 2, safeY + 20 * sy, targetW, targetH);
     ctx.restore();
   } else {
-    ctx.fillStyle = '#ffe600';
+    ctx.fillStyle = '#17191e';
     ctx.font = `800 ${Math.round(140 * sy)}px "Shantell Sans", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -9728,7 +9728,7 @@ export function renderYouTubeBanner(
 
   // Subtitle pill inside mobile safe zone
   if (cfg.bannerSubtitle.trim()) {
-    ctx.fillStyle = '#e5e7eb';
+    ctx.fillStyle = '#17191e';
     ctx.font = `700 ${Math.round(32 * sy)}px "Space Grotesk", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -9776,11 +9776,11 @@ export function renderYouTubeBanner(
     // Desktop band (2560 × 423)
     ctx.strokeRect(2, safeY, w - 4, safeH);
     // Mobile/all-device safe box (1546 × 423)
-    ctx.strokeStyle = 'rgba(255, 230, 0, 0.95)';
+    ctx.strokeStyle = 'rgba(20, 23, 30, 0.9)';
     ctx.strokeRect(safeX, safeY, safeW, safeH);
     ctx.setLineDash([]);
     ctx.font = `700 ${Math.round(24 * sy)}px "JetBrains Mono", monospace`;
-    ctx.fillStyle = '#ffe600';
+    ctx.fillStyle = '#17191e';
     ctx.textAlign = 'left';
     ctx.fillText('STREFA BEZPIECZNA (TELEFON + DESKTOP: 1546×423)', safeX + 12 * sx, safeY - 18 * sy);
     ctx.fillStyle = '#00d8ff';

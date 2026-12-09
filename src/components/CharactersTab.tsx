@@ -45,6 +45,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
   const [previewPose, setPreviewPose] = useState<ArmPose>('crossed');
   const [previewBg, setPreviewBg] = useState('#0b2bff');
   const [talkTest, setTalkTest] = useState(false);
+  const [motionPreview, setMotionPreview] = useState(false);
   const [savedToast, setSavedToast] = useState<string | null>(null);
 
   const selected = characters.find((c) => c.id === selectedId) ?? characters[0];
@@ -142,15 +143,15 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
     <div className="character-workspace mx-auto max-w-[1440px] space-y-4 lg:space-y-5 p-3 lg:p-6">
       <section className="featured-cast rounded-2xl border border-[#313846] p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-          <div><div className="mb-1 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.16em] text-[#ffe600]"><Sparkles className="h-4 w-4" /> Kolekcja</div><h2 className="text-xl font-bold tracking-tight text-white">Wyróżnione postacie</h2><p className="mt-1 text-xs text-slate-400">Wybierz postać, aby ją edytować.</p></div>
+          <div><div className="mb-1 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.16em] text-[#4c4300]"><Sparkles className="h-4 w-4" /> Kolekcja</div><h2 className="text-xl font-bold tracking-tight text-[#14171e]">Wyróżnione postacie</h2><p className="mt-1 text-xs text-slate-600">Wyjątkowi bohaterowie z własnym wyglądem.</p></div>
           {savedToast && <span role="status" className="rounded-full bg-[#ffe600] px-3 py-1 text-xs font-bold text-[#0e1014]">{savedToast}</span>}
         </div>
         <div className="no-scrollbar flex gap-3 overflow-x-auto pb-2">
-          {['odlotek', 'ziomek', 'szef', 'baba', 'seba', 'pajaczek-mietek'].map(id => {
+          {['pajaczek-mietek'].map(id => {
             const found = characters.find(c => c.id === id);
             const source = found ?? DEFAULT_CHARACTERS.find(c => c.id === id);
             if (!source) return null;
-            const character: CharacterConfig = { ...source, bodyShape: 'pill' };
+            const character: CharacterConfig = { ...source, bodyShape: 'spider' };
             return <button key={id} type="button" onClick={() => { if (!found) onChangeCharacters([...characters, character]); setSelectedId(id); setPreviewEmotion(character.defaultEmotion); }} aria-pressed={selected.id === id} className={`featured-cast-card group w-[132px] shrink-0 rounded-2xl border p-2 text-left ${selected.id === id ? 'is-selected' : ''}`}>
               <div className="overflow-hidden rounded-xl"><CharacterPreview character={character} size={116} bgColor={character.tagColor} emotion={character.defaultEmotion} /></div>
               <span className="mt-2 block truncate text-xs font-bold text-white">{character.name}</span><span className="mt-1 block text-[10px] text-slate-400">{found ? 'Edytuj' : 'Dodaj postać'}</span>
@@ -165,7 +166,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
         <div className="space-y-2 rounded-2xl border border-[#2a3040] bg-[#14171e] p-3 lg:p-3.5 lg:col-span-3">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
-              Przykładowe postacie ({characters.length})
+              Przykładowe postacie ({characters.filter(c => c.id !== 'pajaczek-mietek').length})
             </h3>
             <button
               onClick={addCharacter}
@@ -175,7 +176,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
             </button>
           </div>
           <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:gap-1.5 lg:overflow-visible lg:pb-0">
-            {characters.map((c) => {
+            {characters.filter(c => c.id !== 'pajaczek-mietek').map((c) => {
               const active = c.id === selected.id;
               return (
                 <button
@@ -224,6 +225,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                 armPose={previewPose}
                 bgColor={previewBg}
                 animateTalk={talkTest}
+                animateIdle={motionPreview}
               />
             </div>
 
@@ -241,7 +243,10 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
               ))}
             </div>
 
-            <div className="mt-3 flex w-full gap-2">
+            <button type="button" onClick={() => setMotionPreview(v => !v)} aria-pressed={motionPreview} className={`mt-3 w-full rounded-xl border px-3 py-2 text-xs font-bold transition ${motionPreview ? 'border-[#ffe600] bg-[#ffe600]/10 text-[#ffe600]' : 'border-[#303847] bg-[#1a202b] text-slate-300 hover:border-[#667085]'}`}>
+              {motionPreview ? '● Podgląd ruchu włączony' : '▶ Podgląd ruchu'}
+            </button>
+            <div className="mt-2 flex w-full gap-2">
               <button
                 onClick={() => setTalkTest((v) => !v)}
                 className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-bold transition active:scale-95 cursor-pointer ${
@@ -288,7 +293,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
 
           <div>
             <span className="mb-2 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              {EMOTIONS.length} min na żywo (kliknij)
+              Emocje
             </span>
             <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
               {EMOTIONS.map((em) => (
@@ -309,8 +314,8 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                     closeup
                     className="rounded"
                   />
-                  <span className="mt-0.5 truncate w-full text-center text-[10px] text-slate-300">
-                    {em.label.split(' ')[0]}
+                  <span className="mt-1 w-full text-center text-[10px] leading-tight text-slate-300">
+                    {em.label}
                   </span>
                 </button>
               ))}
@@ -366,7 +371,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
             <label className="block text-[11px] font-bold uppercase tracking-wider text-[#ffe600]">
               Sylwetka
             </label>
-            <div className="flex items-center justify-between rounded-xl border border-[#ffe600]/25 bg-[#ffe600]/5 px-3 py-2.5"><span className="text-xs font-semibold text-white">Minimal</span><span className="rounded-full bg-[#ffe600]/15 px-2 py-1 text-[10px] font-bold text-[#ffe600]">Stały styl</span></div>
+            <div className="flex items-center justify-between rounded-xl border border-[#ffe600]/25 bg-[#ffe600]/5 px-3 py-2.5"><span className="text-xs font-semibold text-white">{selected.id === 'pajaczek-mietek' ? 'Pająk' : 'Minimal'}</span><span className="rounded-full bg-[#ffe600]/15 px-2 py-1 text-[10px] font-bold text-[#ffe600]">{selected.id === 'pajaczek-mietek' ? 'Wyjątkowa postać' : 'Stały styl'}</span></div>
             <div className="grid grid-cols-3 gap-3 pt-1">
               <div>
                 <div className="flex justify-between text-[10px] text-slate-400">
@@ -383,7 +388,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                   className="w-full"
                 />
               </div>
-              <div>
+              {selected.id !== 'pajaczek-mietek' && <div>
                 <div className="flex justify-between text-[10px] text-slate-400">
                   <span>Wysokość</span>
                   <span>{Math.round(selected.heightScale * 100)}%</span>
@@ -397,7 +402,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
                   onChange={(e) => updateChar({ heightScale: Number(e.target.value) })}
                   className="w-full"
                 />
-              </div>
+              </div>}
               <div>
                 <div className="flex justify-between text-[10px] text-slate-400">
                   <span>Kontur</span>
@@ -445,6 +450,8 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
             </div>
           </div>
 
+          {/* Special characters keep their own face and body instead of showing non-functional controls. */}
+          {selected.id !== 'pajaczek-mietek' && <>
           {/* Face */}
           <div className="space-y-2.5 rounded-xl border border-[#252a38] bg-[#181c25] p-3">
             <label className="block text-[11px] font-bold uppercase tracking-wider text-[#00d8ff]">
@@ -662,10 +669,11 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
             )}
           </div>
 
+          </>}
           {/* Default voice preset */}
           <div className="space-y-2 rounded-xl border border-[#252a38] bg-[#181c25] p-3">
             <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-400">
-              4. Domyślny głos
+              Domyślny głos
             </label>
             <select
               value={selected.defaultVoicePreset}

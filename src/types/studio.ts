@@ -47,7 +47,9 @@ export type Emotion =
   | 'sick'
   | 'fake-smile'
   | 'troll'
-  | 'drunk';
+  | 'drunk'
+  | 'tired'
+  | 'confused';
 
 export type ArmPose =
   | 'rest'
@@ -56,6 +58,7 @@ export type ArmPose =
   | 'shrug'
   | 'both-up'
   | 'facepalm'
+  | 'thumbs-up'
   | 'crossed'
   | 'flex'
   | 'hold'

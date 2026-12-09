@@ -1,3 +1,4 @@
+import { studioCharacterStyle } from './lib/characterStyle';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, Clapperboard, ExternalLink, FileText, Image as ImageIcon, Inbox, KeyRound, LogOut, MoreVertical, Palette, RotateCcw, Users } from 'lucide-react';
 import {
@@ -584,8 +585,8 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [newStoriesCount, setNewStoriesCount] = useState<number>(0);
   const [characters, setCharacters] = useState<CharacterConfig[]>(initial.characters);
-  // One consistent minimal silhouette in every studio preview and export; stored originals remain recoverable.
-  const minimalCharacters = useMemo(() => characters.map(c => c.bodyShape === 'pill' ? c : { ...c, bodyShape: 'pill' as const }), [characters]);
+  // Special characters retain their own anatomy; regular characters use the minimal silhouette.
+  const minimalCharacters = useMemo(() => characters.map(studioCharacterStyle), [characters]);
   const [episodes, setEpisodes] = useState<Episode[]>(initial.episodes);
   const [activeEpisodeId, setActiveEpisodeId] = useState<string>(initial.activeEpisodeId);
   const [thumbnail, setThumbnail] = useState<ThumbnailConfig>(() => {
@@ -1037,7 +1038,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
     alertCount?: number;
   }> = [
     { id: 'studio', label: 'Studio', mobileLabel: 'Studio', icon: Clapperboard },
-    { id: 'characters', label: 'Postacie', mobileLabel: 'Postacie', icon: Users, badge: 'Minimal' },
+    { id: 'characters', label: 'Postacie', mobileLabel: 'Postacie', icon: Users },
     { id: 'thumbnail', label: 'Miniatury', mobileLabel: 'Miniatura', icon: ImageIcon },
     { id: 'branding', label: 'Branding', mobileLabel: 'Branding', icon: Palette },
     { id: 'episodes', label: 'Odcinki & Pasty', mobileLabel: 'Pasty', icon: FileText },
@@ -1054,7 +1055,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
   const activeNav = navItems.find((n) => n.id === tab);
 
   return (
-    <div className={`flex flex-col bg-[#0d0f13] text-[#f4f5f7] ${isStudio ? 'h-[100dvh] overflow-hidden' : 'min-h-[100dvh]'}`}>
+    <div className={`studio-shell flex flex-col bg-[#0d0f13] text-[#f4f5f7] ${isStudio ? 'h-[100dvh] overflow-hidden' : 'min-h-[100dvh]'}`}>
       {/* Top Studio Header (uncluttered h-12 on mobile, h-[58px] on desktop) */}
       <header className="studio-app-header sticky top-0 z-30 flex h-12 lg:h-[58px] shrink-0 items-center justify-between gap-2 border-b border-[#242936] bg-[#101217]/95 px-3 lg:px-5 backdrop-blur">
         <button
