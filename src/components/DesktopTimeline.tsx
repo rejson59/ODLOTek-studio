@@ -392,9 +392,6 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
 
         {/* Right: Auto-follow + Zoom + Height */}
         <div className="flex items-center gap-2 shrink-0">
-          <span className="hidden xl:inline text-[10px] text-slate-500">
-            Przeciągnij klip, żeby zmienić kolejność • Kółko = przewijanie
-          </span>
           <button type="button" onClick={() => setShowVoice((v) => !v)} aria-pressed={showVoice} title="Pokaż lub ukryj ścieżkę głosu" className={`rounded-md border px-2 py-1 text-[10px] font-bold ${showVoice ? 'border-emerald-500/40 text-emerald-300' : 'border-[#252b38] text-slate-500'}`}><Mic className="inline h-3 w-3" /> Głos</button>
           <button type="button" onClick={() => setShowMusic((v) => !v)} aria-pressed={showMusic} title="Pokaż lub ukryj ścieżkę muzyki" className={`rounded-md border px-2 py-1 text-[10px] font-bold ${showMusic ? 'border-[#00d8ff]/40 text-[#00d8ff]' : 'border-[#252b38] text-slate-500'}`}><Music className="inline h-3 w-3" /> Muzyka</button>
           <label className="inline-flex items-center gap-1 rounded-md border border-[#252b38] bg-[#181c25] px-2 py-0.5 text-[10px] font-semibold text-slate-300 cursor-pointer">

@@ -1997,7 +1997,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
       {/* MOBILE EXPANDABLE EPISODE SETTINGS DRAWER */}
       {mobileSettingsOpen && (
-        <div className="shrink-0 space-y-2 border-b border-[#2a3040] bg-[#161a24] px-4 py-3 text-xs lg:ml-auto lg:w-[440px] lg:rounded-b-xl lg:border lg:shadow-xl">
+        <div className="shrink-0 max-h-[45vh] overflow-y-auto space-y-2 border-b border-[#2a3040] bg-[#161a24] px-4 py-3 text-xs lg:ml-auto lg:w-[440px] lg:rounded-b-xl lg:border lg:shadow-xl">
           <div className="flex items-center gap-2 pb-1"><span className="text-xs font-bold text-white">Format filmu</span>{(['16:9', '9:16'] as const).map((ar) => <button key={ar} type="button" onClick={() => patchEpisode({ aspectRatio: ar, subtitleStyle: ar === '9:16' && episode.subtitleStyle === 'classic' ? 'shorts-pop' : episode.subtitleStyle })} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${episode.aspectRatio === ar ? 'bg-[#ffe600] text-[#111]' : 'bg-[#252b38] text-slate-300'}`}>{ar}</button>)}</div>
           <div className="grid grid-cols-2 gap-2">
             <div>
@@ -2112,7 +2112,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       <div className="studio-workbench flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] overflow-hidden">
         {/* MOBILE ONLY TAB 'scenes': Scene / Script List (on PC replaced by horizontal multi-track DesktopTimeline at the bottom!) */}
         <aside
-          className={`order-3 min-h-0 flex-1 flex-col bg-[#11141b] ${
+          className={`studio-storyboard order-3 min-h-0 flex-1 flex-col bg-[#11141b] ${
             isFullscreen ? 'hidden' : `${mobileSheetTab === 'scenes' ? 'flex' : 'hidden'} ${storyboardOpen ? 'lg:flex' : 'lg:hidden'} lg:order-first lg:col-span-2 lg:border-r lg:border-[#242936]`
           }`}
         >
@@ -2937,7 +2937,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 key={id}
                 onClick={() => setInspectorTab(id)}
                 aria-pressed={inspectorTab === id}
-                className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[11px] font-semibold transition cursor-pointer ${
                   inspectorTab === id
                     ? 'bg-[#ffe600] text-[#0e1014]'
                     : 'text-slate-400 hover:bg-[#1e2330] hover:text-white'

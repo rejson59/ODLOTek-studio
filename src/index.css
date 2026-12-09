@@ -305,6 +305,16 @@ html {
     display: none;
   }
 
+  .studio-storyboard {
+    position: absolute;
+    z-index: 35;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: min(280px, 35vw);
+    box-shadow: 12px 0 30px rgba(0, 0, 0, 0.35);
+  }
+
   .studio-stage {
     grid-column: 1 / -1 !important;
     min-height: 0;
