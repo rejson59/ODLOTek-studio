@@ -34,18 +34,20 @@ function localFfmpegPlugin(): Plugin {
       // Local Vite dev-server emulation for /api/auth & /api/stories (on Vercel, real /api/*.js serverless functions run!)
       if (req.url?.startsWith('/api/auth')) {
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        // Każda ścieżka MUSI zakończyć odpowiedź — wcześniej żądanie, które nie
+        // było GET/POST/DELETE, wisiało do timeoutu, a dev-login bywał „pusty”.
         if (req.method === 'GET') {
           res.end(JSON.stringify({ configured: false, authenticated: true, localDev: true }));
-          return;
-        }
-        if (req.method === 'POST') {
+        } else if (req.method === 'POST') {
           res.end(JSON.stringify({ authenticated: true, localDev: true }));
-          return;
-        }
-        if (req.method === 'DELETE') {
+        } else if (req.method === 'DELETE') {
           res.end(JSON.stringify({ authenticated: false, localDev: true }));
-          return;
+        } else {
+          res.statusCode = 405;
+          res.setHeader('Allow', 'GET, POST, DELETE');
+          res.end(JSON.stringify({ error: 'Metoda niedozwolona.', localDev: true }));
         }
+        return;
       }
 
       if (req.url?.startsWith('/api/admin/workspace')) {
@@ -65,6 +67,9 @@ function localFfmpegPlugin(): Plugin {
             res.end(JSON.stringify({ snapshots: mem.snaps.map(({ payload: _p, ...meta }) => meta), localDev: true }));
             return;
           }
+          // Kształt wiersza musi odpowiadać 1:1 temu, co zwraca api/admin/workspace.js
+          // (snake_case) — inaczej dev czyta `activeEpisodeId` tam, gdzie produkcja
+          // ma `active_episode_id`, i zachowuje się inaczej niż na Vercelu.
           res.end(JSON.stringify({ exists: Boolean(mem.row), workspace: mem.row, localDev: true }));
           return;
         }

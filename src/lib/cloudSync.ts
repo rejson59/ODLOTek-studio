@@ -40,6 +40,70 @@ export interface WorkspaceSnapshotMeta {
   };
 }
 
+
+// ---------------------------------------------------------------------------
+// Warstwa sieciowa
+// ---------------------------------------------------------------------------
+
+/** Ile czekamy na odpowiedź, zanim uznamy żądanie za nieudane (ms). */
+const REQUEST_TIMEOUT_MS = 20_000;
+/** Ile razy ponawiamy żądanie przy błędzie sieci / 5xx (tylko metody bezpieczne). */
+const MAX_RETRIES = 2;
+
+export class CloudNetworkError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'CloudNetworkError';
+  }
+}
+
+/**
+ * `fetch` z timeoutem i ponowieniem.
+ *
+ * Wcześniej każde żądanie mogło wisieć w nieskończoność (np. przy zerwanym
+ * Wi-Fi `fetch` nie kończy się ani sukcesem, ani błędem), a pojedynczy
+ * błąd sieci przerywał zapis. Teraz:
+ *  - żądanie ma twardy timeout (`AbortController`),
+ *  - GET-y i idempotentne PUT-y są ponawiane z rosnącym opóźnieniem,
+ *  - POST-y nie są ponawiane (mogłyby zdublować zapis).
+ */
+async function request(
+  input: string,
+  init: RequestInit = {},
+  opts: { retries?: number } = {}
+): Promise<Response> {
+  const method = (init.method || 'GET').toUpperCase();
+  const canRetry = method === 'GET' || method === 'PUT' || method === 'DELETE';
+  const retries = canRetry ? opts.retries ?? MAX_RETRIES : 0;
+
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const res = await fetch(input, { ...init, signal: controller.signal });
+      // 5xx i 429 warto ponowić; 4xx (poza 429) to błąd aplikacji.
+      if ((res.status >= 500 || res.status === 429) && attempt < retries) {
+        lastError = new Error(`HTTP ${res.status}`);
+      } else {
+        return res;
+      }
+    } catch (err) {
+      lastError = err;
+      if (attempt >= retries) break;
+    } finally {
+      clearTimeout(timer);
+    }
+    // Backup z jitterem, żeby kilka kart nie uderzyło naraz.
+    await new Promise((resolve) => setTimeout(resolve, 400 * 2 ** attempt + Math.random() * 200));
+  }
+
+  const reason = lastError instanceof Error && lastError.name === 'AbortError'
+    ? 'Serwer nie odpowiedział na czas.'
+    : 'Brak połączenia z serwerem.';
+  throw new CloudNetworkError(reason);
+}
+
 const CLIENT_ID_KEY = 'odlotek_v1_cloud_client_id';
 const LAST_REV_KEY = 'odlotek_v1_cloud_rev';
 
@@ -88,7 +152,7 @@ export async function fetchCloudWorkspace(): Promise<{
   localDev?: boolean;
   unauthorized?: boolean;
 }> {
-  const res = await fetch('/api/admin/workspace', { credentials: 'include' });
+  const res = await request('/api/admin/workspace', { credentials: 'include' });
   if (res.status === 401) return { exists: false, workspace: null, unauthorized: true };
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
@@ -123,7 +187,7 @@ export async function pushCloudWorkspace(
     activeEpisodeId: getSafeActiveEpisodeId(episodes, payload.activeEpisodeId),
   };
   const audioManifest = collectReferencedAudioIds(episodes);
-  const res = await fetch('/api/admin/workspace', {
+  const res = await request('/api/admin/workspace', {
     method: 'PUT',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -152,14 +216,14 @@ export async function pushCloudWorkspace(
 }
 
 export async function listWorkspaceSnapshots(): Promise<WorkspaceSnapshotMeta[]> {
-  const res = await fetch('/api/admin/workspace?snapshots=1', { credentials: 'include' });
+  const res = await request('/api/admin/workspace?snapshots=1', { credentials: 'include' });
   if (!res.ok) return [];
   const data = await res.json().catch(() => ({}));
   return Array.isArray(data?.snapshots) ? data.snapshots : [];
 }
 
 export async function fetchWorkspaceSnapshot(snapshotId: string): Promise<WorkspacePayload | null> {
-  const res = await fetch(
+  const res = await request(
     `/api/admin/workspace?snapshotId=${encodeURIComponent(snapshotId)}`,
     { credentials: 'include' }
   );
@@ -176,25 +240,47 @@ export async function fetchWorkspaceSnapshot(snapshotId: string): Promise<Worksp
 }
 
 export async function listCloudAudioIds(): Promise<string[]> {
-  const res = await fetch('/api/admin/audio?list=1', { credentials: 'include' });
+  const res = await request('/api/admin/audio?list=1', { credentials: 'include' });
   if (!res.ok) return [];
   const data = await res.json().catch(() => ({}));
   return Array.isArray(data?.ids) ? data.ids : [];
 }
 
-export async function uploadAudioToCloud(audioId: string, blob: Blob): Promise<boolean> {
-  if (!audioId || blob.size === 0 || blob.size > 4.2 * 1024 * 1024) return false;
-  const res = await fetch(`/api/admin/audio?id=${encodeURIComponent(audioId)}`, {
-    method: 'PUT',
-    credentials: 'include',
-    headers: { 'Content-Type': blob.type || 'audio/webm' },
-    body: blob,
-  });
-  return res.ok;
+/** Maksymalny rozmiar pojedynczego nagrania w chmurze (limit ciała żądania na Vercelu). */
+export const MAX_AUDIO_BYTES = 4.2 * 1024 * 1024;
+
+export type AudioUploadResult =
+  | { ok: true }
+  | { ok: false; reason: 'too-large' | 'empty' | 'network' | 'rejected'; sizeBytes?: number };
+
+/**
+ * Wysyła nagranie do chmury i **mówi, dlaczego się nie udało**.
+ *
+ * Wcześniej funkcja zwracała `false` przy pliku większym niż 4,2 MB —
+ * nagranie po cichu zostawało tylko w tej przeglądarce, a użytkownik
+ * dowiadywał się o tym dopiero przy próbie odsłuchu na innym urządzeniu.
+ */
+export async function uploadAudioToCloud(audioId: string, blob: Blob): Promise<AudioUploadResult> {
+  if (!audioId || blob.size === 0) return { ok: false, reason: 'empty', sizeBytes: blob.size };
+  if (blob.size > MAX_AUDIO_BYTES) {
+    return { ok: false, reason: 'too-large', sizeBytes: blob.size };
+  }
+  try {
+    const res = await request(`/api/admin/audio?id=${encodeURIComponent(audioId)}`, {
+      method: 'PUT',
+      credentials: 'include',
+      headers: { 'Content-Type': blob.type || 'audio/webm' },
+      body: blob,
+    });
+    if (!res.ok) return { ok: false, reason: 'rejected' };
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: 'network' };
+  }
 }
 
 export async function downloadAudioFromCloud(audioId: string): Promise<Blob | null> {
-  const res = await fetch(`/api/admin/audio?id=${encodeURIComponent(audioId)}`, {
+  const res = await request(`/api/admin/audio?id=${encodeURIComponent(audioId)}`, {
     credentials: 'include',
   });
   if (!res.ok) return null;
@@ -202,7 +288,7 @@ export async function downloadAudioFromCloud(audioId: string): Promise<Blob | nu
 }
 
 export async function deleteAudioFromCloud(audioId: string): Promise<void> {
-  await fetch(`/api/admin/audio?id=${encodeURIComponent(audioId)}`, {
+  await request(`/api/admin/audio?id=${encodeURIComponent(audioId)}`, {
     method: 'DELETE',
     credentials: 'include',
   }).catch(() => {});
@@ -212,10 +298,15 @@ export async function deleteAudioFromCloud(audioId: string): Promise<void> {
 export async function syncAudioBlobs(
   episodes: Episode[],
   onProgress?: (info: { done: number; total: number; direction: 'up' | 'down' }) => void
-): Promise<{ uploaded: number; downloaded: number; cloudCount: number }> {
+): Promise<{
+  uploaded: number;
+  downloaded: number;
+  cloudCount: number;
+  skipped: Array<{ id: string; reason: string; sizeBytes?: number }>;
+}> {
   const needed = collectReferencedAudioIds(episodes);
   if (needed.length === 0) {
-    return { uploaded: 0, downloaded: 0, cloudCount: 0 };
+    return { uploaded: 0, downloaded: 0, cloudCount: 0, skipped: [] };
   }
 
   const [localKeys, remoteIds] = await Promise.all([
@@ -230,15 +321,19 @@ export async function syncAudioBlobs(
 
   let uploaded = 0;
   let downloaded = 0;
+  /** Nagrania, których nie udało się wysłać — UI pokazuje je jako ostrzeżenie. */
+  const skipped: Array<{ id: string; reason: string; sizeBytes?: number }> = [];
 
   for (let i = 0; i < toUpload.length; i++) {
     const id = toUpload[i];
     const blob = await loadAudioBlob(id).catch(() => null);
     if (blob) {
-      const ok = await uploadAudioToCloud(id, blob).catch(() => false);
-      if (ok) {
+      const result = await uploadAudioToCloud(id, blob);
+      if (result.ok) {
         uploaded += 1;
         remoteSet.add(id);
+      } else {
+        skipped.push({ id, reason: result.reason, sizeBytes: result.sizeBytes });
       }
     }
     onProgress?.({ done: i + 1, total: toUpload.length, direction: 'up' });
@@ -266,6 +361,7 @@ export async function syncAudioBlobs(
   return {
     uploaded,
     downloaded,
+    skipped,
     cloudCount: needed.filter((id) => remoteSet.has(id)).length,
   };
 }

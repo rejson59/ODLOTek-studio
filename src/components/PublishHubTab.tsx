@@ -329,11 +329,20 @@ export const PublishHubTab: React.FC<PublishHubTabProps> = ({ localDev, onOpenSe
               mediaSizeBytes: file.size,
               status: item.status === 'idea' || item.status === 'draft' ? 'ready' : item.status,
             };
-      await fetch('/api/admin/publish?action=save', {
+      // Plik jest już w Storage — jeśli zapisu metadanych nie sprawdzimy,
+      // użytkownik zobaczy „sukces”, a w kolejce zostanie wpis bez pliku.
+      const saveRes = await fetch('/api/admin/publish?action=save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(savePayload),
       });
+      if (!saveRes.ok) {
+        const saveErr = await saveRes.json().catch(() => ({}));
+        throw new Error(
+          saveErr?.error ||
+            `Plik wysłany, ale nie udało się zapisać wpisu (HTTP ${saveRes.status}). Spróbuj ponownie.`
+        );
+      }
       setToast({
         kind: 'ok',
         text: role === 'thumb' ? 'Miniatura podpięta.' : `Podpięto ${file.name} (${fmtMb(file.size)}).`,
@@ -348,11 +357,15 @@ export const PublishHubTab: React.FC<PublishHubTabProps> = ({ localDev, onOpenSe
 
   const handleCleanupMedia = async (item: QueueItem) => {
     try {
-      await fetch('/api/admin/publish?action=media-cleanup', {
+      const cleanupRes = await fetch('/api/admin/publish?action=media-cleanup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ queueId: item.id }),
       });
+      if (!cleanupRes.ok) {
+        const info = await cleanupRes.json().catch(() => ({}));
+        throw new Error(info?.error || 'Nie udało się usunąć pliku z chmury.');
+      }
       setToast({ kind: 'ok', text: 'Usunięto tymczasowy plik z chmury.' });
       await loadData();
     } catch (err: any) {

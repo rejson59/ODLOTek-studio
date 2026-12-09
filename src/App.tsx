@@ -31,6 +31,7 @@ import { createNajdrozszaWyplataEpisode } from './data/najdrozszaWyplataEpisode'
 import { CloudSyncMenu, type CloudSyncState } from './components/CloudSyncMenu';
 import { TikTokRenameReminder } from './components/TikTokRenameReminder';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
+import { removeAudioBlob } from './lib/audioStore';
 import { getSafeActiveEpisodeId, removeRetiredDemoEpisodes } from './lib/episodePolicy';
 import {
   collectReferencedAudioIds,
@@ -42,6 +43,7 @@ import {
   pushCloudWorkspace,
   setLastSyncedRevision,
   syncAudioBlobs,
+  MAX_AUDIO_BYTES,
   uploadAudioToCloud,
 } from './lib/cloudSync';
 
@@ -638,6 +640,22 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
         setAudioProgress(`${p.direction === 'up' ? '↑' : '↓'} Audio ${p.done}/${p.total}`);
       });
       setCloudAudioCount(res.cloudCount);
+
+      // Nagrania, których nie dało się wysłać, zostają TYLKO w tej przeglądarce.
+      // Użytkownik musi o tym wiedzieć, zanim otworzy projekt na innym urządzeniu.
+      const tooLarge = res.skipped.filter((item) => item.reason === 'too-large');
+      if (tooLarge.length > 0) {
+        const mb = tooLarge
+          .map((item) => (item.sizeBytes ? (item.sizeBytes / (1024 * 1024)).toFixed(1) : '?'))
+          .join(', ');
+        setCloudError(
+          `${tooLarge.length === 1 ? 'Nagranie' : `${tooLarge.length} nagrania`} (${mb} MB) ` +
+            `przekracza limit ${(MAX_AUDIO_BYTES / (1024 * 1024)).toFixed(1)} MB i jest tylko na tym urządzeniu. ` +
+            'Skróć scenę albo wyeksportuj film, żeby nie stracić nagrania.'
+        );
+      } else if (res.skipped.length === 0) {
+        setCloudError((prev) => (prev?.startsWith('Nagranie') || prev?.includes('przekracza limit') ? null : prev));
+      }
     } catch {
       // Non-fatal; audio still safely resides in IndexedDB
     } finally {
@@ -769,7 +787,10 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
               setCloudSavedAt(migratedPush.updatedAt || new Date().toISOString());
             }
           }
-          if (!cancelled) setCloudState('saved');
+          if (!cancelled) {
+            cloudReadyRef.current = true;
+            setCloudState('saved');
+          }
         } else {
           // Very first cloud save: seed Supabase with current local workspace
           const cur = latestPayloadRef.current;
@@ -783,7 +804,10 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
             setCloudRevision(pushed.revision);
             setCloudSavedAt(pushed.updatedAt || new Date().toISOString());
             await runAudioSync(cur.episodes);
-            if (!cancelled) setCloudState('saved');
+            if (!cancelled) {
+              cloudReadyRef.current = true;
+              setCloudState('saved');
+            }
           }
         }
       } catch (err: any) {
@@ -791,8 +815,11 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           setCloudState(navigator.onLine ? 'error' : 'offline');
           setCloudError(err?.message || 'Brak połączenia z chmurą (zapis lokalny działa).');
         }
-      } finally {
-        if (!cancelled) cloudReadyRef.current = true;
+        // Awaria startu NIE może uzbroić auto-zapisu. Wcześniej flaga była
+        // ustawiana w `finally`, więc po nieudanym odczycie chmury pierwsza
+        // edycja wysyłała do bazy pusty/szkicowy stan i nadpisywała projekt.
+        // Teraz auto-zapis czeka na udany bootstrap albo na jawne działanie
+        // użytkownika („Zapisz teraz” / „Wypchnij do chmury”).
       }
     })();
     return () => {
@@ -1019,14 +1046,42 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
   };
 
   const handleResetDefaults = () => {
-    if (!window.confirm('Przywrócić domyślne postacie i projekt „Śliskie wyjście na sushi”?')) {
+    const currentEpisodes = latestPayloadRef.current.episodes;
+
+    // Reset wcześniej tylko podmieniał postacie i odcinki — nagrania starych
+    // scen zostawały w IndexedDB i w chmurze jako sieroty (zajmowały miejsce
+    // i myliły synchronizację). Teraz usuwamy dokładnie te nagrania, których
+    // po resecie nikt już nie używa.
+    const before = new Set(collectReferencedAudioIds(currentEpisodes));
+    const after = new Set(collectReferencedAudioIds(DEFAULT_EPISODES));
+    const orphans = Array.from(before).filter((id) => !after.has(id));
+
+    const orphanInfo = orphans.length
+      ? `\n\nUsunięte zostanie też ${orphans.length} ${orphans.length === 1 ? 'nagranie' : 'nagrań'} starych scen.`
+      : '';
+    if (
+      !window.confirm(
+        `Przywrócić domyślne postacie i projekt „Śliskie wyjście na sushi”?${orphanInfo}`
+      )
+    ) {
       return;
     }
+
     setCharacters(DEFAULT_CHARACTERS);
     setEpisodes(DEFAULT_EPISODES);
     setActiveEpisodeId(DEFAULT_EPISODES[0].id);
     setThumbnail(DEFAULT_THUMBNAIL);
     setBranding(DEFAULT_BRANDING);
+
+    // Sprzątanie osieroconych nagrań (lokalnie i w chmurze) — bez tego
+    // „Przywróć domyślne” zostawiało śmieci na zawsze.
+    for (const id of orphans) {
+      removeAudioBlob(id).catch(() => {});
+      deleteAudioFromCloud(id).catch(() => {});
+    }
+    if (orphans.length) {
+      setCloudAudioCount((count) => Math.max(0, count - orphans.length));
+    }
   };
 
   const navItems: Array<{

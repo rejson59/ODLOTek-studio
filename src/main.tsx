@@ -1,6 +1,7 @@
 import { lazy, StrictMode, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { StudioGate } from './components/StudioGate';
 
 const LazyPortfolioPage = lazy(() => import('./components/PortfolioPage').then((module) => ({ default: module.PortfolioPage })));
@@ -44,53 +45,66 @@ function RootRouter() {
 
   if (isLegalPath(pathname, '/privacy')) {
     return (
-      <Suspense fallback={<RouteLoading />}>
-        <LazyLegalPage kind="privacy" />
-      </Suspense>
+      <ErrorBoundary label="Prywatność">
+        <Suspense fallback={<RouteLoading />}>
+          <LazyLegalPage kind="privacy" />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
   if (isLegalPath(pathname, '/terms')) {
     return (
-      <Suspense fallback={<RouteLoading />}>
-        <LazyLegalPage kind="terms" />
-      </Suspense>
+      <ErrorBoundary label="Regulamin">
+        <Suspense fallback={<RouteLoading />}>
+          <LazyLegalPage kind="terms" />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
   if (isPanelPath(pathname)) {
     return (
-      <StudioGate>
-        {({ onLogout, localDev }) => (
-          <Suspense fallback={<RouteLoading />}>
-            <LazyPanelPage onLogout={onLogout} localDev={localDev} />
-          </Suspense>
-        )}
-      </StudioGate>
+      <ErrorBoundary label="Panel">
+        <StudioGate>
+          {({ onLogout, localDev }) => (
+            <Suspense fallback={<RouteLoading />}>
+              <LazyPanelPage onLogout={onLogout} localDev={localDev} />
+            </Suspense>
+          )}
+        </StudioGate>
+      </ErrorBoundary>
     );
   }
 
   if (isStudioPath(pathname)) {
     return (
-      <StudioGate>
-        {({ onLogout, localDev }) => (
-          <Suspense fallback={<RouteLoading />}>
-            <LazyStudioApp onLogout={onLogout} localDev={localDev} />
-          </Suspense>
-        )}
-      </StudioGate>
+      <ErrorBoundary label="Studio">
+        <StudioGate>
+          {({ onLogout, localDev }) => (
+            <Suspense fallback={<RouteLoading />}>
+              <LazyStudioApp onLogout={onLogout} localDev={localDev} />
+            </Suspense>
+          )}
+        </StudioGate>
+      </ErrorBoundary>
     );
   }
 
   return (
-    <Suspense fallback={<RouteLoading />}>
-      <LazyPortfolioPage />
-    </Suspense>
+    <ErrorBoundary label="Strona główna">
+      <Suspense fallback={<RouteLoading />}>
+        <LazyPortfolioPage />
+      </Suspense>
+    </ErrorBoundary>
   );
 }
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <RootRouter />
+    {/* Ostatnia linia obrony: nawet awaria routera nie może dać białego ekranu. */}
+    <ErrorBoundary>
+      <RootRouter />
+    </ErrorBoundary>
   </StrictMode>
 );

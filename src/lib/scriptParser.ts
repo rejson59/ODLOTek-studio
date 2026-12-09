@@ -1,6 +1,40 @@
 import { cloneVoicePreset, estimatePolishDuration, selectableVoicePreset } from '../data/presets';
 import type { BackgroundId, CharacterConfig, Emotion, Scene } from '../types/studio';
 
+/**
+ * Znaki, których NFD nie rozkłada na literę + diakrytyk.
+ * Bez tego podmiany „Ł” nigdy nie pasowało do „L”.
+ */
+const PL_FOLD: Record<string, string> = {
+  ł: 'l',
+  Ł: 'L',
+  ø: 'o',
+  Ø: 'O',
+  đ: 'd',
+  Đ: 'D',
+};
+
+/**
+ * Normalizuje tekst do porównań: usuwa wielkość liter i polskie diakrytyki.
+ * Używane do dopasowania imienia mówcy oraz nazw emocji.
+ */
+export function foldPolish(input: string): string {
+  return input
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .replace(/[łŁøØđĐ]/g, (ch) => PL_FOLD[ch] ?? ch)
+    .toLowerCase();
+}
+
+/** Słowa, po których dwukropek nie wprowadza mówcy (to normalny tekst). */
+const NON_SPEAKER_WORDS = new Set([
+  'sluchajcie', 'sluchaj', 'spojrzcie', 'patrzcie', 'wyobrazcie', 'wyobraz',
+  'uwaga', 'pamietajcie', 'pamietaj', 'no', 'wiec', 'wiesz', 'wiecie',
+  'dobra', 'okej', 'ok', 'hej', 'witam', 'witajcie', 'dzien', 'dzisiaj',
+  'wniosek', 'moral', 'koniec', 'niestety', 'szczerze', 'ogolnie', 'generalnie',
+  'zatem', 'jednak', 'natomiast', 'poza', 'krotko', 'mowiac', 'innymi',
+]);
+
 const EMOTION_ALIASES: Record<string, Emotion> = {
   chill: 'chill',
   luz: 'chill',
@@ -90,33 +124,62 @@ export function parseScriptToScenes(
   const bgCycle: BackgroundId[] = [defaultBg, 'solid-yellow', 'solid-cyan', 'solid-pink', 'solid-purple'];
   const mainChar = characters[0];
 
-  const findSpeaker = (token: string): string => {
-    const clean = token.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
+  /**
+   * Czy token może być mówcą? Musi być znaną postacią, narratorem albo
+   * wielką literą (jak „SZEF”). Dzięki temu zwykłe zdanie z dwukropkiem
+   * („Słuchajcie: to był spokojny wtorek”) nie zamienia się w kwestię
+   * postaci o imieniu „Słuchajcie”.
+   */
+  const resolveSpeaker = (token: string): string | null => {
+    const clean = foldPolish(token.trim());
+    if (!clean) return null;
     if (clean === 'narrator' || clean === 'napis' || clean === 'plansza') return 'narrator';
     if (clean === 'ja' || clean === 'odlotek' || clean === 'bohater') return mainChar?.id ?? 'odlotek';
-    const match = characters.find((c) => {
-      const cn = c.name.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
-      return cn.includes(clean) || c.id.toLowerCase() === clean;
+
+    // Dopasowanie po pełnym imieniu lub ID (zawieranie tylko dla imion >= 3 znaków,
+    // żeby „Al” nie łapało „Alan”).
+    const byName = characters.find((c) => {
+      const cn = foldPolish(c.name);
+      const id = c.id.toLowerCase();
+      return cn === clean || id === clean || (clean.length >= 3 && (cn.startsWith(clean) || cn.includes(clean)));
     });
-    return match ? match.id : mainChar?.id ?? 'odlotek';
+    if (byName) return byName.id;
+
+    // Nieznane słowo: tylko wersja pisana wielką literą wygląda na mówcę.
+    const looksLikeName = /^[A-ZĄĆĘŁŃÓŚŹŻ]/.test(token.trim());
+    if (!looksLikeName) return null;
+    if (NON_SPEAKER_WORDS.has(clean)) return null;
+
+    // Nieznane imię (np. „SZEF” bez postaci o tej nazwie) traktujemy jak
+    // mówcę: tekst zostaje kwestią głównego bohatera, a nie ginie.
+    return mainChar?.id ?? 'odlotek';
   };
 
   return lines.map((line, i) => {
     let speakerId = mainChar?.id ?? 'odlotek';
     let emotion: Emotion = 'chill';
     let text = line;
-    // Keep old pasted (sfx:...) annotations out of spoken text, but never create a sound cue.
-    text = text.replace(/\(sfx:\s*[a-zA-Ząćęłńóśźż0-9_-]+\s*\)/gi, '').trim();
+    // Adnotacje (sfx:...) z wklejonego tekstu nie mogą trafić do mowy ani
+    // tworzyć wskazówek dźwiękowych. Po usunięciu zwijamy podwójne spacje.
+    text = text
+      .replace(/\(sfx:\s*[a-zA-Ząćęłńóśźż0-9_-]+\s*\)/gi, ' ')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
 
-    // Parse "SPEAKER [emotion]: text"
+    // Format „MÓWCA [emocja]: tekst”. Token mówcy ma sens tylko wtedy,
+    // gdy jest krótki (do 24 znaków i maks. 3 słowa) — inaczej to zwykłe zdanie.
     const m = text.match(/^([A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż0-9_.\s-]{1,24}?)(?:\s*\[([^\]]+)\])?\s*:\s*(.+)$/);
     if (m) {
-      speakerId = findSpeaker(m[1].trim());
-      if (m[2]) {
-        const ek = m[2].trim().toLowerCase();
-        emotion = EMOTION_ALIASES[ek] ?? 'chill';
+      const rawSpeaker = m[1].trim();
+      const wordCount = rawSpeaker.split(/\s+/).filter(Boolean).length;
+      const speaker = wordCount <= 3 ? resolveSpeaker(rawSpeaker) : null;
+      if (speaker) {
+        speakerId = speaker;
+        if (m[2]) {
+          emotion = EMOTION_ALIASES[foldPolish(m[2].trim())] ?? 'chill';
+        }
+        text = m[3].trim();
       }
-      text = m[3].trim();
     }
 
     const isShout = text.length > 4 && text === text.toUpperCase() && /[A-ZĄĆĘŁŃÓŚŹŻ]/.test(text);
