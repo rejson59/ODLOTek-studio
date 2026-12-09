@@ -7,7 +7,6 @@ import {
   MessageSquareText,
   Mic,
   Plus,
-  Radio,
   Redo2,
   Trash2,
   Undo2,
@@ -61,7 +60,6 @@ interface DesktopTimelineProps {
   onLayoutChange: (layout: TimelineLayout) => void;
   onSelectScene: (sceneId: string) => void;
   onSelectSceneAudio: (sceneId: string) => void;
-  onOpenTeleprompter: (sceneId?: string) => void;
   onScrubSec: (sec: number, commit: boolean) => void;
   onAddScene: () => void;
   onAddNarratorCard: () => void;
@@ -96,7 +94,6 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
   onLayoutChange,
   onSelectScene,
   onSelectSceneAudio,
-  onOpenTeleprompter,
   onScrubSec,
   onAddScene,
   onAddNarratorCard,
@@ -136,11 +133,6 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
 
   const notesScenes = useMemo(
     () => episode.scenes.filter((s) => Boolean(s.collabNote?.trim())),
-    [episode.scenes]
-  );
-
-  const recordedCount = useMemo(
-    () => episode.scenes.filter((s) => Boolean(s.audioId)).length,
     [episode.scenes]
   );
 
@@ -359,20 +351,6 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
           >
             <Plus className="h-3 w-3" />
             Narracja
-          </button>}
-
-          {/* Fast batch voice teleprompter */}
-          {!collapsed && <button
-            type="button"
-            onClick={() => onOpenTeleprompter()}
-            title="Szybkie nagrywanie wszystkich kwestii po kolei spacją (klawisz T)"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-1 text-[10.5px] font-extrabold text-emerald-300 hover:bg-emerald-500/20 transition cursor-pointer"
-          >
-            <Radio className="h-3 w-3" />
-            Teleprompter
-            <span className="rounded bg-emerald-500/25 px-1 font-mono text-[9.5px] text-emerald-100">
-              {recordedCount}/{episode.scenes.length}
-            </span>
           </button>}
 
           {notesScenes.length > 0 && !collapsed && (
@@ -729,11 +707,10 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
                     key={sc.id}
                     type="button"
                     onClick={() => onSelectSceneAudio(sc.id)}
-                    onDoubleClick={() => onOpenTeleprompter(sc.id)}
                     title={
                       recorded
-                        ? `Nagrany głos (${(sc.audioDurationSec ?? b.speakSec).toFixed(1)}s) — kliknij aby edytować, 2× klik = Teleprompter`
-                        : 'Brak nagrania — kliknij aby nagrać, 2× klik = Teleprompter'
+                        ? `Nagrany głos (${(sc.audioDurationSec ?? b.speakSec).toFixed(1)}s) — kliknij aby edytować`
+                        : 'Brak nagrania — kliknij aby nagrać'
                     }
                     style={{ left: `${b.leftPx + 1.5}px`, width: `${w}px` }}
                     className={`absolute top-[3px] bottom-[3px] rounded px-1 flex items-center gap-0.5 overflow-hidden border transition cursor-pointer ${

@@ -17,7 +17,15 @@ class TestAudioBuffer {
 globalThis.AudioBuffer = TestAudioBuffer;
 const dir = await mkdtemp(path.join(os.tmpdir(), 'odlotek-voice-test-'));
 try {
-  await build({ entryPoints: ['src/lib/audioEngine.ts', 'src/data/presets.ts'], bundle: true, platform: 'node', format: 'esm', splitting: true, outdir: dir, logLevel: 'silent' });
+  await build({ entryPoints: ['src/lib/audioEngine.ts', 'src/data/presets.ts', 'src/lib/narrationRange.ts'], bundle: true, platform: 'node', format: 'esm', splitting: true, outdir: dir, logLevel: 'silent' });
+  const { narrationRange, spokenScenes } = await import(pathToFileURL(path.join(dir, 'lib/narrationRange.js')).href);
+  const example = ['s1', 's2', 's3', 's4', 's5'];
+  const selected = narrationRange(example, 1, 4);
+  assert.deepEqual(selected, ['s2', 's3', 's4', 's5']);
+  assert.deepEqual(spokenScenes(selected, 1), ['s2', 's3']);
+  assert.deepEqual(spokenScenes(selected, -1), []);
+  assert.deepEqual(narrationRange(example, 4, 2), []);
+  assert.deepEqual(narrationRange(example, 1, 5), []);
   const { processVoiceBuffer, mixFullEpisodeAudio } = await import(pathToFileURL(path.join(dir, 'lib/audioEngine.js')).href);
   const { cloneVoicePreset, selectableVoicePreset, AVAILABLE_VOICE_PRESETS } = await import(pathToFileURL(path.join(dir, 'data/presets.js')).href);
   assert.deepEqual([...AVAILABLE_VOICE_PRESETS], ['original', 'studio_pro']);
@@ -38,5 +46,5 @@ try {
   assert.ok(mix.channels[0].slice(0, 100).every(v => v === 0), 'intro must stay silent even for old music-enabled episodes');
   assert.ok(mix.channels[0].slice(100, 400).every(v => Math.abs(v - .2) < .00001), 'voice must remain audible');
   assert.ok(mix.channels[0].slice(400).every(v => v === 0), 'no background music in pauses or outro');
-  console.log('Voice presets: original preserves trimmed stereo samples; legacy selection is safe');
+  console.log('Voice and narration ranges: OK');
 } finally { await rm(dir, { recursive: true, force: true }); }

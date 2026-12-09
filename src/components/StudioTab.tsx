@@ -1976,19 +1976,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         )}
 
         <button
-          onClick={() => {
-            stopPlayback();
-            setTeleprompterStartId(selectedScene?.id);
-            setTeleprompterOpen(true);
-          }}
-          className="shrink-0 rounded-lg border border-emerald-500/40 bg-emerald-500/15 p-1.5 text-emerald-300 active:scale-95 transition cursor-pointer"
-          title="Teleprompter (szybkie nagrywanie)"
-          aria-label="Teleprompter"
-        >
-          <Radio className="h-4 w-4" />
-        </button>
-
-        <button
           onClick={() => setMobileSettingsOpen((v) => !v)}
           className={`shrink-0 rounded-lg border p-1.5 transition active:scale-95 cursor-pointer ${
             mobileSettingsOpen
@@ -2087,7 +2074,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         <span className="hidden xl:inline text-xs text-slate-500">{episode.scenes.length} scen · {recordedCount} nagranych</span>
         <div className="ml-auto flex items-center gap-2">
           <button type="button" onClick={() => setMobileSettingsOpen((v) => !v)} aria-expanded={mobileSettingsOpen} className={`flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold ${mobileSettingsOpen ? 'bg-[#252a35] text-white' : 'text-slate-400 hover:bg-[#252a35] hover:text-white'}`}><Settings2 className="h-4 w-4" /> Ustawienia</button>
-          <button type="button" onClick={() => { stopPlayback(); setTeleprompterStartId(selectedScene?.id); setTeleprompterOpen(true); }} title="Nagrywaj kwestie" className="flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-slate-300 hover:bg-[#252a35] hover:text-white"><Mic className="h-4 w-4" /> Nagraj</button>
           <button type="button" onClick={() => { stopPlayback(); setExportOpen(true); }} className="flex h-9 items-center gap-2 rounded-lg bg-[#ffe600] px-4 text-xs font-bold text-[#101319] hover:bg-[#ffed4a]"><Film className="h-4 w-4" /> Eksportuj</button>
         </div>
       </div>
@@ -2880,6 +2866,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               </button>
             );
           })}
+          <button type="button" onClick={() => { stopPlayback(); setTeleprompterStartId(selectedScene?.id); setTeleprompterOpen(true); }} className="flex min-w-[80px] shrink-0 flex-col items-center justify-center gap-1 rounded-lg bg-[#1b1f29]/60 px-2 py-2 text-[10px] font-extrabold text-emerald-300 active:scale-95" title="Teleprompter"><Radio className="h-3.5 w-3.5" /><span>Teleprompter</span></button>
         </div>
 
         {/* RIGHT (Desktop) / TABS 'voice' | 'scene' | 'fx' (Mobile): Scene Inspector (hidden during fullscreen to save GPU/RAM!) */}
@@ -2905,6 +2892,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               {([['voice', 'Tekst', Mic], ['scene', 'Postacie', Users], ['motion', 'Animacja', Sparkles], ['background', 'Tło', Image], ['fx', 'Kamera', Camera], ['props', 'Rekwizyty', Package]] as const).map(([id, label, Icon]) => (
                 <button key={id} type="button" onClick={() => { setFocusedElement(null); setInspectorTab(id); }} aria-pressed={inspectorTab === id} title={label} className={`flex shrink-0 flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-[9px] font-bold transition ${inspectorTab === id ? 'bg-[#ffe600] text-[#0e1014]' : 'text-slate-400 hover:bg-[#1e2330] hover:text-white'}`}><Icon className="h-4 w-4" /><span>{label}</span></button>
               ))}
+              <button type="button" onClick={() => { stopPlayback(); setTeleprompterStartId(selectedScene?.id); setTeleprompterOpen(true); }} title="Teleprompter" className="flex shrink-0 flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-[9px] font-bold text-emerald-300 hover:bg-[#1e2330] hover:text-white"><Radio className="h-4 w-4" /><span>Teleprompter</span></button>
             </div></div></div>
           </div>
 
@@ -3814,11 +3802,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           onSelectSceneAudio={(id) => {
             selectSceneAndSnap(id);
             setInspectorTab('voice');
-          }}
-          onOpenTeleprompter={(sceneId) => {
-            stopPlayback();
-            setTeleprompterStartId(sceneId ?? selectedScene?.id);
-            setTeleprompterOpen(true);
           }}
           onScrubSec={(sec, commit) => scrubToSec(sec, commit)}
           onAddScene={addSceneAfter}
