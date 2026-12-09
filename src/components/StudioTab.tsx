@@ -3558,7 +3558,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           )}
         </aside>
       </div>
-              {mobileNav && mobileNav.length > 0 && onNavigate && (
+              {!isFullscreen && mobileNav && mobileNav.length > 0 && onNavigate && (
                 <AppDock
                   entries={mobileNav}
                   activeId="studio"
