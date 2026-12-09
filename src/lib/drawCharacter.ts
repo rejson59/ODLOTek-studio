@@ -2767,6 +2767,22 @@ export function drawCharacter(
   ctx.scale((flipX ? -1 : 1) * scale * squashX, scale * stretchY);
   if (rotation || bodyTilt) ctx.rotate(rotation + bodyTilt);
 
+  // Mietek uses the same minimal capsule silhouette, with eight simple legs.
+  if (char.id === 'pajaczek-mietek') {
+    ctx.save();
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(6, strokeW * 0.8);
+    ctx.lineCap = 'round';
+    for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
+      const yLeg = -baseH * (0.26 + i * 0.11);
+      ctx.beginPath();
+      ctx.moveTo(side * baseW * 0.36, yLeg);
+      ctx.quadraticCurveTo(side * baseW * (0.78 + i * 0.025), yLeg - 34 + i * 9, side * baseW * (0.9 + i * 0.03), yLeg + 30 + i * 5);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   const hasFrontHandOverride = Boolean(handTargetOverride?.bringFront);
   const isFrontTorsoPose =
     !handTargetOverride &&

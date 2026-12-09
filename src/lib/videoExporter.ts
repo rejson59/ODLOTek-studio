@@ -680,7 +680,7 @@ async function exportWithWebCodecsMp4(
     });
 
     // Encode stereo planar f32 audio in 4096-sample chunks with proper dequeue backpressure
-    opts.onProgress?.(18, 'Kodowanie ścieżki audio AAC (głos + muzyka)...', {
+    opts.onProgress?.(18, 'Kodowanie ścieżki głosu AAC...', {
       hwAccelerated: codecCfg.isHw,
       latencyMode: codecCfg.latencyMode,
     });
@@ -1172,7 +1172,7 @@ export async function exportEpisodeVideo(
     }
     const extras: InternalTimelineExtras = { rewindWindow, thumbCanvas };
 
-    opts.onProgress?.(16, 'Miksowanie głosów i muzyki w tle...');
+    opts.onProgress?.(16, 'Przygotowywanie ścieżki głosu...');
     const mixedAudio = await mixFullEpisodeAudio(
       episode,
       resolved,

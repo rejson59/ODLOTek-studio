@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Copy, Download, Mic, Plus, Sparkles, Trash2, Volume2 } from 'lucide-react';
 import {
-  HERO_ARCHETYPES,
+  DEFAULT_CHARACTERS,
   AVAILABLE_VOICE_PRESETS,
   ARM_POSES,
   EMOTIONS,
@@ -11,7 +11,6 @@ import { renderAvatar } from '../lib/drawScene';
 import type {
   ArmPose,
   BadgeStyle,
-  BodyShape,
   BrowStyle,
   CharacterConfig,
   Emotion,
@@ -36,18 +35,6 @@ const QUICK_COLORS = [
   '#00d8ff', '#0b2bff', '#14803c', '#ff66a8', '#8b3dff', '#6b3a12', '#f5b7c8', '#d4d8e0',
 ];
 
-const BODY_SHAPES: Array<{ id: BodyShape; label: string }> = [
-  { id: 'pill', label: 'Klasyczna kapsuła (ODLOTek)' },
-  { id: 'egg', label: 'Gładki owal (czajnik)' },
-  { id: 'block', label: 'Kanciasty (pewniak)' },
-  { id: 'tall', label: 'Wyższy / smukły' },
-  { id: 'athletic', label: 'Atletyczny (lekko umięśniony)' },
-  { id: 'buff', label: 'Napakowany (Dres)' },
-  { id: 'bird-odlot', label: 'Maskotka ODLOTek' },
-  { id: 'cat-mask', label: 'Minimal Uszka' },
-  { id: 'spider', label: 'Pajączek (8 nóżek)' },
-];
-
 export const CharactersTab: React.FC<CharactersTabProps> = ({
   characters,
   onChangeCharacters,
@@ -66,13 +53,6 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
     onChangeCharacters(
       characters.map((c) => (c.id === selected.id ? { ...c, ...patch } : c))
     );
-  };
-
-  const applyArchetype = (patch: Partial<CharacterConfig>, label: string) => {
-    updateChar(patch);
-    if (patch.defaultEmotion) setPreviewEmotion(patch.defaultEmotion);
-    setSavedToast(`Zastosowano styl „${label}” dla ${selected.name}`);
-    setTimeout(() => setSavedToast(null), 2200);
   };
 
   const addCharacter = () => {
@@ -102,7 +82,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
       headgearColor: '#14171e',
       glasses: 'none',
       facialHair: 'none',
-      defaultVoicePreset: 'buddy',
+      defaultVoicePreset: 'original',
       demoPitchHz: 205,
     };
     onChangeCharacters([...characters, nc]);
@@ -159,60 +139,25 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
   };
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-4 lg:space-y-5 p-3 lg:p-6">
-      {/* Top 6 sharp deadpan ODLOTek hero presets — swipeable strip on phone, 6-col grid on desktop */}
-      <div className="rounded-2xl border border-[#2a3040] bg-[#14171e] p-3 lg:p-4">
-        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="flex items-center gap-2 text-xs sm:text-sm font-bold text-white">
-              <Sparkles className="h-4 w-4 shrink-0 text-[#ffe600]" />
-              <span>6 wariantów ogarniętej postaci — kliknij, żeby użyć</span>
-            </h2>
-            <p className="text-[11px] lg:text-xs text-slate-400">
-              Czysta kreska wektorowa ODLOTka. Przesuń w bok na telefonie, a poniżej dopracuj każdy detal.
-            </p>
-          </div>
-          {savedToast && (
-            <span className="rounded-full bg-[#ffe600] px-3 py-1 text-[11px] font-bold text-[#0e1014]">
-              {savedToast}
-            </span>
-          )}
+    <div className="character-workspace mx-auto max-w-[1440px] space-y-4 lg:space-y-5 p-3 lg:p-6">
+      <section className="featured-cast rounded-2xl border border-[#313846] p-4 sm:p-5">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+          <div><div className="mb-1 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.16em] text-[#ffe600]"><Sparkles className="h-4 w-4" /> Kolekcja</div><h2 className="text-xl font-bold tracking-tight text-white">Wyróżnione postacie</h2><p className="mt-1 text-xs text-slate-400">Wybierz postać, aby ją edytować.</p></div>
+          {savedToast && <span role="status" className="rounded-full bg-[#ffe600] px-3 py-1 text-xs font-bold text-[#0e1014]">{savedToast}</span>}
         </div>
-        <div className="no-scrollbar flex gap-2.5 overflow-x-auto snap-x snap-mandatory pb-1 lg:grid lg:grid-cols-6 lg:overflow-visible lg:pb-0">
-          {HERO_ARCHETYPES.map((arch, idx) => {
-            const demoChar: CharacterConfig = { ...selected, ...arch.patch };
-            const bgList = ['#0b2bff', '#ffe600', '#00d8ff', '#1b1f29', '#8b3dff', '#22b8a0'];
-            const isMask = arch.id === 'bird-mascot';
-            return (
-              <button
-                key={arch.id}
-                onClick={() => applyArchetype(arch.patch, arch.label)}
-                className="group snap-start shrink-0 w-[138px] lg:w-auto flex flex-col items-center rounded-xl border border-[#2a3040] bg-[#1b1f29] p-2 text-left hover:border-[#ffe600] hover:bg-[#222736] active:scale-[0.98] transition cursor-pointer"
-              >
-                <div className="overflow-hidden rounded-lg border border-black/30 shadow-sm">
-                  <CharacterPreview
-                    character={demoChar}
-                    size={112}
-                    bgColor={bgList[idx % bgList.length]}
-                    emotion={arch.patch.defaultEmotion ?? 'deadpan'}
-                    armPose="crossed"
-                    closeup={isMask}
-                    overrideStrokeColor={isMask ? '#ff5da2' : undefined}
-                  />
-                </div>
-                <div className="mt-1.5 w-full">
-                  <div className="text-[11px] font-bold text-white group-hover:text-[#ffe600] truncate">
-                    {arch.label}
-                  </div>
-                  <div className="mt-0.5 text-[10px] leading-tight text-slate-400 line-clamp-2">
-                    {arch.vibe}
-                  </div>
-                </div>
-              </button>
-            );
+        <div className="no-scrollbar flex gap-3 overflow-x-auto pb-2">
+          {['odlotek', 'ziomek', 'szef', 'baba', 'seba', 'pajaczek-mietek'].map(id => {
+            const found = characters.find(c => c.id === id);
+            const source = found ?? DEFAULT_CHARACTERS.find(c => c.id === id);
+            if (!source) return null;
+            const character: CharacterConfig = { ...source, bodyShape: 'pill' };
+            return <button key={id} type="button" onClick={() => { if (!found) onChangeCharacters([...characters, character]); setSelectedId(id); setPreviewEmotion(character.defaultEmotion); }} aria-pressed={selected.id === id} className={`featured-cast-card group w-[132px] shrink-0 rounded-2xl border p-2 text-left ${selected.id === id ? 'is-selected' : ''}`}>
+              <div className="overflow-hidden rounded-xl"><CharacterPreview character={character} size={116} bgColor={character.tagColor} emotion={character.defaultEmotion} /></div>
+              <span className="mt-2 block truncate text-xs font-bold text-white">{character.name}</span><span className="mt-1 block text-[10px] text-slate-400">{found ? 'Edytuj' : 'Dodaj postać'}</span>
+            </button>;
           })}
         </div>
-      </div>
+      </section>
 
       {/* Main 3-column Character Studio */}
       <div className="grid grid-cols-1 gap-4 lg:gap-5 lg:grid-cols-12">
@@ -220,7 +165,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
         <div className="space-y-2 rounded-2xl border border-[#2a3040] bg-[#14171e] p-3 lg:p-3.5 lg:col-span-3">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
-              Ekipa ({characters.length})
+              Przykładowe postacie ({characters.length})
             </h3>
             <button
               onClick={addCharacter}
@@ -374,7 +319,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
         </div>
 
         {/* Detailed Vector Customizer — natural page scroll on mobile, sidebar scroll on desktop */}
-        <div className="space-y-4 rounded-2xl border border-[#2a3040] bg-[#14171e] p-3.5 lg:p-4 lg:col-span-5 lg:max-h-[780px] lg:overflow-y-auto">
+        <div className="character-editor space-y-4 rounded-2xl border border-[#2a3040] bg-[#14171e] p-4 lg:p-5 lg:col-span-5 lg:max-h-[780px] lg:overflow-y-auto">
           <div className="flex items-center justify-between border-b border-[#252a38] pb-3">
             <h3 className="text-sm font-bold text-white">Edytuj: {selected.name}</h3>
             <div className="flex gap-1.5">
@@ -419,23 +364,9 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
           {/* Silhouette */}
           <div className="space-y-2 rounded-xl border border-[#252a38] bg-[#181c25] p-3">
             <label className="block text-[11px] font-bold uppercase tracking-wider text-[#ffe600]">
-              1. Sylwetka i grubość markera
+              Sylwetka
             </label>
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-              {BODY_SHAPES.map((s) => (
-                <button
-                  key={s.id}
-                  onClick={() => updateChar({ bodyShape: s.id })}
-                  className={`rounded-lg px-2 py-1.5 text-[11px] font-semibold cursor-pointer ${
-                    selected.bodyShape === s.id
-                      ? 'bg-[#ffe600] text-[#0e1014]'
-                      : 'bg-[#101319] text-slate-300 hover:bg-[#232838]'
-                  }`}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
+            <div className="flex items-center justify-between rounded-xl border border-[#ffe600]/25 bg-[#ffe600]/5 px-3 py-2.5"><span className="text-xs font-semibold text-white">Minimal</span><span className="rounded-full bg-[#ffe600]/15 px-2 py-1 text-[10px] font-bold text-[#ffe600]">Stały styl</span></div>
             <div className="grid grid-cols-3 gap-3 pt-1">
               <div>
                 <div className="flex justify-between text-[10px] text-slate-400">
@@ -517,7 +448,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
           {/* Face */}
           <div className="space-y-2.5 rounded-xl border border-[#252a38] bg-[#181c25] p-3">
             <label className="block text-[11px] font-bold uppercase tracking-wider text-[#00d8ff]">
-              2. Twarz (minimalizm BEczKI)
+              Twarz
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div>
@@ -628,7 +559,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
           {/* Outfit & Headgear */}
           <div className="space-y-2.5 rounded-xl border border-[#252a38] bg-[#181c25] p-3">
             <label className="block text-[11px] font-bold uppercase tracking-wider text-[#ff7a00]">
-              3. Ubranie i głowa
+              Ubranie i głowa
             </label>
             <div className="grid grid-cols-2 gap-2">
               <div>

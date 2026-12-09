@@ -23,7 +23,6 @@ import {
   MessageSquareText,
   Mic,
   Minimize2,
-  Music,
   Pause,
   Play,
   Plus,
@@ -51,7 +50,6 @@ import {
   AVAILABLE_VOICE_PRESETS,
   selectableVoicePreset,
   BACKGROUNDS,
-  BGM_LIST,
   BUILTIN_PROPS,
   CAMERA_MOVES,
   cloneVoicePreset,
@@ -100,7 +98,6 @@ import {
 import type {
   ArmPose,
   BackgroundId,
-  BgmId,
   BrandingConfig,
   BuiltinPropId,
   CameraMove,
@@ -136,7 +133,7 @@ interface StudioTabProps {
   onAudioDeleted?: (audioId: string) => void;
 }
 
-type InspectorTab = 'voice' | 'scene' | 'motion' | 'background' | 'fx' | 'props' | 'sound';
+type InspectorTab = 'voice' | 'scene' | 'motion' | 'background' | 'fx' | 'props';
 type MobileSheetTab = 'scenes' | InspectorTab;
 
 const SLOT_OPTIONS: Array<{ id: StageSlot; label: string }> = [
@@ -1998,7 +1995,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               ? 'border-[#ffe600] bg-[#ffe600]/15 text-[#ffe600]'
               : 'border-[#2d3446] bg-[#1b1f29] text-slate-300'
           }`}
-          title="Ustawienia odcinka i muzyki"
+          title="Ustawienia odcinka"
           aria-label="Ustawienia odcinka"
         >
           {mobileSettingsOpen ? <X className="h-4 w-4" /> : <Settings2 className="h-4 w-4" />}
@@ -2053,46 +2050,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 <option value="silent">Cisza</option>
               </select>
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Music className="h-3.5 w-3.5 text-[#00d8ff] shrink-0" />
-            <select
-              value={episode.bgmId}
-              onChange={(e) => patchEpisode({ bgmId: e.target.value as BgmId })}
-              className="compact-select flex-1 rounded-lg border border-[#2d3446] bg-[#101319] px-2 py-1 text-xs text-white"
-            >
-              {BGM_LIST.map((b) => (
-                <option key={b.id} value={b.id}>
-                  Muzyka: {b.label}
-                </option>
-              ))}
-            </select>
-            {episode.bgmId !== 'none' && (
-              <div className="flex w-full items-center gap-2">
-                <input
-                  type="range"
-                  min={0.02}
-                  max={0.45}
-                  step={0.01}
-                  value={episode.bgmVolume}
-                  onChange={(e) => patchEpisode({ bgmVolume: Number(e.target.value) })}
-                  className="flex-1"
-                />
-                <span className="font-mono text-[11px] text-slate-300 w-8 text-right">
-                  {Math.round(episode.bgmVolume * 100)}%
-                </span>
-                <label className="flex items-center gap-1 text-[11px] text-slate-300">
-                  <input
-                    type="checkbox"
-                    checked={episode.bgmDucking}
-                    onChange={(e) => patchEpisode({ bgmDucking: e.target.checked })}
-                    className="accent-[#00d8ff]"
-                  />
-                  Auto-cisz
-                </label>
-              </div>
-            )}
           </div>
 
           <div className="flex items-center justify-between pt-0.5 text-[11px] text-slate-300">
@@ -2267,11 +2224,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                         {sc.camera !== 'static' && (
                           <span className="rounded bg-[#101319] px-1.5 py-0.5 text-[9px] text-[#00d8ff]">
                             {sc.camera}
-                          </span>
-                        )}
-                        {sc.muteBgm && (
-                          <span className="rounded bg-[#ff3d1f]/20 px-1 py-0.5 text-[9px] text-[#ff7661]" title="Nagła cisza BGM">
-                            🔇
                           </span>
                         )}
                       </div>
@@ -2906,7 +2858,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             ['background', 'Tło', Image],
             ['fx', 'Kamera', Camera],
             ['props', 'Rekwizyty', Package],
-            ['sound', 'Dźwięk', Music],
           ] as const).map(([id, label, Icon]) => {
             const active = mobileSheetTab === id;
             return (
@@ -2951,7 +2902,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           <div className="hidden lg:block shrink-0 border-b border-[#252a34] bg-[#101318]">
             <button type="button" onClick={() => setToolsOpen(v => !v)} aria-expanded={toolsOpen} className="flex w-full items-center justify-between px-3 py-2 text-xs font-bold text-slate-300 hover:text-white"><span>Narzędzia</span><ChevronDown className={`h-4 w-4 transition-transform duration-300 ${toolsOpen ? 'rotate-180' : ''}`} /></button>
             <div className={`studio-tools-drawer ${toolsOpen ? 'is-open' : ''}`} aria-hidden={!toolsOpen} inert={!toolsOpen}><div className="studio-tools-inner"><div className="flex gap-1 overflow-x-auto px-2 pb-2" aria-label="Narzędzia sceny">
-              {([['voice', 'Tekst', Mic], ['scene', 'Postacie', Users], ['motion', 'Animacja', Sparkles], ['background', 'Tło', Image], ['fx', 'Kamera', Camera], ['props', 'Rekwizyty', Package], ['sound', 'Dźwięk', Music]] as const).map(([id, label, Icon]) => (
+              {([['voice', 'Tekst', Mic], ['scene', 'Postacie', Users], ['motion', 'Animacja', Sparkles], ['background', 'Tło', Image], ['fx', 'Kamera', Camera], ['props', 'Rekwizyty', Package]] as const).map(([id, label, Icon]) => (
                 <button key={id} type="button" onClick={() => { setFocusedElement(null); setInspectorTab(id); }} aria-pressed={inspectorTab === id} title={label} className={`flex shrink-0 flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-[9px] font-bold transition ${inspectorTab === id ? 'bg-[#ffe600] text-[#0e1014]' : 'text-slate-400 hover:bg-[#1e2330] hover:text-white'}`}><Icon className="h-4 w-4" /><span>{label}</span></button>
               ))}
             </div></div></div>
@@ -2960,7 +2911,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           {selectedScene && (
             <div key={`${selectedScene.id}-${inspectorTab}-${focusedElement ?? 'all'}`} className="studio-inspector-reveal min-w-0 flex-1 space-y-4 overflow-y-auto p-4 lg:p-5 pb-8">
               <div className="flex items-center justify-between border-b border-white/[.06] pb-4">
-                <div><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-slate-500">Scena {selectedSceneIndex + 1}</p><h2 className="mt-1 text-base font-bold text-white">{focusedElement === 'speaker' ? (characters.find(c => c.id === selectedScene.speakerId)?.name ?? 'Postać') : focusedElement?.startsWith('extra-') ? (characters.find(c => c.id === selectedScene.extras[Number(focusedElement.slice(6))]?.characterId)?.name ?? 'Postać') : ({ voice: 'Tekst i głos', scene: 'Postacie', motion: 'Animacja', background: 'Tło', fx: 'Kamera', props: 'Rekwizyty', sound: 'Dźwięk' } as const)[inspectorTab]}</h2></div>
+                <div><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-slate-500">Scena {selectedSceneIndex + 1}</p><h2 className="mt-1 text-base font-bold text-white">{focusedElement === 'speaker' ? (characters.find(c => c.id === selectedScene.speakerId)?.name ?? 'Postać') : focusedElement?.startsWith('extra-') ? (characters.find(c => c.id === selectedScene.extras[Number(focusedElement.slice(6))]?.characterId)?.name ?? 'Postać') : ({ voice: 'Tekst i głos', scene: 'Postacie', motion: 'Animacja', background: 'Tło', fx: 'Kamera', props: 'Rekwizyty' } as const)[inspectorTab]}</h2></div>
                 <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${selectedScene.audioId ? 'bg-emerald-500/10 text-emerald-300' : 'bg-white/5 text-slate-400'}`}>{selectedScene.audioId ? 'Nagrano' : 'Demo'}</span>
               </div>
               {/* TAB 1: VOICE & SCRIPT */}
@@ -3006,11 +2957,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                       <label className="text-[10px] font-bold uppercase text-slate-400">
                         Tekst sceny
                       </label>
-                      {selectedScene.muteBgm && (
-                        <span className="rounded bg-[#ff3d1f]/20 px-1.5 py-0.5 text-[9px] font-bold text-[#ff7661]">
-                          🔇 Nagła cisza BGM
-                        </span>
-                      )}
                     </div>
                     <textarea
                       rows={3}
@@ -3839,27 +3785,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 </>
               )}
 
-              {inspectorTab === 'sound' && (
-                <>
-                  <div className="rounded-xl border border-[#30394d] bg-[#1a202c] p-3 text-xs leading-relaxed text-slate-300">Muzykę całego odcinka ustawisz pod podglądem. Tutaj możesz wyciszyć ją w wybranej scenie.</div>
-                  {/* Dramatic sudden silence toggle */}
-                  <label className="flex items-center justify-between gap-2 rounded-xl border border-[#252a38] bg-[#161a24] px-3 py-2.5 text-xs text-slate-200 cursor-pointer">
-                    <div>
-                      <span className="font-bold text-white">🔇 Nagła cisza (wycisz muzykę BGM)</span>
-                      <span className="block text-[10px] text-slate-400">
-                        Idealne na dramatyczny szept albo niezręczną puentę!
-                      </span>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(selectedScene.muteBgm)}
-                      onChange={(e) => updateScene(selectedScene.id, { muteBgm: e.target.checked || undefined })}
-                      className="h-4 w-4 accent-[#ff3d1f] shrink-0"
-                    />
-                  </label>
 
-                </>
-              )}
             </div>
           )}
         </aside>

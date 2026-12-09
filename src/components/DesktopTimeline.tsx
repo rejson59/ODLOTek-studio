@@ -6,13 +6,11 @@ import {
   Film,
   MessageSquareText,
   Mic,
-  Music,
   Plus,
   Radio,
   Redo2,
   Trash2,
   Undo2,
-  VolumeX,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -118,7 +116,6 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
   const [showTemplates, setShowTemplates] = useState(false);
   const [autoFollow, setAutoFollow] = useState(true);
   const [showVoice, setShowVoice] = useState(true);
-  const [showMusic, setShowMusic] = useState(true);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [dropTargetIdx, setDropTargetIdx] = useState<number | null>(null);
 
@@ -299,7 +296,6 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
 
   const sceneTrackH = compactHeight ? 'h-[48px]' : 'h-[78px]';
   const voiceTrackH = compactHeight ? 'h-[18px]' : 'h-[27px]';
-  const bgmTrackH = compactHeight ? 'h-[12px]' : 'h-[16px]';
 
   return (
     <section
@@ -394,7 +390,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
         {/* Right: Auto-follow + Zoom + Height */}
         <div className="flex items-center gap-2 shrink-0">
           {!collapsed && <><button type="button" onClick={() => setShowVoice((v) => !v)} aria-pressed={showVoice} title="Pokaż lub ukryj ścieżkę głosu" className={`rounded-md border px-2 py-1 text-[10px] font-bold ${showVoice ? 'border-emerald-500/40 text-emerald-300' : 'border-[#252b38] text-slate-500'}`}><Mic className="inline h-3 w-3" /> Głos</button>
-          <button type="button" onClick={() => setShowMusic((v) => !v)} aria-pressed={showMusic} title="Pokaż lub ukryj ścieżkę muzyki" className={`rounded-md border px-2 py-1 text-[10px] font-bold ${showMusic ? 'border-[#00d8ff]/40 text-[#00d8ff]' : 'border-[#252b38] text-slate-500'}`}><Music className="inline h-3 w-3" /> Muzyka</button>
+
           <label className="inline-flex items-center gap-1 rounded-md border border-[#252b38] bg-[#181c25] px-2 py-0.5 text-[10px] font-semibold text-slate-300 cursor-pointer">
             <input
               type="checkbox"
@@ -505,10 +501,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
             <Mic className="h-3 w-3 text-emerald-400" />
             <span>Głos</span>
           </div>}
-          {showMusic && <div className={`${bgmTrackH} flex items-center justify-center gap-1 px-1 text-[8.5px]`}>
-            <Music className="h-2.5 w-2.5 text-[#00d8ff]" />
-            <span>Muzyka</span>
-          </div>}
+
         </div>
 
         {/* Scrollable Tracks */}
@@ -766,38 +759,6 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
                   </button>
                 );
               })}
-            </div>
-
-            }
-            {/* ---- TRACK 3: BGM & MUTE GAPS ---- */}
-            {showMusic && <div className={`relative ${bgmTrackH} bg-[#0b0e14]`}>
-              {episode.bgmId === 'none' ? (
-                <div className="h-full flex items-center pl-2 text-[8px] text-slate-600">
-                  Brak muzyki w tle
-                </div>
-              ) : (
-                layout.blocks.map((b) => {
-                  const muted = b.kind === 'scene' && Boolean(b.scene?.muteBgm);
-                  return (
-                    <div
-                      key={b.id}
-                      style={{ left: `${b.leftPx}px`, width: `${b.widthPx}px` }}
-                      title={muted ? 'Muzyka wyciszona w tej scenie (muteBgm)' : `BGM: ${episode.bgmId}`}
-                      className={`absolute top-[2px] bottom-[2px] flex items-center justify-center overflow-hidden text-[7.5px] font-bold ${
-                        muted
-                          ? 'border-x border-[#ff3d1f]/50 bg-[#ff3d1f]/15 text-[#ff8a75]'
-                          : 'bg-[#00d8ff]/20 border-y border-[#00d8ff]/35 text-[#7de7ff]'
-                      }`}
-                    >
-                      {muted && b.widthPx >= 48 ? (
-                        <span className="inline-flex items-center gap-0.5">
-                          <VolumeX className="h-2 w-2" /> cisza
-                        </span>
-                      ) : null}
-                    </div>
-                  );
-                })
-              )}
             </div>
 
             }

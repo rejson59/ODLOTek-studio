@@ -479,3 +479,27 @@ html {
 .studio-motion-test-dot { position: absolute; left: 0; top: 0; width: 8px; height: 8px; border-radius: 50%; background: #ffe600; }
 .studio-motion-test-dot.is-playing { animation: studio-motion-demo 1.2s cubic-bezier(.45, 0, .2, 1) both; }
 @keyframes studio-motion-demo { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(70px); } }
+
+/* Character studio: tactile controls instead of browser-default sliders. */
+.featured-cast { background: radial-gradient(ellipse at 12% 0%, rgba(255,230,0,.09), transparent 45%), #14171e; }
+.featured-cast-card { background: #1a1f29; border-color: #303746; transition: transform .22s ease, border-color .22s ease, background .22s ease; }
+.featured-cast-card:hover { transform: translateY(-3px); border-color: #ffe600; background: #222833; }
+.featured-cast-card.is-selected { border-color: #ffe600; box-shadow: 0 0 0 1px #ffe60055; }
+.character-editor > div[class*="rounded-xl"] { background: #191e28; border-color: #303847; padding: 16px; }
+.character-editor label, .character-editor span { line-height: 1.35; }
+.character-editor select, .character-editor input[type="text"], .character-editor input:not([type]) {
+  appearance: none; min-height: 38px; border-color: #384253; background-color: #111620;
+  transition: border-color .2s, box-shadow .2s, background-color .2s;
+}
+.character-editor select { padding-right: 28px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; }
+.character-editor select:focus-visible, .character-editor input:focus-visible, .featured-cast-card:focus-visible { outline: 2px solid #ffe600; outline-offset: 2px; }
+.character-editor input[type="range"] { appearance: none; -webkit-appearance: none; height: 24px; background: transparent; }
+.character-editor input[type="range"]::-webkit-slider-runnable-track { height: 5px; border-radius: 999px; background: #394456; }
+.character-editor input[type="range"]::-moz-range-track { height: 5px; border-radius: 999px; background: #394456; }
+.character-editor input[type="range"]::-moz-range-progress { height: 5px; border-radius: 999px; background: #ffe600; }
+.character-editor input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -5.5px; border-radius: 50%; background: #ffe600; box-shadow: 0 0 0 4px #ffe60020; }
+.character-editor input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #ffe600; box-shadow: 0 0 0 4px #ffe60020; }
+.character-editor input[type="color"] { width: 34px; height: 34px; padding: 3px; border-radius: 10px; background: #101319; }
+.character-editor input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 6px; }
+.character-editor input[type="color"]::-moz-color-swatch { border: 0; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { .featured-cast-card, .character-editor select, .character-editor input { transition: none; } }

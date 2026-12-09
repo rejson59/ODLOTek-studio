@@ -1,4 +1,4 @@
-import type { BgmId, CharacterConfig, Episode, Scene, VoiceEffectSettings } from '../types/studio';
+import type { CharacterConfig, Episode, Scene, VoiceEffectSettings } from '../types/studio';
 import { loadAudioBlob } from './audioStore';
 
 let sharedCtx: AudioContext | null = null;
@@ -828,118 +828,6 @@ export async function processVoiceBuffer(
   return rendered;
 }
 
-// ============================================================
-// 6 PROCEDURAL COPYRIGHT-FREE BGM LOOPS
-// ============================================================
-const bgmCache = new Map<string, AudioBuffer>();
-
-export async function renderBgmLoop(bgmId: BgmId, sampleRate = 48000): Promise<AudioBuffer | null> {
-  if (bgmId === 'none') return null;
-  const key = `${bgmId}@${sampleRate}`;
-  const cached = bgmCache.get(key);
-  if (cached) return cached;
-
-  const loopSec = bgmId === 'chaos' ? 4.0 : 8.0;
-  const ctx = new OfflineAudioContext(2, Math.ceil(loopSec * sampleRate), sampleRate);
-  const master = ctx.createGain();
-  master.gain.value = 0.45;
-  master.connect(ctx.destination);
-
-  const playNote = (
-    freq: number,
-    t: number,
-    d: number,
-    vol: number,
-    type: OscillatorType = 'triangle',
-    cutoff = 1600
-  ) => {
-    const o = ctx.createOscillator();
-    o.type = type;
-    o.frequency.value = freq;
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = cutoff;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(vol, t + 0.015);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    o.connect(lp);
-    lp.connect(g);
-    g.connect(master);
-    o.start(t);
-    o.stop(t + d + 0.02);
-  };
-
-  if (bgmId === 'elevator') {
-    // Silly ironic bossa-nova elevator loop (C maj7 -> A min7 -> D min7 -> G7)
-    const chords = [
-      { bass: 130.81, notes: [261.63, 329.63, 392.0, 493.88] },
-      { bass: 110.0, notes: [220.0, 261.63, 329.63, 392.0] },
-      { bass: 146.83, notes: [293.66, 349.23, 440.0, 523.25] },
-      { bass: 98.0, notes: [246.94, 293.66, 349.23, 392.0] },
-    ];
-    chords.forEach((ch, bar) => {
-      const b0 = bar * 2.0;
-      playNote(ch.bass, b0, 0.55, 0.32, 'sine', 500);
-      playNote(ch.bass * 1.5, b0 + 0.75, 0.45, 0.24, 'sine', 500);
-      playNote(ch.bass, b0 + 1.5, 0.4, 0.28, 'sine', 500);
-      [0.0, 0.75, 1.25].forEach((off) => {
-        ch.notes.forEach((n) => playNote(n, b0 + off, 0.35, 0.09, 'triangle', 1200));
-      });
-    });
-    const mel = [523.25, 0, 659.25, 587.33, 523.25, 440, 0, 523.25, 587.33, 0, 698.46, 659.25, 587.33, 493.88, 392, 0];
-    mel.forEach((f, i) => {
-      if (f > 0) playNote(f, i * 0.5, 0.36, 0.14, 'sine', 1800);
-    });
-  } else if (bgmId === 'lofi') {
-    const chords = [
-      [174.61, 220.0, 261.63, 329.63],
-      [164.81, 196.0, 246.94, 293.66],
-      [146.83, 174.61, 220.0, 261.63],
-      [130.81, 164.81, 196.0, 246.94],
-    ];
-    chords.forEach((ch, bar) => {
-      const b0 = bar * 2.0;
-      ch.forEach((n) => playNote(n, b0, 1.85, 0.12, 'triangle', 750));
-      // soft lo-fi kick on beats 1 and 3
-      [0, 1.0, 1.5].forEach((off, idx) => {
-        const o = ctx.createOscillator();
-        o.type = 'sine';
-        o.frequency.setValueAtTime(110, b0 + off);
-        o.frequency.exponentialRampToValueAtTime(42, b0 + off + 0.14);
-        const g = ctx.createGain();
-        g.gain.setValueAtTime(idx === 2 ? 0.18 : 0.32, b0 + off);
-        g.gain.exponentialRampToValueAtTime(0.001, b0 + off + 0.18);
-        o.connect(g);
-        g.connect(master);
-        o.start(b0 + off);
-        o.stop(b0 + off + 0.2);
-      });
-    });
-  } else if (bgmId === 'detective') {
-    // Sneaky pizzicato plucks
-    const seq = [146.83, 0, 174.61, 0, 220.0, 207.65, 196.0, 0, 146.83, 0, 174.61, 164.81, 146.83, 0, 110.0, 130.81];
-    seq.forEach((f, i) => {
-      if (f > 0) playNote(f, i * 0.5, 0.18, 0.34, 'triangle', 1400);
-    });
-  } else if (bgmId === 'chaos') {
-    // Fast comedic chase arpeggio
-    const notes = [261.63, 311.13, 392.0, 466.16, 392.0, 311.13, 293.66, 349.23, 440.0, 523.25, 440.0, 349.23, 246.94, 293.66, 392.0, 493.88];
-    notes.forEach((f, i) => {
-      playNote(f, i * 0.25, 0.16, 0.22, 'square', 1100);
-      playNote(f * 0.5, i * 0.25, 0.18, 0.24, 'triangle', 500);
-    });
-  } else if (bgmId === 'drama') {
-    [55, 110, 164.81, 130.81].forEach((f, i) => {
-      playNote(f, 0, 7.95, i < 2 ? 0.24 : 0.1, 'sawtooth', 320);
-    });
-  }
-
-  const buf = await ctx.startRendering();
-  bgmCache.set(key, buf);
-  return buf;
-}
-
 /** Create an AudioBuffer safely across all browsers (without allocating an OfflineAudioContext!) */
 function createPcmAudioBuffer(channels: number, length: number, sampleRate: number): AudioBuffer {
   const safeLen = Math.max(1, length);
@@ -1208,7 +1096,7 @@ function mixIntoChannels(
   }
 }
 
-/** Mix entire episode (Intro + scenes + voices + auto-ducked BGM + Outro) via fast direct PCM. */
+/** Mix scene voices with silent gaps, intro and outro. */
 export async function mixFullEpisodeAudio(
   episode: Episode,
   resolvedScenes: ResolvedSceneAudio[],
@@ -1231,106 +1119,16 @@ export async function mixFullEpisodeAudio(
   const totalDur = Math.max(0.5, introDur + scenesDur + rewindDur + outroDur);
   const totalSamples = Math.max(1, Math.ceil(totalDur * sampleRate));
 
-  // Only optional background music is rendered here. Scene voices are mixed below; no synthetic sound effects are produced.
-  const loopBuf = episode.bgmId !== 'none' && episode.bgmVolume > 0.005
-    ? await renderBgmLoop(episode.bgmId, sampleRate)
-    : null;
-
+  // Voice-only mix: legacy music settings are intentionally ignored.
   const outBuf = createPcmAudioBuffer(channels, totalSamples, sampleRate);
   const dstChannels: Float32Array[] = [];
   for (let c = 0; c < channels; c++) dstChannels.push(outBuf.getChannelData(c));
-
-  // Mix voices per scene and gather ducking / hard-silence windows
-  const duckWindows: Array<{ start: number; end: number }> = [];
-  const muteWindows: Array<{ start: number; end: number }> = [];
   let cursor = introDur;
-
   for (let i = 0; i < episode.scenes.length; i++) {
-    const scene = episode.scenes[i];
     const res = resolvedScenes[i];
-
-    if (scene.muteBgm) {
-      muteWindows.push({ start: cursor, end: cursor + res.totalDurationSec });
-    }
-    if (res.voiceBuffer) {
-      mixIntoChannels(dstChannels, sampleRate, res.voiceBuffer, cursor, 1.0);
-      if (!scene.muteBgm) {
-        duckWindows.push({ start: cursor, end: cursor + res.speakDurationSec });
-      }
-    }
+    if (res.voiceBuffer) mixIntoChannels(dstChannels, sampleRate, res.voiceBuffer, cursor, 1.0);
     cursor += res.totalDurationSec;
-    // Optional flash-forward rewind intertitle gap; it is intentionally silent apart from any selected BGM.
-    if (rewindDur > 0 && mixOpts?.rewindInsert?.afterIndex === i) {
-      muteWindows.push({ start: cursor, end: cursor + rewindDur });
-      cursor += rewindDur;
-    }
-  }
-
-  // A cliffhanger outro fades the selected BGM to silence; no synthetic sting is added.
-  if (outroDur > 0 && mixOpts?.cliffhangerOutro) {
-    const outroStart = Math.max(0, introDur + scenesDur + rewindDur);
-    muteWindows.push({ start: outroStart, end: totalDur });
-  }
-
-  // Background Music tiled seamlessly with smooth voice ducking & mute drops!
-  if (loopBuf && loopBuf.length > 0) {
-    const baseVol = episode.bgmVolume;
-    const duckVol = episode.bgmDucking ? baseVol * 0.42 : baseVol;
-    const loopLen = loopBuf.length;
-    const srcL = loopBuf.getChannelData(0);
-    const srcR = loopBuf.numberOfChannels >= 2 ? loopBuf.getChannelData(1) : srcL;
-
-    // Sample-accurate 64-sample block smoothed gain envelope (zero clicks, blazing fast!)
-    const block = 64;
-    const fadeStart = Math.max(0, totalDur - 0.45);
-    let curGain = baseVol;
-    let mIdx = 0;
-    let dIdx = 0;
-    const invSr = 1 / sampleRate;
-
-    for (let i = 0; i < totalSamples; i += block) {
-      const t = i * invSr;
-      while (mIdx < muteWindows.length && muteWindows[mIdx].end + 0.02 < t) mIdx++;
-      while (dIdx < duckWindows.length && duckWindows[dIdx].end + 0.04 < t) dIdx++;
-
-      let target = baseVol;
-      if (mIdx < muteWindows.length && t >= muteWindows[mIdx].start - 0.02 && t <= muteWindows[mIdx].end + 0.02) {
-        target = 0;
-      } else if (
-        episode.bgmDucking &&
-        dIdx < duckWindows.length &&
-        t >= duckWindows[dIdx].start - 0.05 &&
-        t <= duckWindows[dIdx].end + 0.04
-      ) {
-        target = duckVol;
-      }
-      if (t >= fadeStart) {
-        target *= Math.max(0, (totalDur - t) / Math.max(0.05, totalDur - fadeStart));
-      }
-
-      const end = Math.min(totalSamples, i + block);
-      const coeff = target < curGain ? 0.06 : 0.025;
-      curGain += (target - curGain) * coeff;
-
-      if (curGain > 0.0002) {
-        if (channels === 1) {
-          const d0 = dstChannels[0];
-          const hg = curGain * 0.5;
-          for (let k = i; k < end; k++) {
-            const lk = k % loopLen;
-            d0[k] += (srcL[lk] + srcR[lk]) * hg;
-          }
-        } else {
-          const d0 = dstChannels[0];
-          const d1 = dstChannels[1];
-          for (let k = i; k < end; k++) {
-            const lk = k % loopLen;
-            d0[k] += srcL[lk] * curGain;
-            d1[k] += srcR[lk] * curGain;
-          }
-        }
-      }
-    }
+    if (rewindDur > 0 && mixOpts?.rewindInsert?.afterIndex === i) cursor += rewindDur;
   }
 
   // Gentle soft limiter only on samples exceeding 0.96 so playback never clips harshly

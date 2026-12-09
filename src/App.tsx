@@ -584,6 +584,8 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [newStoriesCount, setNewStoriesCount] = useState<number>(0);
   const [characters, setCharacters] = useState<CharacterConfig[]>(initial.characters);
+  // One consistent minimal silhouette in every studio preview and export; stored originals remain recoverable.
+  const minimalCharacters = useMemo(() => characters.map(c => c.bodyShape === 'pill' ? c : { ...c, bodyShape: 'pill' as const }), [characters]);
   const [episodes, setEpisodes] = useState<Episode[]>(initial.episodes);
   const [activeEpisodeId, setActiveEpisodeId] = useState<string>(initial.activeEpisodeId);
   const [thumbnail, setThumbnail] = useState<ThumbnailConfig>(() => {
@@ -1035,7 +1037,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
     alertCount?: number;
   }> = [
     { id: 'studio', label: 'Studio', mobileLabel: 'Studio', icon: Clapperboard },
-    { id: 'characters', label: 'Postacie', mobileLabel: 'Postacie', icon: Users, badge: '6 stylów' },
+    { id: 'characters', label: 'Postacie', mobileLabel: 'Postacie', icon: Users, badge: 'Minimal' },
     { id: 'thumbnail', label: 'Miniatury', mobileLabel: 'Miniatura', icon: ImageIcon },
     { id: 'branding', label: 'Branding', mobileLabel: 'Branding', icon: Palette },
     { id: 'episodes', label: 'Odcinki & Pasty', mobileLabel: 'Pasty', icon: FileText },
@@ -1267,7 +1269,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           <StudioTab
             episodes={episodes}
             episode={activeEpisode}
-            characters={characters}
+            characters={minimalCharacters}
             branding={branding}
             thumbnailConfig={thumbnail}
             onSelectEpisode={setActiveEpisodeId}
@@ -1282,7 +1284,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
         )}
         {tab === 'characters' && (
           <CharactersTab
-            characters={characters}
+            characters={minimalCharacters}
             onChangeCharacters={setCharacters}
             onSetAvatarChar={handleSetAvatarChar}
           />
@@ -1291,21 +1293,21 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           <ThumbnailTab
             config={thumbnail}
             onChange={setThumbnail}
-            characters={characters}
+            characters={minimalCharacters}
           />
         )}
         {tab === 'branding' && (
           <BrandingTab
             config={branding}
             onChange={setBranding}
-            characters={characters}
+            characters={minimalCharacters}
           />
         )}
         {tab === 'episodes' && (
           <EpisodesTab
             episodes={episodes}
             activeEpisodeId={activeEpisode?.id ?? ''}
-            characters={characters}
+            characters={minimalCharacters}
             onSelectEpisode={setActiveEpisodeId}
             onChangeEpisodes={setEpisodes}
             onChangeCharacters={setCharacters}
@@ -1314,7 +1316,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
         )}
         {tab === 'stories' && (
           <StoriesInboxTab
-            characters={characters}
+            characters={minimalCharacters}
             onNewCountChange={setNewStoriesCount}
             onUnauthorized={() => { onLogout?.(); }}
             onConvertToEpisode={(newEp) => {

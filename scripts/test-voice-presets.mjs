@@ -18,7 +18,7 @@ globalThis.AudioBuffer = TestAudioBuffer;
 const dir = await mkdtemp(path.join(os.tmpdir(), 'odlotek-voice-test-'));
 try {
   await build({ entryPoints: ['src/lib/audioEngine.ts', 'src/data/presets.ts'], bundle: true, platform: 'node', format: 'esm', splitting: true, outdir: dir, logLevel: 'silent' });
-  const { processVoiceBuffer } = await import(pathToFileURL(path.join(dir, 'lib/audioEngine.js')).href);
+  const { processVoiceBuffer, mixFullEpisodeAudio } = await import(pathToFileURL(path.join(dir, 'lib/audioEngine.js')).href);
   const { cloneVoicePreset, selectableVoicePreset, AVAILABLE_VOICE_PRESETS } = await import(pathToFileURL(path.join(dir, 'data/presets.js')).href);
   assert.deepEqual([...AVAILABLE_VOICE_PRESETS], ['original', 'studio_pro']);
   assert.equal(selectableVoicePreset('boss'), 'original');
@@ -29,5 +29,14 @@ try {
   assert.equal(original.length, 600);
   assert.equal(original.numberOfChannels, 2);
   for (let c = 0; c < 2; c++) assert.deepEqual(original.channels[c], raw.channels[c].slice(100, 700));
+  const scene = { id: 'one', muteBgm: false };
+  const oldEpisode = { scenes: [scene], bgmId: 'lofi', bgmVolume: 0.5, bgmDucking: false };
+  const voiced = new TestAudioBuffer({ numberOfChannels: 1, length: 300, sampleRate: 1000 });
+  voiced.channels[0].fill(.2);
+  const mix = await mixFullEpisodeAudio(oldEpisode, [{ sceneId: 'one', voiceBuffer: voiced, totalDurationSec: .5, speakDurationSec: .3 }], .1, .2, 1000, 2);
+  assert.equal(mix.length, 800);
+  assert.ok(mix.channels[0].slice(0, 100).every(v => v === 0), 'intro must stay silent even for old music-enabled episodes');
+  assert.ok(mix.channels[0].slice(100, 400).every(v => Math.abs(v - .2) < .00001), 'voice must remain audible');
+  assert.ok(mix.channels[0].slice(400).every(v => v === 0), 'no background music in pauses or outro');
   console.log('Voice presets: original preserves trimmed stereo samples; legacy selection is safe');
 } finally { await rm(dir, { recursive: true, force: true }); }
