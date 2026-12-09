@@ -3,7 +3,9 @@ import { build } from 'esbuild';
 import { createCanvas, Image } from '@napi-rs/canvas';
 import path from 'node:path';
 import fs from 'node:fs';
-class BrowserImage extends Image { set src(v) { super.src = typeof v === 'string' && v.startsWith('/assets/') ? path.resolve('public', `.${v}`) : v; } }
+class BrowserImage extends Image {
+  // @ts-expect-error — celowo nadpisujemy natywny setter `src` z @napi-rs/canvas
+  set src(v) { super.src = typeof v === 'string' && v.startsWith('/assets/') ? path.resolve('public', `.${v}`) : v; } }
 globalThis.Image = BrowserImage;
 globalThis.document = { createElement: () => createCanvas(300, 150) };
 const outdir = path.resolve('tmp/spider-test-bundle');

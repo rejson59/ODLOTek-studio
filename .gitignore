@@ -3,9 +3,14 @@ dist/
 .vite/
 .env
 .env.local
+.env.*.local
 .DS_Store
 *.log
 *.tsbuildinfo
 image-search/
 Unselected files/
 tmp/
+.vercel/
+coverage/
+playwright-report/
+test-results/

@@ -55,7 +55,7 @@ async function createSignedUploadUrl(objectPath) {
       body: JSON.stringify({}),
     }
   );
-  const data = await res.json().catch(() => ({}));
+  const data = /** @type {any} */ (await res.json()).catch(() => ({}));
   if (!res.ok || (!data?.url && !data?.token)) {
     throw new Error(data?.message || data?.error || `Storage sign HTTP ${res.status}`);
   }
@@ -81,7 +81,7 @@ async function createSignedDownloadUrl(objectPath, expiresInSec = 1200) {
       body: JSON.stringify({ expiresIn: expiresInSec }),
     }
   );
-  const data = await res.json().catch(() => ({}));
+  const data = /** @type {any} */ (await res.json()).catch(() => ({}));
   if (!res.ok || !data?.signedURL) {
     throw new Error(data?.message || data?.error || `Sign download HTTP ${res.status}`);
   }
@@ -141,7 +141,7 @@ async function ensureYouTubeToken() {
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: params.toString(),
   });
-  const j = await r.json().catch(() => ({}));
+  const j = /** @type {any} */ (await r.json()).catch(() => ({}));
   if (!r.ok || !j.access_token) {
     throw new Error(j?.error_description || 'Nie udało się odświeżyć tokena YouTube.');
   }
@@ -179,7 +179,7 @@ async function ensureTikTokToken() {
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: params.toString(),
   });
-  const j = await r.json().catch(() => ({}));
+  const j = /** @type {any} */ (await r.json()).catch(() => ({}));
   if (!r.ok || !j.access_token) {
     throw new Error(j?.error_description || 'Nie udało się odświeżyć tokena TikTok.');
   }
@@ -523,7 +523,7 @@ export default async function handler(req, res) {
       );
       const uploadUrl = initRes.headers.get('location');
       if (!initRes.ok || !uploadUrl) {
-        const errJson = await initRes.json().catch(() => ({}));
+        const errJson = /** @type {any} */ (await initRes.json()).catch(() => ({}));
         const msg = errJson?.error?.message || `YouTube init HTTP ${initRes.status}`;
         if (queueId) await patchQueueRow(queueId, { status: 'failed', last_error: msg });
         return sendJson(res, 502, { error: msg });
@@ -563,7 +563,7 @@ export default async function handler(req, res) {
               }
             );
             if (!setRes.ok) {
-              const ej = await setRes.json().catch(() => ({}));
+              const ej = /** @type {any} */ (await setRes.json()).catch(() => ({}));
               warnings.push(`Miniatura: ${ej?.error?.message || `HTTP ${setRes.status}`}`);
             }
           }
@@ -594,7 +594,7 @@ export default async function handler(req, res) {
             }
           );
           if (!cRes.ok) {
-            const ej = await cRes.json().catch(() => ({}));
+            const ej = /** @type {any} */ (await cRes.json()).catch(() => ({}));
             warnings.push(`Komentarz: ${ej?.error?.message || `HTTP ${cRes.status}`}`);
           }
         } catch (e) {
@@ -655,7 +655,7 @@ export default async function handler(req, res) {
           }),
         }
       );
-      const updJson = await updRes.json().catch(() => ({}));
+      const updJson = /** @type {any} */ (await updRes.json()).catch(() => ({}));
       if (!updRes.ok) {
         return sendJson(res, 502, {
           error: updJson?.error?.message || `YouTube update HTTP ${updRes.status}`,
@@ -704,7 +704,7 @@ export default async function handler(req, res) {
           }),
         }
       );
-      const ttJson = await ttRes.json().catch(() => ({}));
+      const ttJson = /** @type {any} */ (await ttRes.json()).catch(() => ({}));
       const errCode = ttJson?.error?.code;
       if (!ttRes.ok || (errCode && errCode !== 'ok')) {
         const msg =
@@ -784,7 +784,7 @@ export default async function handler(req, res) {
           body: params.toString(),
         }
       );
-      const cJson = await cRes.json().catch(() => ({}));
+      const cJson = /** @type {any} */ (await cRes.json()).catch(() => ({}));
       if (!cRes.ok || !cJson?.id) {
         const msg = cJson?.error?.message || `Instagram container HTTP ${cRes.status}`;
         if (queueId) await patchQueueRow(queueId, { status: 'failed', last_error: msg });
@@ -808,7 +808,7 @@ export default async function handler(req, res) {
       const sRes = await fetch(
         `https://graph.facebook.com/v21.0/${encodeURIComponent(containerId)}?fields=status_code,status&access_token=${encodeURIComponent(tok.accessToken)}`
       );
-      const sJson = await sRes.json().catch(() => ({}));
+      const sJson = /** @type {any} */ (await sRes.json()).catch(() => ({}));
       if (!sRes.ok) {
         return sendJson(res, 502, { error: sJson?.error?.message || `IG status HTTP ${sRes.status}` });
       }
@@ -839,7 +839,7 @@ export default async function handler(req, res) {
           body: pParams.toString(),
         }
       );
-      const pJson = await pRes.json().catch(() => ({}));
+      const pJson = /** @type {any} */ (await pRes.json()).catch(() => ({}));
       if (!pRes.ok || !pJson?.id) {
         const msg = pJson?.error?.message || `IG publish HTTP ${pRes.status}`;
         if (queueId) await patchQueueRow(queueId, { status: 'failed', last_error: msg });
@@ -863,7 +863,7 @@ export default async function handler(req, res) {
             }
           );
           if (!cmRes.ok) {
-            const ej = await cmRes.json().catch(() => ({}));
+            const ej = /** @type {any} */ (await cmRes.json()).catch(() => ({}));
             warnings.push(`Komentarz: ${ej?.error?.message || `HTTP ${cmRes.status}`}`);
           }
         } catch (e) {

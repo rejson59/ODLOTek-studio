@@ -168,7 +168,7 @@ export default async function handler(req, res) {
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: params.toString(),
         });
-        const tok = await tokRes.json();
+        const tok = /** @type {any} */ (await tokRes.json());
         if (!tokRes.ok || !tok.access_token) {
           throw new Error(tok?.error_description || tok?.error || 'Błąd wymiany tokena Google');
         }
@@ -214,7 +214,7 @@ export default async function handler(req, res) {
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: params.toString(),
         });
-        const tok = await tokRes.json();
+        const tok = /** @type {any} */ (await tokRes.json());
         if (!tokRes.ok || !tok.access_token) {
           throw new Error(tok?.error_description || tok?.error || 'Błąd wymiany tokena TikTok');
         }
@@ -256,7 +256,7 @@ export default async function handler(req, res) {
         exUrl.searchParams.set('code', code);
 
         const shortRes = await fetch(exUrl.toString());
-        const shortTok = await shortRes.json();
+        const shortTok = /** @type {any} */ (await shortRes.json());
         if (!shortRes.ok || !shortTok.access_token) {
           throw new Error(shortTok?.error?.message || 'Błąd wymiany tokena Meta');
         }
@@ -269,7 +269,7 @@ export default async function handler(req, res) {
         llUrl.searchParams.set('fb_exchange_token', shortTok.access_token);
 
         const llRes = await fetch(llUrl.toString());
-        const llTok = await llRes.json().catch(() => ({}));
+        const llTok = /** @type {any} */ (await llRes.json()).catch(() => ({}));
         const accessToken = llTok.access_token || shortTok.access_token;
         const expiresIn = Number(llTok.expires_in || shortTok.expires_in || 5_184_000);
 
@@ -277,7 +277,7 @@ export default async function handler(req, res) {
         const pagesRes = await fetch(
           `https://graph.facebook.com/v21.0/me/accounts?fields=id,name,instagram_business_account&access_token=${encodeURIComponent(accessToken)}`
         );
-        const pagesJson = await pagesRes.json();
+        const pagesJson = /** @type {any} */ (await pagesRes.json());
         const linkedPage = (pagesJson?.data || []).find((p) => p?.instagram_business_account?.id);
         const igUserId = linkedPage?.instagram_business_account?.id;
         if (!igUserId) {
@@ -296,7 +296,7 @@ export default async function handler(req, res) {
           const permRes = await fetch(
             `https://graph.facebook.com/v21.0/me/permissions?access_token=${encodeURIComponent(accessToken)}`
           );
-          const permJson = await permRes.json();
+          const permJson = /** @type {any} */ (await permRes.json());
           if (Array.isArray(permJson?.data)) {
             const list = permJson.data
               .filter((p) => p?.status === 'granted' && p?.permission)

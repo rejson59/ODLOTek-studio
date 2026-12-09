@@ -1,5 +1,5 @@
 import { decryptSecretJson, encryptSecretJson } from './crypto.js';
-import { supabaseRest } from './supabase.js';
+import { httpError, supabaseRest } from './supabase.js';
 
 export const PLATFORMS = ['youtube', 'tiktok', 'instagram'];
 
@@ -221,9 +221,7 @@ async function fetchJson(url, opts = {}) {
       json?.message ||
       (typeof json?.error === 'string' ? json.error : null) ||
       `HTTP ${res.status}`;
-    const err = new Error(detail);
-    err.status = res.status;
-    throw err;
+    throw httpError(detail, res.status);
   }
   return json;
 }

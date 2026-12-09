@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 class BrowserImage extends Image {
+  // @ts-expect-error — celowo nadpisujemy natywny setter `src` z @napi-rs/canvas
   set src(value) { super.src = typeof value === 'string' && value.startsWith('/assets/') ? path.resolve('public', `.${value}`) : value; }
 }
 globalThis.Image = BrowserImage;

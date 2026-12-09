@@ -32,7 +32,7 @@ assert.equal(directMmaZuliScene(scene('mma-zuli-06-circle'),1,4).extras.length,4
 assert.equal(directMmaZuliScene(scene('mma-zuli-13-crown'),0,4).extras.at(-1).characterId,'mma-spioch');
 assert.equal(directMmaZuliScene(scene('mma-zuli-13-crown'),3,4).extras.at(-1).characterId,'mma-spioch-korona');
 assert.equal(directMmaZuliScene(scene('mma-zuli-17-credit'),3,4).emotion,'laugh');
-for (const [w,h,aspect] of [[1280,720,'16:9'],[720,1280,'9:16']]) {
+for (const [w,h,aspect] of /** @type {const} */ ([[1280,720,'16:9'],[720,1280,'9:16']])) {
   function frame(id,t) {const c=createCanvas(w,h);renderSceneFrame(c.getContext('2d'),scene(id),DEFAULT_CHARACTERS,aspect,'none',false,t,4,.4,true);return c.data();}
   for (const id of ['sc-1796836485754','sc-1796836536746','sc-1796836591785','mma-zuli-09-ring','sc-1796836822009','mma-zuli-11-knockout','sc-1796836905161','mma-zuli-13-crown']) {
     assert.notDeepEqual(frame(id,.3),frame(id,3.2),`${id} animates in ${aspect}`);

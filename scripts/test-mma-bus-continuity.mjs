@@ -9,7 +9,7 @@ await build({entryPoints:['src/lib/drawScene.ts','src/data/featuredEpisodes.ts']
 const { renderSceneFrame } = await import(`${outdir}/lib/drawScene.js`);
 const { createMmaZuliAutobusEpisode } = await import(`${outdir}/data/featuredEpisodes.js`);
 const base = createMmaZuliAutobusEpisode().scenes[1];
-for (const [w,h,aspect] of [[1280,720,'16:9'],[720,1280,'9:16']]) {
+for (const [w,h,aspect] of /** @type {const} */ ([[1280,720,'16:9'],[720,1280,'9:16']])) {
   for (const background of ['room-bus-night','room-bus-morning']) {
     const scene = {...base,background,camera:'static',extras:[],speakerId:'missing',bannerText:'',overlay:'none',text:''};
     function render(id) {

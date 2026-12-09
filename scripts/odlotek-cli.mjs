@@ -54,6 +54,11 @@ function requireEnv(name) {
   return v;
 }
 
+/** @typedef {{ method?: string, body?: unknown, prefer?: string }} SbOpts */
+/**
+ * @param {string} pathWithQuery
+ * @param {SbOpts} [opts]
+ */
 async function sb(pathWithQuery, { method = 'GET', body, prefer } = {}) {
   const base = requireEnv('SUPABASE_URL').replace(/\/+$/, '');
   const key = requireEnv('SUPABASE_SERVICE_ROLE_KEY');
@@ -212,7 +217,7 @@ async function cmdUploadYt(pos, flags) {
         grant_type: 'refresh_token',
       }).toString(),
     });
-    const j = await r.json();
+    const j = /** @type {any} */ (await r.json());
     if (!r.ok || !j.access_token) throw new Error('Odświeżenie tokena YT nie powiodło się.');
     tok.accessToken = j.access_token;
   }
@@ -264,7 +269,7 @@ async function cmdUploadYt(pos, flags) {
     headers: { 'Content-Type': 'video/mp4', 'Content-Length': String(stat.size) },
     body: videoBytes,
   });
-  const upJson = await upRes.json();
+  const upJson = /** @type {any} */ (await upRes.json());
   if (!upRes.ok || !upJson?.id) {
     throw new Error(`YouTube upload HTTP ${upRes.status}: ${JSON.stringify(upJson)}`);
   }

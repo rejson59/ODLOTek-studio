@@ -13,6 +13,7 @@ assert.equal(publicStory({ ...privateRow, status: 'recorded', public_title: 'Za 
 assert.equal(publicStory({ ...privateRow, status: 'rejected' }), null);
 process.env.SUPABASE_URL = 'https://example.invalid';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
+/** @type {any} */
 let inserted;
 globalThis.fetch = async (url, options = {}) => {
   if (url.includes('odlotek_workspace')) return new Response('[]');
@@ -31,7 +32,7 @@ assert.deepEqual(get.body.stories, [publicStory({ ...privateRow, public_title: '
 assert(!JSON.stringify(get.body).includes('tajny'));
 const base = { storyType: 'real', isAnonymous: true, title: 'Prywatny tytuł', content: 'To jest wystarczająco długa testowa historia.', consentYoutube: true };
 assert.equal((await run('POST', base)).statusCode, 201);
-assert.equal(inserted.public_title, null);
+assert.equal(inserted?.public_title, null);
 assert.equal((await run('POST', { ...base, publishTitle: true })).statusCode, 201);
-assert.equal(inserted.public_title, base.title);
+assert.equal(inserted?.public_title, base.title);
 console.log('Public story projection, link validation and title consent: OK');

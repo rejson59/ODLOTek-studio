@@ -1,0 +1,162 @@
+# AGENT.md — zasady pracy nad ODLOTek Studio
+
+> Ten plik jest **kontraktem** między właścicielem projektu (Rejson) a agentem AI.
+> Czytaj go **zawsze na starcie sesji**, zanim tkniesz jakikolwiek plik.
+> Jeśli tracisz kontekst — ten plik + `README.md` + `supabase/schema.sql` wystarczą, żeby wrócić do pracy.
+
+---
+
+## 1. ZASADY TWÓRCY (nienegocjowalne)
+
+1. **Każda zmiana kończy się wdrożeniem na produkcję.**
+   Właściciel **nie ogląda podglądu w Arena** — korzysta wyłącznie ze strony
+   **https://odlotek.vercel.app**. Praca „w plikach" bez deployu = praca niezrobiona.
+   Po każdej zmianie: `build → commit → push → deploy na Vercel (target: production) → weryfikacja HTTP`.
+
+2. **Najpierw analiza, potem kod.**
+   Przed każdą edycją: ① przeanalizuj całą strukturę projektu, ② wypisz **krok po kroku plan zmian**,
+   ③ wypisz **potencjalne błędy/ryzyka**, ④ dopiero potem edytuj. Zawsze w tej kolejności.
+
+3. **Jakość > szybkość. Żadnej drobnicy.**
+   Jeśli zaczynasz edycję — zmiany mają być **porządne, kompletne i widoczne**.
+   Nie zostawiaj TODO, nie łataj na pół gwizdka, nie „na później".
+
+4. **Język:** odpowiedzi i komentarze w kodzie **po polsku**. Kod (nazwy zmiennych/funkcji) po angielsku.
+
+5. **Design:** właściciel lubi **minimalistyczne, płynne interfejsy** oraz **więcej ikon i grafiki niż tekstu**.
+   - Ikonografia: `lucide-react` (nigdy emoji jako ikona funkcjonalna).
+   - Ruch: subtelny, celowy, wygładzony (`transition`, spring-like easing), zawsze z obsługą `prefers-reduced-motion`.
+   - Tekst: minimum słów, maksimum czytelnych ikon i wizualnych wskazówek.
+
+6. **Nie pytaj o oczywiste.** Jeśli decyzja wynika z tych zasad — podejmij ją i idź dalej.
+   Pytaj tylko, gdy realnie blokuje Cię brak informacji albo ryzyko utraty danych właściciela.
+
+---
+
+## 2. FAKTY O PROJEKCIE (stan na 2026-12-09)
+
+### Stack
+- **Frontend:** React 19 + Vite 6 + TypeScript 5.8 + Tailwind 4 (`@theme` w `src/index.css`).
+- **Backend:** funkcje serverless w `api/*.js` (Vercel, **Node ESM, bez typów**).
+- **Baza + Storage:** Supabase, projekt `hzbqzfimtroixnldzjeq` (region eu-central-1).
+- **Hosting:** Vercel, projekt **`odlotek`** (`prj_Did9D09z6oPOAKAMsbwKU6b9y7Lv`),
+  produkcja: `https://odlotek.vercel.app`, branch produkcyjny w konfiguracji: `main`.
+
+### ⚠️ KRYTYCZNE: produkcja ≠ `main`
+Produkcja stoi na **preview z brancha `arena/9c80d206-odlotek-studio`** (commit `3eb381b3`),
+który **nigdy nie został zmergowany do `main`**. `main` jest ~31 commitów z tyłu.
+**Deployuj zawsze z aktualnego brancha roboczego, który zawiera kod z `3eb381b3`.**
+Jeśli zaczniesz od `main` — **cofniesz produkcję** (nowy edytor mobilny, publiczna tabela historii, testy).
+
+### ⚠️ Auto-deploy z Git jest WYŁĄCZONY
+`gitProviderOptions.createDeployments = "disabled"`. Push do GitHuba **nie** uruchamia deployu.
+Deploy trzeba zrobić **explicite** przez Vercel API/connector (target: `production`).
+
+### Struktura (najważniejsze pliki)
+```
+api/                      # serverless (ESM, bez TS)
+  _lib/auth.js            # sesja HMAC, hasło scrypt, rate-limit
+  _lib/crypto.js          # AES-256-GCM dla tokenów OAuth
+  _lib/publicStories.js   # projekcja publiczna historii + safeVideoUrl
+  _lib/socialSync.js      # synchronizacja YT/TikTok/IG
+  admin/{panel,publish,stories,workspace,audio,social-oauth}.js
+  {auth,stories,capabilities}.js
+src/
+  App.tsx                 # shell studia + migracje applyRev* (DANE UŻYTKOWNIKA!)
+  components/             # UI (StudioTab ~4k linii, PanelPage ~2k, PortfolioPage ~1k)
+  lib/
+    drawScene.ts          # silnik renderowania (~10k linii) — NIE RUSZAĆ bez potrzeby
+    videoExporter.ts      # WebCodecs/MediaRecorder
+    audioEngine.ts        # DSP głosu, miks, lip-sync
+    cloudSync.ts          # sync z Supabase
+    scriptParser.ts       # parser wklejonego scenariusza
+    episodePolicy.ts      # lista wycofanych odcinków (ŹRÓDŁO PRAWDY dla src/)
+supabase/migrations/      # SQL (jest już 20261209_story_public_status.sql)
+scripts/                  # CLI + testy skryptowe (node --test / assert)
+```
+
+### Komendy
+```bash
+npm ci                       # instalacja (lockfile!)
+npx tsc -b                   # typecheck (tylko src/)
+npx vite build               # build produkcyjny
+node --check api/**/*.js     # syntax check API (tsconfig go NIE obejmuje)
+npm run test:scene           # testy skryptowe
+npm run audit:mma            # integralność odcinków MMA
+```
+
+### Schemat bazy
+Pełne DDL w **`supabase/schema.sql`**. Tabele: `odlotek_workspace`, `odlotek_workspace_snapshots`,
+`odlotek_stories`, `odlotek_social_accounts`, `odlotek_social_snapshots`, `odlotek_social_videos`,
+`odlotek_publish_queue`, `odlotek_admin_settings`.
+
+---
+
+## 3. PUŁAPKI (każda kosztowała już czyjś błąd)
+
+1. **`api/` nie jest objęte TypeScriptem** (`tsconfig.json` → `include: ["src"]`).
+   Literówka w nazwie kolumny **przechodzi build**. Zawsze `node --check` + test.
+   Przykład realnego błędu: `last_synced_at` zamiast `last_sync_at` → pole zawsze `null`.
+
+2. **Migracje `applyRev*` w `App.tsx` działają na danych właściciela i w chmurze.**
+   Nie zmieniaj zachowania; nie podnoś `CURRENT_POLISH_REV` bez powodu.
+
+3. **Dwie listy wycofanych odcinków** (`src/lib/episodePolicy.ts` i `api/admin/workspace.js`)
+   kiedyś się rozjechały. Teraz `api/` importuje wspólny moduł — nie duplikuj list.
+
+4. **Klucz AES (`api/_lib/crypto.js`) nie może zależeć od `STUDIO_PASSWORD`** —
+   zmiana hasła unieważniłaby wszystkie tokeny OAuth. Format `v1.*` musi pozostać odszyfrowywalny
+   (istniejące tokeny), nowe zapisy = `v2.*` z dedykowanym `SOCIAL_TOKEN_SECRET`.
+
+5. **`getClientIp`** — na Vercelu `x-forwarded-for` może być spreparowany przez klienta.
+   Używaj `x-vercel-ip` / ostatniego wpisu XFF. Inaczej rate-limit i `ip_hash` są do obejścia.
+
+6. **Limity:** audio 4,2 MB, workspace 3,8 MB (limit ciała żądania Vercel 4,5 MB).
+   Zmiana limitu wymaga zmiany w **3 miejscach** (`cloudSync.ts`, `api/admin/audio.js`, `api/admin/workspace.js`) + copy w UI.
+
+7. **`allowedHosts: true`** w `vite.config.ts` jest **potrzebne** pod preview w Arena. Nie usuwaj.
+
+8. **`window.confirm`** — wymienione na `ConfirmDialog`; nie wracaj do natywnych okien.
+
+9. **Favicon / `og:image`** — muszą być lekkie (< 300 KB). Ciężki PNG psuje podgląd w socialach.
+
+10. **Nie commituj `dist/`, `.vercel/`, `tmp/`, `node_modules/`** — są w `.gitignore`.
+
+---
+
+## 4. DEFINICJA UKOŃCZENIA (DoD) — checklist agenta
+
+Przed powiedzeniem „gotowe" sprawdź **wszystkie** punkty:
+
+- [ ] `npx tsc -b` — 0 błędów
+- [ ] `npx vite build` — sukces
+- [ ] `node --check` dla każdego zmienionego pliku w `api/`
+- [ ] testy (`npm run test:*`, `npm run audit:*`) — zielone
+- [ ] brak nowych `window.confirm` / `alert`
+- [ ] nowe elementy UI: ikony (lucide), `aria-label`, obsługa `Escape`, `prefers-reduced-motion`
+- [ ] zmiany widoczne na stronie (nie tylko w kodzie)
+- [ ] commit + push na **aktualny branch**
+- [ ] **deploy na Vercel production** + weryfikacja `https://odlotek.vercel.app` (status 200 + kluczowy element widoczny)
+- [ ] podsumowanie dla właściciela: co, gdzie, jak sprawdzić
+
+---
+
+## 5. STAN PRACY (aktualizuj na końcu każdej sesji)
+
+### Zrobione / zweryfikowane
+- Audyt bezpieczeństwa i jakości (2026-12-09) — pełna lista w historii czatu.
+- Przeniesienie brancha roboczego na kod produkcyjny (`3eb381b3`).
+
+### W toku
+<!-- agent: wpisz fazę i pliki -->
+
+### Do zrobienia
+<!-- agent: przenieś z audytu to, czego jeszcze nie zrobiono -->
+
+---
+
+## 6. DOSTĘPY (bez sekretów w tym pliku!)
+- GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
+- Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
+- Supabase: projekt `hzbqzfimtroixnldzjeq` — dostęp przez connector (SQL, migracje).
+- **Nigdy nie zapisuj wartości sekretów** (hasła, klucze, tokeny) w repo ani w tym pliku.
