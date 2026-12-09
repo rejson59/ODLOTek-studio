@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 5173",
     "cli": "node scripts/odlotek-cli.mjs",
+    "test:scene": "node scripts/test-scene-edit.mjs",
     "audit:mma": "node scripts/mma-motion-audit.mjs",
     "audit:spider": "node scripts/mma-motion-audit.mjs --episode=spider"
   },

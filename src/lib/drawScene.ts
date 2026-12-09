@@ -15,6 +15,7 @@ import type {
   ThumbnailConfig,
 } from '../types/studio';
 import { getCachedImage } from './audioStore';
+import { getSceneMotion } from './sceneMotion';
 import { getMmaShotPlan, type MmaSetVariant } from '../data/mmaShotPlan';
 import { drawCharacter, getCharacterHandPosition, getCharacterMouthLocal } from './drawCharacter';
 
@@ -6899,6 +6900,17 @@ export function renderSceneFrame(
         if (slot === 'peek-left') x = w * 0.135;
         else if (slot === 'left') x = w * 0.365;
       }
+    }
+    // User placement and motion are applied last so authored background blocking stays
+    // unchanged for older projects. The same transform is used by hands and held props.
+    if (charId === scene.speakerId && slot === scene.speakerSlot) {
+      if (scene.speakerPosition) {
+        x = Math.max(0, Math.min(1, scene.speakerPosition.x)) * w;
+        y = Math.max(0, Math.min(1.2, scene.speakerPosition.y)) * h;
+      }
+      const motion = getSceneMotion(scene.motion, sceneTime, dur, isPlaying);
+      x += motion.x * w;
+      scale *= motion.scale;
     }
     return { x, y, scale, rotation };
   };

@@ -504,6 +504,16 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             />
           ) : modalTab === 'render' ? (
             <>
+              <div className="rounded-2xl border border-[#30394d] bg-[#151b26] p-4">
+                <div className="flex items-center gap-2 text-sm font-extrabold text-white"><CheckCircle2 className="h-4 w-4 text-[#ffe600]" /> Przed eksportem</div>
+                <div className="mt-3 grid gap-2 sm:grid-cols-3 text-xs">
+                  <div className="rounded-xl bg-[#0d1119] p-3"><span className="block text-slate-500">Format filmu</span><strong className="mt-1 block text-white">{episode.aspectRatio} · {resolution}</strong></div>
+                  <div className="rounded-xl bg-[#0d1119] p-3"><span className="block text-slate-500">Nagrania w zakresie</span><strong className={`mt-1 block ${recordedCount === sliceScenes.length ? 'text-emerald-300' : 'text-amber-300'}`}>{recordedCount} / {sliceScenes.length}</strong></div>
+                  <div className="rounded-xl bg-[#0d1119] p-3"><span className="block text-slate-500">Bez nagrania</span><strong className="mt-1 block text-white">{includeDemoAudio ? 'Głos testowy*' : 'Cisza'}</strong></div>
+                </div>
+                {recordedCount < sliceScenes.length && <p className="mt-2 text-[11px] text-amber-200">Bez nagrania: {sliceScenes.map((scene, i) => !scene.audioId ? (activeRange?.startIdx ?? 0) + i + 1 : null).filter((n) => n !== null).join(', ')}. *Zależy od ustawienia głosu demo w odcinku.</p>}
+                <p className="mt-2 text-[11px] text-slate-500">Status oznacza przypisane nagranie; przed publikacją odsłuchaj cały film.</p>
+              </div>
               {recordedCount < sliceScenes.length && (
                 <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />

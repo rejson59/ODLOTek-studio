@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+import { createCanvas, Image } from '@napi-rs/canvas';
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const out = await mkdtemp(path.join(os.tmpdir(), 'odlotek-scene-test-'));
+try {
+  globalThis.Image = Image;
+  globalThis.document = { createElement: () => createCanvas(300, 150) };
+  await build({ entryPoints: ['src/lib/drawScene.ts', 'src/lib/sceneMotion.ts', 'src/data/presets.ts'], bundle: true, platform: 'node', format: 'esm', splitting: true, outdir: out, logLevel: 'silent' });
+  const { getSceneMotion } = await import(pathToFileURL(path.join(out, 'lib/sceneMotion.js')).href);
+  const { renderSceneFrame } = await import(pathToFileURL(path.join(out, 'lib/drawScene.js')).href);
+  const { DEFAULT_EPISODES, DEFAULT_CHARACTERS } = await import(pathToFileURL(path.join(out, 'data/presets.js')).href);
+  assert.deepEqual(getSceneMotion(undefined, 0, 2, true), { x: 0, scale: 1 });
+  assert.deepEqual(getSceneMotion({ enter: 'left', exit: 'right' }, 0, 2, false), { x: 0, scale: 1 });
+  const motion = { enter: 'left', exit: 'right' };
+  assert.ok(getSceneMotion(motion, 0, 2, true).x < -1);
+  assert.equal(getSceneMotion(motion, 1, 2, true).x, 0);
+  assert.ok(getSceneMotion(motion, 2, 2, true).x > 1);
+  const pop = { enter: 'pop', exit: 'pop' };
+  assert.ok(getSceneMotion(pop, 0, 2, true).scale < .01);
+  assert.equal(getSceneMotion(pop, 1, 2, true).scale, 1);
+  assert.ok(getSceneMotion(pop, 2, 2, true).scale < .01);
+  assert.ok(Number.isFinite(getSceneMotion(pop, 0.05, 0.1, true).scale));
+  const base = { ...DEFAULT_EPISODES[0].scenes[0], id: 'test-scene', speakerId: DEFAULT_CHARACTERS[0].id, background: 'solid-blue', camera: 'static', overlay: 'none', extras: [], prop: undefined, text: '', speakerSlot: 'center', motion: undefined, speakerPosition: undefined };
+  for (const aspect of ['16:9', '9:16']) {
+    const frame = (scene, t, playing) => {
+      const canvas = createCanvas(aspect === '16:9' ? 320 : 180, aspect === '16:9' ? 180 : 320);
+      renderSceneFrame(canvas.getContext('2d'), scene, DEFAULT_CHARACTERS, aspect, 'none', false, t, 2, 0, playing, { fastMode: true });
+      return canvas.toBuffer('image/png');
+    };
+    assert.notDeepEqual(frame(base, 1, false), frame({ ...base, speakerPosition: { x: .2, y: .8 } }, 1, false), `${aspect}: changing speaker placement must change the frame`);
+    assert.notDeepEqual(frame({ ...base, motion }, 0, true), frame({ ...base, motion }, 1, true), `${aspect}: animated playback should change the frame`);
+    assert.deepEqual(frame(base, 1, false), frame({ ...base, motion }, 1, false), `${aspect}: paused editor should show settled position`);
+  }
+  console.log('Scene motion and rendered placement: OK (16:9 and 9:16)');
+} finally {
+  await rm(out, { recursive: true, force: true });
+}

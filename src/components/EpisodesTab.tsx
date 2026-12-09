@@ -134,6 +134,8 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
 
   const deleteEpisode = (id: string) => {
     if (episodes.length <= 1) return;
+    const episode = episodes.find((item) => item.id === id);
+    if (!window.confirm(`Usunąć odcinek „${episode?.title ?? 'bez tytułu'}”? Tej operacji nie można cofnąć. Przed usunięciem możesz pobrać kopię projektu.`)) return;
     const next = episodes.filter((episode) => episode.id !== id);
     onChangeEpisodes(next);
     if (activeEpisodeId === id) onSelectEpisode(next[0].id);

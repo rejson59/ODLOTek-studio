@@ -110,6 +110,8 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
   const [pxPerSec, setPxPerSec] = useState(46); // Zoom range: 26..92 px/s
   const [compactHeight, setCompactHeight] = useState(false);
   const [autoFollow, setAutoFollow] = useState(true);
+  const [showVoice, setShowVoice] = useState(true);
+  const [showMusic, setShowMusic] = useState(true);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [dropTargetIdx, setDropTargetIdx] = useState<number | null>(null);
 
@@ -302,7 +304,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
         <div className="flex items-center gap-2 min-w-0">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-300">
             <Film className="h-3.5 w-3.5 text-[#ffe600]" />
-            Timeline
+            Oś czasu
           </span>
           <span className="rounded-md bg-[#1d2230] px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-300">
             {episode.scenes.length} scen • {fmtShortTime(totalSec)}
@@ -386,6 +388,8 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
           <span className="hidden xl:inline text-[10px] text-slate-500">
             Przeciągnij klip, żeby zmienić kolejność • Kółko = przewijanie
           </span>
+          <button type="button" onClick={() => setShowVoice((v) => !v)} aria-pressed={showVoice} title="Pokaż lub ukryj ścieżkę głosu" className={`rounded-md border px-2 py-1 text-[10px] font-bold ${showVoice ? 'border-emerald-500/40 text-emerald-300' : 'border-[#252b38] text-slate-500'}`}><Mic className="inline h-3 w-3" /> Głos</button>
+          <button type="button" onClick={() => setShowMusic((v) => !v)} aria-pressed={showMusic} title="Pokaż lub ukryj ścieżkę muzyki" className={`rounded-md border px-2 py-1 text-[10px] font-bold ${showMusic ? 'border-[#00d8ff]/40 text-[#00d8ff]' : 'border-[#252b38] text-slate-500'}`}><Music className="inline h-3 w-3" /> Muzyka</button>
           <label className="inline-flex items-center gap-1 rounded-md border border-[#252b38] bg-[#181c25] px-2 py-0.5 text-[10px] font-semibold text-slate-300 cursor-pointer">
             <input
               type="checkbox"
@@ -447,14 +451,14 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
             <Film className="h-3.5 w-3.5 text-[#ffe600]" />
             <span>Sceny</span>
           </div>
-          <div className={`${voiceTrackH} border-b border-[#1d2331] flex items-center justify-center gap-1 px-1`}>
+          {showVoice && <div className={`${voiceTrackH} border-b border-[#1d2331] flex items-center justify-center gap-1 px-1`}>
             <Mic className="h-3 w-3 text-emerald-400" />
             <span>Głos</span>
-          </div>
-          <div className={`${bgmTrackH} flex items-center justify-center gap-1 px-1 text-[8.5px]`}>
+          </div>}
+          {showMusic && <div className={`${bgmTrackH} flex items-center justify-center gap-1 px-1 text-[8.5px]`}>
             <Music className="h-2.5 w-2.5 text-[#00d8ff]" />
-            <span>BGM</span>
-          </div>
+            <span>Muzyka</span>
+          </div>}
         </div>
 
         {/* Scrollable Tracks */}
@@ -664,7 +668,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
             </div>
 
             {/* ---- TRACK 2: VOICE / MIC ---- */}
-            <div className={`relative ${voiceTrackH} border-b border-[#1b202d] bg-[#0d1118]`}>
+            {showVoice && <div className={`relative ${voiceTrackH} border-b border-[#1b202d] bg-[#0d1118]`}>
               {layout.blocks.map((b) => {
                 if (b.kind !== 'scene' || !b.scene) return null;
                 const sc = b.scene;
@@ -714,8 +718,9 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
               })}
             </div>
 
+            }
             {/* ---- TRACK 3: BGM & MUTE GAPS ---- */}
-            <div className={`relative ${bgmTrackH} bg-[#0b0e14]`}>
+            {showMusic && <div className={`relative ${bgmTrackH} bg-[#0b0e14]`}>
               {episode.bgmId === 'none' ? (
                 <div className="h-full flex items-center pl-2 text-[8px] text-slate-600">
                   Brak muzyki w tle
@@ -745,6 +750,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
               )}
             </div>
 
+            }
             {/* ---- LIVE PLAYHEAD NEEDLE (positioned directly via DOM ref — zero React re-renders!) ---- */}
             <div
               ref={playheadRef}

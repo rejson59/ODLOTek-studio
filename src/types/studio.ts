@@ -243,6 +243,11 @@ export interface SceneProp {
   action?: PropAction; // optional keyframed hand-to-mouth / dipping animation!
 }
 
+export interface SceneMotion {
+  enter: 'none' | 'left' | 'right' | 'pop';
+  exit: 'none' | 'left' | 'right' | 'pop';
+}
+
 export interface Scene {
   id: string;
   speakerId: string;         // characterId or 'narrator'
@@ -252,6 +257,10 @@ export interface Scene {
   speakerSlot: StageSlot;
   speakerFlipX: boolean;
   speakerScale: number;
+  /** Optional free placement of the main speaker, normalized to the canvas. */
+  speakerPosition?: { x: number; y: number };
+  /** Optional entrance and exit for the main speaker. */
+  motion?: SceneMotion;
   extras: SceneCastMember[]; // 0..2 listeners on stage
   background: BackgroundId;
   customBgColor?: string;
