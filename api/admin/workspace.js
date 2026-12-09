@@ -272,18 +272,29 @@ export default async function handler(req, res) {
           },
         }).catch((e) => console.warn('Snapshot save skipped:', e?.message));
 
-        // Trim older snapshots beyond MAX_SNAPSHOTS
-        const { data: oldSnaps } = await supabaseRest(
-          `odlotek_workspace_snapshots?workspace_id=eq.${WORKSPACE_ID}&select=id&order=created_at.desc&offset=${MAX_SNAPSHOTS}&limit=50`
-        ).catch(() => ({ data: [] }));
-        if (Array.isArray(oldSnaps) && oldSnaps.length > 0) {
-          const ids = oldSnaps.map((s) => s.id).filter((id) => UUID_RE.test(id));
-          if (ids.length > 0) {
-            await supabaseRest(
-              `odlotek_workspace_snapshots?id=in.(${ids.join(',')})`,
-              { method: 'DELETE' }
-            ).catch(() => {});
-          }
+        // Przycinanie migawek: trzymamy najnowsze MAX_SNAPSHOTS.
+        //
+        // Wcześniej jednym zapytaniem pobierano maks. 50 nadmiarowych wpisów,
+        // więc jeśli migawki powstawały szybciej, niż udawało się je usuwać
+        // (a tak było: 68 wierszy przy limicie 20), kolejka rosła w
+        // nieskończoność. Teraz pętla usuwa wszystko powyżej limitu,
+        // z twardym bezpiecznikiem na liczbę iteracji.
+        for (let pass = 0; pass < 10; pass += 1) {
+          const { data: stale } = await supabaseRest(
+            `odlotek_workspace_snapshots?workspace_id=eq.${WORKSPACE_ID}&select=id&order=created_at.desc&offset=${MAX_SNAPSHOTS}&limit=100`
+          ).catch(() => ({ data: [] }));
+          const ids = (Array.isArray(stale) ? stale : [])
+            .map((row) => row.id)
+            .filter((id) => UUID_RE.test(id));
+          if (ids.length === 0) break;
+
+          await supabaseRest(
+            `odlotek_workspace_snapshots?id=in.(${ids.join(',')})`,
+            { method: 'DELETE' }
+          ).catch(() => {});
+
+          // Mniej niż pełna strona = to była ostatnia partia.
+          if (ids.length < 100) break;
         }
       }
 
