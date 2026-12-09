@@ -242,6 +242,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   onAudioSaved,
   onAudioDeleted,
 }) => {
+  const [voiceMenu, setVoiceMenu] = useState<{ x: number; y: number; sceneId: string } | null>(null);
   const [sceneMenu, setSceneMenu] = useState<{ x: number; y: number; sceneId: string } | null>(null);
   const [selectedSceneId, setSelectedSceneId] = useState<string>(episode.scenes[0]?.id ?? '');
   const hitRegionsRef = useRef<SceneHitRegion[]>([]);
@@ -387,6 +388,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const [micError, setMicError] = useState<string | null>(null);
   const [testingVoice, setTestingVoice] = useState(false);
   const [previewPreset, setPreviewPreset] = useState<'original' | 'studio_pro' | null>(null);
+  const [previewSceneId, setPreviewSceneId] = useState<string | null>(null);
   const voicePreviewEpochRef = useRef(0);
   const voicePreviewSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const stopVoicePreview = useCallback(() => {
@@ -395,6 +397,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     voicePreviewSourceRef.current = null;
     if (source) { try { source.stop(); source.disconnect(); } catch {} }
     setTestingVoice(false);
+    setPreviewSceneId(null);
     setPreviewPreset(null);
   }, []);
   useEffect(() => {
@@ -1548,10 +1551,15 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     e.target.value = '';
   };
 
-  const handleAutoTrimCurrentScene = async () => {
-    if (!selectedScene?.audioId) return;
+  const latestEpisodeRef = useRef(episode);
+  latestEpisodeRef.current = episode;
+  const latestUpdateSceneRef = useRef(updateScene);
+  latestUpdateSceneRef.current = updateScene;
+
+  const handleAutoTrimCurrentScene = async (targetScene: Scene | undefined = selectedScene) => {
+    if (!targetScene?.audioId) return;
     try {
-      const blob = await loadAudioBlob(selectedScene.audioId);
+      const blob = await loadAudioBlob(targetScene.audioId);
       if (!blob) return;
       const decoded = await decodeBlobToAudioBuffer(blob);
       const bounds = detectSpeechBounds(decoded);
@@ -1559,7 +1567,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         showUndoToast('✓ Ta scena jest już ciasno przycięta');
         return;
       }
-      updateScene(selectedScene.id, {
+      if (latestEpisodeRef.current.id !== episode.id || latestEpisodeRef.current.scenes.find((s) => s.id === targetScene.id)?.audioId !== targetScene.audioId) return;
+      latestUpdateSceneRef.current(targetScene.id, {
         audioTrimStart: bounds.trimStart,
         audioTrimEnd: bounds.trimEnd,
       });
@@ -1642,22 +1651,23 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     });
   };
 
-  const handlePreviewProcessedVoice = async (preset?: 'original' | 'studio_pro') => {
-    if (!selectedScene?.audioId) return;
+  const handlePreviewProcessedVoice = async (preset?: 'original' | 'studio_pro', targetScene: Scene | undefined = selectedScene) => {
+    if (!targetScene?.audioId) return;
     if (isPlaying || loadingAudio) stopPlayback();
     else stopVoicePreview();
     const epoch = ++voicePreviewEpochRef.current;
     setTestingVoice(true);
+    setPreviewSceneId(targetScene.id);
     setPreviewPreset(preset ?? null);
     setMicError(null);
     try {
       // Resume synchronously in the click gesture, before loading/processing.
       const ctx = getAudioContext();
       if (ctx.state === 'suspended') await ctx.resume();
-      const blob = await loadAudioBlob(selectedScene.audioId);
+      const blob = await loadAudioBlob(targetScene.audioId);
       if (!blob) throw new Error('Nagranie nie jest dostępne na tym urządzeniu.');
       const raw = await decodeBlobToAudioBuffer(blob);
-      const processed = await processVoiceBuffer(raw, preset ? cloneVoicePreset(preset) : selectedScene.voiceEffects, selectedScene.audioTrimStart ?? 0, selectedScene.audioTrimEnd ?? 0);
+      const processed = await processVoiceBuffer(raw, preset ? cloneVoicePreset(preset) : targetScene.voiceEffects, targetScene.audioTrimStart ?? 0, targetScene.audioTrimEnd ?? 0);
       if (epoch !== voicePreviewEpochRef.current) return;
       const src = ctx.createBufferSource();
       src.buffer = processed;
@@ -1667,33 +1677,37 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         if (voicePreviewSourceRef.current !== src) return;
         voicePreviewSourceRef.current = null;
         setTestingVoice(false);
+        setPreviewSceneId(null);
         setPreviewPreset(null);
       };
       src.start();
     } catch (error) {
       if (epoch !== voicePreviewEpochRef.current) return;
       setTestingVoice(false);
+      setPreviewSceneId(null);
       setPreviewPreset(null);
-      setMicError(error instanceof Error ? error.message : 'Nie udało się odtworzyć nagrania.');
+      const message = error instanceof Error ? error.message : 'Nie udało się odtworzyć nagrania.';
+      setMicError(message);
+      showUndoToast(message);
     }
   };
 
-  const handleDownloadProcessedWav = async () => {
-    if (!selectedScene?.audioId) return;
-    const blob = await loadAudioBlob(selectedScene.audioId);
+  const handleDownloadProcessedWav = async (targetScene: Scene | undefined = selectedScene) => {
+    if (!targetScene?.audioId) return;
+    const blob = await loadAudioBlob(targetScene.audioId);
     if (!blob) return;
     const raw = await decodeBlobToAudioBuffer(blob);
     const processed = await processVoiceBuffer(
       raw,
-      selectedScene.voiceEffects,
-      selectedScene.audioTrimStart ?? 0,
-      selectedScene.audioTrimEnd ?? 0
+      targetScene.voiceEffects,
+      targetScene.audioTrimStart ?? 0,
+      targetScene.audioTrimEnd ?? 0
     );
     const wav = audioBufferToWavBlob(processed);
     const url = URL.createObjectURL(wav);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `scena-${selectedSceneIndex + 1}-odlotek.wav`;
+    a.download = `scena-${episode.scenes.findIndex((s) => s.id === targetScene.id) + 1}-odlotek.wav`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -3146,14 +3160,14 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                               <Volume2 className="h-3 w-3" /> {testingVoice ? 'Gra...' : 'Odsłuchaj FX'}
                             </button>
                             <button
-                              onClick={handleAutoTrimCurrentScene}
+                              onClick={() => handleAutoTrimCurrentScene()}
                               className="flex items-center gap-0.5 rounded bg-[#1e2330] px-1.5 py-0.5 text-slate-200 hover:bg-[#2a3245] hover:text-[#ffe600] cursor-pointer"
                               title="Automatycznie przytnij pustą ciszę na początku i końcu tego nagrania"
                             >
                               <Scissors className="h-3 w-3" /> Cisza
                             </button>
                             <button
-                              onClick={handleDownloadProcessedWav}
+                              onClick={() => handleDownloadProcessedWav()}
                               className="rounded bg-[#1e2330] p-1 text-slate-300 hover:text-white cursor-pointer"
                               title="Pobierz przetworzony WAV"
                             >
@@ -3805,7 +3819,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           canUndo={historyCounts.undo > 0}
           canRedo={historyCounts.redo > 0}
           playheadRef={desktopTimelinePlayheadRef}
-          onSceneContextMenu={(id, x, y) => setSceneMenu({ sceneId: id, x, y })}
+          onSceneContextMenu={(id, x, y) => { setVoiceMenu(null); setSceneMenu({ sceneId: id, x, y }); }}
+          onVoiceContextMenu={(id, x, y) => { setSceneMenu(null); setVoiceMenu({ sceneId: id, x, y }); }}
           onLayoutChange={handleTimelineLayoutChange}
           onSelectScene={(id) => {
             selectSceneAndSnap(id);
@@ -3826,6 +3841,22 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           onRedo={handleRedo}
         />
       )}
+
+      {voiceMenu && (() => {
+        const scene = episode.scenes.find((s) => s.id === voiceMenu.sceneId);
+        if (!scene) return null;
+        const index = episode.scenes.indexOf(scene);
+        const openVoice = () => { selectSceneAndSnap(scene.id); setInspectorTab('voice'); setTabletInspectorOpen(true); };
+        return <StudioContextMenu x={voiceMenu.x} y={voiceMenu.y} title={`Głos • scena ${index + 1}`} onClose={() => setVoiceMenu(null)} items={[
+          { label: scene.audioId ? 'Edytuj nagranie' : 'Nagraj lub wgraj głos', icon: <Mic />, action: openVoice },
+          { label: 'Odsłuchaj ten głos', icon: <Volume2 />, disabled: !scene.audioId, action: () => { void handlePreviewProcessedVoice(undefined, scene); } },
+          { label: 'Zatrzymaj odsłuch', icon: <Square />, disabled: !testingVoice || previewSceneId !== scene.id, action: stopVoicePreview },
+          { label: 'Przytnij ciszę', icon: <Scissors />, disabled: !scene.audioId, action: () => { void handleAutoTrimCurrentScene(scene); } },
+          { label: 'Przywróć pełne nagranie', icon: <RotateCcw />, disabled: !scene.audioId || !(scene.audioTrimStart || scene.audioTrimEnd), action: () => updateScene(scene.id, { audioTrimStart: 0, audioTrimEnd: 0 }) },
+          { label: 'Pobierz głos jako WAV', icon: <Download />, disabled: !scene.audioId, action: () => { void handleDownloadProcessedWav(scene).catch(() => showUndoToast('Nie udało się pobrać nagrania')); } },
+          { label: 'Usuń głos ze sceny', icon: <Trash2 />, danger: true, disabled: !scene.audioId, hint: 'Ctrl+Z', action: () => { if (previewSceneId === scene.id) stopVoicePreview(); updateScene(scene.id, { audioId: undefined, audioDurationSec: undefined, audioTrimStart: 0, audioTrimEnd: 0, audioWaveform: undefined }); showUndoToast('Usunięto głos ze sceny (Ctrl+Z aby cofnąć)'); } },
+        ]} />;
+      })()}
 
       {sceneMenu && (() => {
         const scene = episode.scenes.find((s) => s.id === sceneMenu.sceneId);

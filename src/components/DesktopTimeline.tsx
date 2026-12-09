@@ -60,6 +60,7 @@ interface DesktopTimelineProps {
   playheadRef: React.RefObject<HTMLDivElement | null>;
   onLayoutChange: (layout: TimelineLayout) => void;
   onSceneContextMenu: (id: string, x: number, y: number) => void;
+  onVoiceContextMenu: (id: string, x: number, y: number) => void;
   onSelectScene: (sceneId: string) => void;
   onSelectSceneAudio: (sceneId: string) => void;
   onScrubSec: (sec: number, commit: boolean) => void;
@@ -95,6 +96,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
   playheadRef,
   onLayoutChange,
   onSceneContextMenu,
+  onVoiceContextMenu,
   onSelectScene,
   onSelectSceneAudio,
   onScrubSec,
@@ -720,7 +722,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
                   <button
                     key={sc.id}
                     type="button"
-                    onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setTimelineMenu(null); onSceneContextMenu(sc.id, e.clientX, e.clientY); }}
+                    onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setTimelineMenu(null); onVoiceContextMenu(sc.id, e.clientX, e.clientY); }}
                     onClick={() => onSelectSceneAudio(sc.id)}
                     title={
                       recorded
