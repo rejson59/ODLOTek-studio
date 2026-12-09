@@ -246,6 +246,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const [stageEdit, setStageEdit] = useState<'none' | 'speaker' | 'prop'>('none');
   const [dragGuide, setDragGuide] = useState<{ x: number; y: number } | null>(null);
   const dragTargetRef = useRef<{ sceneId: string; mode: 'speaker' | 'prop'; pointerId: number } | null>(null);
+  const [tabletInspectorOpen, setTabletInspectorOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [teleprompterOpen, setTeleprompterOpen] = useState(false);
   const [teleprompterStartId, setTeleprompterStartId] = useState<string | undefined>(undefined);
@@ -1996,7 +1997,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
       {/* MOBILE EXPANDABLE EPISODE SETTINGS DRAWER */}
       {mobileSettingsOpen && (
-        <div className="lg:hidden shrink-0 space-y-2 border-b border-[#2a3040] bg-[#161a24] px-3 py-2.5 text-xs">
+        <div className="shrink-0 space-y-2 border-b border-[#2a3040] bg-[#161a24] px-4 py-3 text-xs lg:ml-auto lg:w-[440px] lg:rounded-b-xl lg:border lg:shadow-xl">
+          <div className="flex items-center gap-2 pb-1"><span className="text-xs font-bold text-white">Format filmu</span>{(['16:9', '9:16'] as const).map((ar) => <button key={ar} type="button" onClick={() => patchEpisode({ aspectRatio: ar, subtitleStyle: ar === '9:16' && episode.subtitleStyle === 'classic' ? 'shorts-pop' : episode.subtitleStyle })} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${episode.aspectRatio === ar ? 'bg-[#ffe600] text-[#111]' : 'bg-[#252b38] text-slate-300'}`}>{ar}</button>)}</div>
           <div className="grid grid-cols-2 gap-2">
             <div>
               <span className="mb-1 block text-[10px] font-bold uppercase text-slate-400">Napisy</span>
@@ -2091,171 +2093,23 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         </div>
       )}
 
-      {/* DESKTOP FULL TOOLBAR */}
-      <div className="hidden lg:flex flex-wrap items-center justify-between gap-2 border-b border-[#242936] bg-[#13161d] px-3 py-2 shrink-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={episode.id}
-            onChange={(e) => {
-              stopPlayback();
-              onSelectEpisode(e.target.value);
-            }}
-            className="max-w-[260px] rounded-lg border border-[#2d3446] bg-[#1b1f29] px-2.5 py-1.5 text-xs font-bold text-white focus:border-[#ffe600] focus:outline-none"
-          >
-            {episodes.map((ep) => (
-              <option key={ep.id} value={ep.id}>
-                [{ep.aspectRatio}] {ep.title}
-              </option>
-            ))}
-          </select>
-
-          {/* 16:9 vs 9:16 instant switcher */}
-          <div className="flex rounded-lg border border-[#2d3446] bg-[#0f1218] p-0.5">
-            {(['16:9', '9:16'] as const).map((ar) => (
-              <button
-                key={ar}
-                onClick={() =>
-                  patchEpisode({
-                    aspectRatio: ar,
-                    subtitleStyle: ar === '9:16' && episode.subtitleStyle === 'classic' ? 'shorts-pop' : episode.subtitleStyle,
-                  })
-                }
-                className={`rounded-md px-2.5 py-1 text-[11px] font-extrabold transition cursor-pointer ${
-                  episode.aspectRatio === ar
-                    ? ar === '9:16'
-                      ? 'bg-[#00d8ff] text-[#0e1014]'
-                      : 'bg-[#ffe600] text-[#0e1014]'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                {ar === '16:9' ? '16:9 YT' : '9:16 Short'}
-              </button>
-            ))}
-          </div>
-
-          <select
-            value={episode.subtitleStyle}
-            onChange={(e) => patchEpisode({ subtitleStyle: e.target.value as SubtitleStyle })}
-            className="rounded-lg border border-[#2d3446] bg-[#1b1f29] px-2 py-1.5 text-[11px] font-semibold text-slate-200"
-            title="Styl napisów"
-          >
-            <option value="shorts-pop">Napisy: Shorts POP</option>
-            <option value="classic">Napisy: Klasyczne YT</option>
-            <option value="bubble">Napisy: Dymek komiksowy</option>
-            <option value="none">Napisy: Brak</option>
-          </select>
-
-          <select
-            value={episode.demoVoiceMode}
-            onChange={(e) => patchEpisode({ demoVoiceMode: e.target.value as Episode['demoVoiceMode'] })}
-            className="rounded-lg border border-[#2d3446] bg-[#1b1f29] px-2 py-1.5 text-[11px] font-semibold text-slate-200"
-            title="Podgląd dla nienagranych kwestii"
-          >
-            <option value="babble">Brak nagrania → Kreskówkowy głos demo</option>
-            <option value="tts">Brak nagrania → Lektor PL (przeglądarka)</option>
-            <option value="silent">Brak nagrania → Cisza</option>
-          </select>
-
-          <label className="hidden xl:flex items-center gap-1.5 rounded-lg border border-[#252b38] bg-[#181c25] px-2.5 py-1.5 text-[11px] text-slate-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={episode.boilEnabled}
-              onChange={(e) => patchEpisode({ boilEnabled: e.target.checked })}
-              className="accent-[#ffe600]"
-            />
-            Żywa kreska
-          </label>
-          <label className="hidden xl:flex items-center gap-1.5 rounded-lg border border-[#252b38] bg-[#181c25] px-2.5 py-1.5 text-[11px] text-slate-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={episode.includeIntro && episode.includeOutro}
-              onChange={(e) => patchEpisode({ includeIntro: e.target.checked, includeOutro: e.target.checked })}
-              className="accent-[#ffe600]"
-            />
-            Intro/Outro
-          </label>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              stopPlayback();
-              setTeleprompterStartId(selectedScene?.id);
-              setTeleprompterOpen(true);
-            }}
-            title="Szybkie nagrywanie głosu krok po kroku (klawisz T)"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-1.5 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/20 transition cursor-pointer"
-          >
-            <Radio className={`h-3.5 w-3.5 ${recordedCount === episode.scenes.length ? 'text-emerald-400' : 'text-amber-300'}`} />
-            <span>{recordedCount}/{episode.scenes.length}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShortcutsOpen(true)}
-            title="Skróty klawiszowe PC (?)"
-            className="rounded-lg border border-[#2d3446] bg-[#1b1f29] p-1.5 text-slate-400 hover:border-[#ffe600]/60 hover:text-white transition cursor-pointer"
-          >
-            <Keyboard className="h-3.5 w-3.5" />
-          </button>
-          <button
-            onClick={() => {
-              stopPlayback();
-              setExportOpen(true);
-            }}
-            className="flex items-center gap-1.5 rounded-xl bg-[#ffe600] px-3.5 py-1.5 text-xs font-extrabold text-[#0e1014] hover:bg-[#ffed4a] transition cursor-pointer shadow-lg shadow-[#ffe600]/15"
-          >
-            <Film className="h-4 w-4" />
-            Eksportuj MP4
-          </button>
-        </div>
-      </div>
-
-      {/* Desktop production HUD: the essentials stay visible while the canvas and inspector change. */}
-      <div className="hidden lg:flex shrink-0 items-center gap-2 border-b border-[#202635] bg-[#10141d] px-3 py-1.5">
-        <button type="button" onClick={() => setStoryboardOpen(!storyboardOpen)} aria-pressed={storyboardOpen} className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${storyboardOpen ? 'border-[#ffe600]/40 bg-[#ffe600]/10 text-[#ffe600]' : 'border-[#30394d] bg-[#171c27] text-slate-300'}`} title="Pokaż lub ukryj listę scen"><ListVideo className="h-4 w-4" /> Sceny</button>
-        <div className="flex min-w-0 items-center gap-2 rounded-xl border border-[#30394d] bg-[#171c27] px-2.5 py-1.5">
-          <span className="flex h-5 min-w-5 items-center justify-center rounded-md bg-[#ffe600] px-1 font-mono text-[10px] font-black text-[#101319]">
-            {selectedSceneIndex + 1}
-          </span>
-          <div className="min-w-0">
-            <div className="truncate text-[10px] font-extrabold text-white">
-              {selectedScene ? `Scena ${selectedSceneIndex + 1}: ${selectedScene.text || 'bez kwestii'}` : 'Brak sceny'}
-            </div>
-            <div className="mt-0.5 flex items-center gap-2 text-[9px] font-semibold text-slate-500">
-              <span>{selectedSceneRuntime.toFixed(1)}s</span>
-              <span className="text-[#00d8ff]">{selectedScene?.background?.replace('room-', '') || 'tło'}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex min-w-[165px] items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/[.07] px-2.5 py-1.5">
-          <Mic className={`h-3.5 w-3.5 ${recordingProgress === 100 ? 'text-emerald-300' : 'text-amber-300'}`} />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center justify-between gap-2 text-[9px] font-bold text-slate-300">
-              <span>Nagrania</span><span className="font-mono text-emerald-300">{recordedCount}/{episode.scenes.length}</span>
-            </div>
-            <div className="mt-1 h-1 overflow-hidden rounded-full bg-[#0b1017]">
-              <div className="h-full rounded-full bg-emerald-400 transition-all" style={{ width: `${recordingProgress}%` }} />
-            </div>
-          </div>
-        </div>
-
-        <div className="hidden xl:flex items-center gap-1 ml-1" aria-label="Etapy tworzenia">
-          {([['voice', '1 Głos', Mic], ['motion', '2 Animacja', Sparkles], ['fx', '3 Kamera', Camera]] as const).map(([id, label, Icon]) => (
-            <button key={id} type="button" onClick={() => setInspectorTab(id)} className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-[10px] font-bold text-slate-400 hover:bg-[#252c3a] hover:text-white"><Icon className="h-3.5 w-3.5" />{label}</button>
-          ))}
-        </div>
-        <div className="ml-auto flex items-center gap-1.5 text-[10px] font-bold text-slate-400">
-          <span className="rounded-lg border border-[#30394d] bg-[#171c27] px-2 py-1 font-mono text-slate-300">{formatTime(episodeRuntimeSec)}</span>
-          <span className={`rounded-lg border px-2 py-1 ${liteMode ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300' : 'border-[#00d8ff]/30 bg-[#00d8ff]/10 text-[#7ceeff]'}`}>
-            {liteMode ? 'Lekki podgląd' : 'HD podgląd'}
-          </span>
+      {/* A single, quiet project bar. Less-used settings live in the expandable panel above. */}
+      <div className="studio-desktop-toolbar hidden lg:flex shrink-0 items-center gap-3 border-b border-[#252a34] bg-[#11141a] px-4 py-2.5">
+        <button type="button" onClick={() => setStoryboardOpen(!storyboardOpen)} aria-pressed={storyboardOpen} title="Pokaż lub ukryj sceny" className={`flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold transition ${storyboardOpen ? 'bg-[#252a35] text-white' : 'text-slate-400 hover:bg-[#252a35] hover:text-white'}`}><ListVideo className="h-4 w-4" /> Sceny</button>
+        <div className="h-5 w-px bg-[#303542]" />
+        <select aria-label="Wybierz odcinek" value={episode.id} onChange={(e) => { stopPlayback(); onSelectEpisode(e.target.value); }} className="min-w-0 max-w-[300px] rounded-lg border border-transparent bg-transparent px-2 py-2 text-sm font-semibold text-white hover:bg-[#202530] focus:border-[#ffe600] focus:outline-none">
+          {episodes.map((ep) => <option key={ep.id} value={ep.id}>[{ep.aspectRatio}] {ep.title}</option>)}
+        </select>
+        <span className="hidden xl:inline text-xs text-slate-500">{episode.scenes.length} scen · {recordedCount} nagranych</span>
+        <div className="ml-auto flex items-center gap-2">
+          <button type="button" onClick={() => setMobileSettingsOpen((v) => !v)} aria-expanded={mobileSettingsOpen} className={`flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold ${mobileSettingsOpen ? 'bg-[#252a35] text-white' : 'text-slate-400 hover:bg-[#252a35] hover:text-white'}`}><Settings2 className="h-4 w-4" /> Ustawienia</button>
+          <button type="button" onClick={() => { stopPlayback(); setTeleprompterStartId(selectedScene?.id); setTeleprompterOpen(true); }} title="Nagrywaj kwestie" className="flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-slate-300 hover:bg-[#252a35] hover:text-white"><Mic className="h-4 w-4" /> Nagraj</button>
+          <button type="button" onClick={() => { stopPlayback(); setExportOpen(true); }} className="flex h-9 items-center gap-2 rounded-lg bg-[#ffe600] px-4 text-xs font-bold text-[#101319] hover:bg-[#ffed4a]"><Film className="h-4 w-4" /> Eksportuj</button>
         </div>
       </div>
 
       {/* Main Responsive Workbench: CapCut stacked on mobile; BIG 2-col stage + inspector on lg+ with horizontal DesktopTimeline docked at bottom! */}
-      <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-12 overflow-hidden">
+      <div className="studio-workbench flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] overflow-hidden">
         {/* MOBILE ONLY TAB 'scenes': Scene / Script List (on PC replaced by horizontal multi-track DesktopTimeline at the bottom!) */}
         <aside
           className={`order-3 min-h-0 flex-1 flex-col bg-[#11141b] ${
@@ -2373,7 +2227,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                     </div>
                     {/* Desktop hover actions */}
                     <div
-                      className="hidden lg:flex flex-col justify-center gap-0.5 pl-0.5"
+                      className="hidden lg:group-hover:flex flex-col justify-center gap-0.5 pl-0.5"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <button onClick={() => moveScene(idx, -1)} className="rounded p-0.5 text-slate-400 hover:bg-[#2a3144] hover:text-white" title="W górę">
@@ -2451,7 +2305,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         </aside>
 
         {/* BIG LEFT STAGE (Desktop lg:col-span-8!) / PINNED TOP STAGE (Mobile): Live Canvas + Transport */}
-        <section className={`order-1 lg:order-1 flex shrink-0 lg:shrink lg:min-h-0 flex-col bg-[#0a0c10] ${storyboardOpen && !isFullscreen ? 'lg:col-span-6' : 'lg:col-span-8'}`}>
+        <section className={`studio-stage order-1 lg:order-1 lg:h-full flex shrink-0 lg:shrink lg:min-h-0 flex-col bg-[#0a0c10] ${storyboardOpen && !isFullscreen ? 'lg:col-span-6' : 'lg:col-span-8'}`}>
           {/* Canvas viewport — compact pinned height on phone, full flex on desktop, OR clean non-overlapping fullscreen theater! */}
           <div
             ref={fsContainerRef}
@@ -2461,7 +2315,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             className={
               isFullscreen
                 ? 'fixed inset-0 z-[80] flex h-[100dvh] w-screen flex-col bg-black select-none overflow-hidden'
-                : 'relative flex h-[30dvh] min-h-[168px] max-h-[280px] lg:h-auto lg:min-h-0 lg:max-h-none lg:flex-1 items-center justify-center p-2 lg:p-3 overflow-hidden group'
+                  : 'studio-stage-preview relative flex h-[30dvh] min-h-[168px] max-h-[280px] lg:h-auto lg:min-h-0 lg:max-h-none lg:flex-1 items-center justify-center p-2 lg:p-3 overflow-hidden group'
             }
           >
             {/* FULLSCREEN TOP BAR — docked ABOVE canvas when visible so it NEVER covers signs or watermark! */}
@@ -2607,6 +2461,19 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 </div>
               )}
             </div>
+
+            {!isFullscreen && (
+              <button
+                type="button"
+                onClick={() => setTabletInspectorOpen((open) => !open)}
+                className="tablet-inspector-toggle absolute right-3 top-3 z-20 hidden items-center gap-1.5 rounded-lg border border-white/15 bg-[#111722]/90 px-3 py-2 text-[11px] font-extrabold text-white shadow-lg backdrop-blur hover:border-[#00d8ff] hover:text-[#8ceeff] cursor-pointer"
+                aria-expanded={tabletInspectorOpen}
+                aria-label={tabletInspectorOpen ? 'Ukryj panel edycji' : 'Pokaż panel edycji'}
+              >
+                <Settings2 className="h-3.5 w-3.5" />
+                {tabletInspectorOpen ? 'Zamknij edytor' : 'Edytuj scenę'}
+              </button>
+            )}
 
             {/* Floating quick Fullscreen button in normal studio view */}
             {!isFullscreen && !isRecording && countdown === null && (
@@ -2799,7 +2666,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           </div>
 
           {/* Transport Bar */}
-          <div className="flex items-center justify-between gap-1.5 border-t border-[#202533] bg-[#13161d] px-2.5 lg:px-3 py-1.5 lg:py-2">
+          <div className="studio-transport flex items-center justify-between gap-1.5 border-t border-[#202533] bg-[#13161d] px-2.5 lg:px-3 py-1.5 lg:py-2">
             <div className="flex items-center gap-1 lg:gap-2">
               <button
                 onClick={goPrevScene}
@@ -3041,12 +2908,22 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
         {/* RIGHT (Desktop) / TABS 'voice' | 'scene' | 'fx' (Mobile): Scene Inspector (hidden during fullscreen to save GPU/RAM!) */}
         <aside
-          className={`order-3 min-h-0 flex-1 lg:flex-none flex-col bg-[#11141b] lg:col-span-4 lg:border-l lg:border-[#242936] ${
+          className={`studio-tablet-inspector order-3 min-h-0 flex-1 lg:flex-none lg:h-full flex-col bg-[#11141b] lg:col-span-4 lg:border-l lg:border-[#242936] ${
             isFullscreen ? 'hidden' : mobileSheetTab !== 'scenes' ? 'flex' : 'hidden lg:flex'
-          }`}
+          } ${tabletInspectorOpen ? 'studio-tablet-inspector-open' : ''}`}
         >
+          {tabletInspectorOpen && (
+            <button
+              type="button"
+              onClick={() => setTabletInspectorOpen(false)}
+              className="tablet-inspector-close absolute right-2 top-2 z-30 hidden h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-[#111722]/95 text-slate-200 hover:border-[#ff3d1f] hover:text-white cursor-pointer"
+              aria-label="Zamknij panel edycji"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
           {/* Desktop Inspector Mini-Tabs */}
-          <div className="hidden lg:grid grid-cols-3 border-b border-[#202533] bg-[#14171e] p-2 gap-1 shrink-0" aria-label="Narzędzia sceny">
+          <div className="hidden lg:flex flex-wrap border-b border-[#252a34] bg-[#11141a] p-2 gap-1 shrink-0" aria-label="Narzędzia sceny">
             {([
               ['voice', 'Głos i tekst', Mic],
               ['scene', 'Postacie', Users],

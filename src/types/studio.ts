@@ -197,6 +197,7 @@ export type BuiltinPropId =
   | 'energetyk'
   | 'samolocik'
   | 'hajs'
+  | 'bankomat'
   | 'kot'
   | 'policja'
   | 'kebab'

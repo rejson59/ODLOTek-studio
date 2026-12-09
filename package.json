@@ -10,7 +10,8 @@
     "cli": "node scripts/odlotek-cli.mjs",
     "test:scene": "node scripts/test-scene-edit.mjs",
     "audit:mma": "node scripts/mma-motion-audit.mjs",
-    "audit:spider": "node scripts/mma-motion-audit.mjs --episode=spider"
+    "audit:spider": "node scripts/mma-motion-audit.mjs --episode=spider",
+    "audit:salary": "node scripts/mma-motion-audit.mjs --episode=salary"
   },
   "dependencies": {
     "lucide-react": "^0.487.0",

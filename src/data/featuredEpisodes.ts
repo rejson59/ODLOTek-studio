@@ -14,8 +14,10 @@ import type {
 /** Private inbox source IDs: these authored productions are always tied to their real submitted stories. */
 export const MMA_ZULI_AUTOBUS_STORY_ID = '494fcf4c-4638-4c44-a9ac-6948f67350b9';
 export const PAJACZEK_LOPATA_STORY_ID = '60a4d73c-36bd-4dc7-9fa2-42fe20698076';
+export const NAJDROZSZA_WYPLATA_STORY_ID = '4b34ac3f-de20-4cb3-bacf-2840a25d85e6';
 export const MMA_ZULI_AUTOBUS_EPISODE_ID = 'ep-mma-zuli-w-autobusie';
 export const PAJACZEK_LOPATA_EPISODE_ID = 'ep-pajaczek-lopata';
+export const NAJDROZSZA_WYPLATA_EPISODE_ID = 'ep-najdrozsza-wyplata';
 
 const cleanVoice = (): VoiceEffectSettings => ({
   presetId: 'clean',

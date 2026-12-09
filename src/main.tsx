@@ -1,12 +1,20 @@
 import { lazy, StrictMode, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
-import { PortfolioPage } from './components/PortfolioPage';
 import { StudioGate } from './components/StudioGate';
-import { LegalPage } from './components/LegalPage';
 
+const LazyPortfolioPage = lazy(() => import('./components/PortfolioPage').then((module) => ({ default: module.PortfolioPage })));
+const LazyLegalPage = lazy(() => import('./components/LegalPage').then((module) => ({ default: module.LegalPage })));
 const LazyStudioApp = lazy(() => import('./App'));
 const LazyPanelPage = lazy(() => import('./components/PanelPage'));
+
+function RouteLoading() {
+  return (
+    <div className="min-h-screen bg-[#0d0f13] flex items-center justify-center text-sm font-bold text-[#00d8ff]">
+      Ładowanie ODLOTek...
+    </div>
+  );
+}
 
 function isStudioPath(pathname: string): boolean {
   const clean = pathname.replace(/\/+$/, '') || '/';
@@ -35,24 +43,26 @@ function RootRouter() {
   }, []);
 
   if (isLegalPath(pathname, '/privacy')) {
-    return <LegalPage kind="privacy" />;
+    return (
+      <Suspense fallback={<RouteLoading />}>
+        <LazyLegalPage kind="privacy" />
+      </Suspense>
+    );
   }
 
   if (isLegalPath(pathname, '/terms')) {
-    return <LegalPage kind="terms" />;
+    return (
+      <Suspense fallback={<RouteLoading />}>
+        <LazyLegalPage kind="terms" />
+      </Suspense>
+    );
   }
 
   if (isPanelPath(pathname)) {
     return (
       <StudioGate>
         {({ onLogout, localDev }) => (
-          <Suspense
-            fallback={
-              <div className="min-h-screen bg-[#0d0f13] flex items-center justify-center text-sm font-bold text-[#00d8ff]">
-                Ładowanie panelu analitycznego ODLOTek...
-              </div>
-            }
-          >
+          <Suspense fallback={<RouteLoading />}>
             <LazyPanelPage onLogout={onLogout} localDev={localDev} />
           </Suspense>
         )}
@@ -64,13 +74,7 @@ function RootRouter() {
     return (
       <StudioGate>
         {({ onLogout, localDev }) => (
-          <Suspense
-            fallback={
-              <div className="min-h-screen bg-[#0d0f13] flex items-center justify-center text-sm font-bold text-[#ffe600]">
-                Ładowanie ODLOTek Studio...
-              </div>
-            }
-          >
+          <Suspense fallback={<RouteLoading />}>
             <LazyStudioApp onLogout={onLogout} localDev={localDev} />
           </Suspense>
         )}
@@ -78,7 +82,11 @@ function RootRouter() {
     );
   }
 
-  return <PortfolioPage />;
+  return (
+    <Suspense fallback={<RouteLoading />}>
+      <LazyPortfolioPage />
+    </Suspense>
+  );
 }
 
 createRoot(document.getElementById('root')!).render(

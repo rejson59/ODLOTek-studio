@@ -12,21 +12,32 @@ globalThis.document = { createElement: (tag) => {
   return createCanvas(300, 150);
 } };
 
-const episodeKey = process.argv.find((arg) => arg.startsWith('--episode='))?.slice('--episode='.length) === 'spider' ? 'spider' : 'mma';
-const reviewTitle = episodeKey === 'spider' ? 'Tajemniczy pajączek' : 'MMA żuli w autobusie';
+const requestedEpisode = process.argv.find((arg) => arg.startsWith('--episode='))?.slice('--episode='.length);
+const episodeKey = ['spider', 'salary'].includes(requestedEpisode) ? requestedEpisode : 'mma';
+const reviewTitle = episodeKey === 'spider'
+  ? 'Tajemniczy pajączek'
+  : episodeKey === 'salary' ? 'Najdroższa wypłata w życiu' : 'MMA żuli w autobusie';
 const bundleDir = path.resolve('tmp/mma-motion-bundle');
 await build({
-  entryPoints: ['src/lib/drawScene.ts', 'src/data/featuredEpisodes.ts', 'src/data/presets.ts'],
+  entryPoints: [
+    'src/lib/drawScene.ts',
+    'src/data/featuredEpisodes.ts',
+    'src/data/najdrozszaWyplataEpisode.ts',
+    'src/data/presets.ts',
+  ],
   bundle: true,
   platform: 'node', format: 'esm', target: 'node22', splitting: true,
   outdir: bundleDir, chunkNames: 'chunks/[name]-[hash]',
 });
 const renderer = await import(path.join(bundleDir, 'lib/drawScene.js'));
 const featured = await import(path.join(bundleDir, 'data/featuredEpisodes.js'));
+const authored = await import(path.join(bundleDir, 'data/najdrozszaWyplataEpisode.js'));
 const presets = await import(path.join(bundleDir, 'data/presets.js'));
 const episode = episodeKey === 'spider'
   ? featured.createPajaczekLopataEpisode()
-  : featured.createMmaZuliAutobusEpisode();
+  : episodeKey === 'salary'
+    ? authored.createNajdrozszaWyplataEpisode()
+    : featured.createMmaZuliAutobusEpisode();
 
 // Sound effects were retired globally: both fresh productions and every built-in episode must stay free of legacy cue payloads.
 const soundEffectLeaks = presets.DEFAULT_EPISODES.flatMap((candidate) => candidate.scenes
@@ -76,6 +87,39 @@ const spiderStoryChecks = episodeKey === 'spider' ? (() => {
     dayThreeShovelArrival: 'pass',
     soundEffects: 'removed from all built-in episodes',
     finalReturnScene: 'spider-lopata-09-narrator-corner-final',
+  };
+})() : null;
+
+// The payout adaptation is tied to one planned inbox story. Guard the scene order, props and actual quoted speakers.
+const salaryStoryChecks = episodeKey === 'salary' ? (() => {
+  const ids = episode.scenes.map((scene) => scene.id);
+  if (new Set(ids).size !== ids.length) throw new Error('Salary episode contains duplicate scene IDs.');
+  if (ids.length !== 23) throw new Error(`Salary episode must stay at 23 authored shots; got ${ids.length}.`);
+  const sceneById = new Map(episode.scenes.map((scene) => [scene.id, scene]));
+  for (const [sceneId, speakerId] of [
+    ['wyplata-16-ekspert-silownia', 'seba'],
+    ['wyplata-17-ekspert-chod', 'szef'],
+    ['wyplata-20-komentarz-mamy', 'baba'],
+  ]) {
+    if (sceneById.get(sceneId)?.speakerId !== speakerId) {
+      throw new Error(`${sceneId} must be lip-synced to ${speakerId}.`);
+    }
+  }
+  for (const sceneId of ['wyplata-06-bankomat-reveal', 'wyplata-07-darmowa-toaleta', 'wyplata-09-pomylka']) {
+    if (sceneById.get(sceneId)?.prop?.id !== 'bankomat') {
+      throw new Error(`${sceneId} must preserve the visible ATM prop.`);
+    }
+  }
+  const reveal = ids.indexOf('wyplata-20-komentarz-mamy');
+  if (ids[reveal - 1] !== 'wyplata-19-komentarz-mamy-reveal' || sceneById.get(ids[reveal - 1]).pauseAfterSec < 0.5) {
+    throw new Error('The mother reveal needs a held setup shot before her direct quote.');
+  }
+  return {
+    sourceStoryId: '4b34ac3f-de20-4cb3-bacf-2840a25d85e6',
+    sceneCount: ids.length,
+    directQuoteLipSync: ['seba', 'szef', 'baba'],
+    atmPropContinuity: 'pass',
+    heldMotherReveal: 'pass',
   };
 })() : null;
 const fps = 30;
@@ -195,6 +239,7 @@ const summary = {
   fps,
   audit: 'Every playback frame is retained as an ordered PNG sequence and can be played back at 30 FPS in review.html. Contact images remain temporal navigation aids, not substitutes for frame-by-frame review.',
   spiderStoryChecks,
+  salaryStoryChecks,
   aspects: allResults,
 };
 fs.writeFileSync(`${output}/summary.json`, JSON.stringify(summary, null, 2));
