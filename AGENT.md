@@ -222,7 +222,17 @@ Branch został przesunięty na kod, który **faktycznie dział na produkcji**
 
 ### Wdrożone na produkcję (2026-12-09)
 
-- **Aktualny deploy:** `dpl_AvZSHvNbTa8baYC635x4pZ6BswUq` — production,
+- **Aktualny deploy:** `dpl_3BzAxpH4jq1Yk2ckr2DDCZGG4XrD` — production,
+  commit **`b994f56`** (maskotka hero przez `drawCharacter` + skala kadru),
+  **READY / PROMOTED**, alias **`odlotek.vercel.app`**, build 24 s.
+- Wcześniej w tej sesji: `dpl_CGBpagLehU9Qejw85V1pQuaPbzFj` @ `b994f56`
+  (auto-deploy z `main`), `dpl_3BzAx…` (branch), `dpl_Cm57tMyLPc1t1YuLBbcWuAw1BJGE`
+  @ `0f34d55` (maskotka = `drawCharacter`), `dpl_HwqVVZNoRdZdysjUWP2FLT8Dm3XJ`
+  @ `56e6706` (dok 44 px, panel „Więcej”, górny pasek) — wszystkie READY/PROMOTED.
+- **Uwaga:** push na `main` uruchamia automatyczny deploy produkcyjny Vercela
+  (`dpl_CGBpag…`). Ręczny `create_deployment` z branchem jest więc zwykle
+  zbędny — wystarczy push na `main` i sprawdzić `list_deployments`.
+- Poprzedni kamień milowy: `dpl_AvZSHvNbTa8baYC635x4pZ6BswUq` — production,
   commit `816f113`, **READY / PROMOTED**, alias **`odlotek.vercel.app`**,
   build 20 s. Wszystkie zmienne w typie `sensitive` (bez `readable-secret`).
 - Wcześniejsze: `dpl_28SaQdd9WfhetumhzxDLeCcBRSEJ` @ `8602ed7` (przycinanie
