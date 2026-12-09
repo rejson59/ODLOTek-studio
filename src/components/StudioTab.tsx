@@ -1,3 +1,4 @@
+import { StudioContextMenu } from './StudioContextMenu';
 import type { SceneHitRegion } from '../lib/drawScene';
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -241,6 +242,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   onAudioSaved,
   onAudioDeleted,
 }) => {
+  const [sceneMenu, setSceneMenu] = useState<{ x: number; y: number; sceneId: string } | null>(null);
   const [selectedSceneId, setSelectedSceneId] = useState<string>(episode.scenes[0]?.id ?? '');
   const hitRegionsRef = useRef<SceneHitRegion[]>([]);
   const [focusedElement, setFocusedElement] = useState<'speaker' | 'prop' | 'text' | 'background' | `extra-${number}` | null>(null);
@@ -1697,8 +1699,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   };
 
   // ---- SCENE LIST ACTIONS ----
-  const addSceneAfter = () => {
-    const base = selectedScene;
+  const addSceneAfter = (afterScene?: Scene) => {
+    const base = afterScene ?? selectedScene;
     const id = `sc-${Date.now()}`;
     const newSc: Scene = {
       id,
@@ -1719,7 +1721,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         selectableVoicePreset(characters.find((c) => c.id === (base?.speakerId ?? 'odlotek'))?.defaultVoicePreset)
       ),
     };
-    const idx = selectedSceneIndex >= 0 ? selectedSceneIndex + 1 : episode.scenes.length;
+    const baseIndex = base ? episode.scenes.findIndex((s) => s.id === base.id) : -1;
+    const idx = baseIndex >= 0 ? baseIndex + 1 : episode.scenes.length;
     const next = [...episode.scenes];
     next.splice(idx, 0, newSc);
     patchEpisode({ scenes: next });
@@ -2135,7 +2138,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 className="flex items-center gap-1 rounded-lg border border-[#ffe600]/30 bg-[#ffe600]/10 px-2 py-1 text-[10px] font-bold text-[#ffe600]"
               ><Sparkles className="h-3 w-3" /> Szablony</button>
               <button
-                onClick={addSceneAfter}
+                onClick={() => addSceneAfter()}
                 className="flex items-center gap-1 rounded-lg bg-[#232838] px-2.5 py-1 text-[11px] font-bold text-[#ffe600] hover:bg-[#2f364c] active:scale-95 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" /> Scena
@@ -2157,6 +2160,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               return (
                 <div
                   key={sc.id}
+                  onContextMenu={(e) => { e.preventDefault(); setSceneMenu({ x: e.clientX, y: e.clientY, sceneId: sc.id }); }}
                   onClick={() => {
                     if (!isPlaying) selectSceneAndSnap(sc.id);
                     else startPlayback('episode', sc.id);
@@ -2405,6 +2409,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               {dragGuide && <div className="pointer-events-none fixed z-[90] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#ffe600] bg-[#ffe600]/30 h-7 w-7 shadow-lg" style={{ left: dragGuide.x, top: dragGuide.y }} />}
               <canvas
                 ref={stageCanvasRef}
+                onContextMenu={(e) => { if (!isFullscreen && !isPlaying && selectedScene) { e.preventDefault(); setSceneMenu({ x: e.clientX, y: e.clientY, sceneId: selectedScene.id }); } }}
                 width={episode.aspectRatio === '9:16' ? 720 : 1280}
                 height={episode.aspectRatio === '9:16' ? 1280 : 720}
                 onClick={(e) => {
@@ -2426,7 +2431,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                   }
                 }}
                 onPointerDown={(e) => {
-                  if (isFullscreen || isPlaying || stageEdit === 'none' || !selectedScene || selectedScene.camera !== 'static') return;
+                  if (e.button !== 0 || isFullscreen || isPlaying || stageEdit === 'none' || !selectedScene || selectedScene.camera !== 'static') return;
                   if (stageEdit === 'speaker' && selectedScene.speakerId === 'narrator') return;
                   if (stageEdit === 'prop' && (!selectedScene.prop || selectedScene.prop.id === 'none' || (selectedScene.prop.anchor && selectedScene.prop.anchor !== 'free'))) return;
                   e.preventDefault();
@@ -3800,6 +3805,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           canUndo={historyCounts.undo > 0}
           canRedo={historyCounts.redo > 0}
           playheadRef={desktopTimelinePlayheadRef}
+          onSceneContextMenu={(id, x, y) => setSceneMenu({ sceneId: id, x, y })}
           onLayoutChange={handleTimelineLayoutChange}
           onSelectScene={(id) => {
             selectSceneAndSnap(id);
@@ -3810,7 +3816,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             setInspectorTab('voice');
           }}
           onScrubSec={(sec, commit) => scrubToSec(sec, commit)}
-          onAddScene={addSceneAfter}
+          onAddScene={() => addSceneAfter()}
           onAddNarratorCard={addNarratorCardAfter}
           onAddSceneTemplate={addSceneTemplate}
           onDuplicateScene={duplicateScene}
@@ -3820,6 +3826,25 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           onRedo={handleRedo}
         />
       )}
+
+      {sceneMenu && (() => {
+        const scene = episode.scenes.find((s) => s.id === sceneMenu.sceneId);
+        if (!scene) return null;
+        const idx = episode.scenes.indexOf(scene);
+        const openTab = (tab: InspectorTab) => { selectSceneAndSnap(scene.id); setInspectorTab(tab); setTabletInspectorOpen(true); };
+        return <StudioContextMenu x={sceneMenu.x} y={sceneMenu.y} title={`Scena ${idx + 1}`} onClose={() => setSceneMenu(null)} items={[
+          { label: 'Wybierz scenę', icon: <Film />, action: () => selectSceneAndSnap(scene.id) },
+          { label: 'Odtwórz od tej sceny', icon: <Play />, action: () => startPlayback('episode', scene.id) },
+          { label: 'Tekst i głos', icon: <Mic />, action: () => openTab('voice') },
+          { label: 'Postacie i kadr', icon: <Users />, action: () => openTab('scene') },
+          { label: 'Tło i kamera', icon: <Image />, action: () => openTab('background') },
+          { label: 'Dodaj scenę po tej', icon: <Plus />, action: () => addSceneAfter(scene) },
+          { label: 'Duplikuj scenę', icon: <Copy />, action: () => duplicateScene(scene), hint: 'bez nagrania' },
+          { label: 'Przesuń w lewo', icon: <ArrowUp />, disabled: idx === 0, action: () => reorderScene(idx, idx - 1) },
+          { label: 'Przesuń w prawo', icon: <ArrowDown />, disabled: idx === episode.scenes.length - 1, action: () => reorderScene(idx, idx + 1) },
+          { label: 'Usuń scenę', icon: <Trash2 />, danger: true, disabled: episode.scenes.length <= 1, action: () => deleteScene(scene), hint: 'Ctrl+Z' },
+        ]} />;
+      })()}
 
       {/* Floating undo / reorder feedback toast */}
       {undoToast && (

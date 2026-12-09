@@ -1,3 +1,4 @@
+import { StudioContextMenu } from './StudioContextMenu';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
@@ -58,6 +59,7 @@ interface DesktopTimelineProps {
   undoLabel?: string;
   playheadRef: React.RefObject<HTMLDivElement | null>;
   onLayoutChange: (layout: TimelineLayout) => void;
+  onSceneContextMenu: (id: string, x: number, y: number) => void;
   onSelectScene: (sceneId: string) => void;
   onSelectSceneAudio: (sceneId: string) => void;
   onScrubSec: (sec: number, commit: boolean) => void;
@@ -92,6 +94,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
   canRedo,
   playheadRef,
   onLayoutChange,
+  onSceneContextMenu,
   onSelectScene,
   onSelectSceneAudio,
   onScrubSec,
@@ -104,6 +107,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
   onUndo,
   onRedo,
 }) => {
+  const [timelineMenu, setTimelineMenu] = useState<{ x: number; y: number; sec?: number } | null>(null);
   const [pxPerSec, setPxPerSec] = useState(46); // Zoom range: 26..92 px/s
   const [compactHeight, setCompactHeight] = useState(() => {
     if (typeof window === 'undefined') return false;
@@ -291,6 +295,13 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
 
   return (
     <section
+      onContextMenu={(e) => {
+        e.preventDefault();
+        const scroller = scrollRef.current;
+        const inTracks = !collapsed && scroller?.contains(e.target as Node);
+        const sec = inTracks && scroller ? layout.pxToSec(e.clientX - scroller.getBoundingClientRect().left + scroller.scrollLeft) : undefined;
+        setTimelineMenu({ x: e.clientX, y: e.clientY, sec });
+      }}
       aria-label="Oś czasu scen (Timeline)"
       style={{ '--timeline-height': `${(collapsed ? 84 : (compactHeight ? 134 : 177) - (showVoice ? 0 : compactHeight ? 18 : 27)) + (showTemplates ? 48 : 0)}px` } as React.CSSProperties}
       className={`studio-timeline-dock hidden lg:flex flex-col shrink-0 border-t-2 border-[#262c3b] bg-[#0e1117] select-none ${collapsed ? 'studio-timeline-is-collapsed' : ''}`}
@@ -448,6 +459,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
               <button
                 key={scene.id}
                 type="button"
+                onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setTimelineMenu(null); onSceneContextMenu(scene.id, e.clientX, e.clientY); }}
                 onClick={() => onSelectScene(scene.id)}
                 title={`Scena ${index + 1}: ${scene.text}`}
                 className={`min-w-[104px] max-w-[150px] flex-none overflow-hidden rounded-md border px-2 py-1 text-left transition cursor-pointer ${
@@ -497,6 +509,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
             {/* ---- TIME RULER (click/drag to scrub!) ---- */}
             <div
               onPointerDown={(e) => {
+                if (e.button !== 0) return;
                 rulerScrubbingRef.current = true;
                 (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
                 scrubFromPointer(e.clientX, false);
@@ -594,6 +607,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
                       setDragIdx(null);
                       setDropTargetIdx(null);
                     }}
+                    onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setTimelineMenu(null); onSceneContextMenu(sc.id, e.clientX, e.clientY); }}
                     onClick={() => onSelectScene(sc.id)}
                     style={{
                       left: `${b.leftPx + 1.5}px`,
@@ -706,6 +720,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
                   <button
                     key={sc.id}
                     type="button"
+                    onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setTimelineMenu(null); onSceneContextMenu(sc.id, e.clientX, e.clientY); }}
                     onClick={() => onSelectSceneAudio(sc.id)}
                     title={
                       recorded
@@ -756,6 +771,18 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
       </div>
       </div>
       </div>
+      {timelineMenu && <StudioContextMenu x={timelineMenu.x} y={timelineMenu.y} title="Oś czasu" onClose={() => setTimelineMenu(null)} items={[
+        ...(timelineMenu.sec !== undefined ? [{ label: `Przejdź do ${fmtShortTime(timelineMenu.sec)}`, icon: <Film />, action: () => onScrubSec(timelineMenu.sec!, true) }] : []),
+        { label: 'Dodaj scenę', icon: <Plus />, action: onAddScene },
+        { label: 'Dodaj planszę', icon: <Film />, action: onAddNarratorCard },
+        { label: collapsed ? 'Pokaż ścieżki' : 'Zwiń ścieżki', icon: <ChevronDown />, action: () => setCollapsed((v) => !v) },
+        { label: showVoice ? 'Ukryj ścieżkę głosu' : 'Pokaż ścieżkę głosu', icon: <Mic />, action: () => setShowVoice((v) => !v) },
+        { label: 'Przybliż oś', icon: <ZoomIn />, disabled: pxPerSec >= 92, action: () => setPxPerSec((p) => Math.min(92, p + 8)) },
+        { label: 'Oddal oś', icon: <ZoomOut />, disabled: pxPerSec <= 26, action: () => setPxPerSec((p) => Math.max(26, p - 8)) },
+        { label: autoFollow ? 'Wyłącz śledzenie' : 'Włącz śledzenie', icon: <Film />, action: () => setAutoFollow((v) => !v) },
+        { label: 'Cofnij', icon: <Undo2 />, disabled: !canUndo, action: onUndo, hint: 'Ctrl+Z' },
+        { label: 'Ponów', icon: <Redo2 />, disabled: !canRedo, action: onRedo },
+      ]} />}
     </section>
   );
 };
