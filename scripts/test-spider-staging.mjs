@@ -55,4 +55,7 @@ for (let y = 815; y < 870; y++) for (let x = 235; x < 280; x++) {
 assert(changedNearFace > 100, 'spider must remain visible in front of the speaking man');
 fs.mkdirSync('tmp/spider-review',{recursive:true});
 fs.writeFileSync('tmp/spider-review/question.png',withDuplicate.toBuffer('image/png'));
+fs.writeFileSync('tmp/spider-review/answer.png',answerWithSpider.toBuffer('image/png'));
+const pix = answerWithSpider.getContext('2d').getImageData(258, 780, 1, 1).data;
+assert(pix[0] > 160 && pix[1] > 160 && pix[2] > 160, 'silk must remain visible over the man’s hair');
 console.log('Spider constant scale, face position, continuity, and duplicate-speaker rendering: OK');

@@ -1799,10 +1799,14 @@ export function drawBackground(
       const glow = ctx.createRadialGradient(w*.48, h*.42, 8, w*.48, h*.42, Math.max(w,h)*.75);
       glow.addColorStop(0, 'rgba(255,255,255,.20)'); glow.addColorStop(1, 'rgba(0,0,0,.16)');
       ctx.fillStyle = glow; ctx.fillRect(0,0,w,h);
-      const doorW = w * (isVert ? .47 : .27);
-      const doorH = h * (isVert ? .47 : .60);
-      const doorX = w * (isVert ? .47 : .61);
-      const doorY = h * .77 - doorH;
+      // Both the man and the door scale from the short canvas dimension.
+      // A door should be taller than him, but not twice his height in vertical shots.
+      const doorH = Math.min(w, h) * .50;
+      const doorW = doorH * .50;
+      const doorX = w * .70 - doorW / 2;
+      const doorY = h * (isVert ? .79 : .83) - doorH;
+      // Ground shadow belongs behind the door, not painted across its lower panel.
+      ctx.fillStyle='rgba(14,16,20,.40)';ctx.beginPath();ctx.ellipse(w*.5,h*.79,w*.38,h*.025,0,0,Math.PI*2);ctx.fill();
       ctx.fillStyle = '#1c1832'; ctx.strokeStyle = '#0e1014'; ctx.lineWidth = Math.max(3, sw*.72);
       ctx.beginPath(); ctx.roundRect(doorX-w*.018, doorY-h*.018, doorW+w*.036, doorH+h*.018, 8); ctx.fill(); ctx.stroke();
       const leaf = ctx.createLinearGradient(doorX,0,doorX+doorW,0); leaf.addColorStop(0,'#ffbd43'); leaf.addColorStop(1,'#e65b4e');
@@ -1811,7 +1815,6 @@ export function drawBackground(
       ctx.strokeRect(doorX+doorW*.16, doorY+doorH*.14, doorW*.68, doorH*.30);
       ctx.strokeRect(doorX+doorW*.16, doorY+doorH*.54, doorW*.68, doorH*.30);
       ctx.fillStyle = '#fff5c8'; ctx.beginPath(); ctx.arc(doorX+doorW*.78,doorY+doorH*.52,Math.max(3,doorW*.045),0,Math.PI*2);ctx.fill();
-      ctx.fillStyle='rgba(14,16,20,.40)';ctx.beginPath();ctx.ellipse(w*.5,h*.79,w*.38,h*.025,0,0,Math.PI*2);ctx.fill();
       break;
     }
 
@@ -6534,16 +6537,21 @@ export function getSpiderStoryBeat(sceneId: string, time: number, w: number, h: 
 }
 
 /** Draw silk in the same camera layer as the spider, attached to the top of its body. */
-function drawSpiderStoryThread(ctx: CanvasRenderingContext2D, beat: SpiderStoryBeat, spider: CharacterConfig, w: number, h: number) {
+function drawSpiderStoryThread(ctx: CanvasRenderingContext2D, beat: SpiderStoryBeat, spider: CharacterConfig, w: number, h: number, time: number, phaseOffset: number, isSpeaking: boolean, emotion: Emotion) {
   const unit = Math.min(w, h) / 720;
-  const endY = beat.y - 52 * beat.scale * spider.widthScale * 1.96;
+  const bodyUnit = beat.scale * spider.widthScale;
+  const t = time + phaseOffset;
+  const panic = emotion === 'panic' || emotion === 'shock';
+  const wiggle = (panic ? Math.sin(t * 20) * 4.5 : Math.sin(t * 4.1) * 1.15) * bodyUnit;
+  const bob = (isSpeaking ? -Math.abs(Math.sin(t * 8.4)) * 4 : Math.sin(t * 2.25) * 1.6) * bodyUnit;
+  const endY = beat.y + bob - 52 * bodyUnit * 1.96;
   ctx.save();
   ctx.lineCap = 'round';
   ctx.strokeStyle = 'rgba(255, 245, 255, 0.95)';
   ctx.lineWidth = Math.max(1.2, 2.2 * unit);
   ctx.beginPath();
   ctx.moveTo(beat.anchorX, 0);
-  ctx.lineTo(beat.x, endY);
+  ctx.lineTo(beat.x + wiggle, endY);
   ctx.stroke();
   ctx.restore();
 }
@@ -6978,7 +6986,6 @@ export function renderSceneFrame(
         scale: manTr.scale * (manIsSpeaker ? scene.speakerScale : manExtra!.scale),
         heightScale: manCharacter.heightScale,
       }) : null;
-  if (spiderBeat && spiderCharacter) drawSpiderStoryThread(ctx, spiderBeat, spiderCharacter, w, h);
 
   if (options?.onHitRegions) {
     const regions: SceneHitRegion[] = [];
@@ -7053,6 +7060,7 @@ export function renderSceneFrame(
       ? spiderTransform.y
       // A seated bus passenger lives low in the seat, not upright in the aisle.
       : isBusSeat ? h * (h > w ? 0.745 : 0.748) : tr.y - (isPeek && !behindCounter ? h * 0.012 : 0);
+    if (spiderTransform) drawSpiderStoryThread(ctx, spiderTransform, ch, w, h, sceneTime, (idx + 1) * 1.45, narratedSpiderQuestion && mouthOpen > 0.08, ex.emotion);
     drawCharacter(ctx, ch, {
       x: visualX,
       y: visualY,
@@ -7237,6 +7245,7 @@ export function renderSceneFrame(
     const tr = adjustSlot(scene.speakerSlot, speaker.id);
     const spiderSpeaker = speaker.id === 'pajaczek-mietek' ? spiderBeat : null;
     const spkScale = spiderSpeaker?.scale ?? tr.scale * scene.speakerScale;
+    if (spiderSpeaker) drawSpiderStoryThread(ctx, spiderSpeaker, speaker, w, h, sceneTime, 0, activeSpeaking, scene.emotion);
     drawCharacter(ctx, speaker, {
       x: spiderSpeaker?.x ?? (tr.x + actionShakeX * 0.35),
       y: spiderSpeaker?.y ?? (tr.y + actionShakeY * 0.25),
@@ -7580,7 +7589,7 @@ export function renderSceneFrame(
   } else {
     // Standard stage layering (all extras -> speaker -> speaker's hand prop -> floor prop)
     orderedExtras.forEach((ex, idx) => {
-      if (!(spiderBeat && manIsSpeaker && ex.characterId === 'pajaczek-mietek')) drawOneExtra(ex, idx, false);
+      if (!(spiderBeat && ex.characterId === 'pajaczek-mietek')) drawOneExtra(ex, idx, false);
     });
     // Day three is narrated, not spoken by the man, but the submitted plot says he arrives carrying the shovel.
     // Put that object in the on-stage extra's hand before the spider descends to ask the repeated question.
@@ -7627,8 +7636,8 @@ export function renderSceneFrame(
       });
     }
 
-    // The spider hangs in front of the man's face even while he is speaking.
-    if (spiderBeat && manIsSpeaker) orderedExtras.forEach((ex, idx) => {
+    // Silk and spider share the foreground, in front of the man in every story shot.
+    if (spiderBeat) orderedExtras.forEach((ex, idx) => {
       if (ex.characterId === 'pajaczek-mietek') drawOneExtra(ex, idx, false);
     });
 
