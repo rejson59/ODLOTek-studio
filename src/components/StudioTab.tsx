@@ -24,6 +24,7 @@ import {
   MessageSquareText,
   Mic,
   Minimize2,
+  MoreHorizontal,
   Pause,
   Play,
   Plus,
@@ -115,7 +116,6 @@ import type {
   VoiceFilterMode,
   VoicePresetId,
 } from '../types/studio';
-import { CharacterPreview } from './CharacterPreview';
 import { SceneThumbnail } from './SceneThumbnail';
 import { ExportModal } from './ExportModal';
 import { DesktopTimeline, type TimelineLayout } from './DesktopTimeline';
@@ -261,6 +261,10 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   };
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('voice');
   const [mobileSheetTab, setMobileSheetTab] = useState<MobileSheetTab>('scenes');
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [mobileStageTools, setMobileStageTools] = useState(false);
+  const mobileScenesRef = useRef<HTMLDivElement>(null);
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
   const [storyboardOpen, setStoryboardOpen] = useState(true);
   const [showPublishedEpisodes, setShowPublishedEpisodes] = useState(false);
@@ -1774,6 +1778,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     setSceneTemplatesOpen(false);
     setInspectorTab('voice');
     setMobileSheetTab('voice');
+    setMobilePanelOpen(true);
   };
 
   // Quick 1-click single-color narrator/commentary card talking directly to viewers!
@@ -1838,14 +1843,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     next.splice(idx + 1, 0, copy);
     patchEpisode({ scenes: next });
     setSelectedSceneId(id);
-  };
-
-  const moveScene = (idx: number, dir: -1 | 1) => {
-    const target = idx + dir;
-    if (target < 0 || target >= episode.scenes.length) return;
-    const next = [...episode.scenes];
-    [next[idx], next[target]] = [next[target], next[idx]];
-    patchEpisode({ scenes: next });
   };
 
   const reorderScene = (fromIdx: number, toIdx: number) => {
@@ -1931,8 +1928,18 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     const tab: InspectorTab = element === 'speaker' || element.startsWith('extra-') ? 'scene' : element === 'prop' ? 'props' : element === 'text' ? 'voice' : 'background';
     setInspectorTab(tab);
     setMobileSheetTab(tab);
+    setMobilePanelOpen(true);
     setTabletInspectorOpen(true);
   };
+
+  useEffect(() => {
+    const strip = mobileScenesRef.current;
+    const selected = Array.from(strip?.children ?? []).find((el) => (el as HTMLElement).dataset.sceneId === selectedSceneId) as HTMLElement | undefined;
+    if (!strip || !selected) return;
+    if (selected.offsetLeft < strip.scrollLeft || selected.offsetLeft + selected.offsetWidth > strip.scrollLeft + strip.clientWidth) {
+      strip.scrollTo({ left: Math.max(0, selected.offsetLeft - strip.clientWidth / 2 + selected.offsetWidth / 2), behavior: 'smooth' });
+    }
+  }, [selectedSceneId, episode.id, episode.scenes.length]);
 
   const goPrevScene = () => {
     if (selectedSceneIndex > 0) {
@@ -1951,9 +1958,9 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   };
 
   return (
-    <div className={`studio-workspace-enter ${studioMotion ? 'studio-motion-enabled' : 'studio-motion-disabled'} flex flex-1 min-h-0 flex-col overflow-hidden bg-[#0d0f13] pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0`}>
+    <div className={`studio-workspace-enter ${studioMotion ? 'studio-motion-enabled' : 'studio-motion-disabled'} flex flex-1 min-h-0 flex-col overflow-hidden bg-[#0d0f13] pb-[calc(60px+env(safe-area-inset-bottom,0px))] lg:pb-0`}>
       {/* MOBILE COMPACT 1-ROW TOOLBAR */}
-      <div className="flex lg:hidden items-center gap-1.5 border-b border-[#242936] bg-[#13161d] px-2.5 py-1.5 shrink-0">
+      <div className="mobile-project-bar flex lg:hidden items-center gap-1.5 border-b border-[#242936] bg-[#13161d] px-2.5 py-1.5 shrink-0">
         <select
           value={episode.id}
           onChange={(e) => {
@@ -1962,7 +1969,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           }}
           className="compact-select min-w-0 flex-1 truncate rounded-lg border border-[#2d3446] bg-[#1b1f29] px-2 py-1.5 text-xs font-bold text-white focus:border-[#ffe600] focus:outline-none"
         >
-          {episodes.filter((ep) => !ep.published || ep.id === episode.id).map((ep) => (
+          {episodes.filter((ep) => showPublishedEpisodes || !ep.published || ep.id === episode.id).map((ep) => (
             <option key={ep.id} value={ep.id}>
               [{ep.aspectRatio}] {ep.title}
             </option>
@@ -1982,6 +1989,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               ? 'bg-[#00d8ff] text-[#0e1014]'
               : 'bg-[#ffe600] text-[#0e1014]'
           }`}
+          aria-label="Przełącz format filmu"
           title="Przełącz 16:9 / 9:16"
         >
           {episode.aspectRatio}
@@ -2033,6 +2041,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             <button type="button" role="switch" aria-checked={studioMotion} onClick={toggleStudioMotion} className={`rounded-lg px-3 py-2 text-xs font-bold ${studioMotion ? 'bg-[#ffe600] text-[#101319]' : 'bg-[#252b38] text-slate-300'}`}>{studioMotion ? 'Włączone' : 'Wyłączone'}</button>
           </div>
           <div className="flex items-center gap-2 px-1"><button type="button" onClick={() => setMotionDemo(v => v + 1)} disabled={!studioMotion} className="rounded-lg bg-white/5 px-2 py-1.5 text-[11px] text-slate-200 disabled:opacity-40">▶ Sprawdź animację</button><span className="studio-motion-test-track" aria-hidden="true"><span key={motionDemo} className={motionDemo && studioMotion ? 'studio-motion-test-dot is-playing' : 'studio-motion-test-dot'} /></span></div>
+          <button type="button" onClick={() => setShowPublishedEpisodes(v => !v)} aria-pressed={showPublishedEpisodes} className="lg:hidden flex min-h-10 w-full items-center gap-2 rounded-lg bg-white/5 px-3 text-left text-xs text-slate-200"><Archive className="h-4 w-4" />{showPublishedEpisodes ? 'Ukryj wydane odcinki' : 'Pokaż wydane odcinki'}</button>
           <div className="flex items-center gap-2 pb-1"><span className="text-xs font-bold text-white">Format filmu</span>{(['16:9', '9:16'] as const).map((ar) => <button key={ar} type="button" onClick={() => patchEpisode({ aspectRatio: ar, subtitleStyle: ar === '9:16' && episode.subtitleStyle === 'classic' ? 'shorts-pop' : episode.subtitleStyle })} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${episode.aspectRatio === ar ? 'bg-[#ffe600] text-[#111]' : 'bg-[#252b38] text-slate-300'}`}>{ar}</button>)}</div>
           <div className="grid grid-cols-2 gap-2">
             <div>
@@ -2126,199 +2135,23 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             <button type="button" onClick={() => setShowPublishedEpisodes((v) => !v)} aria-pressed={showPublishedEpisodes} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs text-slate-400 hover:bg-white/5 hover:text-white"><Archive className="h-4 w-4" /> {showPublishedEpisodes ? 'Ukryj wydane' : 'Pokaż wydane'} <span className="ml-auto text-slate-500">{episodes.filter((ep) => ep.published).length}</span></button>
           </div>
         </aside>
-        {/* MOBILE ONLY TAB 'scenes': Scene / Script List (on PC replaced by horizontal multi-track DesktopTimeline at the bottom!) */}
-        <aside
-          key={mobileSheetTab === 'scenes' ? 'mobile-scenes-open' : 'mobile-scenes-closed'}
-          className={`studio-mobile-sheet order-3 min-h-0 flex-1 flex-col bg-[#11141b] lg:!hidden ${
-            isFullscreen ? 'hidden' : mobileSheetTab === 'scenes' ? 'flex' : 'hidden'
-          }`}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#202533] px-3 py-2 shrink-0">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Sceny ({episode.scenes.length})
-            </span>
-            <div className="flex flex-wrap items-center gap-1">
-              <button
-                onClick={addNarratorCardAfter}
-                title="Dodaj szybką scenę narracji do widzów na czystym jednokolorowym tle"
-                className="flex items-center gap-1 rounded-lg border border-[#00d8ff]/35 bg-[#00d8ff]/10 px-2 py-1 text-[10px] font-bold text-[#00d8ff] hover:bg-[#00d8ff]/20 active:scale-95 cursor-pointer"
-              >
-                <Plus className="h-3 w-3" /> Narracja
+        {/* Compact storyboard, always available without covering the preview. */}
+        {!isFullscreen && <div className="mobile-storyboard order-2 lg:hidden shrink-0 border-t border-white/5 bg-[#10141b]">
+          <div className="flex items-center justify-between px-3 pt-1.5 text-[10px] font-bold text-slate-400"><span>SCENY <span className="text-slate-500">{selectedSceneIndex + 1}/{episode.scenes.length}</span></span><div className="flex gap-1"><button type="button" onClick={() => setSceneTemplatesOpen(v => !v)} className="rounded-md px-2 py-1 text-slate-300" aria-label="Szablony scen" aria-expanded={sceneTemplatesOpen}><Sparkles className="h-4 w-4" /></button><button type="button" onClick={() => addSceneAfter()} className="rounded-md px-2 py-1 text-[#ffe600]" aria-label="Dodaj scenę"><Plus className="h-4 w-4" /></button></div></div>
+          <div className={`studio-template-drawer ${sceneTemplatesOpen ? 'is-open' : ''}`} aria-hidden={!sceneTemplatesOpen} inert={!sceneTemplatesOpen}><div><div className="flex gap-1 overflow-x-auto px-2 pb-2">{([['talk', 'Rozmowa'], ['dialogue', 'Dwie osoby'], ['reaction', 'Reakcja']] as const).map(([id, label]) => <button key={id} type="button" onClick={() => { addSceneTemplate(id); setMobilePanelOpen(true); }} className="shrink-0 rounded-lg bg-[#252c3a] px-3 py-2 text-xs text-white">{label}</button>)}<button type="button" onClick={() => { addNarratorCardAfter(); setSceneTemplatesOpen(false); }} className="shrink-0 rounded-lg bg-[#252c3a] px-3 py-2 text-xs text-white">Plansza</button></div></div></div>
+          <div ref={mobileScenesRef} className="mobile-scene-strip flex gap-2 overflow-x-auto px-2 pb-2" aria-label="Sceny odcinka">
+            {episode.scenes.map((sc, idx) => <div key={sc.id} data-scene-id={sc.id} className={`relative w-[100px] shrink-0 overflow-hidden rounded-lg border ${sc.id === selectedSceneId ? 'border-[#ffe600] bg-[#222838]' : 'border-white/10 bg-[#171c26]'}`}>
+              <button type="button" onClick={() => { selectSceneAndSnap(sc.id); if (isPlaying) startPlayback('episode', sc.id); }} aria-label={`Wybierz scenę ${idx + 1}`} aria-pressed={sc.id === selectedSceneId} className="block w-full text-left">
+                <SceneThumbnail scene={sc} characters={characters} aspect={episode.aspectRatio} />
+                <span className="flex items-center gap-1 px-1.5 py-1 text-[10px] font-bold text-slate-300"><span className="text-[#ffe600]">{idx + 1}</span><span className="min-w-0 flex-1 truncate">{characters.find(c => c.id === sc.speakerId)?.name ?? 'Plansza'}</span>{sc.audioId && <Mic className="h-3 w-3 text-emerald-400" />}</span>
               </button>
-              <button
-                onClick={() => setSceneTemplatesOpen((v) => !v)}
-                aria-expanded={sceneTemplatesOpen}
-                title="Wybierz szablon sceny"
-                className="flex items-center gap-1 rounded-lg border border-[#ffe600]/30 bg-[#ffe600]/10 px-2 py-1 text-[10px] font-bold text-[#ffe600]"
-              ><Sparkles className="h-3 w-3" /> Szablony</button>
-              <button
-                onClick={() => addSceneAfter()}
-                className="flex items-center gap-1 rounded-lg bg-[#232838] px-2.5 py-1 text-[11px] font-bold text-[#ffe600] hover:bg-[#2f364c] active:scale-95 cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5" /> Scena
-              </button>
-            </div>
+              <button type="button" aria-label={`Opcje sceny ${idx + 1}`} onClick={(e) => { const rect = e.currentTarget.getBoundingClientRect(); setSceneMenu({ x: rect.left, y: rect.bottom, sceneId: sc.id }); }} className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-lg bg-black/75 text-white"><MoreHorizontal className="h-4 w-4" /></button>
+            </div>)}
           </div>
-          <div className={`studio-template-drawer ${sceneTemplatesOpen ? 'is-open' : ''}`} aria-hidden={!sceneTemplatesOpen} inert={!sceneTemplatesOpen}><div><div className="grid grid-cols-3 gap-1 border-b border-[#30394d] p-2">
-            {([['talk', '💬', 'Rozmowa'], ['dialogue', '🎭', 'Dwie osoby'], ['reaction', '😲', 'Reakcja']] as const).map(([id, icon, label]) => (
-              <button key={id} type="button" onClick={() => addSceneTemplate(id)} className="rounded-lg border border-[#30394d] bg-[#1a202c] p-2 text-center hover:border-[#ffe600]/60"><span className="block text-lg">{icon}</span><span className="text-[10px] font-bold text-slate-200">{label}</span></button>
-            ))}
-            <p className="col-span-3 text-[10px] text-slate-500">Nowa scena pojawi się po zaznaczonej, bez kopiowania nagrania.</p>
-          </div></div></div>
-          <div className="flex-1 space-y-2 overflow-y-auto p-2 pb-4">
-            {episode.scenes.map((sc, idx) => {
-              const ch = characters.find((c) => c.id === sc.speakerId);
-              const isSel = sc.id === selectedScene?.id;
-              const isLive = activePlaySceneId === sc.id;
-              const dur = (sc.audioId && sc.audioDurationSec ? sc.audioDurationSec : sc.durationSec) + sc.pauseAfterSec;
-              return (
-                <div
-                  key={sc.id}
-                  onContextMenu={(e) => { e.preventDefault(); setSceneMenu({ x: e.clientX, y: e.clientY, sceneId: sc.id }); }}
-                  onClick={() => {
-                    if (!isPlaying) selectSceneAndSnap(sc.id);
-                    else startPlayback('episode', sc.id);
-                  }}
-                  className={`group relative rounded-xl border p-2 transition cursor-pointer ${
-                    isLive
-                      ? 'border-[#00d8ff] bg-[#00d8ff]/10'
-                      : isSel
-                      ? 'border-[#ffe600] bg-[#1e2331]'
-                      : 'border-transparent bg-[#161a23] hover:border-[#2e3548]'
-                  }`}
-                >
-                  <div className="mb-2"><SceneThumbnail scene={sc} characters={characters} aspect={episode.aspectRatio} /></div>
-                  <div className="flex gap-2">
-                    <div className="flex flex-col items-center gap-1">
-                      <span className="font-mono text-[10px] font-bold text-slate-500">{idx + 1}</span>
-                      {ch ? (
-                        <CharacterPreview
-                          character={ch}
-                          size={38}
-                          emotion={sc.emotion}
-                          bgColor={ch.tagColor}
-                          closeup
-                          className="rounded-md border border-black/40"
-                        />
-                      ) : (
-                        <div className="flex h-9 w-9 items-center justify-center rounded-md bg-[#0d0f14] text-[10px] font-black text-[#ffe600] border border-[#ffe600]/40">
-                          TXT
-                        </div>
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="truncate text-[11px] font-bold text-white">
-                          {ch ? ch.name : 'Plansza / Narrator'}
-                        </span>
-                        <div className="flex items-center gap-1 shrink-0">
-                          {sc.audioId ? (
-                            <span className="rounded bg-emerald-500/20 px-1 py-0.5 text-[9px] font-bold text-emerald-300" title="Nagrane mikrofonem">
-                              🎙️ OK
-                            </span>
-                          ) : (
-                            <span className="rounded bg-slate-700/60 px-1 py-0.5 text-[9px] text-slate-400">
-                              demo
-                            </span>
-                          )}
-                          <span className="font-mono text-[10px] text-slate-400">{dur.toFixed(1)}s</span>
-                        </div>
-                      </div>
-                      <p className="mt-0.5 line-clamp-2 text-xs lg:text-[11px] leading-snug text-slate-300">
-                        {sc.text || '(pusta kwestia)'}
-                      </p>
-                      <div className="mt-1 flex flex-wrap items-center gap-1">
-                        <span className="rounded bg-[#101319] px-1.5 py-0.5 text-[9px] text-slate-400">
-                          {EMOTIONS.find((e) => e.id === sc.emotion)?.label.split(' ')[0]}
-                        </span>
-                        {sc.camera !== 'static' && (
-                          <span className="rounded bg-[#101319] px-1.5 py-0.5 text-[9px] text-[#00d8ff]">
-                            {sc.camera}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    {/* Desktop hover actions */}
-                    <div
-                      className="hidden lg:group-hover:flex flex-col justify-center gap-0.5 pl-0.5"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button onClick={() => moveScene(idx, -1)} className="rounded p-0.5 text-slate-400 hover:bg-[#2a3144] hover:text-white" title="W górę">
-                        <ArrowUp className="h-3 w-3" />
-                      </button>
-                      <button onClick={() => duplicateScene(sc)} className="rounded p-0.5 text-slate-400 hover:bg-[#2a3144] hover:text-white" title="Duplikuj">
-                        <Copy className="h-3 w-3" />
-                      </button>
-                      <button onClick={() => moveScene(idx, 1)} className="rounded p-0.5 text-slate-400 hover:bg-[#2a3144] hover:text-white" title="W dół">
-                        <ArrowDown className="h-3 w-3" />
-                      </button>
-                      {episode.scenes.length > 1 && (
-                        <button onClick={() => deleteScene(sc)} className="rounded p-0.5 text-slate-500 hover:bg-red-500/20 hover:text-red-400" title="Usuń">
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Mobile always-visible touch action bar on active scene */}
-                  {isSel && (
-                    <div
-                      className="mt-2 flex lg:hidden items-center justify-between gap-1 border-t border-[#2c3347] pt-1.5"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        onClick={() => {
-                          setInspectorTab('voice');
-                          setMobileSheetTab('voice');
-                        }}
-                        className="flex items-center gap-1 rounded-lg bg-[#ff3d1f] px-2.5 py-1 text-[10px] font-extrabold text-white active:scale-95"
-                      >
-                        <Mic className="h-3 w-3" /> Nagraj / Edytuj
-                      </button>
-                      <div className="flex items-center gap-1">
-                        <button
-                          onClick={() => moveScene(idx, -1)}
-                          disabled={idx === 0}
-                          className="rounded-lg bg-[#141822] p-1.5 text-slate-200 disabled:opacity-30 active:scale-95"
-                          aria-label="Przesuń w górę"
-                        >
-                          <ArrowUp className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          onClick={() => moveScene(idx, 1)}
-                          disabled={idx === episode.scenes.length - 1}
-                          className="rounded-lg bg-[#141822] p-1.5 text-slate-200 disabled:opacity-30 active:scale-95"
-                          aria-label="Przesuń w dół"
-                        >
-                          <ArrowDown className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          onClick={() => duplicateScene(sc)}
-                          className="rounded-lg bg-[#141822] p-1.5 text-slate-200 active:scale-95"
-                          aria-label="Duplikuj"
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                        </button>
-                        {episode.scenes.length > 1 && (
-                          <button
-                            onClick={() => deleteScene(sc)}
-                            className="rounded-lg bg-red-500/15 p-1.5 text-red-400 active:scale-95"
-                            aria-label="Usuń scenę"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </aside>
+        </div>}
 
         {/* BIG LEFT STAGE (Desktop lg:col-span-8!) / PINNED TOP STAGE (Mobile): Live Canvas + Transport */}
-        <section className="studio-stage order-1 lg:order-1 lg:h-full flex shrink-0 lg:shrink lg:min-h-0 flex-col bg-[#0a0c10]">
+        <section className={`studio-stage order-1 lg:order-1 lg:h-full flex min-h-0 flex-col bg-[#0a0c10] ${mobilePanelOpen ? 'mobile-panel-visible' : ''}`}>
           {/* Canvas viewport — compact pinned height on phone, full flex on desktop, OR clean non-overlapping fullscreen theater! */}
           <div
             ref={fsContainerRef}
@@ -2328,7 +2161,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             className={
               isFullscreen
                 ? 'fixed inset-0 z-[80] flex h-[100dvh] w-screen flex-col bg-black select-none overflow-hidden'
-                  : 'studio-stage-preview relative flex h-[30dvh] min-h-[168px] max-h-[280px] lg:h-auto lg:min-h-0 lg:max-h-none lg:flex-1 items-center justify-center p-2 lg:p-3 overflow-hidden group'
+                  : 'studio-stage-preview relative flex min-h-0 flex-1 items-center justify-center p-2 lg:p-3 overflow-hidden group'
             }
           >
             {/* FULLSCREEN TOP BAR — docked ABOVE canvas when visible so it NEVER covers signs or watermark! */}
@@ -2402,8 +2235,9 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                   : 'relative flex h-full w-full items-center justify-center overflow-hidden'
               }
             >
+              {!isFullscreen && !isPlaying && <button type="button" onClick={() => setMobileStageTools(v => !v)} aria-label="Narzędzia podglądu" aria-pressed={mobileStageTools} className="absolute right-2 top-2 z-20 flex h-9 w-9 items-center justify-center rounded-lg bg-[#151b26]/90 text-white lg:hidden"><Sliders className="h-4 w-4" /></button>}
               {!isFullscreen && !isPlaying && selectedScene && (
-                <div className="absolute left-3 top-3 z-10 flex max-w-[90%] flex-wrap gap-1 rounded-xl border border-white/10 bg-[#10151e]/95 p-1 shadow-lg">
+                <div className={`${mobileStageTools ? 'flex' : 'hidden lg:flex'} absolute left-3 top-3 z-10 max-w-[90%] flex-wrap gap-1 rounded-xl border border-white/10 bg-[#10151e]/95 p-1 shadow-lg`}>
                   {([['none', 'Podgląd'], ['speaker', '↖ Postać'], ['prop', '↖ Rekwizyt']] as const).map(([mode, label]) => (
                     <button key={mode} type="button" onClick={() => setStageEdit(mode)} disabled={mode === 'speaker' ? selectedScene.speakerId === 'narrator' : mode === 'prop' ? !selectedScene.prop || selectedScene.prop.id === 'none' : false} aria-pressed={stageEdit === mode} className={`rounded-lg px-2 py-1.5 text-[10px] font-bold disabled:opacity-35 ${stageEdit === mode ? 'bg-[#ffe600] text-[#101319]' : 'text-slate-300 hover:bg-white/10'}`}>{label}</button>
                   ))}
@@ -2413,7 +2247,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                   {stageEdit === 'prop' && selectedScene.prop && selectedScene.prop.anchor && selectedScene.prop.anchor !== 'free' && selectedScene.camera === 'static' && <button type="button" onClick={() => updateScene(selectedScene.id, { prop: { ...selectedScene.prop!, anchor: 'free' } })} className="rounded-lg bg-[#00d8ff]/15 px-2 py-1 text-[10px] font-bold text-[#00d8ff]">Odłącz rekwizyt</button>}
                 </div>
               )}
-              {!isFullscreen && !isPlaying && selectedScene && <div className="absolute bottom-2 left-2 z-10 flex max-w-[95%] gap-1 overflow-x-auto rounded-lg bg-[#10151e]/90 p-1" aria-label="Elementy sceny">
+              {!isFullscreen && !isPlaying && selectedScene && <div className={`${mobileStageTools ? 'flex' : 'hidden lg:flex'} absolute bottom-2 left-2 z-10 max-w-[95%] gap-1 overflow-x-auto rounded-lg bg-[#10151e]/90 p-1`} aria-label="Elementy sceny">
                 {selectedScene.speakerId !== 'narrator' && <button type="button" onClick={() => focusElement('speaker')} className="rounded px-2 py-1 text-[10px] text-white hover:bg-white/15">{characters.find(c => c.id === selectedScene.speakerId)?.name ?? 'Postać'}</button>}
                 {selectedScene.extras.map((ex, i) => <button key={i} type="button" onClick={() => focusElement(`extra-${i}`)} className="rounded px-2 py-1 text-[10px] text-white hover:bg-white/15">{characters.find(c => c.id === ex.characterId)?.name ?? 'Postać'}</button>)}
                 {selectedScene.prop && selectedScene.prop.id !== 'none' && <button type="button" onClick={() => focusElement('prop')} className="rounded px-2 py-1 text-[10px] text-white hover:bg-white/15">Rekwizyt</button>}
@@ -2709,7 +2543,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 onClick={() => startPlayback('episode', undefined, 0)}
                 title="Od początku (0:00)"
                 aria-label="Od początku"
-                className="rounded-xl border border-[#2d3446] bg-[#1b1f29] p-1.5 lg:p-2 text-slate-300 hover:border-[#ffe600] hover:text-white active:scale-95 cursor-pointer disabled:opacity-40"
+                className="hidden sm:block rounded-xl border border-[#2d3446] bg-[#1b1f29] p-1.5 lg:p-2 text-slate-300 hover:border-[#ffe600] hover:text-white active:scale-95 cursor-pointer disabled:opacity-40"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
               </button>
@@ -2738,7 +2572,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               <button
                 disabled={loadingAudio || !selectedScene}
                 onClick={() => (isPlaying && playMode === 'scene' ? stopPlayback(false) : startPlayback('scene'))}
-                className={`flex items-center gap-1 rounded-xl border px-2.5 lg:px-3 py-1.5 lg:py-2 text-xs font-bold transition active:scale-95 cursor-pointer ${
+                className={`hidden sm:flex items-center gap-1 rounded-xl border px-2.5 lg:px-3 py-1.5 lg:py-2 text-xs font-bold transition active:scale-95 cursor-pointer ${
                   isPlaying && playMode === 'scene'
                     ? 'border-[#00d8ff] bg-[#00d8ff] text-[#0e1014]'
                     : 'border-[#2d3446] bg-[#1b1f29] text-slate-200 hover:border-[#00d8ff]'
@@ -2798,106 +2632,20 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             </div>
           </div>
 
-          {/* Visual Timeline Strip (mobile only — on PC replaced by full-width multi-track DesktopTimeline at bottom!) + compact BGM bar on desktop */}
-          <div className="space-y-2 border-t border-[#202533] bg-[#101319] px-2.5 lg:px-3 py-1.5 lg:py-1.5">
-            <div className="relative flex lg:hidden h-6 w-full overflow-hidden rounded-lg border border-[#252b38] bg-[#0b0d12]">
-              {introDur > 0 && (
-                <div
-                  style={{ width: `${(introDur / estTimeline.total) * 100}%` }}
-                  className="flex items-center justify-center border-r border-black/50 bg-[#272c3a] text-[8px] lg:text-[9px] font-bold text-[#ffe600] truncate px-0.5"
-                  title="Intro ODLOTek"
-                >
-                  IN
-                </div>
-              )}
-              {estTimeline.segments.map((seg, i) => {
-                const sc = episode.scenes[i];
-                const ch = characters.find((c) => c.id === sc.speakerId);
-                const isSel = sc.id === selectedScene?.id;
-                const widthPct = Math.max(1.5, (seg.dur / estTimeline.total) * 100);
-                return (
-                  <button
-                    key={seg.id}
-                    onClick={() => {
-                      selectSceneAndSnap(sc.id);
-                      if (isPlaying) startPlayback('episode', sc.id);
-                    }}
-                    style={{
-                      width: `${widthPct}%`,
-                      backgroundColor: ch ? `${ch.tagColor}30` : '#252a38',
-                      borderBottomColor: ch?.tagColor ?? '#ffe600',
-                    }}
-                    className={`relative flex h-full flex-col items-center justify-center border-r border-black/60 border-b-[3px] px-0.5 text-[8px] lg:text-[9px] font-bold transition cursor-pointer ${
-                      isSel ? 'ring-2 ring-inset ring-[#ffe600] brightness-125' : 'hover:brightness-110'
-                    }`}
-                    title={`#${i + 1} ${ch?.name ?? 'Narrator'}: ${sc.text}`}
-                  >
-                    <span className="text-white/90">{i + 1}</span>
-                    {sc.audioId && <span className="hidden lg:block h-1.5 w-1.5 rounded-full bg-emerald-400" />}
-                  </button>
-                );
-              })}
-              {outroDur > 0 && (
-                <div
-                  style={{ width: `${(outroDur / estTimeline.total) * 100}%` }}
-                  className="flex items-center justify-center bg-[#272c3a] text-[8px] lg:text-[9px] font-bold text-[#ff3d1f] truncate px-0.5"
-                  title="Outro ODLOTek"
-                >
-                  OUT
-                </div>
-              )}
-              {/* Moving playhead line (updated directly via ref for zero React lag!) */}
-              {isPlaying && playMode === 'episode' && totalPlayDur > 0 && (
-                <div
-                  ref={playheadLineRef}
-                  style={{ left: `${Math.min(100, (playheadRef.current / totalPlayDur) * 100)}%` }}
-                  className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_8px_#00d8ff]"
-                />
-              )}
-            </div>
-
-          </div>
         </section>
 
-        {/* MOBILE 4-TAB TOOL SWITCHER (right under the pinned canvas stage!) */}
-        <div className="order-2 lg:hidden shrink-0 flex gap-1 overflow-x-auto border-y border-[#242936] bg-[#14171e] p-1" aria-label="Narzędzia sceny">
-          {([
-            ['scenes', `Sceny (${episode.scenes.length})`, ListVideo],
-            ['voice', 'Głos', Mic],
-            ['scene', 'Postacie', Users],
-            ['motion', 'Animacja', Sparkles],
-            ['background', 'Tło', Image],
-            ['fx', 'Kamera', Camera],
-            ['props', 'Rekwizyty', Package],
-          ] as const).map(([id, label, Icon]) => {
-            const active = mobileSheetTab === id;
-            return (
-              <button
-                key={id}
-                aria-pressed={active}
-                onClick={() => {
-                  setFocusedElement(null);
-                  setMobileSheetTab(id);
-                  if (id !== 'scenes') setInspectorTab(id);
-                }}
-                className={`flex min-w-[72px] shrink-0 flex-col items-center justify-center gap-1 rounded-lg px-2 py-2 text-[10px] font-extrabold transition active:scale-95 cursor-pointer ${
-                  active
-                    ? 'bg-[#ffe600] text-[#0e1014]'
-                    : 'bg-[#1b1f29]/60 text-slate-300'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">{label}</span>
-              </button>
-            );
-          })}
-          <button type="button" onClick={() => { stopPlayback(); setTeleprompterStartId(selectedScene?.id); setTeleprompterOpen(true); }} className="flex min-w-[80px] shrink-0 flex-col items-center justify-center gap-1 rounded-lg bg-[#1b1f29]/60 px-2 py-2 text-[10px] font-extrabold text-emerald-300 active:scale-95" title="Teleprompter"><Radio className="h-3.5 w-3.5" /><span>Teleprompter</span></button>
-        </div>
+        {!isFullscreen && <div className="mobile-tools order-4 lg:hidden shrink-0 border-t border-[#242936] bg-[#14171e]" aria-label="Narzędzia sceny">
+          <div className="grid grid-cols-5 gap-0.5 px-1 py-1">
+            {([['voice', 'Głos', Mic], ['scene', 'Postacie', Users], ['background', 'Tło', Image], ['fx', 'Kamera', Camera]] as const).map(([id, label, Icon]) => <button key={id} type="button" aria-expanded={mobilePanelOpen && mobileSheetTab === id} onClick={() => { setMobileMoreOpen(false); setFocusedElement(null); if (mobilePanelOpen && mobileSheetTab === id) setMobilePanelOpen(false); else { setInspectorTab(id); setMobileSheetTab(id); setMobilePanelOpen(true); } }} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg text-[10px] font-bold ${mobilePanelOpen && mobileSheetTab === id ? 'bg-[#ffe600] text-[#101319]' : 'text-slate-300'}`}><Icon className="h-5 w-5" /><span>{label}</span></button>)}
+            <button type="button" aria-expanded={mobileMoreOpen} onClick={() => setMobileMoreOpen(v => !v)} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg text-[10px] font-bold ${mobileMoreOpen ? 'bg-[#252d3d] text-white' : 'text-slate-300'}`}><MoreHorizontal className="h-5 w-5" /><span>Więcej</span></button>
+          </div>
+          {mobileMoreOpen && <div className="grid grid-cols-3 gap-1 border-t border-white/5 p-2">{([['motion', 'Animacja', Sparkles], ['props', 'Rekwizyty', Package]] as const).map(([id, label, Icon]) => <button key={id} type="button" onClick={() => { setFocusedElement(null); setInspectorTab(id); setMobileSheetTab(id); setMobilePanelOpen(true); setMobileMoreOpen(false); }} className="flex items-center gap-2 rounded-lg bg-white/5 p-2.5 text-xs text-white"><Icon className="h-4 w-4 text-[#ffe600]" />{label}</button>)}<button type="button" onClick={() => { setMobileMoreOpen(false); stopPlayback(); setTeleprompterStartId(selectedScene?.id); setTeleprompterOpen(true); }} className="flex items-center gap-2 rounded-lg bg-white/5 p-2.5 text-xs text-white"><Radio className="h-4 w-4 text-emerald-300" />Teleprompter</button><button type="button" onClick={() => { setMobileMoreOpen(false); addNarratorCardAfter(); }} className="flex items-center gap-2 rounded-lg bg-white/5 p-2.5 text-xs text-white"><Plus className="h-4 w-4 text-[#ffe600]" />Plansza</button><button type="button" disabled={!historyCounts.redo} onClick={() => { handleRedo(); setMobileMoreOpen(false); }} className="flex items-center gap-2 rounded-lg bg-white/5 p-2.5 text-xs text-white disabled:opacity-40"><Redo2 className="h-4 w-4" />Ponów</button><button type="button" onClick={() => { setMobileMoreOpen(false); if (isPlaying && playMode === 'scene') stopPlayback(false); else startPlayback('scene'); }} className="flex items-center gap-2 rounded-lg bg-white/5 p-2.5 text-xs text-white"><Play className="h-4 w-4" />Odtwórz scenę</button><button type="button" onClick={() => { setMobileMoreOpen(false); startPlayback('episode', undefined, 0); }} className="flex items-center gap-2 rounded-lg bg-white/5 p-2.5 text-xs text-white"><RotateCcw className="h-4 w-4" />Od początku</button><button type="button" onClick={toggleLiteMode} className="flex items-center gap-2 rounded-lg bg-white/5 p-2.5 text-xs text-white"><Gauge className="h-4 w-4" />{liteMode ? 'Lekki' : 'HD'}</button></div>}
+        </div>}
 
         {/* RIGHT (Desktop) / TABS 'voice' | 'scene' | 'fx' (Mobile): Scene Inspector (hidden during fullscreen to save GPU/RAM!) */}
         <aside
           className={`studio-tablet-inspector order-3 min-h-0 flex-1 lg:flex-none lg:h-full flex-col bg-[#11141b] lg:border-l lg:border-[#242936] ${
-            isFullscreen ? 'hidden' : mobileSheetTab !== 'scenes' ? 'flex' : 'hidden lg:flex'
+            isFullscreen ? 'hidden' : mobilePanelOpen && mobileSheetTab !== 'scenes' ? 'flex' : 'hidden lg:flex'
           } ${tabletInspectorOpen ? 'studio-tablet-inspector-open' : ''}`}
         >
           {tabletInspectorOpen && (
@@ -2910,6 +2658,10 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               <X className="h-4 w-4" />
             </button>
           )}
+          <div className="mobile-panel-handle lg:hidden shrink-0 border-b border-white/5" onTouchStart={(e) => { e.currentTarget.dataset.startY = String(e.touches[0].clientY); }} onTouchEnd={(e) => { const start = Number(e.currentTarget.dataset.startY); if (Number.isFinite(start) && e.changedTouches[0].clientY - start > 45) setMobilePanelOpen(false); }}>
+            <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-slate-600" />
+            <div className="flex items-center justify-between px-4 py-1"><span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Edycja sceny {selectedSceneIndex + 1}</span><button type="button" onClick={() => setMobilePanelOpen(false)} aria-label="Zamknij panel" className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-300"><X className="h-4 w-4" /></button></div>
+          </div>
           {/* Horizontal, collapsible tools */}
           <div className="hidden lg:block shrink-0 border-b border-[#252a34] bg-[#101318]">
             <button type="button" onClick={() => setToolsOpen(v => !v)} aria-expanded={toolsOpen} className="flex w-full items-center justify-between px-3 py-2 text-xs font-bold text-slate-300 hover:text-white"><span>Narzędzia</span><ChevronDown className={`h-4 w-4 transition-transform duration-300 ${toolsOpen ? 'rotate-180' : ''}`} /></button>
@@ -2927,6 +2679,10 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 <div><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-slate-500">Scena {selectedSceneIndex + 1}</p><h2 className="mt-1 text-base font-bold text-white">{focusedElement === 'speaker' ? (characters.find(c => c.id === selectedScene.speakerId)?.name ?? 'Postać') : focusedElement?.startsWith('extra-') ? (characters.find(c => c.id === selectedScene.extras[Number(focusedElement.slice(6))]?.characterId)?.name ?? 'Postać') : ({ voice: 'Tekst i głos', scene: 'Postacie', motion: 'Animacja', background: 'Tło', fx: 'Kamera', props: 'Rekwizyty' } as const)[inspectorTab]}</h2></div>
                 <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${selectedScene.audioId ? 'bg-emerald-500/10 text-emerald-300' : 'bg-white/5 text-slate-400'}`}>{selectedScene.audioId ? 'Nagrano' : 'Demo'}</span>
               </div>
+              {inspectorTab === 'voice' && <div className="flex gap-2 lg:hidden">
+                <button type="button" onClick={handleToggleRecord} className={`flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl text-sm font-bold text-white ${isRecording ? 'bg-red-700' : 'bg-[#ff3d1f]'}`}><Mic className="h-4 w-4" />{isRecording ? `Zatrzymaj ${recSeconds.toFixed(1)}s` : countdown !== null ? `Anuluj ${countdown}` : selectedScene.audioId ? 'Nagraj ponownie' : 'Nagraj'}</button>
+                <button type="button" disabled={!selectedScene.audioId} onClick={() => testingVoice ? stopVoicePreview() : handlePreviewProcessedVoice()} className="flex min-h-12 items-center gap-2 rounded-xl bg-[#222a39] px-4 text-xs font-bold text-white disabled:opacity-40"><Volume2 className="h-4 w-4" />{testingVoice ? 'Stop' : 'Odsłuch'}</button>
+              </div>}
               {/* TAB 1: VOICE & SCRIPT */}
               {inspectorTab === 'voice' && (
                 <>
@@ -3846,7 +3602,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         const scene = episode.scenes.find((s) => s.id === voiceMenu.sceneId);
         if (!scene) return null;
         const index = episode.scenes.indexOf(scene);
-        const openVoice = () => { selectSceneAndSnap(scene.id); setInspectorTab('voice'); setTabletInspectorOpen(true); };
+        const openVoice = () => { selectSceneAndSnap(scene.id); setInspectorTab('voice'); setMobileSheetTab('voice'); setMobilePanelOpen(true); setTabletInspectorOpen(true); };
         return <StudioContextMenu x={voiceMenu.x} y={voiceMenu.y} title={`Głos • scena ${index + 1}`} onClose={() => setVoiceMenu(null)} items={[
           { label: scene.audioId ? 'Edytuj nagranie' : 'Nagraj lub wgraj głos', icon: <Mic />, action: openVoice },
           { label: 'Odsłuchaj ten głos', icon: <Volume2 />, disabled: !scene.audioId, action: () => { void handlePreviewProcessedVoice(undefined, scene); } },
@@ -3862,7 +3618,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         const scene = episode.scenes.find((s) => s.id === sceneMenu.sceneId);
         if (!scene) return null;
         const idx = episode.scenes.indexOf(scene);
-        const openTab = (tab: InspectorTab) => { selectSceneAndSnap(scene.id); setInspectorTab(tab); setTabletInspectorOpen(true); };
+        const openTab = (tab: InspectorTab) => { selectSceneAndSnap(scene.id); setInspectorTab(tab); setMobileSheetTab(tab); setMobilePanelOpen(true); setTabletInspectorOpen(true); };
         return <StudioContextMenu x={sceneMenu.x} y={sceneMenu.y} title={`Scena ${idx + 1}`} onClose={() => setSceneMenu(null)} items={[
           { label: 'Wybierz scenę', icon: <Film />, action: () => selectSceneAndSnap(scene.id) },
           { label: 'Odtwórz od tej sceny', icon: <Play />, action: () => startPlayback('episode', scene.id) },
