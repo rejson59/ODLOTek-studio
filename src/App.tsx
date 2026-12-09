@@ -1053,7 +1053,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
   return (
     <div className={`flex flex-col bg-[#0d0f13] text-[#f4f5f7] ${isStudio ? 'h-[100dvh] overflow-hidden' : 'min-h-[100dvh]'}`}>
       {/* Top Studio Header (uncluttered h-12 on mobile, h-[58px] on desktop) */}
-      <header className="sticky top-0 z-30 flex h-12 lg:h-[58px] shrink-0 items-center justify-between gap-2 border-b border-[#242936] bg-[#101217]/95 px-3 lg:px-5 backdrop-blur">
+      <header className="studio-app-header sticky top-0 z-30 flex h-12 lg:h-[58px] shrink-0 items-center justify-between gap-2 border-b border-[#242936] bg-[#101217]/95 px-3 lg:px-5 backdrop-blur">
         <button
           onClick={() => setTab('studio')}
           className="flex items-center gap-2 text-left cursor-pointer shrink-0 min-w-0"

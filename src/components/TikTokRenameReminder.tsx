@@ -140,7 +140,7 @@ export const TikTokRenameReminder: React.FC<TikTokRenameReminderProps> = ({
   const dayWord = daysLeft === 1 ? 'dzień' : 'dni';
 
   return (
-    <div className="shrink-0 border-b border-[#252b38] bg-[#141923] px-3 py-1 text-[11px] text-slate-300">
+    <div className="studio-reminder shrink-0 border-b border-[#252b38] bg-[#141923] px-3 py-1 text-[11px] text-slate-300">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <CalendarClock className="h-3.5 w-3.5 shrink-0 text-[#00d8ff]" />
