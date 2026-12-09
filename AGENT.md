@@ -175,17 +175,49 @@ Przed powiedzeniem „gotowe" sprawdź **wszystkie** punkty:
 
 ## 5. STAN PRACY (aktualizuj na końcu każdej sesji)
 
-### Zrobione / zweryfikowane
-- Audyt bezpieczeństwa i jakości (2026-12-09) — pełna lista w historii czatu.
-- Przeniesienie brancha roboczego na kod produkcyjny (`3eb381b3`).
+### Zrobione (sesja 2026-12-09, branch `arena/f4e9a24d-odlotek-studio`)
 
-### W toku
-<!-- agent: wpisz fazę i pliki -->
+Branch został przesunięty na kod, który **faktycznie dział na produkcji**
+(`3eb381b3` z `arena/9c80d206`), a potem dołożono 8 commitów:
 
-### Do zrobienia
-<!-- agent: przenieś z audytu to, czego jeszcze nie zrobiono -->
+1. **Fundamenty** — `AGENT.md`, `.env.example`, `tsconfig.api.json`
+   (checkJs dla `api/` + `scripts/`, naprawione 87 błędów typów), CI,
+   `package.json` (`typecheck`, `test`, `build` obejmuje typowanie API).
+2. **Bezpieczeństwo** — realne IP (`x-vercel-ip` → ostatni XFF), sól odcisku
+   hasła (HMAC), koperta `v2` klucza AES (v1 nadal czytane), PKCE dla Google,
+   `last_sync_at` zamiast `last_synced_at`, twardszy `sanitizeStoragePath`,
+   wspólna lista wycofanych odcinków (`api/_lib/retiredEpisodes.js`).
+3. **Błędy** — parser mówcy (`Słuchajcie:` + `ł`), `cloudReadyRef` tylko po
+   udanym bootstrapie, reset domyślnych sprząta osierocone audio,
+   `ErrorBoundary` per trasa, retry/timeout w `cloudSync`, ostrzeżenie o audio
+   > 4,2 MB, `PublishHub` sprawdza `res.ok`, dev `/api/auth` zawsze odpowiada.
+4. **UX/a11y** — `ConfirmDialog` + `useConfirm` zastąpiły 16 × `window.confirm`,
+   test strażniczy `test-no-native-dialogs.mjs`.
+5. **Publiczna strona** — `og:image` 1200×630 (206 kB), favicon/manifest/
+   sitemap/canonical, `pluralizePl`, autosave szkicu historii, linki RODO,
+   kontakt w stopce, mini-renderer hero (bez 250 kB silnika scen),
+   `drawScene` ładowany dynamicznie, rAF pauzuje w tle.
+6. **Dokumentacja** — pełny `README.md` + `supabase/schema.sql`.
+7. **Publikacja** — `POST /api/admin/deploy` + przycisk „Publikuj na stronie”.
+8. **Detale** — `aria-live` w toastach, ikony lucide zamiast emoji w kategoriach,
+   strumieniowy upload w CLI, kopia zapasowa bez OOM, polski głos TTS.
 
----
+### Weryfikacja przed deployem
+
+- `npm run typecheck` → 0 błędów (src + api + scripts)
+- `npm test` → 11/11 zielonych
+- `npx vite build` → OK; `drawScene` w osobnym chunku (251 kB, lazy)
+
+### Do zrobienia (kolejne sesje)
+
+- [ ] **Deploy na produkcję** (auto-deploy z Gita wyłączony!) i weryfikacja
+      `https://odlotek.vercel.app` — patrz sekcja 2.
+- [ ] Ustawić `VERCEL_DEPLOY_HOOK` + `SOCIAL_TOKEN_SECRET` + `STORY_IP_SALT`
+      w zmiennych środowiskowych Vercela.
+- [ ] Zmergować `main` z bieżącym kodem (produkcja stoi na niezmargowanym
+      branchu — `main` jest 39 commitów z tyłu).
+- [ ] Rozważyć ESLint/Prettier (na razie `tsc` pełni rolę lintu).
+- [ ] Fonty z `latin-ext` (polskie znaki w Shantell Sans bywają zastępowane).
 
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
