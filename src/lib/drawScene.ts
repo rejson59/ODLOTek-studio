@@ -2930,6 +2930,7 @@ export const PROP_METRICS: Record<BuiltinPropId | 'custom', PropMetric> = {
   energetyk: { bottomY: 58, shadowRx: 34, gripX: 0, gripY: 20, badgeR: 78 },
   samolocik: { bottomY: 46, shadowRx: 48, gripX: -16, gripY: 18, badgeR: 78 },
   hajs: { bottomY: 36, shadowRx: 64, gripX: -40, gripY: 10, badgeR: 80 },
+  bankomat: { bottomY: 92, shadowRx: 58, gripX: 0, gripY: 45, badgeR: 92 },
   kot: { bottomY: 50, shadowRx: 46, gripX: 0, gripY: 26, badgeR: 74 },
   policja: { bottomY: 46, shadowRx: 50, gripX: 0, gripY: 32, badgeR: 82 },
   kebab: { bottomY: 62, shadowRx: 40, gripX: 0, gripY: 26, badgeR: 86 },
@@ -3465,6 +3466,71 @@ export function drawProp(
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('100 zł', 0, 2);
+        break;
+      }
+
+      case 'bankomat': {
+        // Readable late-night ATM silhouette: glowing yellow canopy, screen, keypad and cash slot.
+        // The simple hardware stays clear even at Shorts preview size and uses no external artwork.
+        ctx.fillStyle = '#f7c928';
+        ctx.beginPath();
+        ctx.roundRect(-54, -96, 108, 188, 12);
+        outline(8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fff3b0';
+        ctx.beginPath();
+        ctx.roundRect(-44, -87, 88, 18, 5);
+        ctx.fill();
+        ctx.strokeStyle = '#0e1014';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.fillStyle = '#17243a';
+        ctx.font = '900 11px "Space Grotesk", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('BANKOMAT', 0, -78);
+
+        ctx.fillStyle = '#18334d';
+        ctx.beginPath();
+        ctx.roundRect(-38, -61, 76, 58, 6);
+        ctx.fill();
+        ctx.strokeStyle = '#0e1014';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        const screenGlow = ctx.createLinearGradient(-32, -56, 30, -8);
+        screenGlow.addColorStop(0, '#9cf7ff');
+        screenGlow.addColorStop(1, '#00b7d5');
+        ctx.fillStyle = screenGlow;
+        ctx.fillRect(-31, -54, 62, 43);
+        ctx.fillStyle = '#10435a';
+        ctx.font = '700 8px "Space Grotesk", sans-serif';
+        ctx.fillText('WITAJ', 0, -39);
+        ctx.fillRect(-16, -28, 32, 3);
+
+        ctx.fillStyle = '#d8ad18';
+        ctx.fillRect(-40, 4, 48, 52);
+        for (let row = 0; row < 3; row++) {
+          for (let col = 0; col < 3; col++) {
+            ctx.fillStyle = '#f8f0d5';
+            ctx.beginPath();
+            ctx.roundRect(-32 + col * 13, 10 + row * 12, 8, 7, 2);
+            ctx.fill();
+            ctx.strokeStyle = '#59470f';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+        }
+        ctx.fillStyle = '#263444';
+        ctx.beginPath();
+        ctx.roundRect(-32, 66, 64, 12, 4);
+        ctx.fill();
+        ctx.strokeStyle = '#0e1014';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.fillStyle = '#ff5d22';
+        ctx.fillRect(-18, 70, 36, 3);
         break;
       }
 

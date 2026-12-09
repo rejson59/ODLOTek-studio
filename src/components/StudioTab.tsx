@@ -2049,7 +2049,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       )}
 
       {/* DESKTOP FULL TOOLBAR */}
-      <div className="hidden lg:flex flex-wrap items-center justify-between gap-2 border-b border-[#242936] bg-[#13161d] px-3 py-2 shrink-0">
+      <div className="studio-production-toolbar hidden lg:flex flex-wrap items-center justify-between gap-2 border-b border-[#242936] bg-[#13161d] px-3 py-2 shrink-0">
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={episode.id}
@@ -2169,7 +2169,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       </div>
 
       {/* Desktop production HUD: the essentials stay visible while the canvas and inspector change. */}
-      <div className="hidden lg:flex shrink-0 items-center gap-2 border-b border-[#202635] bg-[#10141d] px-3 py-1.5">
+      <div className="studio-production-hud hidden lg:flex shrink-0 items-center gap-2 border-b border-[#202635] bg-[#10141d] px-3 py-1.5">
         <div className="flex min-w-0 items-center gap-2 rounded-xl border border-[#30394d] bg-[#171c27] px-2.5 py-1.5">
           <span className="flex h-5 min-w-5 items-center justify-center rounded-md bg-[#ffe600] px-1 font-mono text-[10px] font-black text-[#101319]">
             {selectedSceneIndex + 1}
@@ -2206,7 +2206,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       </div>
 
       {/* Main Responsive Workbench: CapCut stacked on mobile; BIG 2-col stage + inspector on lg+ with horizontal DesktopTimeline docked at bottom! */}
-      <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-12 overflow-hidden">
+      <div className="studio-workbench flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] overflow-hidden">
         {/* MOBILE ONLY TAB 'scenes': Scene / Script List (on PC replaced by horizontal multi-track DesktopTimeline at the bottom!) */}
         <aside
           className={`order-3 min-h-0 flex-1 flex-col bg-[#11141b] lg:hidden ${
@@ -2389,7 +2389,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         </aside>
 
         {/* BIG LEFT STAGE (Desktop lg:col-span-8!) / PINNED TOP STAGE (Mobile): Live Canvas + Transport */}
-        <section className="order-1 lg:order-1 flex shrink-0 lg:shrink lg:min-h-0 flex-col bg-[#0a0c10] lg:col-span-8">
+        <section className="studio-stage order-1 lg:order-1 flex shrink-0 lg:shrink lg:min-h-0 lg:h-full flex-col bg-[#0a0c10] lg:col-span-8">
           {/* Canvas viewport — compact pinned height on phone, full flex on desktop, OR clean non-overlapping fullscreen theater! */}
           <div
             ref={fsContainerRef}
@@ -2399,7 +2399,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             className={
               isFullscreen
                 ? 'fixed inset-0 z-[80] flex h-[100dvh] w-screen flex-col bg-black select-none overflow-hidden'
-                : 'relative flex h-[30dvh] min-h-[168px] max-h-[280px] lg:h-auto lg:min-h-0 lg:max-h-none lg:flex-1 items-center justify-center p-2 lg:p-3 overflow-hidden group'
+                  : 'studio-stage-preview relative flex h-[30dvh] min-h-[168px] max-h-[280px] lg:h-auto lg:min-h-0 lg:max-h-none lg:flex-1 items-center justify-center p-2 lg:p-3 overflow-hidden group'
             }
           >
             {/* FULLSCREEN TOP BAR — docked ABOVE canvas when visible so it NEVER covers signs or watermark! */}
@@ -2700,7 +2700,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           </div>
 
           {/* Transport Bar */}
-          <div className="flex items-center justify-between gap-1.5 border-t border-[#202533] bg-[#13161d] px-2.5 lg:px-3 py-1.5 lg:py-2">
+          <div className="studio-transport flex items-center justify-between gap-1.5 border-t border-[#202533] bg-[#13161d] px-2.5 lg:px-3 py-1.5 lg:py-2">
             <div className="flex items-center gap-1 lg:gap-2">
               <button
                 onClick={goPrevScene}
@@ -2937,7 +2937,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
         {/* RIGHT (Desktop) / TABS 'voice' | 'scene' | 'fx' (Mobile): Scene Inspector (hidden during fullscreen to save GPU/RAM!) */}
         <aside
-          className={`order-3 min-h-0 flex-1 lg:flex-none flex-col bg-[#11141b] lg:col-span-4 lg:border-l lg:border-[#242936] ${
+          className={`order-3 min-h-0 flex-1 lg:flex-none lg:h-full flex-col bg-[#11141b] lg:col-span-4 lg:border-l lg:border-[#242936] ${
             isFullscreen ? 'hidden' : mobileSheetTab !== 'scenes' ? 'flex' : 'hidden lg:flex'
           }`}
         >

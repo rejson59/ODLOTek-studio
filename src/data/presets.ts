@@ -1,4 +1,5 @@
 import { createMmaZuliAutobusEpisode, createPajaczekLopataEpisode } from './featuredEpisodes';
+import { createNajdrozszaWyplataEpisode } from './najdrozszaWyplataEpisode';
 import type {
   ArmPose,
   BackgroundId,
@@ -1727,6 +1728,7 @@ export const DEFAULT_EPISODES: Episode[] = [
   },
   createMmaZuliAutobusEpisode(),
   createPajaczekLopataEpisode(),
+  createNajdrozszaWyplataEpisode(),
 ];
 
 export const DEFAULT_THUMBNAIL: ThumbnailConfig = {

@@ -108,7 +108,10 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
   onRedo,
 }) => {
   const [pxPerSec, setPxPerSec] = useState(46); // Zoom range: 26..92 px/s
-  const [compactHeight, setCompactHeight] = useState(false);
+  const [compactHeight, setCompactHeight] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return window.innerHeight <= 850 || window.matchMedia('(pointer: coarse)').matches;
+  });
   const [autoFollow, setAutoFollow] = useState(true);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [dropTargetIdx, setDropTargetIdx] = useState<number | null>(null);
@@ -288,17 +291,17 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
     return out;
   }, [totalSec, tickStep, layout]);
 
-  const sceneTrackH = compactHeight ? 'h-[62px]' : 'h-[78px]';
-  const voiceTrackH = compactHeight ? 'h-[22px]' : 'h-[27px]';
-  const bgmTrackH = 'h-[16px]';
+  const sceneTrackH = compactHeight ? 'h-[48px]' : 'h-[78px]';
+  const voiceTrackH = compactHeight ? 'h-[18px]' : 'h-[27px]';
+  const bgmTrackH = compactHeight ? 'h-[12px]' : 'h-[16px]';
 
   return (
     <section
       aria-label="Oś czasu scen (Timeline)"
-      className="hidden lg:flex flex-col shrink-0 border-t-2 border-[#262c3b] bg-[#0e1117] select-none"
+      className="studio-timeline-dock hidden lg:flex flex-col shrink-0 border-t-2 border-[#262c3b] bg-[#0e1117] select-none"
     >
       {/* Timeline Toolbar */}
-      <div className="flex items-center justify-between gap-2 border-b border-[#1f2533] bg-[#131720] px-3 py-1.5">
+      <div className="studio-timeline-toolbar flex items-center justify-between gap-2 border-b border-[#1f2533] bg-[#131720] px-3 py-1.5">
         <div className="flex items-center gap-2 min-w-0">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-300">
             <Film className="h-3.5 w-3.5 text-[#ffe600]" />
@@ -439,7 +442,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
       {/* Track Headers + Horizontal Scrollable Multi-Track Canvas */}
       <div className="flex min-h-0 overflow-hidden">
         {/* Sticky left track label column */}
-        <div className="w-[74px] shrink-0 border-r border-[#222838] bg-[#11151d] flex flex-col text-[9.5px] font-bold uppercase tracking-wider text-slate-400">
+        <div className={`${compactHeight ? 'w-[58px]' : 'w-[74px]'} shrink-0 border-r border-[#222838] bg-[#11151d] flex flex-col text-[9.5px] font-bold uppercase tracking-wider text-slate-400`}>
           <div className="h-[22px] border-b border-[#1d2331] flex items-center justify-center text-[9px] font-mono text-slate-500">
             CZAS
           </div>

@@ -26,6 +26,7 @@ import {
   createPajaczekLopataEpisode,
   PAJACZEK_LOPATA_EPISODE_ID,
 } from './data/featuredEpisodes';
+import { createNajdrozszaWyplataEpisode } from './data/najdrozszaWyplataEpisode';
 import { CloudSyncMenu, type CloudSyncState } from './components/CloudSyncMenu';
 import { TikTokRenameReminder } from './components/TikTokRenameReminder';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
@@ -53,7 +54,7 @@ const STORAGE_KEYS = {
   polishRev: 'odlotek_v1_polish_rev',
 };
 
-const CURRENT_POLISH_REV = 27;
+const CURRENT_POLISH_REV = 28;
 const RETIRED_MMA_CAST_IDS = new Set([
   'mma-ziomek', 'mma-ziomek-crowned', 'mma-kierowca', 'mma-menel-1',
   'mma-maks', 'mma-trenerka-nela', 'mma-dawid',
@@ -71,11 +72,21 @@ function episodeCharacterIds(episodes: Episode[]): Set<string> {
   );
 }
 
-/** Rev 24 is deliberately source-grounded: replace the two earlier invented productions with the real submitted stories. */
-function applyRev24EpisodeLibrary(episodes: Episode[], characters: CharacterConfig[]) {
+/** Source-grounded episode library: authored productions remain explicitly tied to inbox submissions. */
+function applyRev24EpisodeLibrary(
+  episodes: Episode[],
+  characters: CharacterConfig[],
+  mergedIds: Set<string> = new Set()
+) {
   const withoutSuperseded = episodes.filter((episode) => !SUPERSEDED_AUTHORED_EPISODE_IDS.has(episode.id));
-  const freshEpisodes = [createMmaZuliAutobusEpisode(), createPajaczekLopataEpisode()];
-  const missing = freshEpisodes.filter((fresh) => !withoutSuperseded.some((episode) => episode.id === fresh.id));
+  const freshEpisodes = [
+    createMmaZuliAutobusEpisode(),
+    createPajaczekLopataEpisode(),
+    createNajdrozszaWyplataEpisode(),
+  ];
+  const missing = freshEpisodes.filter(
+    (fresh) => !withoutSuperseded.some((episode) => episode.id === fresh.id) && !mergedIds.has(`ep:${fresh.id}`)
+  );
   const nextEpisodes = missing.length ? [...missing, ...withoutSuperseded] : withoutSuperseded;
   const referenced = episodeCharacterIds(nextEpisodes);
   const nextCharacters = characters.filter(
@@ -93,8 +104,12 @@ function applyRev24EpisodeLibrary(episodes: Episode[], characters: CharacterConf
 }
 
 /** Rev 26: direct the submitted spider story as visible arrivals, silk descents, and corner returns while preserving its cute mascot and speech split. */
-function applyRev26SpiderStoryDirection(episodes: Episode[], characters: CharacterConfig[]) {
-  const base = applyRev24EpisodeLibrary(episodes, characters);
+function applyRev26SpiderStoryDirection(
+  episodes: Episode[],
+  characters: CharacterConfig[],
+  mergedIds: Set<string> = new Set()
+) {
+  const base = applyRev24EpisodeLibrary(episodes, characters, mergedIds);
   let changed = base.changed;
   const nextEpisodes = base.episodes.map((episode) => {
     if (episode.id !== PAJACZEK_LOPATA_EPISODE_ID) return episode;
@@ -138,8 +153,12 @@ function stripLegacySoundEffects(episodes: Episode[]) {
   return { episodes: cleanedEpisodes, changed };
 }
 
-function applyRev27NoSoundEffects(episodes: Episode[], characters: CharacterConfig[]) {
-  const base = applyRev26SpiderStoryDirection(episodes, characters);
+function applyRev27NoSoundEffects(
+  episodes: Episode[],
+  characters: CharacterConfig[],
+  mergedIds: Set<string> = new Set()
+) {
+  const base = applyRev26SpiderStoryDirection(episodes, characters, mergedIds);
   const stripped = stripLegacySoundEffects(base.episodes);
   return { episodes: stripped.episodes, characters: base.characters, changed: base.changed || stripped.changed };
 }
@@ -521,10 +540,11 @@ function loadMergedInitialState() {
       )
     : [];
   const mergedEpisodes = refreshedSavedEps ? [...newBuiltInEps, ...refreshedSavedEps] : DEFAULT_EPISODES;
-  // Rev 24 grounds the two productions in submissions; Rev 27 removes all procedural sound effects while retaining the source-bound Spider direction and speech split.
+  // Rev 28 adds a source-bound production for the planned "Najdroższa wypłata w życiu" story.
+  // Rev 27 removes legacy sound-effect cues while retaining the source-bound Spider direction and speech split.
   // Later user deletions remain respected because this runs only while crossing the revision boundary.
   const rev27Library = prevPolishRev < CURRENT_POLISH_REV
-    ? applyRev27NoSoundEffects(mergedEpisodes, baseCharacters)
+    ? applyRev27NoSoundEffects(mergedEpisodes, baseCharacters, mergedSeen)
     : { episodes: mergedEpisodes, characters: baseCharacters };
   const episodes = rev27Library.episodes;
   const characters = rev27Library.characters;

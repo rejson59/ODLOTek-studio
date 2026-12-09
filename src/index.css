@@ -167,3 +167,52 @@ html {
     animation: none;
   }
 }
+
+/* Tablet landscape workbench: reserve the middle of the screen for the actual frame. */
+@media (min-width: 1024px) and (max-width: 1365px) {
+  .studio-production-toolbar {
+    gap: 0.375rem;
+    padding: 0.375rem 0.5rem;
+  }
+
+  .studio-production-toolbar > div {
+    gap: 0.375rem;
+  }
+
+  .studio-production-hud {
+    gap: 0.375rem;
+    padding: 0.25rem 0.5rem;
+  }
+
+  .studio-transport {
+    padding-block: 0.375rem !important;
+  }
+
+  .studio-stage-preview {
+    padding: 0.5rem;
+  }
+
+  .studio-timeline-toolbar {
+    min-height: 34px;
+    gap: 0.375rem;
+    padding: 0.25rem 0.5rem;
+  }
+
+  .studio-timeline-toolbar > div {
+    gap: 0.375rem;
+  }
+
+  .studio-timeline-dock {
+    touch-action: pan-x pan-y;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1365px) and (max-height: 850px) {
+  .studio-production-hud {
+    padding-block: 0.125rem;
+  }
+
+  .studio-timeline-dock {
+    max-height: 168px;
+  }
+}

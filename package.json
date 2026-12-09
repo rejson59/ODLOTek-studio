@@ -9,7 +9,8 @@
     "preview": "vite preview --host 0.0.0.0 --port 5173",
     "cli": "node scripts/odlotek-cli.mjs",
     "audit:mma": "node scripts/mma-motion-audit.mjs",
-    "audit:spider": "node scripts/mma-motion-audit.mjs --episode=spider"
+    "audit:spider": "node scripts/mma-motion-audit.mjs --episode=spider",
+    "audit:salary": "node scripts/mma-motion-audit.mjs --episode=salary"
   },
   "dependencies": {
     "lucide-react": "^0.487.0",
