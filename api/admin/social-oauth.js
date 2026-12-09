@@ -67,7 +67,8 @@ export default async function handler(req, res) {
       if (!clientId || !appCfg.youtubeClientSecret) {
         return panelErr(res, 'youtube', 'missing_env');
       }
-      const state = createOAuthState({ platform: 'youtube', mode });
+      const pkce = createPkcePair();
+      const state = createOAuthState({ platform: 'youtube', mode, verifier: pkce.verifier });
       const ytScope =
         mode === 'read'
           ? 'https://www.googleapis.com/auth/youtube.readonly'
@@ -84,6 +85,8 @@ export default async function handler(req, res) {
         access_type: 'offline',
         prompt: 'consent',
         include_granted_scopes: 'true',
+        code_challenge: pkce.challenge,
+        code_challenge_method: 'S256',
         state,
       });
       return redirect(res, `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
@@ -163,6 +166,7 @@ export default async function handler(req, res) {
           redirect_uri: redirectUri,
           grant_type: 'authorization_code',
         });
+        if (state.verifier) params.set('code_verifier', String(state.verifier));
         const tokRes = await fetch('https://oauth2.googleapis.com/token', {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

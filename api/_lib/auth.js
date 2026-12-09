@@ -13,18 +13,41 @@ const WINDOW_MS = 15 * 60 * 1000;
 
 let authStateCache = null; // { value, expiresAt }
 
+/**
+ * Zwraca adres klienta odporny na podszywanie się.
+ *
+ * Na Vercelu `x-forwarded-for` jest doklejany przez proxy, ale klient może
+ * dosłać własny nagłówek. Dlatego kolejność zaufania jest taka:
+ *   1. `x-vercel-ip` (ustawiany wyłącznie przez infrastrukturę Vercel),
+ *   2. `x-real-ip` (proxy hostingowe),
+ *   3. **ostatni** wpis `x-forwarded-for` (dopisywany przez najbliższe proxy),
+ *   4. adres gniazda.
+ * Wcześniejsza wersja brała pierwszy wpis XFF — dowolny klient mógł go
+ * spreparować i obejść limit prób logowania oraz limit wysyłki historii.
+ */
 export function getClientIp(req) {
-  const xff = req.headers?.['x-forwarded-for'];
-  if (typeof xff === 'string' && xff.trim()) {
-    return xff.split(',')[0].trim();
-  }
+  const vercelIp = req.headers?.['x-vercel-ip'];
+  if (typeof vercelIp === 'string' && vercelIp.trim()) return vercelIp.trim();
+
   const xri = req.headers?.['x-real-ip'];
   if (typeof xri === 'string' && xri.trim()) return xri.trim();
+
+  const xff = req.headers?.['x-forwarded-for'];
+  if (typeof xff === 'string' && xff.trim()) {
+    const parts = xff.split(',').map((part) => part.trim()).filter(Boolean);
+    if (parts.length) return parts[parts.length - 1];
+  }
+
   return req.socket?.remoteAddress || 'unknown';
 }
 
 export function hashIp(ip) {
-  const salt = process.env.STUDIO_SESSION_SECRET || 'odlotek-rate-salt';
+  // Bez własnego sekretu fallback był stały i publiczny (kod jest w repo),
+  // więc hash IP dało się odwrócić siłowo dla znanych pul adresów.
+  const salt =
+    process.env.STORY_IP_SALT ||
+    process.env.STUDIO_SESSION_SECRET ||
+    crypto.createHash('sha256').update(`odlotek-ip:${process.env.STUDIO_PASSWORD || ''}`).digest('hex');
   return crypto.createHash('sha256').update(`${salt}:${ip}`).digest('hex').slice(0, 32);
 }
 
@@ -61,10 +84,35 @@ export function isAuthConfigured() {
   return Boolean(process.env.STUDIO_PASSWORD && process.env.STUDIO_PASSWORD.length >= 6);
 }
 
+/**
+ * Odcisk hasła ze zmiennej srodowiskowej sluzy wykryciu rotacji w Vercel
+ * (jesli zmienisz STUDIO_PASSWORD, nadpisanie w bazie ma przestac dzialac).
+ *
+ * Dawniej byl to golу SHA-256 z hasla — można go było odwrócić słownikiem,
+ * bo cała sól („odlotek-env-fp:”) jest publiczna w repo. Teraz jest to HMAC
+ * z kluczem serwerowym, a odczytać trzeba go tak samo (patrz
+ * `legacyEnvPasswordFingerprint`).
+ */
 function getEnvPasswordFingerprint() {
   const envPw = process.env.STUDIO_PASSWORD || '';
   if (!envPw) return '';
+  const key = process.env.STUDIO_SESSION_SECRET || process.env.SOCIAL_TOKEN_SECRET || 'odlotek-env-fp';
+  return crypto.createHmac('sha256', key).update(envPw).digest('hex');
+}
+
+/** Stary, niezasolony odcisk — tylko po to, by wykryć poprzednie zapisy i je zmigrować. */
+function legacyEnvPasswordFingerprint() {
+  const envPw = process.env.STUDIO_PASSWORD || '';
+  if (!envPw) return '';
   return crypto.createHash('sha256').update(`odlotek-env-fp:${envPw}`).digest('hex');
+}
+
+/** Czy zapisany odcisk odpowiada aktualnemu hasłu (nowy lub stary format). */
+export function fingerprintMatches(storedFp) {
+  if (!storedFp) return false;
+  const current = getEnvPasswordFingerprint();
+  const legacy = legacyEnvPasswordFingerprint();
+  return storedFp === current || (legacy !== '' && storedFp === legacy);
 }
 
 function getSigningSecret() {
@@ -123,6 +171,16 @@ export function verifyPassword(candidate) {
  * Vercel STUDIO_PASSWORD takes over automatically and prevents lockouts.
  */
 export async function getAuthState(forceRefresh = false) {
+  /**
+   * @type {{
+   *   passwordHash: string | null,
+   *   sessionVersion: number,
+   *   source: 'env' | 'database',
+   *   changedAt: string | null,
+   *   canChangePassword: boolean,
+   *   legacyFingerprint?: boolean,
+   * }}
+   */
   const defaultState = {
     passwordHash: null,
     sessionVersion: 1,
@@ -149,9 +207,10 @@ export async function getAuthState(forceRefresh = false) {
 
     let next = { ...defaultState };
     if (val) {
-      const currentFp = getEnvPasswordFingerprint();
       const storedFp = typeof val.envFingerprint === 'string' ? val.envFingerprint : '';
-      const envWasRotated = Boolean(currentFp && storedFp && currentFp !== storedFp);
+      const envWasRotated = Boolean(storedFp ? !fingerprintMatches(storedFp) : false);
+      // Stary, niezasolony odcisk zostaje zastąpiony nowym przy najbliższym zapisie.
+      const legacyFingerprint = Boolean(storedFp && storedFp !== getEnvPasswordFingerprint());
       const sv = Number(val.sessionVersion);
       const sessionVersion = Number.isFinite(sv) && sv >= 1 ? Math.floor(sv) : 1;
 
@@ -162,6 +221,7 @@ export async function getAuthState(forceRefresh = false) {
           source: 'database',
           changedAt: typeof val.changedAt === 'string' ? val.changedAt : row?.updated_at || null,
           canChangePassword: true,
+          legacyFingerprint,
         };
       } else {
         next = {
@@ -170,6 +230,7 @@ export async function getAuthState(forceRefresh = false) {
           source: 'env',
           changedAt: null,
           canChangePassword: true,
+          legacyFingerprint,
         };
       }
     }

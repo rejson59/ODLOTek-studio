@@ -1,12 +1,16 @@
 import type { Episode } from '../types/studio';
 
+import { RETIRED_DEMO_EPISODE_IDS as RETIRED_IDS } from '../../api/_lib/retiredEpisodes.js';
+
 /**
- * Retired sample projects must never come back through a stale browser cache,
- * a cloud refresh, or an older backup. This is intentionally ID-only: every
- * creator-owned episode (and every recording attached to one) remains intact.
+ * Wycofane projekty demo nie mogą wrócić przez stary cache przeglądarki,
+ * odświeżenie z chmury ani starszy backup. Lista jest wyłącznie ID-kowa,
+ * więc każdy odcinek właściciela (i każde nagranie) zostaje nietknięty.
+ *
+ * Źródło prawdy: `api/_lib/retiredEpisodes.js` — wspólne z backendem,
+ * żeby lista nie mogła się już rozjechać. Nie dopisuj ID tutaj.
  */
-// Old sample projects and the explicitly retired first MMA/bus cut must never come back through a cache, cloud refresh or old backup.
-export const RETIRED_DEMO_EPISODE_IDS = new Set(['ep-pilot-mic', 'ep-pilot-zabka', 'ep-mma-autobus']);
+export const RETIRED_DEMO_EPISODE_IDS = new Set<string>(RETIRED_IDS);
 
 export function isRetiredDemoEpisodeId(id: string | null | undefined): boolean {
   return Boolean(id && RETIRED_DEMO_EPISODE_IDS.has(id));

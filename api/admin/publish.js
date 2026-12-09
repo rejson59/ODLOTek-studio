@@ -32,12 +32,23 @@ function hasPublishScope(platform, scopeStr = '') {
   return false;
 }
 
+/**
+ * Normalizuje ścieżkę obiektu w buckecie Storage.
+ *
+ * Wcześniejsza wersja usuwała `..` jednym przebiegiem, więc `....//` po
+ * sklejeniu znowu dawało `..`. Teraz każdy segment jest walidowany osobno:
+ * żadnych pustych, kropkowych ani zaczynających się od kropki segmentów,
+ * więc nie da się wyjść z katalogu ani trafić w ukryty plik.
+ */
 function sanitizeStoragePath(raw) {
-  return String(raw || '')
-    .replace(/^\/+/, '')
-    .replace(/\.\./g, '')
-    .replace(/[^a-zA-Z0-9/_.-]/g, '-')
-    .slice(0, 180);
+  const segments = String(raw || '')
+    .replace(/\\/g, '/')
+    .split('/')
+    .map((seg) => seg.replace(/[^a-zA-Z0-9_.-]/g, '-').replace(/^[.]+$/, ''))
+    .filter((seg) => seg && seg !== '.' && seg !== '..' && !seg.startsWith('.'));
+
+  if (!segments.length) throw new Error('INVALID_STORAGE_PATH');
+  return segments.join('/').slice(0, 180);
 }
 
 async function createSignedUploadUrl(objectPath) {
@@ -303,7 +314,7 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       const [qRes, accRes] = await Promise.all([
         supabaseRest('odlotek_publish_queue?order=updated_at.desc&limit=150'),
-        supabaseRest('odlotek_social_accounts?select=platform,status,handle,token_enc,last_synced_at,last_error'),
+        supabaseRest('odlotek_social_accounts?select=platform,status,handle,token_enc,last_sync_at,last_error'),
       ]);
 
       const accounts = (accRes.data || []).map((a) => {
@@ -320,7 +331,7 @@ export default async function handler(req, res) {
           canPublish: a.status === 'connected' && hasPublishScope(a.platform, scope),
           hasReadOnlyToken:
             a.status === 'connected' && Boolean(a.token_enc) && !hasPublishScope(a.platform, scope),
-          lastSyncedAt: a.last_synced_at || null,
+          lastSyncedAt: a.last_sync_at || null,
           lastError: a.last_error || null,
           callbackUrl: getOAuthCallbackUrl(req, a.platform),
         };

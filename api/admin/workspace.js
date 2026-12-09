@@ -1,11 +1,13 @@
 import { readJsonBody, sendJson, verifySessionAsync } from '../_lib/auth.js';
+import { RETIRED_DEMO_EPISODE_IDS as RETIRED_IDS } from '../_lib/retiredEpisodes.js';
 import { isSupabaseConfigured, supabaseRest } from '../_lib/supabase.js';
 
 const WORKSPACE_ID = 'main';
 const MAX_SNAPSHOTS = 20;
 const AUTO_SNAPSHOT_INTERVAL_MS = 5 * 60 * 1000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const RETIRED_DEMO_EPISODE_IDS = new Set(['ep-pilot-mic', 'ep-pilot-zabka']);
+// Wspólna lista z frontendem — nie duplikuj jej tutaj (patrz api/_lib/retiredEpisodes.js).
+const RETIRED_DEMO_EPISODE_IDS = new Set(RETIRED_IDS);
 
 function removeRetiredDemoEpisodes(episodes) {
   return Array.isArray(episodes)
