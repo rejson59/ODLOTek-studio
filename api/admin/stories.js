@@ -1,7 +1,8 @@
+import { safeVideoUrl } from '../_lib/publicStories.js';
 import { readJsonBody, sendJson, verifySessionAsync } from '../_lib/auth.js';
 import { isSupabaseConfigured, supabaseRest } from '../_lib/supabase.js';
 
-const ALLOWED_STATUSES = new Set(['new', 'planned', 'recorded', 'rejected']);
+const ALLOWED_STATUSES = new Set(['new', 'planned', 'processing', 'recorded', 'rejected']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function handler(req, res) {
@@ -21,7 +22,7 @@ export default async function handler(req, res) {
       const status = url.searchParams.get('status');
       const filter = status && ALLOWED_STATUSES.has(status) ? `&status=eq.${status}` : '';
       const { data } = await supabaseRest(
-        `odlotek_stories?select=id,created_at,story_type,is_anonymous,author_name,category,title,content,status,admin_note${filter}&order=created_at.desc&limit=200`
+        `odlotek_stories?select=id,created_at,story_type,is_anonymous,author_name,category,title,content,status,admin_note,public_title,video_url${filter}&order=created_at.desc&limit=200`
       );
       const stories = Array.isArray(data) ? data : [];
       return sendJson(res, 200, { stories }, noIndex);
@@ -54,6 +55,12 @@ export default async function handler(req, res) {
       }
       patch.status = body.status;
     }
+    if (body?.videoUrl !== undefined) {
+      const raw = String(body.videoUrl || '').trim();
+      const safe = raw ? safeVideoUrl(raw) : null;
+      if (raw && !safe) return sendJson(res, 400, { error: 'Podaj prawidłowy link HTTPS do YouTube, TikToka lub Instagrama.' }, noIndex);
+      patch.video_url = safe;
+    }
     if (body?.adminNote !== undefined) {
       patch.admin_note = String(body.adminNote || '').trim().slice(0, 500) || null;
     }
@@ -80,10 +87,12 @@ export default async function handler(req, res) {
 
     try {
       const { data } = await supabaseRest(
-        `odlotek_stories?id=eq.${encodeURIComponent(id)}&select=id,status,admin_note,title,content`,
+        `odlotek_stories?id=eq.${encodeURIComponent(id)}&select=id,status,admin_note,title,content,public_title,video_url`,
         { method: 'PATCH', prefer: 'return=representation', body: patch }
       );
-      return sendJson(res, 200, { ok: true, story: Array.isArray(data) ? data[0] : data }, noIndex);
+      const story = Array.isArray(data) ? data[0] : data;
+      if (!story) return sendJson(res, 404, { error: 'Nie znaleziono historii.' }, noIndex);
+      return sendJson(res, 200, { ok: true, story }, noIndex);
     } catch (err) {
       console.error('Admin story update error:', err?.message);
       return sendJson(res, 500, { error: 'Nie udało się zaktualizować historii.' }, noIndex);

@@ -28,8 +28,10 @@ export interface SubmittedStory {
   category: string;
   title: string;
   content: string;
-  status: 'new' | 'planned' | 'recorded' | 'rejected';
+  status: 'new' | 'planned' | 'processing' | 'recorded' | 'rejected';
   admin_note: string | null;
+  public_title: string | null;
+  video_url: string | null;
 }
 
 const STATUS_META: Record<
@@ -38,7 +40,8 @@ const STATUS_META: Record<
 > = {
   new: { label: 'Nowa', color: 'text-[#ffe600]', bg: 'bg-[#ffe600]/15 border-[#ffe600]/40' },
   planned: { label: 'W planach', color: 'text-[#00d8ff]', bg: 'bg-[#00d8ff]/15 border-[#00d8ff]/40' },
-  recorded: { label: 'Nagrana', color: 'text-[#4ade80]', bg: 'bg-[#22c55e]/15 border-[#22c55e]/40' },
+  processing: { label: 'Robi się', color: 'text-orange-300', bg: 'bg-orange-500/15 border-orange-500/40' },
+  recorded: { label: 'Zrobione', color: 'text-[#4ade80]', bg: 'bg-[#22c55e]/15 border-[#22c55e]/40' },
   rejected: { label: 'Odrzucona', color: 'text-slate-400', bg: 'bg-slate-500/15 border-slate-500/40' },
 };
 
@@ -50,6 +53,16 @@ const CATEGORY_LABELS: Record<string, string> = {
   przypal: '💀 Totalny przypał',
   inne: '🌀 Inne / absurd',
 };
+
+function StoryVideoLink({ story, busy, onSave }: { story: SubmittedStory; busy: boolean; onSave: (id: string, url: string) => void }) {
+  const [url, setUrl] = useState(story.video_url || '');
+  useEffect(() => setUrl(story.video_url || ''), [story.video_url]);
+  return <div className="rounded-xl border border-white/10 bg-[#101319] p-3">
+    <label className="block text-xs font-bold text-slate-200" htmlFor={`story-video-${story.id}`}>Link do filmu {story.status === 'recorded' ? '• widoczny na stronie' : '• widoczny po oznaczeniu „Zrobione”'}</label>
+    <div className="mt-2 flex gap-2"><input id={`story-video-${story.id}`} type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://youtube.com/watch?..." className="min-w-0 flex-1 rounded-lg border border-[#35405a] bg-[#181c25] px-3 py-2 text-sm text-white" /><button type="button" disabled={busy || url === (story.video_url || '')} onClick={() => onSave(story.id, url)} className="rounded-lg bg-[#ffe600] px-3 py-2 text-xs font-bold text-[#111] disabled:opacity-40">Zapisz</button></div>
+    <p className="mt-1 text-[11px] text-slate-400">YouTube, TikTok lub Instagram. Wyczyść pole i zapisz, aby usunąć link.</p>
+  </div>;
+}
 
 interface StoriesInboxTabProps {
   characters: CharacterConfig[];
@@ -104,7 +117,7 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
   }, [loadStories]);
 
   const counts = useMemo(() => {
-    const c = { all: stories.length, new: 0, planned: 0, recorded: 0, rejected: 0 };
+    const c = { all: stories.length, new: 0, planned: 0, processing: 0, recorded: 0, rejected: 0 };
     for (const s of stories) c[s.status] += 1;
     return c;
   }, [stories]);
@@ -127,15 +140,27 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
         onUnauthorized?.();
         return;
       }
-      if (!res.ok) return;
+      if (!res.ok) { const data = await res.json().catch(() => ({})); setError(data.error || 'Nie udało się zmienić statusu.'); return; }
+      setError(null);
       setStories((prev) => {
         const next = prev.map((s) => (s.id === id ? { ...s, status } : s));
         onNewCountChange?.(next.filter((s) => s.status === 'new').length);
         return next;
       });
-    } finally {
+    } catch { setError('Błąd połączenia podczas zmiany statusu.'); } finally {
       setBusyId(null);
     }
+  };
+
+  const saveVideoLink = async (id: string, videoUrl: string) => {
+    setBusyId(id); setError(null);
+    try {
+      const res = await fetch('/api/admin/stories', { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, videoUrl }) });
+      if (res.status === 401) { onUnauthorized?.(); return; }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setError(data.error || 'Nie udało się zapisać linku.'); return; }
+      setStories(prev => prev.map(s => s.id === id ? { ...s, video_url: data.story.video_url } : s));
+    } catch { setError('Błąd połączenia podczas zapisywania linku.'); } finally { setBusyId(null); }
   };
 
   const deleteStory = async (id: string) => {
@@ -301,7 +326,8 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
             { id: 'all', label: 'Wszystkie' },
             { id: 'new', label: 'Nowe' },
             { id: 'planned', label: 'W planach' },
-            { id: 'recorded', label: 'Nagrane' },
+            { id: 'processing', label: 'Robi się' },
+            { id: 'recorded', label: 'Zrobione' },
             { id: 'rejected', label: 'Odrzucone' },
           ] as const
         ).map((tab) => {
@@ -441,6 +467,8 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
                   </div>
                 )}
 
+                <StoryVideoLink story={st} busy={isBusy} onSave={saveVideoLink} />
+                <p className="text-[11px] text-slate-400">Na stronie: #{st.id.slice(0, 8).toUpperCase()}{st.public_title ? ` • ${st.public_title}` : ' • tytuł prywatny'}{st.status === 'rejected' ? ' • ukryta' : ''}. Treść i podpis pozostają prywatne.</p>
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
@@ -455,6 +483,8 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
                     >
                       W planach
                     </button>
+                    <button type="button" disabled={isBusy} onClick={() => updateStatus(st.id, 'new')} className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold ${st.status === 'new' ? 'border-[#ffe600] text-[#ffe600]' : 'border-[#2d3446] text-slate-300'}`}>Nowa</button>
+                    <button type="button" disabled={isBusy} onClick={() => updateStatus(st.id, 'processing')} className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold ${st.status === 'processing' ? 'border-orange-400 bg-orange-500/15 text-orange-300' : 'border-[#2d3446] text-slate-300'}`}>Robi się</button>
                     <button
                       type="button"
                       disabled={isBusy}
@@ -465,7 +495,7 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
                           : 'border-[#2d3446] bg-[#1f2430] text-slate-300 hover:border-[#4ade80]'
                       }`}
                     >
-                      <CheckCircle2 className="h-3 w-3" /> Nagrana
+                      <CheckCircle2 className="h-3 w-3" /> Zrobione
                     </button>
                     <button
                       type="button"

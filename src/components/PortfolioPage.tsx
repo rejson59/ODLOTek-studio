@@ -254,6 +254,25 @@ export const PortfolioPage: React.FC = () => {
   const [moodIdx, setMoodIdx] = useState(0);
   const [totalStories, setTotalStories] = useState<number | null>(null);
   const [socials, setSocials] = useState(DEFAULT_SOCIALS);
+  const [publicStories, setPublicStories] = useState<Array<{ reference: string; title: string | null; status: 'new' | 'planned' | 'processing' | 'recorded'; videoUrl: string | null }>>([]);
+  const [storyPage, setStoryPage] = useState(0);
+  const [storyListError, setStoryListError] = useState(false);
+  const [storyListLoading, setStoryListLoading] = useState(true);
+  const [submittedReference, setSubmittedReference] = useState<string | null>(null);
+  const [publishTitle, setPublishTitle] = useState(false);
+  const loadPublicStories = async (page = 0) => {
+    setStoryListLoading(true); setStoryListError(false);
+    try {
+      const res = await fetch(`/api/stories?page=${page}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error('fetch');
+      const data = await res.json();
+      if (!data.configured) throw new Error('not configured');
+      setPublicStories(prev => page === 0 ? (data.stories || []) : [...prev, ...(data.stories || [])]);
+      setStoryPage(page);
+      if (typeof data.totalCount === 'number') setTotalStories(data.totalCount);
+      if (data.socials && typeof data.socials === 'object') setSocials(getSocials({ youtubeHandle: data.socials.youtubeHandle || undefined, tiktokHandle: data.socials.tiktokHandle || undefined, instagramHandle: data.socials.instagramHandle || undefined }));
+    } catch { setStoryListError(true); } finally { setStoryListLoading(false); }
+  };
 
   // Story submission form state
   const [storyType, setStoryType] = useState<'real' | 'fiction'>('real');
@@ -272,27 +291,7 @@ export const PortfolioPage: React.FC = () => {
 
   useEffect(() => {
     document.title = 'ODLOTek | Animowane historie i pasty';
-    let cancelled = false;
-    fetch('/api/stories')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!cancelled && d) {
-          if (typeof d.totalCount === 'number') setTotalStories(d.totalCount);
-          if (d.socials && typeof d.socials === 'object') {
-            setSocials(
-              getSocials({
-                youtubeHandle: d.socials.youtubeHandle || undefined,
-                tiktokHandle: d.socials.tiktokHandle || undefined,
-                instagramHandle: d.socials.instagramHandle || undefined,
-              })
-            );
-          }
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
+    void loadPublicStories();
   }, []);
 
   const upcomingCards = useMemo(() => {
@@ -301,10 +300,10 @@ export const PortfolioPage: React.FC = () => {
       epSushi && {
         episode: epSushi,
         sceneId: 'su23',
-        badge: 'ODCINEK #1 • 16:9',
+        badge: 'JUŻ DOSTĘPNY • 16:9',
         badgeBg: 'bg-[#ffe600] text-[#0e1014]',
         tagline: 'Dwie laseczki, sos sojowy jak magi x10 i ziomek, który na sam koniec musiał coś palnąć.',
-        duration: '~3:20 min',
+        duration: 'YouTube',
       },
     ].filter(Boolean) as Array<{
       episode: Episode;
@@ -350,6 +349,7 @@ export const PortfolioPage: React.FC = () => {
           title: title.trim(),
           content: content.trim(),
           consentYoutube,
+          publishTitle,
           website,
         }),
       });
@@ -359,11 +359,13 @@ export const PortfolioPage: React.FC = () => {
         return;
       }
       setSubmittedOk(true);
-      setTotalStories((prev) => (prev === null ? 1 : prev + 1));
+      setSubmittedReference(typeof data.id === 'string' && data.id !== 'accepted' ? data.id.slice(0, 8).toUpperCase() : null);
+      void loadPublicStories();
       setTitle('');
       setContent('');
       setAuthorName('');
       setConsentYoutube(false);
+      setPublishTitle(false);
     } catch {
       setSubmitError('Nie da się połączyć z serwerem. Sprawdź neta i kliknij jeszcze raz.');
     } finally {
@@ -403,7 +405,7 @@ export const PortfolioPage: React.FC = () => {
               href="#zapowiedzi"
               className="rounded-xl px-3 py-1.5 hover:bg-[#1e232e] hover:text-[#ffe600] transition"
             >
-              Co wleci
+              Filmy
             </a>
           </nav>
 
@@ -460,7 +462,7 @@ export const PortfolioPage: React.FC = () => {
             <div className="inline-flex flex-wrap items-center gap-2">
               <span className="comic-card-sm inline-flex items-center gap-1.5 rounded-full bg-[#ff3d1f] px-3.5 py-1 text-xs font-black uppercase tracking-wide text-white -rotate-1">
                 <span className="h-2 w-2 rounded-full bg-[#ffe600] animate-rec" />
-                Dopiero startuję • Pierwszy film niedługo
+                Animowane historie • Nowe filmy na kanale
               </span>
               {totalStories !== null && totalStories > 0 && (
                 <span className="comic-card-sm inline-flex items-center gap-1.5 rounded-full bg-[#00d8ff] px-3 py-1 text-xs font-black text-[#0e1014]">
@@ -743,21 +745,22 @@ export const PortfolioPage: React.FC = () => {
           <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
             <div>
               <span className="inline-block rounded-lg border-2 border-[#0e1014] bg-[#ff3d1f] px-2.5 py-0.5 text-xs font-black uppercase text-white mb-2">
-                Robi się
+                Już na kanale
               </span>
               <h2
                 className="text-2xl sm:text-4xl font-black text-white"
                 style={{ fontFamily: 'var(--font-display)' }}
               >
-                Co niedługo wleci
+                Zobacz odcinki
               </h2>
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#2d3446] bg-[#121417] px-3.5 py-1.5 text-xs font-bold text-slate-300">
               <Clock className="h-3.5 w-3.5 text-[#ffe600]" />
-              Pierwszy odcinek prawie gotowy
+              Więcej filmów na kanale
             </span>
           </div>
 
+          <a href={socials.youtube.url} target="_blank" rel="noopener noreferrer" className="mb-5 inline-flex items-center gap-2 rounded-xl bg-[#ffe600] px-4 py-2 text-sm font-bold text-[#111]">Wszystkie filmy na kanale <ExternalLink className="h-4 w-4" /></a>
           <div className="grid max-w-xl gap-6">
             {upcomingCards.map((card) => (
               <article
@@ -790,12 +793,12 @@ export const PortfolioPage: React.FC = () => {
                   <div className="mt-4 flex items-center justify-between border-t border-[#2e3545] pt-3 text-xs font-bold text-slate-400">
                     <span>{card.episode.scenes.length} scen</span>
                     <a
-                      href={socials.youtube.url}
+                      href="https://www.youtube.com/watch?v=J1Iu6C_vsuk"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-[#ffe600] hover:underline"
                     >
-                      Wpadnie na {socials.youtube.handle}
+                      Obejrzyj na YouTube
                       <ExternalLink className="h-3 w-3" />
                     </a>
                   </div>
@@ -803,6 +806,19 @@ export const PortfolioPage: React.FC = () => {
               </article>
             ))}
           </div>
+        </div>
+      </section>
+
+      <section id="wyslane-historie" className="border-b-[3px] border-[#0e1014] bg-[#202634] py-14 sm:py-18">
+        <div className="mx-auto max-w-4xl px-4 sm:px-6">
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-3"><div><span className="rounded-lg bg-[#ffe600] px-2.5 py-1 text-xs font-black uppercase text-[#101319]">Od was</span><h2 className="mt-3 text-2xl font-black text-white sm:text-4xl">Wysłane historie</h2><p className="mt-2 text-sm text-slate-300">Sprawdź status po numerze. Treści i podpisy nie są tu publikowane.</p></div><a href="#wyslij-historie" className="rounded-xl bg-[#ff3d1f] px-4 py-2 text-sm font-bold text-white">Wyślij historię</a></div>
+          <div className="overflow-hidden rounded-2xl border-2 border-[#0e1014] bg-[#151a23]">
+            {storyListError && <div className="p-5 text-sm text-slate-300">Nie udało się pobrać historii. <button type="button" onClick={() => loadPublicStories(0)} className="font-bold text-[#ffe600] underline">Spróbuj ponownie</button></div>}
+            {!storyListError && !storyListLoading && publicStories.length === 0 && <p className="p-5 text-sm text-slate-300">Na razie nie ma tu historii.</p>}
+            {publicStories.length > 0 && <table className="w-full text-left text-sm"><thead className="bg-black/20 text-[10px] uppercase tracking-wide text-slate-400"><tr><th scope="col" className="px-4 py-3">Historia</th><th scope="col" className="px-3 py-3">Status</th><th scope="col" className="px-3 py-3">Film</th></tr></thead><tbody>{publicStories.map((story, i) => <tr key={`${story.reference}-${i}`} className="border-t border-white/5"><td className="px-4 py-3"><span className="block break-words font-bold text-white">{story.title || 'Historia'}</span><span className="font-mono text-xs text-slate-400">#{story.reference}</span></td><td className="px-3 py-3"><span className={`inline-block rounded-full px-2 py-1 text-[11px] font-bold ${story.status === 'recorded' ? 'bg-emerald-500/15 text-emerald-300' : story.status === 'processing' ? 'bg-orange-500/15 text-orange-300' : story.status === 'planned' ? 'bg-cyan-500/15 text-cyan-300' : 'bg-white/10 text-slate-300'}`}>{({ new: 'Wysłana', planned: 'W planach', processing: 'Robi się', recorded: 'Zrobione' })[story.status]}</span></td><td className="px-3 py-3">{story.videoUrl ? <a href={story.videoUrl} target="_blank" rel="noopener noreferrer" className="font-bold text-[#ffe600] underline">Oglądaj ↗</a> : <span className="text-slate-500">—</span>}</td></tr>)}</tbody></table>}
+            {storyListLoading && <p className="p-4 text-sm text-slate-400">Ładowanie…</p>}
+          </div>
+          {totalStories !== null && publicStories.length < totalStories && !storyListError && <button type="button" disabled={storyListLoading} onClick={() => loadPublicStories(storyPage + 1)} className="mt-4 rounded-xl border border-white/20 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Pokaż więcej</button>}
         </div>
       </section>
 
@@ -852,9 +868,11 @@ export const PortfolioPage: React.FC = () => {
                   Poszło!
                 </h3>
                 <p className="max-w-md text-sm sm:text-base font-semibold text-slate-800">
-                  Dzięki wielkie, mam to już w skrzynce. Poza mną nikt tego nie widzi. Jak wrzucę to kiedyś do filmu, to{' '}
+                  Dzięki, historia jest już w skrzynce. Jej treść i podpis pozostają prywatne; na liście jest numer i status. Jak wrzucę ją kiedyś do filmu, to{' '}
                   {isAnonymous ? 'poleci anonimowo.' : 'podpiszę Cię tak jak podałeś.'}
                 </p>
+                {submittedReference && <p className="rounded-xl bg-white/60 px-4 py-2 text-sm font-black text-[#111]">Twój numer: #{submittedReference} — zapisz go, żeby znaleźć status.</p>}
+                <a href="#wyslane-historie" className="font-bold text-[#173e72] underline">Zobacz wysłane historie</a>
                 <button
                   type="button"
                   onClick={() => setSubmittedOk(false)}
@@ -1048,6 +1066,7 @@ export const PortfolioPage: React.FC = () => {
                   />
                 </div>
 
+                <label className="flex items-start gap-3 rounded-2xl border-2 border-[#0e1014]/25 bg-[#e2dbc7] p-3.5 text-xs font-semibold text-slate-800"><input type="checkbox" checked={publishTitle} onChange={e => setPublishTitle(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-[#0e1014]" /><span>Chcę pokazać tytuł w publicznej tabeli (opcjonalnie). Nie wpisuj w tytule danych osobowych. Bez tej zgody widoczny będzie tylko numer i status.</span></label>
                 {/* Consent checkbox */}
                 <label className="flex items-start gap-3 rounded-2xl border-2 border-[#0e1014]/25 bg-[#e2dbc7] p-3.5 cursor-pointer select-none">
                   <input
@@ -1072,7 +1091,7 @@ export const PortfolioPage: React.FC = () => {
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
                   <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                     <ShieldCheck className="h-4 w-4 text-[#15803d] shrink-0" />
-                    Trafia tylko do mnie, nigdzie się samo nie wrzuca.
+                    Treść i podpis są prywatne. Numer i status pojawią się na stronie; tytuł tylko za Twoją zgodą.
                   </p>
                   <button
                     type="submit"
@@ -1136,8 +1155,9 @@ export const PortfolioPage: React.FC = () => {
               Jak to leci
             </a>
             <a href="#zapowiedzi" className="hover:text-[#00d8ff] transition">
-              Co wleci
+              Filmy
             </a>
+            <a href="#wyslane-historie" className="hover:text-[#ffe600] transition">Statusy historii</a>
             <a href="#wyslij-historie" className="hover:text-[#ffe600] transition">
               Wyślij historię
             </a>

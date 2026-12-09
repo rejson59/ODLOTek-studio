@@ -147,7 +147,10 @@ function localFfmpegPlugin(): Plugin {
         const store: any[] = ((globalThis as any).__odlotekDevStories ??= []);
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         if (req.url.startsWith('/api/stories') && req.method === 'GET') {
-          res.end(JSON.stringify({ totalCount: store.filter((s) => s.status !== 'rejected').length, configured: true, localDev: true }));
+          const rows = store.filter((s) => s.status !== 'rejected');
+          const page = Math.max(0, Number.parseInt(new URL(req.url, 'http://localhost').searchParams.get('page') || '0', 10) || 0);
+          const stories = rows.slice(page * 50, page * 50 + 50).map(s => ({ reference: s.id.slice(0, 8).toUpperCase(), title: s.public_title || null, status: s.status, videoUrl: s.status === 'recorded' ? s.video_url || null : null }));
+          res.end(JSON.stringify({ totalCount: rows.length, stories, page, configured: true, localDev: true }));
           return;
         }
         if (req.url.startsWith('/api/stories') && req.method === 'POST') {
@@ -168,6 +171,8 @@ function localFfmpegPlugin(): Plugin {
             author_name: body.isAnonymous === false ? String(body.authorName || '').trim().slice(0, 50) : null,
             category: String(body.category || 'codziennosc'),
             title: String(body.title).trim().slice(0, 120),
+            public_title: body.publishTitle === true ? String(body.title).trim().slice(0, 120) : null,
+            video_url: null,
             content: String(body.content).trim().slice(0, 6000),
             status: 'new',
             admin_note: null,
@@ -189,6 +194,9 @@ function localFfmpegPlugin(): Plugin {
           if (found) {
             if (body.status) found.status = body.status;
             if (body.adminNote !== undefined) found.admin_note = body.adminNote || null;
+            if (body.videoUrl !== undefined) found.video_url = body.videoUrl || null;
+            if (body.title !== undefined) found.title = body.title;
+            if (body.content !== undefined) found.content = body.content;
           }
           res.end(JSON.stringify({ ok: true, story: found || null }));
           return;

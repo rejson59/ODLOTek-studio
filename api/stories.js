@@ -1,3 +1,4 @@
+import { publicStory } from './_lib/publicStories.js';
 import { getClientIp, hashIp, readJsonBody, sendJson } from './_lib/auth.js';
 import { isSupabaseConfigured, parseTotalFromRange, supabaseRest } from './_lib/supabase.js';
 
@@ -34,14 +35,16 @@ function cleanPublicHandle(raw) {
 }
 
 export default async function handler(req, res) {
-  // Public GET exposes ONLY total submission count + 3 public social handles (NEVER story text, author names, or private workspace!)
+  // Explicit allowlist: public status only, never content, identity or private notes.
   if (req.method === 'GET') {
     if (!isSupabaseConfigured()) {
       return sendJson(res, 200, { totalCount: 0, configured: false });
     }
     try {
+      const page = Math.max(0, Math.min(10000, Number.parseInt(new URL(req.url || '/', 'http://localhost').searchParams.get('page') || '0', 10) || 0));
+      const pageSize = 50;
       const [storiesRes, wsRes] = await Promise.all([
-        supabaseRest('odlotek_stories?select=id&status=neq.rejected&limit=1', {
+        supabaseRest(`odlotek_stories?select=id,public_title,status,video_url&status=neq.rejected&order=created_at.desc,id.desc&limit=${pageSize}&offset=${page * pageSize}`, {
           prefer: 'count=exact',
         }),
         supabaseRest('odlotek_workspace?id=eq.main&select=branding&limit=1').catch(() => null),
@@ -56,12 +59,14 @@ export default async function handler(req, res) {
         : undefined;
       return sendJson(res, 200, {
         totalCount: parseTotalFromRange(storiesRes.contentRange),
+        stories: (Array.isArray(storiesRes.data) ? storiesRes.data : []).map(publicStory).filter(Boolean),
+        page,
         configured: true,
         ...(socials ? { socials } : {}),
-      });
+      }, { 'Cache-Control': 'no-store' });
     } catch (err) {
       console.error('Stories count error:', err?.message);
-      return sendJson(res, 200, { totalCount: 0, configured: true });
+      return sendJson(res, 503, { error: 'Nie udało się pobrać listy historii.' }, { 'Cache-Control': 'no-store' });
     }
   }
 
@@ -134,6 +139,7 @@ export default async function handler(req, res) {
           author_name: isAnonymous ? null : rawAuthor,
           category,
           title,
+          public_title: body?.publishTitle === true ? title : null,
           content,
           consent_youtube: true,
           status: 'new',
