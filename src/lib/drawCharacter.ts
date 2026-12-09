@@ -720,22 +720,38 @@ function drawFace(
       return;
     }
 
-    if (emotion === 'tired' || emotion === 'confused') {
+    if (emotion === 'confused') {
+      // One wide eye and one smaller eye looking sideways make the expression readable at thumbnail size.
+      const rx = eyeR * (side === -1 ? 1.22 : 1.58);
+      const ry = eyeR * (side === -1 ? 0.78 : 1.55);
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = Math.max(2.8, strokeW * 0.25);
+      ctx.beginPath();
+      ctx.ellipse(cx, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = strokeColor;
+      ctx.beginPath();
+      ctx.arc(cx - rx * 0.32, ry * 0.16, Math.max(2.5, eyeR * 0.48), 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
+    if (emotion === 'tired') {
       ctx.lineWidth = Math.max(3, strokeW * 0.32);
       ctx.beginPath();
-      ctx.moveTo(cx - eyeR * 1.25, emotion === 'confused' && side === 1 ? -eyeR : -eyeR * 0.25);
-      ctx.lineTo(cx + eyeR * 1.25, emotion === 'confused' && side === 1 ? -eyeR : eyeR * 0.1);
+      ctx.moveTo(cx - eyeR * 1.25, -eyeR * 0.25);
+      ctx.lineTo(cx + eyeR * 1.25, eyeR * 0.1);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(cx, eyeR * 0.48, eyeR * (emotion === 'confused' && side === 1 ? 0.8 : 0.48), 0, Math.PI * 2);
+      ctx.arc(cx, eyeR * 0.48, eyeR * 0.48, 0, Math.PI * 2);
       ctx.fill();
-      if (emotion === 'tired') {
-        ctx.lineWidth = Math.max(2, strokeW * 0.18);
-        ctx.beginPath();
-        ctx.moveTo(cx - eyeR, eyeR * 1.3);
-        ctx.quadraticCurveTo(cx, eyeR * 1.7, cx + eyeR, eyeR * 1.3);
-        ctx.stroke();
-      }
+      ctx.lineWidth = Math.max(2, strokeW * 0.18);
+      ctx.beginPath();
+      ctx.moveTo(cx - eyeR, eyeR * 1.3);
+      ctx.quadraticCurveTo(cx, eyeR * 1.7, cx + eyeR, eyeR * 1.3);
+      ctx.stroke();
       return;
     }
 
@@ -783,15 +799,30 @@ function drawFace(
     }
 
     if (emotion === 'drunk') {
-      // Uneven heavy lids and wandering pupils: drunk, never smug or green-nauseous.
-      ctx.lineWidth = Math.max(3.6, strokeW * 0.36);
+      // Open whites under uneven heavy lids, with pupils visibly inside (not a closed-eye line).
+      const rx = eyeR * 1.38;
+      const top = side === -1 ? -eyeR * 0.12 : -eyeR * 0.42;
+      const bottom = side === -1 ? eyeR * 1.28 : eyeR * 1.55;
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = Math.max(2.4, strokeW * 0.22);
       ctx.beginPath();
-      ctx.moveTo(cx - eyeR * 1.35, side === -1 ? -eyeR * 0.8 : -eyeR * 0.25);
-      ctx.quadraticCurveTo(cx, side === -1 ? eyeR * 0.08 : eyeR * 0.52, cx + eyeR * 1.32, side === -1 ? -eyeR * 0.8 : -eyeR * 0.25);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(cx + (side === -1 ? eyeR * 0.42 : -eyeR * 0.3), eyeR * 0.45, Math.max(2.4, eyeR * 0.44), 0, Math.PI * 2);
+      ctx.moveTo(cx - rx, top);
+      ctx.quadraticCurveTo(cx, top + eyeR * 0.2, cx + rx, top);
+      ctx.quadraticCurveTo(cx + rx * 0.86, bottom, cx, bottom);
+      ctx.quadraticCurveTo(cx - rx * 0.86, bottom, cx - rx, top);
+      ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = strokeColor;
+      ctx.beginPath();
+      ctx.arc(cx + (side === -1 ? eyeR * 0.25 : -eyeR * 0.25), top + (bottom - top) * 0.48, Math.max(2.2, eyeR * 0.36), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = Math.max(3, strokeW * 0.28);
+      ctx.beginPath();
+      ctx.moveTo(cx - rx, top);
+      ctx.quadraticCurveTo(cx, top + eyeR * 0.2, cx + rx, top);
+      ctx.stroke();
       return;
     }
 
@@ -850,6 +881,17 @@ function drawFace(
   const drawBrows = () => {
     ctx.strokeStyle = strokeColor;
     const bw = Math.max(5.5, strokeW * 0.56);
+    if (emotion === 'confused') {
+      // Asymmetric eyebrows: one pinched, the other distinctly raised.
+      ctx.lineWidth = bw * 0.72;
+      ctx.beginPath();
+      ctx.moveTo(-eyeX - 10, browY - 1);
+      ctx.quadraticCurveTo(-eyeX, browY + 5, -eyeX + 10, browY - 2);
+      ctx.moveTo(eyeX - 10, browY - 7);
+      ctx.quadraticCurveTo(eyeX, browY - 19, eyeX + 11, browY - 10);
+      ctx.stroke();
+      return;
+    }
     if (emotion === 'angry') {
       ctx.lineWidth = bw * 1.1;
       ctx.beginPath();
@@ -1329,7 +1371,10 @@ function drawFace(
         ctx.moveTo(-11, my + 3); ctx.quadraticCurveTo(0, my, 11, my + 3); ctx.stroke();
         break;
       case 'confused':
-        ctx.moveTo(-12, my + 2); ctx.quadraticCurveTo(0, my - 3, 12, my + 4); ctx.stroke();
+        ctx.moveTo(-14, my + 2);
+        ctx.quadraticCurveTo(-8, my - 5, -1, my + 1);
+        ctx.quadraticCurveTo(6, my + 7, 14, my);
+        ctx.stroke();
         break;
       case 'drunk':
         ctx.moveTo(-13, my + 1);
