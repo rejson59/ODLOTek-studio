@@ -65,6 +65,7 @@ export type ArmPose =
   | 'guard';
 
 export type VoicePresetId =
+  | 'original'
   | 'clean'
   | 'studio_pro'
   | 'boss'

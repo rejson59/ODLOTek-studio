@@ -1,4 +1,4 @@
-import { cloneVoicePreset, estimatePolishDuration } from '../data/presets';
+import { cloneVoicePreset, estimatePolishDuration, selectableVoicePreset } from '../data/presets';
 import type { BackgroundId, CharacterConfig, Emotion, Scene } from '../types/studio';
 
 const EMOTION_ALIASES: Record<string, Emotion> = {
@@ -133,7 +133,7 @@ export function parseScriptToScenes(
       overlay: isShout ? 'speed-lines' : 'none',
       durationSec: estimatePolishDuration(text),
       pauseAfterSec: 0.25,
-      voiceEffects: cloneVoicePreset(char?.defaultVoicePreset ?? 'clean'),
+      voiceEffects: cloneVoicePreset(selectableVoicePreset(char?.defaultVoicePreset)),
       bannerText: speakerId === 'narrator' ? text.toUpperCase() : undefined,
     };
   });

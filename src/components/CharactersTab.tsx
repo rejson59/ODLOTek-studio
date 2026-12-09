@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Copy, Download, Mic, Plus, Sparkles, Trash2, Volume2 } from 'lucide-react';
 import {
   HERO_ARCHETYPES,
+  AVAILABLE_VOICE_PRESETS,
   ARM_POSES,
   EMOTIONS,
   VOICE_PRESETS,
@@ -733,17 +734,16 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({
           {/* Default voice preset */}
           <div className="space-y-2 rounded-xl border border-[#252a38] bg-[#181c25] p-3">
             <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-400">
-              4. Domyślny zmieniacz głosu (dla Twojego mikrofonu)
+              4. Domyślny głos
             </label>
             <select
               value={selected.defaultVoicePreset}
               onChange={(e) => updateChar({ defaultVoicePreset: e.target.value as VoicePresetId })}
               className="w-full rounded-lg border border-[#2d3446] bg-[#101319] px-2.5 py-2 text-xs text-white"
             >
-              {Object.entries(VOICE_PRESETS).map(([id, p]) => (
-                <option key={id} value={id}>
-                  {p.label} — {p.desc}
-                </option>
+              {!AVAILABLE_VOICE_PRESETS.some(id => id === selected.defaultVoicePreset) && <option value={selected.defaultVoicePreset} disabled>Poprzedni efekt (zachowany)</option>}
+              {AVAILABLE_VOICE_PRESETS.map((id) => (
+                <option key={id} value={id}>{VOICE_PRESETS[id].label} — {VOICE_PRESETS[id].desc}</option>
               ))}
             </select>
           </div>

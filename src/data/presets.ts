@@ -21,6 +21,11 @@ export const VOICE_PRESETS: Record<
   VoicePresetId,
   { label: string; desc: string; settings: VoiceEffectSettings }
 > = {
+  original: {
+    label: 'Oryginalny',
+    desc: 'Twoje nagranie bez dodatkowej obróbki',
+    settings: { presetId: 'original', pitchSemitones: 0, speed: 1, gain: 1, noiseGate: false, compressor: false, normalize: false, echoAmount: 0, reverbAmount: 0, filterMode: 'none', subLayer: false, studioEnhance: false, deEsser: false },
+  },
   clean: {
     label: 'Czysty (mój głos)',
     desc: 'Naturalny głos z lekkim masteringiem YouTube (HPF + EQ + de-esser)',
@@ -230,6 +235,12 @@ export const VOICE_PRESETS: Record<
     },
   },
 };
+
+// Legacy presets remain readable for existing projects; new selections offer only these two.
+export const AVAILABLE_VOICE_PRESETS = ['original', 'studio_pro'] as const;
+export function selectableVoicePreset(id?: VoicePresetId): 'original' | 'studio_pro' {
+  return id === 'studio_pro' ? 'studio_pro' : 'original';
+}
 
 export function cloneVoicePreset(id: VoicePresetId): VoiceEffectSettings {
   return { ...VOICE_PRESETS[id].settings };

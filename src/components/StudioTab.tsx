@@ -48,6 +48,8 @@ import {
 } from 'lucide-react';
 import {
   ARM_POSES,
+  AVAILABLE_VOICE_PRESETS,
+  selectableVoicePreset,
   BACKGROUNDS,
   BGM_LIST,
   BUILTIN_PROPS,
@@ -385,6 +387,21 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const [micLevel, setMicLevel] = useState(0);
   const [micError, setMicError] = useState<string | null>(null);
   const [testingVoice, setTestingVoice] = useState(false);
+  const [previewPreset, setPreviewPreset] = useState<'original' | 'studio_pro' | null>(null);
+  const voicePreviewEpochRef = useRef(0);
+  const voicePreviewSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const stopVoicePreview = useCallback(() => {
+    voicePreviewEpochRef.current++;
+    const source = voicePreviewSourceRef.current;
+    voicePreviewSourceRef.current = null;
+    if (source) { try { source.stop(); source.disconnect(); } catch {} }
+    setTestingVoice(false);
+    setPreviewPreset(null);
+  }, []);
+  useEffect(() => {
+    stopVoicePreview();
+    return () => { voicePreviewEpochRef.current++; const source = voicePreviewSourceRef.current; voicePreviewSourceRef.current = null; if (source) { try { source.stop(); source.disconnect(); } catch {} } };
+  }, [selectedSceneId, episode.id, stopVoicePreview]);
 
   // Live canvas & audio refs
   const stageCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -742,6 +759,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const stopPlayback = useCallback(
     (resetHead = false) => {
       playbackEpochRef.current += 1;
+      stopVoicePreview();
       cancelAnimationFrame(rafRef.current);
       if (audioSrcRef.current) {
         try {
@@ -782,7 +800,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       setActivePlaySceneId(null);
       if (isFullscreenRef.current) setFsHudVisible(true);
     },
-    [syncPlayheadDom, estTimeline, episode.scenes]
+    [syncPlayheadDom, estTimeline, episode.scenes, stopVoicePreview]
   );
 
   // Stop recording & playback + release offscreen GPU & audio RAM caches on unmount
@@ -1598,44 +1616,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     }
   };
 
-  const handleApplyStudioMasteringToEpisode = (mode: 'studio_pro' | 'current') => {
-    if (!selectedScene) return;
-    stopPlayback(false);
-    pushUndoSnapshot();
-    const srcFx = selectedScene.voiceEffects;
-    onUpdateEpisode({
-      ...episode,
-      updatedAt: Date.now(),
-      scenes: episode.scenes.map((s) => {
-        // Preserve each scene's custom pitch/speed/special filter (e.g. Koleżanka +1 st, Ziomek +2 st)!
-        const keepPreset =
-          mode === 'studio_pro' && s.voiceEffects.pitchSemitones === 0 && s.voiceEffects.filterMode === 'none'
-            ? ('studio_pro' as VoicePresetId)
-            : s.voiceEffects.presetId;
-        return {
-          ...s,
-          voiceEffects: {
-            ...s.voiceEffects,
-            presetId: keepPreset,
-            noiseGate: mode === 'studio_pro' ? true : srcFx.noiseGate,
-            compressor: mode === 'studio_pro' ? true : srcFx.compressor,
-            normalize: mode === 'studio_pro' ? true : srcFx.normalize,
-            studioEnhance: mode === 'studio_pro' ? true : srcFx.studioEnhance !== false,
-            deEsser: mode === 'studio_pro' ? true : srcFx.deEsser !== false,
-            gain: mode === 'studio_pro' && s.voiceEffects.gain < 1.08 ? 1.1 : s.voiceEffects.gain,
-          },
-        };
-      }),
-    });
-    audioMixCacheRef.current = null;
-    clearVoiceProcessingCache();
-    showUndoToast(
-      mode === 'studio_pro'
-        ? '🎙️ Studio Pro (Fifine Q6) włączone dla całego odcinka! (ton postaci zachowany)'
-        : '✨ Zastosowano obróbkę do wszystkich scen (ton postaci zachowany)'
-    );
-  };
-
   const handleDeleteAudio = async () => {
     if (!selectedScene?.audioId) return;
     const oldId = selectedScene.audioId;
@@ -1657,29 +1637,39 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     });
   };
 
-  const handlePreviewProcessedVoice = async () => {
+  const handlePreviewProcessedVoice = async (preset?: 'original' | 'studio_pro') => {
     if (!selectedScene?.audioId) return;
-    stopPlayback();
+    if (isPlaying || loadingAudio) stopPlayback();
+    else stopVoicePreview();
+    const epoch = ++voicePreviewEpochRef.current;
     setTestingVoice(true);
+    setPreviewPreset(preset ?? null);
+    setMicError(null);
     try {
-      const blob = await loadAudioBlob(selectedScene.audioId);
-      if (!blob) return;
-      const raw = await decodeBlobToAudioBuffer(blob);
-      const processed = await processVoiceBuffer(
-        raw,
-        selectedScene.voiceEffects,
-        selectedScene.audioTrimStart ?? 0,
-        selectedScene.audioTrimEnd ?? 0
-      );
+      // Resume synchronously in the click gesture, before loading/processing.
       const ctx = getAudioContext();
+      if (ctx.state === 'suspended') await ctx.resume();
+      const blob = await loadAudioBlob(selectedScene.audioId);
+      if (!blob) throw new Error('Nagranie nie jest dostępne na tym urządzeniu.');
+      const raw = await decodeBlobToAudioBuffer(blob);
+      const processed = await processVoiceBuffer(raw, preset ? cloneVoicePreset(preset) : selectedScene.voiceEffects, selectedScene.audioTrimStart ?? 0, selectedScene.audioTrimEnd ?? 0);
+      if (epoch !== voicePreviewEpochRef.current) return;
       const src = ctx.createBufferSource();
       src.buffer = processed;
       src.connect(ctx.destination);
-      audioSrcRef.current = src;
-      src.onended = () => setTestingVoice(false);
+      voicePreviewSourceRef.current = src;
+      src.onended = () => {
+        if (voicePreviewSourceRef.current !== src) return;
+        voicePreviewSourceRef.current = null;
+        setTestingVoice(false);
+        setPreviewPreset(null);
+      };
       src.start();
-    } catch {
+    } catch (error) {
+      if (epoch !== voicePreviewEpochRef.current) return;
       setTestingVoice(false);
+      setPreviewPreset(null);
+      setMicError(error instanceof Error ? error.message : 'Nie udało się odtworzyć nagrania.');
     }
   };
 
@@ -1723,7 +1713,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       durationSec: 2.6,
       pauseAfterSec: 0.25,
       voiceEffects: cloneVoicePreset(
-        characters.find((c) => c.id === (base?.speakerId ?? 'odlotek'))?.defaultVoicePreset ?? 'clean'
+        selectableVoicePreset(characters.find((c) => c.id === (base?.speakerId ?? 'odlotek'))?.defaultVoicePreset)
       ),
     };
     const idx = selectedSceneIndex >= 0 ? selectedSceneIndex + 1 : episode.scenes.length;
@@ -1800,7 +1790,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       durationSec: 2.8,
       pauseAfterSec: 0.2,
       voiceEffects: cloneVoicePreset(
-        characters.find((c) => c.id === mainId)?.defaultVoicePreset ?? 'clean'
+        selectableVoicePreset(characters.find((c) => c.id === mainId)?.defaultVoicePreset)
       ),
     };
     const idx = selectedSceneIndex >= 0 ? selectedSceneIndex + 1 : episode.scenes.length;
@@ -2988,7 +2978,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                           const ch = characters.find((c) => c.id === sp);
                           updateScene(selectedScene.id, {
                             speakerId: sp,
-                            voiceEffects: ch ? cloneVoicePreset(ch.defaultVoicePreset) : selectedScene.voiceEffects,
+                            voiceEffects: ch ? cloneVoicePreset(selectableVoicePreset(ch.defaultVoicePreset)) : selectedScene.voiceEffects,
                           });
                         }}
                         className="w-full rounded-lg border border-[#2d3446] bg-[#181c25] px-2.5 py-1.5 text-xs font-semibold text-white"
@@ -3204,7 +3194,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                           </span>
                           <div className="flex items-center gap-1">
                             <button
-                              onClick={handlePreviewProcessedVoice}
+                              onClick={() => handlePreviewProcessedVoice()}
                               disabled={testingVoice}
                               className="flex items-center gap-1 rounded bg-[#00d8ff] px-2 py-0.5 font-bold text-[#0e1014] cursor-pointer"
                             >
@@ -3319,174 +3309,21 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                     </details>
                   </div>
 
-                  {/* VOICE CHANGER / DSP */}
-                  <details className="rounded-xl border border-white/[.07] bg-white/[.02] p-3"><summary className="cursor-pointer text-xs font-semibold text-slate-300">Efekty głosu</summary>
-                  <div className="mt-3 space-y-2.5">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#00d8ff]">
-                      <Sliders className="h-3.5 w-3.5" />
-                      Zmieniacz głosu & obróbka YouTube
-                    </div>
-                    <div className="flex flex-wrap gap-1">
-                      {(Object.keys(VOICE_PRESETS) as VoicePresetId[]).map((pid) => (
-                        <button
-                          key={pid}
-                          onClick={() => updateScene(selectedScene.id, { voiceEffects: cloneVoicePreset(pid) })}
-                          className={`rounded-lg px-2 py-1 text-[10px] font-bold transition cursor-pointer ${
-                            selectedScene.voiceEffects.presetId === pid
-                              ? 'bg-[#00d8ff] text-[#0e1014]'
-                              : 'bg-[#101319] text-slate-300 hover:bg-[#222838]'
-                          }`}
-                          title={VOICE_PRESETS[pid].desc}
-                        >
-                          {VOICE_PRESETS[pid].label}
-                        </button>
+                  {/* Simple voice processing: audition either option without changing the selection. */}
+                  <div className="space-y-2 rounded-xl border border-white/[.07] bg-white/[.02] p-3">
+                    <div className="flex items-center gap-2 text-xs font-bold text-white"><Volume2 className="h-4 w-4 text-[#00d8ff]" /> Brzmienie głosu</div>
+                    {!AVAILABLE_VOICE_PRESETS.some(id => id === selectedScene.voiceEffects.presetId) && <p className="text-[11px] text-amber-300">Ta scena ma wcześniej zapisany efekt. Wybierz nowe brzmienie, aby go zastąpić.</p>}
+                    <div className="grid grid-cols-1 gap-2">
+                      {AVAILABLE_VOICE_PRESETS.map(pid => (
+                        <div key={pid} className={`flex items-center gap-2 rounded-xl border p-2 ${selectedScene.voiceEffects.presetId === pid ? 'border-[#ffe600]/70 bg-[#ffe600]/10' : 'border-white/10 bg-[#101319]'}`}>
+                          <button type="button" onClick={() => { stopVoicePreview(); updateScene(selectedScene.id, { voiceEffects: cloneVoicePreset(pid) }); }} aria-pressed={selectedScene.voiceEffects.presetId === pid} className="min-w-0 flex-1 text-left"><span className="block text-xs font-bold text-white">{VOICE_PRESETS[pid].label}</span><span className="block text-[10px] text-slate-400">{VOICE_PRESETS[pid].desc}</span></button>
+                          <button type="button" disabled={!selectedScene.audioId} onClick={() => previewPreset === pid && testingVoice ? stopVoicePreview() : handlePreviewProcessedVoice(pid)} aria-label={`${previewPreset === pid && testingVoice ? 'Zatrzymaj odsłuch' : 'Odsłuchaj'} ${VOICE_PRESETS[pid].label}`} className="shrink-0 rounded-lg bg-[#00d8ff]/15 px-2.5 py-2 text-[11px] font-bold text-[#7ceeff] hover:bg-[#00d8ff]/25 disabled:opacity-35">{previewPreset === pid && testingVoice ? '■ Stop' : '▶ Odsłuchaj'}</button>
+                        </div>
                       ))}
                     </div>
-
-                    <div className="grid grid-cols-2 gap-2.5 text-[10px] text-slate-400">
-                      <div>
-                        <span>
-                          Ton (bez przyspieszania):{' '}
-                          <strong className="text-white">
-                            {selectedScene.voiceEffects.pitchSemitones > 0 ? '+' : ''}
-                            {selectedScene.voiceEffects.pitchSemitones} st
-                          </strong>
-                        </span>
-                        <input
-                          type="range"
-                          min={-12}
-                          max={12}
-                          step={1}
-                          value={selectedScene.voiceEffects.pitchSemitones}
-                          onChange={(e) => updateVoiceFx({ pitchSemitones: Number(e.target.value) })}
-                          className="w-full"
-                        />
-                      </div>
-                      <div>
-                        <span>
-                          Prędkość: <strong className="text-white">{selectedScene.voiceEffects.speed.toFixed(2)}×</strong>
-                        </span>
-                        <input
-                          type="range"
-                          min={0.7}
-                          max={1.45}
-                          step={0.02}
-                          value={selectedScene.voiceEffects.speed}
-                          onChange={(e) => updateVoiceFx({ speed: Number(e.target.value) })}
-                          className="w-full"
-                        />
-                      </div>
-                      <div>
-                        <span>Echo: {Math.round(selectedScene.voiceEffects.echoAmount * 100)}%</span>
-                        <input
-                          type="range"
-                          min={0}
-                          max={0.8}
-                          step={0.04}
-                          value={selectedScene.voiceEffects.echoAmount}
-                          onChange={(e) => updateVoiceFx({ echoAmount: Number(e.target.value) })}
-                          className="w-full"
-                        />
-                      </div>
-                      <div>
-                        <span>Pogłos (myśli): {Math.round(selectedScene.voiceEffects.reverbAmount * 100)}%</span>
-                        <input
-                          type="range"
-                          min={0}
-                          max={0.8}
-                          step={0.04}
-                          value={selectedScene.voiceEffects.reverbAmount}
-                          onChange={(e) => updateVoiceFx({ reverbAmount: Number(e.target.value) })}
-                          className="w-full"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-300">
-                      <select
-                        value={selectedScene.voiceEffects.filterMode}
-                        onChange={(e) => updateVoiceFx({ filterMode: e.target.value as VoiceFilterMode })}
-                        className="rounded-md border border-[#2d3446] bg-[#101319] px-2 py-1 text-[10px] text-white"
-                      >
-                        <option value="none">Filtr: Czysty głos</option>
-                        <option value="phone">Filtr: Telefon</option>
-                        <option value="megaphone">Filtr: Megafon</option>
-                        <option value="radio">Filtr: Stare radio</option>
-                        <option value="muffled">Filtr: Zza ściany</option>
-                      </select>
-                      <label className="flex items-center gap-1 cursor-pointer" title="Adaptacyjny expander — wycisza szum pokoju i wentylatora bez ucinania cichych spółgłosek">
-                        <input
-                          type="checkbox"
-                          checked={selectedScene.voiceEffects.noiseGate}
-                          onChange={(e) => updateVoiceFx({ noiseGate: e.target.checked })}
-                          className="accent-[#ffe600]"
-                        />
-                        Odszumianie
-                      </label>
-                      <label className="flex items-center gap-1 cursor-pointer" title="Dwustopniowy kompresor YouTube + wyrównanie głośności między scenami">
-                        <input
-                          type="checkbox"
-                          checked={selectedScene.voiceEffects.compressor}
-                          onChange={(e) => updateVoiceFx({ compressor: e.target.checked })}
-                          className="accent-[#ffe600]"
-                        />
-                        Kompresor
-                      </label>
-                      <label className="flex items-center gap-1 cursor-pointer" title="Radiowe EQ: filtr 82 Hz, ciepło 148 Hz, wycięcie dudnienia pokoju 315 Hz, wyrazistość 3.3 kHz i air 10 kHz">
-                        <input
-                          type="checkbox"
-                          checked={selectedScene.voiceEffects.studioEnhance !== false}
-                          onChange={(e) => updateVoiceFx({ studioEnhance: e.target.checked })}
-                          className="accent-emerald-400"
-                        />
-                        Studio EQ
-                      </label>
-                      <label className="flex items-center gap-1 cursor-pointer" title="Dynamicznie łagodzi ostre polskie s / ś / sz / c z mikrofonów pojemnościowych USB">
-                        <input
-                          type="checkbox"
-                          checked={selectedScene.voiceEffects.deEsser !== false}
-                          onChange={(e) => updateVoiceFx({ deEsser: e.target.checked })}
-                          className="accent-emerald-400"
-                        />
-                        De-esser
-                      </label>
-                      <label className="flex items-center gap-1 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={selectedScene.voiceEffects.subLayer}
-                          onChange={(e) => updateVoiceFx({ subLayer: e.target.checked })}
-                          className="accent-[#ff3d1f]"
-                        />
-                        Sub-bas
-                      </label>
-                    </div>
-
-                    {/* Batch studio tools for already-recorded episodes (1-click, Ctrl+Z undoable!) */}
-                    {episode.scenes.some((s) => Boolean(s.audioId)) && (
-                      <div className="grid grid-cols-2 gap-1.5 border-t border-[#252a38] pt-2">
-                        <button
-                          type="button"
-                          onClick={() => handleApplyStudioMasteringToEpisode('studio_pro')}
-                          className="flex items-center justify-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-2 py-1.5 text-[10px] font-bold text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
-                          title="Włącza mastering Studio Pro (Fifine Q6) dla wszystkich scen, zachowując własne tony postaci (np. +1/+2 st)"
-                        >
-                          <Sparkles className="h-3 w-3 shrink-0" />
-                          Studio Pro (cały odc.)
-                        </button>
-                        <button
-                          type="button"
-                          disabled={batchTrimming}
-                          onClick={handleAutoTrimAllScenes}
-                          className="flex items-center justify-center gap-1 rounded-lg border border-[#00d8ff]/35 bg-[#00d8ff]/10 px-2 py-1.5 text-[10px] font-bold text-[#7ceeff] hover:bg-[#00d8ff]/20 disabled:opacity-50 cursor-pointer"
-                          title="Automatycznie przycina pustą ciszę przed i po kwestii we wszystkich nagranych scenach (Ctrl+Z cofa!)"
-                        >
-                          <Scissors className="h-3 w-3 shrink-0" />
-                          {batchTrimming ? 'Przycinam...' : 'Auto-trim ciszy (odc.)'}
-                        </button>
-                      </div>
-                    )}
+                    {!selectedScene.audioId && <p className="text-[11px] text-slate-400">Nagraj lub wgraj głos w tej scenie, aby porównać oba brzmienia.</p>}
+                    {selectedScene.audioId && <button type="button" disabled={batchTrimming} onClick={handleAutoTrimAllScenes} className="text-[11px] text-slate-400 hover:text-white disabled:opacity-50"><Scissors className="mr-1 inline h-3 w-3" />{batchTrimming ? 'Przycinam...' : 'Przytnij ciszę w całym odcinku'}</button>}
                   </div>
-                  </details>
                 </>
               )}
 

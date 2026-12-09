@@ -553,6 +553,9 @@ export async function processVoiceBuffer(
   trimEnd = 0
 ): Promise<AudioBuffer> {
   const sliced = sliceAudioBuffer(rawBuffer, trimStart, trimEnd);
+  // The original mode is a true bypass: preserve the recorded samples and channels,
+  // apart from the scene's explicit trim. Older presets keep their original processing.
+  if (fx.presetId === 'original') return sliced;
   const sr = sliced.sampleRate;
 
   // Mix to crisp mono voice, strip DC offset + add anti-click boundary fades
