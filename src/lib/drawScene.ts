@@ -6688,10 +6688,13 @@ export function renderSceneFrame(
 
   // 1. Background layer (subtle damped parallax + automatic cinematic shallow DOF blur on closeups in real rooms!)
   const shouldBlurBg = isCloseup && scene.background.startsWith('room-');
+  // The legacy authored set belongs to mma01…; mma-zuli scenes use the same
+  // selectable bus backgrounds as newly inserted scenes (sc-…), avoiding a set jump.
   const hasMmaAuthoredSet = scene.id.startsWith('mma') && (
-    scene.background === 'room-bus-night' ||
-    scene.background === 'room-bus-morning' ||
-    scene.background === 'room-sushi-street'
+    scene.background === 'room-sushi-street' ||
+    (!scene.id.startsWith('mma-zuli-') && (
+      scene.background === 'room-bus-night' || scene.background === 'room-bus-morning'
+    ))
   );
   ctx.save();
   applyCamera(0.76);
@@ -7649,7 +7652,7 @@ export function renderSceneFrame(
   ctx.restore();
 
   // 3b. Dedicated MMA transit foreground: near seats and poles create the same editable 2.5D depth grammar as Sushi's table.
-  if (scene.id.startsWith('mma') && (scene.background === 'room-bus-night' || scene.background === 'room-bus-morning')) {
+  if (hasMmaAuthoredSet && (scene.background === 'room-bus-night' || scene.background === 'room-bus-morning')) {
     ctx.save();
     applyCamera(1.07);
     drawMmaBusForeground(ctx, scene, w, h, sceneTime);
