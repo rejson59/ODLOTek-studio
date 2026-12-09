@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Film, Image, Mic, MoreHorizontal, Plus, Sparkles, Users, X, type LucideIcon } from 'lucide-react';
+import { Film, Image, Layers, Mic, MoreHorizontal, Plus, SlidersHorizontal, Sparkles, Users, type LucideIcon } from 'lucide-react';
 import type { CharacterConfig, Episode, Scene } from '../types/studio';
 import { SceneThumbnail } from './SceneThumbnail';
 
@@ -37,12 +37,15 @@ export function MobileEditorDock({ activeTab, panelOpen, moreOpen, storyboardOpe
   activeTab: string; panelOpen: boolean; moreOpen: boolean; storyboardOpen: boolean;
   onTab: (tab: Tab) => void; onScenes: () => void; onMore: () => void;
 }) {
+  // Bez podpisów: ikony mówią same, a nazwa zostaje w aria-label dla czytników
+  // ekranu i w tooltipie. Podpisy pod każdą ikoną to był duplikat informacji,
+  // który zabierał 18px pionu na każdej scenie.
   const entries: Array<{ label: string; icon: LucideIcon; active: boolean; action: () => void }> = [
-    { label: 'Sceny', icon: Film, active: storyboardOpen && !panelOpen && !moreOpen, action: onScenes },
-    { label: 'Głos', icon: Mic, active: panelOpen && activeTab === 'voice', action: () => onTab('voice') },
+    { label: 'Sceny', icon: Layers, active: storyboardOpen && !panelOpen && !moreOpen, action: onScenes },
+    { label: 'Tekst i głos', icon: Mic, active: panelOpen && activeTab === 'voice', action: () => onTab('voice') },
     { label: 'Postacie', icon: Users, active: panelOpen && activeTab === 'scene', action: () => onTab('scene') },
     { label: 'Tło', icon: Image, active: panelOpen && activeTab === 'background', action: () => onTab('background') },
-    { label: 'Więcej', icon: MoreHorizontal, active: moreOpen || (panelOpen && !['voice', 'scene', 'background'].includes(activeTab)), action: onMore },
+    { label: 'Więcej narzędzi', icon: SlidersHorizontal, active: moreOpen || (panelOpen && !['voice', 'scene', 'background'].includes(activeTab)), action: onMore },
   ];
-  return <nav aria-label="Narzędzia sceny" className="mobile-editor-dock order-4 lg:hidden">{entries.map(({ label, icon: Icon, active, action }) => <button type="button" key={label} aria-pressed={active} onClick={action} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-bold ${active ? 'bg-[#ffe600] text-[#101319]' : 'text-slate-300'}`}><Icon className="h-5 w-5" /><span>{label}</span></button>)}{moreOpen && <span className="sr-only"><X />Otwarto więcej narzędzi</span>}</nav>;
+  return <nav aria-label="Narzędzia sceny" className="mobile-editor-dock order-4 lg:hidden">{entries.map(({ label, icon: Icon, active, action }) => <button type="button" key={label} aria-pressed={active} aria-label={label} title={label} onClick={action} className={`grid place-items-center rounded-xl transition-colors ${active ? 'bg-[#ffe600] text-[#101319]' : 'text-slate-300 active:bg-white/10'}`}><Icon className="h-[22px] w-[22px]" strokeWidth={active ? 2.4 : 1.9} /></button>)}{moreOpen && <span className="sr-only">Otwarto więcej narzędzi</span>}</nav>;
 }

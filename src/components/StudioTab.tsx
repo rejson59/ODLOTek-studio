@@ -1992,30 +1992,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           {episode.aspectRatio}
         </button>
 
-        {historyCounts.undo > 0 && (
-          <button
-            onClick={handleUndo}
-            className="shrink-0 rounded-lg border border-[#2d3446] bg-[#1b1f29] p-1.5 text-slate-300 active:scale-95 transition cursor-pointer"
-            title="Cofnij zmianę"
-            aria-label="Cofnij"
-          >
-            <Undo2 className="h-4 w-4" />
-          </button>
-        )}
-
-        <button
-          onClick={() => setMobileSettingsOpen((v) => !v)}
-          className={`shrink-0 rounded-lg border p-1.5 transition active:scale-95 cursor-pointer ${
-            mobileSettingsOpen
-              ? 'border-[#ffe600] bg-[#ffe600]/15 text-[#ffe600]'
-              : 'border-[#2d3446] bg-[#1b1f29] text-slate-300'
-          }`}
-          title="Ustawienia odcinka"
-          aria-label="Ustawienia odcinka"
-        >
-          {mobileSettingsOpen ? <X className="h-4 w-4" /> : <Settings2 className="h-4 w-4" />}
-        </button>
-
         <button
           onClick={() => {
             stopPlayback();
@@ -2619,7 +2595,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         </section>
 
         {!isFullscreen && <>
-          {mobileMoreOpen && <div className="mobile-more-panel lg:hidden" role="group" aria-label="Więcej narzędzi"><div className="flex items-center justify-between px-1 pb-2"><span className="text-sm font-bold text-white">Więcej narzędzi</span><button type="button" onClick={() => setMobileMoreOpen(false)} aria-label="Zamknij" className="grid h-10 w-10 place-items-center text-slate-300"><X className="h-4 w-4" /></button></div><div className="grid grid-cols-2 gap-2">{([['motion', 'Animacja', Sparkles], ['fx', 'Kamera', Camera], ['props', 'Rekwizyty', Package]] as const).map(([id, label, Icon]) => <button key={id} type="button" onClick={() => { setFocusedElement(null); setInspectorTab(id); setMobileSheetTab(id); setMobilePanelOpen(true); setMobileMoreOpen(false); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Icon className="h-4 w-4 text-[#ffe600]" />{label}</button>)}<button type="button" onClick={() => { setMobileMoreOpen(false); stopPlayback(); setTeleprompterStartId(selectedScene?.id); setTeleprompterOpen(true); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Radio className="h-4 w-4 text-emerald-300" />Teleprompter</button><button type="button" onClick={() => { setMobileMoreOpen(false); addNarratorCardAfter(); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Plus className="h-4 w-4 text-[#ffe600]" />Plansza</button><button type="button" disabled={!historyCounts.redo} onClick={() => { handleRedo(); setMobileMoreOpen(false); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white disabled:opacity-40"><Redo2 className="h-4 w-4" />Ponów</button><button type="button" onClick={() => { setMobileMoreOpen(false); if (isPlaying && playMode === 'scene') stopPlayback(false); else startPlayback('scene'); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Play className="h-4 w-4" />Odtwórz scenę</button><button type="button" onClick={() => { setMobileMoreOpen(false); startPlayback('episode', undefined, 0); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><RotateCcw className="h-4 w-4" />Od początku</button><button type="button" onClick={toggleLiteMode} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Gauge className="h-4 w-4" />Podgląd: {liteMode ? 'Lekki' : 'HD'}</button></div></div>}
+          {mobileMoreOpen && <div className="mobile-more-panel lg:hidden" role="group" aria-label="Więcej narzędzi"><div className="flex items-center justify-between px-1 pb-2"><span className="text-sm font-bold text-white">Więcej narzędzi</span><button type="button" onClick={() => setMobileMoreOpen(false)} aria-label="Zamknij" className="grid h-10 w-10 place-items-center text-slate-300"><X className="h-4 w-4" /></button></div><div className="grid grid-cols-2 gap-2">{([['motion', 'Animacja', Sparkles], ['fx', 'Kamera', Camera], ['props', 'Rekwizyty', Package]] as const).map(([id, label, Icon]) => <button key={id} type="button" onClick={() => { setFocusedElement(null); setInspectorTab(id); setMobileSheetTab(id); setMobilePanelOpen(true); setMobileMoreOpen(false); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Icon className="h-4 w-4 text-[#ffe600]" />{label}</button>)}<button type="button" onClick={() => { setMobileMoreOpen(false); stopPlayback(); setTeleprompterStartId(selectedScene?.id); setTeleprompterOpen(true); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Radio className="h-4 w-4 text-emerald-300" />Teleprompter</button><button type="button" onClick={() => { setMobileMoreOpen(false); addNarratorCardAfter(); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Plus className="h-4 w-4 text-[#ffe600]" />Plansza</button><button type="button" disabled={!historyCounts.redo} onClick={() => { handleRedo(); setMobileMoreOpen(false); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white disabled:opacity-40"><Redo2 className="h-4 w-4" />Ponów</button><button type="button" onClick={() => { setMobileMoreOpen(false); if (isPlaying && playMode === 'scene') stopPlayback(false); else startPlayback('scene'); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Play className="h-4 w-4" />Odtwórz scenę</button><button type="button" onClick={() => { setMobileMoreOpen(false); startPlayback('episode', undefined, 0); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><RotateCcw className="h-4 w-4" />Od początku</button><button type="button" onClick={toggleLiteMode} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Gauge className="h-4 w-4" />Podgląd: {liteMode ? 'Lekki' : 'HD'}</button><button type="button" onClick={() => { setMobileMoreOpen(false); setMobileSettingsOpen(v => !v); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Settings2 className="h-4 w-4 text-slate-300" />Ustawienia odcinka</button></div></div>}
           <MobileEditorDock activeTab={mobileSheetTab} panelOpen={mobilePanelOpen} moreOpen={mobileMoreOpen} storyboardOpen={mobileStoryboardOpen} onScenes={() => { if (mobilePanelOpen || mobileMoreOpen) { setMobilePanelOpen(false); setMobileMoreOpen(false); setMobileStoryboardOpen(true); } else setMobileStoryboardOpen(v => !v); }} onTab={(id) => { setMobileMoreOpen(false); setFocusedElement(null); if (mobilePanelOpen && mobileSheetTab === id) setMobilePanelOpen(false); else { setInspectorTab(id); setMobileSheetTab(id); setMobilePanelOpen(true); setMobilePanelExpanded(false); } }} onMore={() => { setMobilePanelOpen(false); setMobileMoreOpen(v => !v); }} />
         </>}
 
