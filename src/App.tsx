@@ -1052,10 +1052,18 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
   ];
 
   const isStudio = tab === 'studio';
+  useEffect(() => {
+    if (!isStudio || !window.visualViewport) return;
+    const viewport = window.visualViewport;
+    const update = () => { if (window.innerWidth < 1024 && viewport.scale === 1) document.documentElement.style.setProperty('--studio-visible-height', `${viewport.height}px`); };
+    update();
+    viewport.addEventListener('resize', update);
+    return () => { viewport.removeEventListener('resize', update); document.documentElement.style.removeProperty('--studio-visible-height'); };
+  }, [isStudio]);
   const activeNav = navItems.find((n) => n.id === tab);
 
   return (
-    <div className={`studio-shell flex flex-col bg-[#0d0f13] text-[#f4f5f7] ${isStudio ? 'h-[100dvh] overflow-hidden' : 'min-h-[100dvh]'}`}>
+    <div className={`studio-shell flex flex-col bg-[#0d0f13] text-[#f4f5f7] ${isStudio ? 'studio-edit-shell h-[100dvh] overflow-hidden' : 'min-h-[100dvh]'}`}>
       {/* Top Studio Header (uncluttered h-12 on mobile, h-[58px] on desktop) */}
       <header className="studio-app-header sticky top-0 z-30 flex h-12 lg:h-[58px] shrink-0 items-center justify-between gap-2 border-b border-[#242936] bg-[#101217]/95 px-3 lg:px-5 backdrop-blur">
         <button
@@ -1185,7 +1193,10 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
                   className="fixed inset-0 z-40"
                   onClick={() => setMobileMenuOpen(false)}
                 />
-                <div className="absolute right-0 top-10 z-50 w-52 overflow-hidden rounded-xl border border-[#2d3548] bg-[#141822] p-1.5 shadow-2xl shadow-black/60">
+                <div className="absolute right-0 top-10 z-50 max-h-[min(75dvh,620px)] w-52 overflow-y-auto rounded-xl border border-[#2d3548] bg-[#141822] p-1.5 shadow-2xl shadow-black/60">
+                  <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wide text-slate-500">Przejdź do</p>
+                  {navItems.map(({ id, mobileLabel, icon: Icon, alertCount }) => <button key={id} type="button" onClick={() => { setMobileMenuOpen(false); setTab(id); }} className="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left text-xs font-bold text-slate-200 hover:bg-[#1e2433]"><Icon className="h-4 w-4 text-[#ffe600]" />{mobileLabel}{alertCount ? <span className="ml-auto rounded bg-red-500 px-1.5 py-0.5 text-white">{alertCount}</span> : null}</button>)}
+                  <div className="my-1 border-t border-[#252c3d]" />
                   <a
                     href="/panel"
                     onClick={() => setMobileMenuOpen(false)}
@@ -1334,7 +1345,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
       </main>
 
       {/* Mobile Bottom Navigation Dock (CapCut / YT Studio style under your thumb!) */}
-      <nav
+      {!isStudio && <nav
         aria-label="Nawigacja mobilna"
         className="lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[#252b38] bg-[#101217]/95 backdrop-blur-md pb-safe"
       >
@@ -1368,7 +1379,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
             );
           })}
         </div>
-      </nav>
+      </nav>}
       <ChangePasswordModal
         open={passwordModalOpen}
         onClose={() => setPasswordModalOpen(false)}

@@ -7,7 +7,8 @@ assert.equal(safeVideoUrl('https://youtube.com.evil.example/watch'), null);
 assert.equal(safeVideoUrl('https://youtube.com@evil.example/watch'), null);
 assert.equal(safeVideoUrl('https://youtu.be/abc'), 'https://youtu.be/abc');
 const privateRow = { id: '12345678-1234-1234-1234-123456789012', status: 'planned', title: 'tajny tytuł', content: 'prywatna treść', author_name: 'autor', ip_hash: 'hash', admin_note: 'notatka', video_url: 'https://youtu.be/abc' };
-assert.deepEqual(publicStory(privateRow), { reference: '12345678', title: null, status: 'planned', videoUrl: null });
+assert.equal(publicStory(privateRow), null);
+assert.deepEqual(publicStory({ ...privateRow, public_title: 'Tytuł' }), { title: 'Tytuł', status: 'planned', videoUrl: null });
 assert.equal(publicStory({ ...privateRow, status: 'recorded', public_title: 'Za zgodą' }).videoUrl, 'https://youtu.be/abc');
 assert.equal(publicStory({ ...privateRow, status: 'rejected' }), null);
 process.env.SUPABASE_URL = 'https://example.invalid';
@@ -17,7 +18,7 @@ globalThis.fetch = async (url, options = {}) => {
   if (url.includes('odlotek_workspace')) return new Response('[]');
   if (options.method === 'POST') { inserted = JSON.parse(options.body); return new Response(JSON.stringify([{ id: privateRow.id, created_at: '2026-01-01' }])); }
   if (url.includes('ip_hash')) return new Response('[]', { headers: { 'content-range': '*/0' } });
-  return new Response(JSON.stringify([privateRow]), { headers: { 'content-range': '0-0/1' } });
+  return new Response(JSON.stringify([{ ...privateRow, public_title: 'Tytuł' }]), { headers: { 'content-range': '0-0/1' } });
 };
 async function run(method, body) {
   const result = { headers: {}, setHeader(k, v) { this.headers[k] = v; }, end(v) { this.body = JSON.parse(v); } };
@@ -26,7 +27,7 @@ async function run(method, body) {
 }
 const get = await run('GET');
 assert.equal(get.statusCode, 200);
-assert.deepEqual(get.body.stories, [publicStory(privateRow)]);
+assert.deepEqual(get.body.stories, [publicStory({ ...privateRow, public_title: 'Tytuł' })]);
 assert(!JSON.stringify(get.body).includes('tajny'));
 const base = { storyType: 'real', isAnonymous: true, title: 'Prywatny tytuł', content: 'To jest wystarczająco długa testowa historia.', consentYoutube: true };
 assert.equal((await run('POST', base)).statusCode, 201);

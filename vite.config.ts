@@ -149,8 +149,9 @@ function localFfmpegPlugin(): Plugin {
         if (req.url.startsWith('/api/stories') && req.method === 'GET') {
           const rows = store.filter((s) => s.status !== 'rejected');
           const page = Math.max(0, Number.parseInt(new URL(req.url, 'http://localhost').searchParams.get('page') || '0', 10) || 0);
-          const stories = rows.slice(page * 50, page * 50 + 50).map(s => ({ reference: s.id.slice(0, 8).toUpperCase(), title: s.public_title || null, status: s.status, videoUrl: s.status === 'recorded' ? s.video_url || null : null }));
-          res.end(JSON.stringify({ totalCount: rows.length, stories, page, configured: true, localDev: true }));
+          const visible = rows.filter(s => s.public_title);
+          const stories = visible.slice(page * 50, page * 50 + 50).map(s => ({ title: s.public_title, status: s.status, videoUrl: s.status === 'recorded' ? s.video_url || null : null }));
+          res.end(JSON.stringify({ totalCount: rows.length, publicCount: visible.length, stories, page, configured: true, localDev: true }));
           return;
         }
         if (req.url.startsWith('/api/stories') && req.method === 'POST') {

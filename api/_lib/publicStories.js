@@ -1,8 +1,7 @@
 // Only public metadata is ever projected; story text, submitter and notes stay private.
 export function publicStory(row) {
-  if (!row || !['new', 'planned', 'processing', 'recorded'].includes(row.status)) return null;
+  if (!row || typeof row.public_title !== 'string' || !row.public_title.trim() || !['new', 'planned', 'processing', 'recorded'].includes(row.status)) return null;
   return {
-    reference: String(row.id).slice(0, 8).toUpperCase(),
     title: typeof row.public_title === 'string' ? row.public_title.slice(0, 120) : null,
     status: row.status,
     videoUrl: row.status === 'recorded' ? safeVideoUrl(row.video_url) : null,

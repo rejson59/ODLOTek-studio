@@ -1,3 +1,4 @@
+import { MobileEditorDock, MobileStoryboard } from './MobileStudioControls';
 import { StudioContextMenu } from './StudioContextMenu';
 import type { SceneHitRegion } from '../lib/drawScene';
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -116,7 +117,6 @@ import type {
   VoiceFilterMode,
   VoicePresetId,
 } from '../types/studio';
-import { SceneThumbnail } from './SceneThumbnail';
 import { ExportModal } from './ExportModal';
 import { DesktopTimeline, type TimelineLayout } from './DesktopTimeline';
 import { TeleprompterModal } from './TeleprompterModal';
@@ -264,7 +264,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [mobileStageTools, setMobileStageTools] = useState(false);
-  const mobileScenesRef = useRef<HTMLDivElement>(null);
+  const [mobileStoryboardOpen, setMobileStoryboardOpen] = useState(true);
+  const [mobilePanelExpanded, setMobilePanelExpanded] = useState(false);
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
   const [storyboardOpen, setStoryboardOpen] = useState(true);
   const [showPublishedEpisodes, setShowPublishedEpisodes] = useState(false);
@@ -1932,15 +1933,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     setTabletInspectorOpen(true);
   };
 
-  useEffect(() => {
-    const strip = mobileScenesRef.current;
-    const selected = Array.from(strip?.children ?? []).find((el) => (el as HTMLElement).dataset.sceneId === selectedSceneId) as HTMLElement | undefined;
-    if (!strip || !selected) return;
-    if (selected.offsetLeft < strip.scrollLeft || selected.offsetLeft + selected.offsetWidth > strip.scrollLeft + strip.clientWidth) {
-      strip.scrollTo({ left: Math.max(0, selected.offsetLeft - strip.clientWidth / 2 + selected.offsetWidth / 2), behavior: 'smooth' });
-    }
-  }, [selectedSceneId, episode.id, episode.scenes.length]);
-
   const goPrevScene = () => {
     if (selectedSceneIndex > 0) {
       const target = episode.scenes[selectedSceneIndex - 1].id;
@@ -1958,7 +1950,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   };
 
   return (
-    <div className={`studio-workspace-enter ${studioMotion ? 'studio-motion-enabled' : 'studio-motion-disabled'} flex flex-1 min-h-0 flex-col overflow-hidden bg-[#0d0f13] pb-[calc(60px+env(safe-area-inset-bottom,0px))] lg:pb-0`}>
+    <div className={`studio-workspace-enter ${studioMotion ? 'studio-motion-enabled' : 'studio-motion-disabled'} flex flex-1 min-h-0 flex-col overflow-hidden bg-[#0d0f13] pb-0`}>
       {/* MOBILE COMPACT 1-ROW TOOLBAR */}
       <div className="mobile-project-bar flex lg:hidden items-center gap-1.5 border-b border-[#242936] bg-[#13161d] px-2.5 py-1.5 shrink-0">
         <select
@@ -2135,20 +2127,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             <button type="button" onClick={() => setShowPublishedEpisodes((v) => !v)} aria-pressed={showPublishedEpisodes} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs text-slate-400 hover:bg-white/5 hover:text-white"><Archive className="h-4 w-4" /> {showPublishedEpisodes ? 'Ukryj wydane' : 'Pokaż wydane'} <span className="ml-auto text-slate-500">{episodes.filter((ep) => ep.published).length}</span></button>
           </div>
         </aside>
-        {/* Compact storyboard, always available without covering the preview. */}
-        {!isFullscreen && <div className="mobile-storyboard order-2 lg:hidden shrink-0 border-t border-white/5 bg-[#10141b]">
-          <div className="flex items-center justify-between px-3 pt-1.5 text-[10px] font-bold text-slate-400"><span>SCENY <span className="text-slate-500">{selectedSceneIndex + 1}/{episode.scenes.length}</span></span><div className="flex gap-1"><button type="button" onClick={() => setSceneTemplatesOpen(v => !v)} className="rounded-md px-2 py-1 text-slate-300" aria-label="Szablony scen" aria-expanded={sceneTemplatesOpen}><Sparkles className="h-4 w-4" /></button><button type="button" onClick={() => addSceneAfter()} className="rounded-md px-2 py-1 text-[#ffe600]" aria-label="Dodaj scenę"><Plus className="h-4 w-4" /></button></div></div>
-          <div className={`studio-template-drawer ${sceneTemplatesOpen ? 'is-open' : ''}`} aria-hidden={!sceneTemplatesOpen} inert={!sceneTemplatesOpen}><div><div className="flex gap-1 overflow-x-auto px-2 pb-2">{([['talk', 'Rozmowa'], ['dialogue', 'Dwie osoby'], ['reaction', 'Reakcja']] as const).map(([id, label]) => <button key={id} type="button" onClick={() => { addSceneTemplate(id); setMobilePanelOpen(true); }} className="shrink-0 rounded-lg bg-[#252c3a] px-3 py-2 text-xs text-white">{label}</button>)}<button type="button" onClick={() => { addNarratorCardAfter(); setSceneTemplatesOpen(false); }} className="shrink-0 rounded-lg bg-[#252c3a] px-3 py-2 text-xs text-white">Plansza</button></div></div></div>
-          <div ref={mobileScenesRef} className="mobile-scene-strip flex gap-2 overflow-x-auto px-2 pb-2" aria-label="Sceny odcinka">
-            {episode.scenes.map((sc, idx) => <div key={sc.id} data-scene-id={sc.id} className={`relative w-[100px] shrink-0 overflow-hidden rounded-lg border ${sc.id === selectedSceneId ? 'border-[#ffe600] bg-[#222838]' : 'border-white/10 bg-[#171c26]'}`}>
-              <button type="button" onClick={() => { selectSceneAndSnap(sc.id); if (isPlaying) startPlayback('episode', sc.id); }} aria-label={`Wybierz scenę ${idx + 1}`} aria-pressed={sc.id === selectedSceneId} className="block w-full text-left">
-                <SceneThumbnail scene={sc} characters={characters} aspect={episode.aspectRatio} />
-                <span className="flex items-center gap-1 px-1.5 py-1 text-[10px] font-bold text-slate-300"><span className="text-[#ffe600]">{idx + 1}</span><span className="min-w-0 flex-1 truncate">{characters.find(c => c.id === sc.speakerId)?.name ?? 'Plansza'}</span>{sc.audioId && <Mic className="h-3 w-3 text-emerald-400" />}</span>
-              </button>
-              <button type="button" aria-label={`Opcje sceny ${idx + 1}`} onClick={(e) => { const rect = e.currentTarget.getBoundingClientRect(); setSceneMenu({ x: rect.left, y: rect.bottom, sceneId: sc.id }); }} className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-lg bg-black/75 text-white"><MoreHorizontal className="h-4 w-4" /></button>
-            </div>)}
-          </div>
-        </div>}
+        {!isFullscreen && <MobileStoryboard episode={episode} characters={characters} selectedId={selectedSceneId} expanded={mobileStoryboardOpen} templatesOpen={sceneTemplatesOpen} onToggle={() => setMobileStoryboardOpen(v => !v)} onSelect={(id) => { selectSceneAndSnap(id); if (isPlaying) startPlayback('episode', id); }} onOptions={(scene, x, y) => setSceneMenu({ sceneId: scene.id, x, y })} onAdd={() => addSceneAfter()} onTemplates={() => setSceneTemplatesOpen(v => !v)} onTemplate={(kind) => { addSceneTemplate(kind); setMobilePanelOpen(true); setMobileMoreOpen(false); }} onNarrator={() => { addNarratorCardAfter(); setSceneTemplatesOpen(false); }} />}
 
         {/* BIG LEFT STAGE (Desktop lg:col-span-8!) / PINNED TOP STAGE (Mobile): Live Canvas + Transport */}
         <section className={`studio-stage order-1 lg:order-1 lg:h-full flex min-h-0 flex-col bg-[#0a0c10] ${mobilePanelOpen ? 'mobile-panel-visible' : ''}`}>
@@ -2634,19 +2613,16 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
         </section>
 
-        {!isFullscreen && <div className="mobile-tools order-4 lg:hidden shrink-0 border-t border-[#242936] bg-[#14171e]" aria-label="Narzędzia sceny">
-          <div className="grid grid-cols-5 gap-0.5 px-1 py-1">
-            {([['voice', 'Głos', Mic], ['scene', 'Postacie', Users], ['background', 'Tło', Image], ['fx', 'Kamera', Camera]] as const).map(([id, label, Icon]) => <button key={id} type="button" aria-expanded={mobilePanelOpen && mobileSheetTab === id} onClick={() => { setMobileMoreOpen(false); setFocusedElement(null); if (mobilePanelOpen && mobileSheetTab === id) setMobilePanelOpen(false); else { setInspectorTab(id); setMobileSheetTab(id); setMobilePanelOpen(true); } }} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg text-[10px] font-bold ${mobilePanelOpen && mobileSheetTab === id ? 'bg-[#ffe600] text-[#101319]' : 'text-slate-300'}`}><Icon className="h-5 w-5" /><span>{label}</span></button>)}
-            <button type="button" aria-expanded={mobileMoreOpen} onClick={() => setMobileMoreOpen(v => !v)} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg text-[10px] font-bold ${mobileMoreOpen ? 'bg-[#252d3d] text-white' : 'text-slate-300'}`}><MoreHorizontal className="h-5 w-5" /><span>Więcej</span></button>
-          </div>
-          {mobileMoreOpen && <div className="grid grid-cols-3 gap-1 border-t border-white/5 p-2">{([['motion', 'Animacja', Sparkles], ['props', 'Rekwizyty', Package]] as const).map(([id, label, Icon]) => <button key={id} type="button" onClick={() => { setFocusedElement(null); setInspectorTab(id); setMobileSheetTab(id); setMobilePanelOpen(true); setMobileMoreOpen(false); }} className="flex items-center gap-2 rounded-lg bg-white/5 p-2.5 text-xs text-white"><Icon className="h-4 w-4 text-[#ffe600]" />{label}</button>)}<button type="button" onClick={() => { setMobileMoreOpen(false); stopPlayback(); setTeleprompterStartId(selectedScene?.id); setTeleprompterOpen(true); }} className="flex items-center gap-2 rounded-lg bg-white/5 p-2.5 text-xs text-white"><Radio className="h-4 w-4 text-emerald-300" />Teleprompter</button><button type="button" onClick={() => { setMobileMoreOpen(false); addNarratorCardAfter(); }} className="flex items-center gap-2 rounded-lg bg-white/5 p-2.5 text-xs text-white"><Plus className="h-4 w-4 text-[#ffe600]" />Plansza</button><button type="button" disabled={!historyCounts.redo} onClick={() => { handleRedo(); setMobileMoreOpen(false); }} className="flex items-center gap-2 rounded-lg bg-white/5 p-2.5 text-xs text-white disabled:opacity-40"><Redo2 className="h-4 w-4" />Ponów</button><button type="button" onClick={() => { setMobileMoreOpen(false); if (isPlaying && playMode === 'scene') stopPlayback(false); else startPlayback('scene'); }} className="flex items-center gap-2 rounded-lg bg-white/5 p-2.5 text-xs text-white"><Play className="h-4 w-4" />Odtwórz scenę</button><button type="button" onClick={() => { setMobileMoreOpen(false); startPlayback('episode', undefined, 0); }} className="flex items-center gap-2 rounded-lg bg-white/5 p-2.5 text-xs text-white"><RotateCcw className="h-4 w-4" />Od początku</button><button type="button" onClick={toggleLiteMode} className="flex items-center gap-2 rounded-lg bg-white/5 p-2.5 text-xs text-white"><Gauge className="h-4 w-4" />{liteMode ? 'Lekki' : 'HD'}</button></div>}
-        </div>}
+        {!isFullscreen && <>
+          {mobileMoreOpen && <div className="mobile-more-panel lg:hidden" role="group" aria-label="Więcej narzędzi"><div className="flex items-center justify-between px-1 pb-2"><span className="text-sm font-bold text-white">Więcej narzędzi</span><button type="button" onClick={() => setMobileMoreOpen(false)} aria-label="Zamknij" className="grid h-10 w-10 place-items-center text-slate-300"><X className="h-4 w-4" /></button></div><div className="grid grid-cols-2 gap-2">{([['motion', 'Animacja', Sparkles], ['fx', 'Kamera', Camera], ['props', 'Rekwizyty', Package]] as const).map(([id, label, Icon]) => <button key={id} type="button" onClick={() => { setFocusedElement(null); setInspectorTab(id); setMobileSheetTab(id); setMobilePanelOpen(true); setMobileMoreOpen(false); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Icon className="h-4 w-4 text-[#ffe600]" />{label}</button>)}<button type="button" onClick={() => { setMobileMoreOpen(false); stopPlayback(); setTeleprompterStartId(selectedScene?.id); setTeleprompterOpen(true); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Radio className="h-4 w-4 text-emerald-300" />Teleprompter</button><button type="button" onClick={() => { setMobileMoreOpen(false); addNarratorCardAfter(); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Plus className="h-4 w-4 text-[#ffe600]" />Plansza</button><button type="button" disabled={!historyCounts.redo} onClick={() => { handleRedo(); setMobileMoreOpen(false); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white disabled:opacity-40"><Redo2 className="h-4 w-4" />Ponów</button><button type="button" onClick={() => { setMobileMoreOpen(false); if (isPlaying && playMode === 'scene') stopPlayback(false); else startPlayback('scene'); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Play className="h-4 w-4" />Odtwórz scenę</button><button type="button" onClick={() => { setMobileMoreOpen(false); startPlayback('episode', undefined, 0); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><RotateCcw className="h-4 w-4" />Od początku</button><button type="button" onClick={toggleLiteMode} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/5 px-3 text-sm text-white"><Gauge className="h-4 w-4" />Podgląd: {liteMode ? 'Lekki' : 'HD'}</button></div></div>}
+          <MobileEditorDock activeTab={mobileSheetTab} panelOpen={mobilePanelOpen} moreOpen={mobileMoreOpen} storyboardOpen={mobileStoryboardOpen} onScenes={() => { if (mobilePanelOpen || mobileMoreOpen) { setMobilePanelOpen(false); setMobileMoreOpen(false); setMobileStoryboardOpen(true); } else setMobileStoryboardOpen(v => !v); }} onTab={(id) => { setMobileMoreOpen(false); setFocusedElement(null); if (mobilePanelOpen && mobileSheetTab === id) setMobilePanelOpen(false); else { setInspectorTab(id); setMobileSheetTab(id); setMobilePanelOpen(true); setMobilePanelExpanded(false); } }} onMore={() => { setMobilePanelOpen(false); setMobileMoreOpen(v => !v); }} />
+        </>}
 
         {/* RIGHT (Desktop) / TABS 'voice' | 'scene' | 'fx' (Mobile): Scene Inspector (hidden during fullscreen to save GPU/RAM!) */}
         <aside
           className={`studio-tablet-inspector order-3 min-h-0 flex-1 lg:flex-none lg:h-full flex-col bg-[#11141b] lg:border-l lg:border-[#242936] ${
             isFullscreen ? 'hidden' : mobilePanelOpen && mobileSheetTab !== 'scenes' ? 'flex' : 'hidden lg:flex'
-          } ${tabletInspectorOpen ? 'studio-tablet-inspector-open' : ''}`}
+          } ${tabletInspectorOpen ? 'studio-tablet-inspector-open' : ''} ${mobilePanelExpanded ? 'mobile-panel-expanded' : ''}`}
         >
           {tabletInspectorOpen && (
             <button
@@ -2658,9 +2634,9 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               <X className="h-4 w-4" />
             </button>
           )}
-          <div className="mobile-panel-handle lg:hidden shrink-0 border-b border-white/5" onTouchStart={(e) => { e.currentTarget.dataset.startY = String(e.touches[0].clientY); }} onTouchEnd={(e) => { const start = Number(e.currentTarget.dataset.startY); if (Number.isFinite(start) && e.changedTouches[0].clientY - start > 45) setMobilePanelOpen(false); }}>
+          <div className="mobile-panel-handle lg:hidden shrink-0 border-b border-white/5" onTouchStart={(e) => { e.currentTarget.dataset.startY = String(e.touches[0].clientY); }} onTouchEnd={(e) => { const start = Number(e.currentTarget.dataset.startY); const delta = e.changedTouches[0].clientY - start; if (Number.isFinite(start) && delta < -45) setMobilePanelExpanded(true); if (Number.isFinite(start) && delta > 45) { if (mobilePanelExpanded) setMobilePanelExpanded(false); else setMobilePanelOpen(false); } }}>
             <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-slate-600" />
-            <div className="flex items-center justify-between px-4 py-1"><span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Edycja sceny {selectedSceneIndex + 1}</span><button type="button" onClick={() => setMobilePanelOpen(false)} aria-label="Zamknij panel" className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-300"><X className="h-4 w-4" /></button></div>
+            <div className="flex items-center justify-between px-3 py-1"><div><p className="text-[10px] font-bold uppercase text-slate-400">Scena {selectedSceneIndex + 1}</p><p className="text-sm font-bold text-white">{({ voice: 'Tekst i głos', scene: 'Postacie', motion: 'Animacja', background: 'Tło', fx: 'Kamera', props: 'Rekwizyty' } as const)[inspectorTab]}</p></div><div className="flex"><button type="button" onClick={() => setMobilePanelExpanded(v => !v)} aria-label={mobilePanelExpanded ? 'Zmniejsz panel' : 'Powiększ panel'} className="grid h-10 w-10 place-items-center rounded-lg text-slate-300">{mobilePanelExpanded ? <ChevronDown className="h-5 w-5" /> : <Maximize2 className="h-4 w-4" />}</button><button type="button" onClick={() => setMobilePanelOpen(false)} aria-label="Zamknij panel" className="grid h-10 w-10 place-items-center rounded-lg text-slate-300"><X className="h-5 w-5" /></button></div></div>
           </div>
           {/* Horizontal, collapsible tools */}
           <div className="hidden lg:block shrink-0 border-b border-[#252a34] bg-[#101318]">
@@ -2675,7 +2651,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
           {selectedScene && (
             <div key={`${selectedScene.id}-${inspectorTab}-${focusedElement ?? 'all'}`} className="studio-inspector-reveal min-w-0 flex-1 space-y-4 overflow-y-auto p-4 lg:p-5 pb-8">
-              <div className="flex items-center justify-between border-b border-white/[.06] pb-4">
+              <div className="hidden lg:flex items-center justify-between border-b border-white/[.06] pb-4">
                 <div><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-slate-500">Scena {selectedSceneIndex + 1}</p><h2 className="mt-1 text-base font-bold text-white">{focusedElement === 'speaker' ? (characters.find(c => c.id === selectedScene.speakerId)?.name ?? 'Postać') : focusedElement?.startsWith('extra-') ? (characters.find(c => c.id === selectedScene.extras[Number(focusedElement.slice(6))]?.characterId)?.name ?? 'Postać') : ({ voice: 'Tekst i głos', scene: 'Postacie', motion: 'Animacja', background: 'Tło', fx: 'Kamera', props: 'Rekwizyty' } as const)[inspectorTab]}</h2></div>
                 <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${selectedScene.audioId ? 'bg-emerald-500/10 text-emerald-300' : 'bg-white/5 text-slate-400'}`}>{selectedScene.audioId ? 'Nagrano' : 'Demo'}</span>
               </div>
