@@ -67,6 +67,7 @@ interface DesktopTimelineProps {
   onScrubSec: (sec: number, commit: boolean) => void;
   onAddScene: () => void;
   onAddNarratorCard: () => void;
+  onAddSceneTemplate: (kind: 'talk' | 'reaction' | 'dialogue') => void;
   onDuplicateScene: (scene: Scene) => void;
   onDeleteScene: (scene: Scene) => void;
   onReorderScene: (fromIdx: number, toIdx: number) => void;
@@ -101,6 +102,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
   onScrubSec,
   onAddScene,
   onAddNarratorCard,
+  onAddSceneTemplate,
   onDuplicateScene,
   onDeleteScene,
   onReorderScene,
@@ -113,6 +115,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
     return window.innerHeight <= 850 || window.matchMedia('(pointer: coarse)').matches;
   });
   const [collapsed, setCollapsed] = useState(true);
+  const [showTemplates, setShowTemplates] = useState(false);
   const [autoFollow, setAutoFollow] = useState(true);
   const [showVoice, setShowVoice] = useState(true);
   const [showMusic, setShowMusic] = useState(true);
@@ -350,6 +353,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
             <Plus className="h-3.5 w-3.5" />
             Scena
           </button>
+          <button type="button" onClick={() => setShowTemplates((v) => !v)} aria-expanded={showTemplates} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-400 hover:bg-white/5 hover:text-white">Szablony</button>
           {!collapsed && <button
             type="button"
             onClick={onAddNarratorCard}
@@ -456,6 +460,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
         </div>
       </div>
 
+      {showTemplates && <div className="flex flex-wrap items-center gap-2 border-b border-[#252a34] px-3 py-2 text-xs text-slate-400"><span>Nowa scena:</span>{([['talk', '💬 Rozmowa'], ['dialogue', '🎭 Dwie osoby'], ['reaction', '😲 Reakcja']] as const).map(([kind, label]) => <button type="button" key={kind} onClick={() => { onAddSceneTemplate(kind); setShowTemplates(false); }} className="rounded-lg bg-[#202632] px-3 py-1.5 text-slate-200 hover:bg-[#30394a]">{label}</button>)}</div>}
       {collapsed ? (
         <div className="studio-timeline-collapsed-strip flex min-h-0 items-stretch gap-1 overflow-x-auto px-2 py-1.5">
           {episode.scenes.map((scene, index) => {

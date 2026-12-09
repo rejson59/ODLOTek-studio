@@ -117,7 +117,7 @@ function applyRev26SpiderStoryDirection(
     // so it receives the requested scene split and exact lip-sync mapping on this revision.
     if (episode.scenes.some((scene) => Boolean(scene.audioId))) return episode;
     changed = true;
-    return createPajaczekLopataEpisode();
+    return { ...createPajaczekLopataEpisode(), published: episode.published };
   });
   const referenced = episodeCharacterIds(nextEpisodes);
   const spiderPreset = DEFAULT_CHARACTERS.find((character) => character.id === 'pajaczek-mietek');
@@ -529,6 +529,7 @@ function loadMergedInitialState() {
             aspectRatio: se.aspectRatio,
             subtitleStyle: se.subtitleStyle,
             demoVoiceMode: se.demoVoiceMode,
+            published: se.published,
           };
         })
       : savedEps;

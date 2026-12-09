@@ -1,5 +1,8 @@
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Archive,
+  ArchiveRestore,
+  FolderOpen,
   ArrowDown,
   ArrowUp,
   Camera,
@@ -241,7 +244,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('voice');
   const [mobileSheetTab, setMobileSheetTab] = useState<MobileSheetTab>('scenes');
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
-  const [storyboardOpen, setStoryboardOpen] = useState(false);
+  const [storyboardOpen, setStoryboardOpen] = useState(true);
+  const [showPublishedEpisodes, setShowPublishedEpisodes] = useState(false);
   const [sceneTemplatesOpen, setSceneTemplatesOpen] = useState(false);
   const [stageEdit, setStageEdit] = useState<'none' | 'speaker' | 'prop'>('none');
   const [dragGuide, setDragGuide] = useState<{ x: number; y: number } | null>(null);
@@ -457,7 +461,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     redoStackRef.current.push(structuredClone(episode));
     lastUndoPushRef.current = { ts: 0, key: '' };
     setHistoryCounts({ undo: undoStackRef.current.length, redo: redoStackRef.current.length });
-    onUpdateEpisode({ ...prev, updatedAt: Date.now() });
+    onUpdateEpisode({ ...prev, published: episode.published, updatedAt: Date.now() });
     showUndoToast('↩️ Cofnięto zmianę');
   }, [episode, onUpdateEpisode, showUndoToast]);
 
@@ -467,7 +471,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     undoStackRef.current.push(structuredClone(episode));
     lastUndoPushRef.current = { ts: 0, key: '' };
     setHistoryCounts({ undo: undoStackRef.current.length, redo: redoStackRef.current.length });
-    onUpdateEpisode({ ...next, updatedAt: Date.now() });
+    onUpdateEpisode({ ...next, published: episode.published, updatedAt: Date.now() });
     showUndoToast('↪️ Ponowiono zmianę');
   }, [episode, onUpdateEpisode, showUndoToast]);
 
@@ -1921,7 +1925,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           }}
           className="compact-select min-w-0 flex-1 truncate rounded-lg border border-[#2d3446] bg-[#1b1f29] px-2 py-1.5 text-xs font-bold text-white focus:border-[#ffe600] focus:outline-none"
         >
-          {episodes.map((ep) => (
+          {episodes.filter((ep) => !ep.published || ep.id === episode.id).map((ep) => (
             <option key={ep.id} value={ep.id}>
               [{ep.aspectRatio}] {ep.title}
             </option>
@@ -2095,11 +2099,9 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
       {/* A single, quiet project bar. Less-used settings live in the expandable panel above. */}
       <div className="studio-desktop-toolbar hidden lg:flex shrink-0 items-center gap-3 border-b border-[#252a34] bg-[#11141a] px-4 py-2.5">
-        <button type="button" onClick={() => setStoryboardOpen(!storyboardOpen)} aria-pressed={storyboardOpen} title="Pokaż lub ukryj sceny" className={`flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold transition ${storyboardOpen ? 'bg-[#252a35] text-white' : 'text-slate-400 hover:bg-[#252a35] hover:text-white'}`}><ListVideo className="h-4 w-4" /> Sceny</button>
+        <button type="button" onClick={() => setStoryboardOpen(!storyboardOpen)} aria-pressed={storyboardOpen} title="Pokaż lub ukryj odcinki" className={`flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold transition ${storyboardOpen ? 'bg-[#252a35] text-white' : 'text-slate-400 hover:bg-[#252a35] hover:text-white'}`}><FolderOpen className="h-4 w-4" /> Odcinki</button>
         <div className="h-5 w-px bg-[#303542]" />
-        <select aria-label="Wybierz odcinek" value={episode.id} onChange={(e) => { stopPlayback(); onSelectEpisode(e.target.value); }} className="min-w-0 max-w-[300px] rounded-lg border border-transparent bg-transparent px-2 py-2 text-sm font-semibold text-white hover:bg-[#202530] focus:border-[#ffe600] focus:outline-none">
-          {episodes.map((ep) => <option key={ep.id} value={ep.id}>[{ep.aspectRatio}] {ep.title}</option>)}
-        </select>
+        <div className="min-w-0 truncate px-2 text-sm font-semibold text-white" title={episode.title}>{episode.title}{episode.published && <span className="ml-2 text-xs font-normal text-slate-500">Wydany</span>}</div>
         <span className="hidden xl:inline text-xs text-slate-500">{episode.scenes.length} scen · {recordedCount} nagranych</span>
         <div className="ml-auto flex items-center gap-2">
           <button type="button" onClick={() => setMobileSettingsOpen((v) => !v)} aria-expanded={mobileSettingsOpen} className={`flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold ${mobileSettingsOpen ? 'bg-[#252a35] text-white' : 'text-slate-400 hover:bg-[#252a35] hover:text-white'}`}><Settings2 className="h-4 w-4" /> Ustawienia</button>
@@ -2110,10 +2112,33 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
       {/* Main Responsive Workbench: CapCut stacked on mobile; BIG 2-col stage + inspector on lg+ with horizontal DesktopTimeline docked at bottom! */}
       <div className="studio-workbench flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] overflow-hidden">
+        {/* Desktop episode library; mobile retains its scene list because the timeline is desktop-only. */}
+        <aside className={`studio-episode-library order-first min-h-0 flex-col border-r border-[#242936] bg-[#11141b] lg:col-span-2 ${!isFullscreen && storyboardOpen ? 'hidden lg:flex' : 'hidden'}`} aria-label="Lista odcinków">
+          <div className="flex shrink-0 items-center justify-between border-b border-[#252a34] px-4 py-4">
+            <div><h2 className="text-sm font-bold text-white">Odcinki</h2><p className="mt-1 text-[11px] text-slate-500">{episodes.filter((ep) => !ep.published).length} w pracy</p></div>
+            <FolderOpen className="h-4 w-4 text-slate-500" />
+          </div>
+          <div className="flex-1 space-y-1 overflow-y-auto p-2">
+            {episodes.filter((ep) => !ep.published || showPublishedEpisodes).map((ep) => (
+              <div key={ep.id} className={`group flex items-center gap-1 rounded-xl border p-1.5 ${ep.id === episode.id ? 'border-[#ffe600]/40 bg-[#252a31]' : 'border-transparent hover:bg-white/[.04]'}`}>
+                <button type="button" onClick={() => { stopPlayback(); onSelectEpisode(ep.id); }} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-1 text-left" aria-current={ep.id === episode.id ? 'true' : undefined}>
+                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${ep.id === episode.id ? 'bg-[#ffe600] text-[#171912]' : 'bg-[#202633] text-slate-400'}`}><Film className="h-4 w-4" /></span>
+                  <span className="min-w-0"><span className="block truncate text-xs font-semibold text-slate-100">{ep.title}</span><span className="mt-1 block text-[10px] text-slate-500">{ep.aspectRatio} · {ep.published ? 'Wydany' : `${ep.scenes.length} scen`}</span></span>
+                </button>
+                <button type="button" onClick={() => onUpdateEpisode({ ...ep, published: !ep.published, updatedAt: Date.now() })} title={ep.published ? 'Przywróć do odcinków w pracy' : 'Oznacz jako wydany i ukryj'} aria-label={`${ep.published ? 'Przywróć' : 'Oznacz jako wydany'}: ${ep.title}`} className="rounded-lg p-2 text-slate-500 hover:bg-white/10 hover:text-white"><span className="sr-only">{ep.published ? 'Przywróć' : 'Wydany'}</span>{ep.published ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}</button>
+              </div>
+            ))}
+            {episodes.every((ep) => ep.published) && !showPublishedEpisodes && <p className="px-3 py-4 text-xs leading-relaxed text-slate-500">Brak odcinków w pracy. Wydane znajdziesz poniżej.</p>}
+          </div>
+          <div className="border-t border-[#252a34] p-3">
+            {episode.published && !showPublishedEpisodes && <p className="mb-2 text-[10px] text-slate-500">Otwarty odcinek jest oznaczony jako wydany.</p>}
+            <button type="button" onClick={() => setShowPublishedEpisodes((v) => !v)} aria-pressed={showPublishedEpisodes} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs text-slate-400 hover:bg-white/5 hover:text-white"><Archive className="h-4 w-4" /> {showPublishedEpisodes ? 'Ukryj wydane' : 'Pokaż wydane'} <span className="ml-auto text-slate-500">{episodes.filter((ep) => ep.published).length}</span></button>
+          </div>
+        </aside>
         {/* MOBILE ONLY TAB 'scenes': Scene / Script List (on PC replaced by horizontal multi-track DesktopTimeline at the bottom!) */}
         <aside
-          className={`studio-storyboard order-3 min-h-0 flex-1 flex-col bg-[#11141b] ${
-            isFullscreen ? 'hidden' : `${mobileSheetTab === 'scenes' ? 'flex' : 'hidden'} ${storyboardOpen ? 'lg:flex' : 'lg:hidden'} lg:order-first lg:col-span-2 lg:border-r lg:border-[#242936]`
+          className={`order-3 min-h-0 flex-1 flex-col bg-[#11141b] lg:!hidden ${
+            isFullscreen ? 'hidden' : mobileSheetTab === 'scenes' ? 'flex' : 'hidden'
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#202533] px-3 py-2 shrink-0">
@@ -3999,6 +4024,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           onScrubSec={(sec, commit) => scrubToSec(sec, commit)}
           onAddScene={addSceneAfter}
           onAddNarratorCard={addNarratorCardAfter}
+          onAddSceneTemplate={addSceneTemplate}
           onDuplicateScene={duplicateScene}
           onDeleteScene={deleteScene}
           onReorderScene={reorderScene}

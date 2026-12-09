@@ -284,6 +284,8 @@ export interface Scene {
 }
 
 export interface Episode {
+  /** Manually marked as published; preserved in cloud sync and backups. */
+  published?: boolean;
   id: string;
   title: string;
   description: string;

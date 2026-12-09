@@ -1,5 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  Archive,
+  ArchiveRestore,
   CheckCircle2,
   ChevronRight,
   Clock3,
@@ -58,6 +60,7 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<EpisodeFilter>('all');
+  const [showPublished, setShowPublished] = useState(false);
   const [sort, setSort] = useState<EpisodeSort>('recent');
   const importRef = useRef<HTMLInputElement | null>(null);
 
@@ -81,7 +84,7 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
           filter === 'all' ||
           (filter === 'ready' && ep.scenes.length > 0 && recorded === ep.scenes.length) ||
           (filter === 'recording' && recorded < ep.scenes.length);
-        return matchesQuery && matchesFilter;
+        return matchesQuery && matchesFilter && (showPublished || !ep.published);
       })
       .slice()
       .sort((a, b) => {
@@ -89,7 +92,7 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
         if (sort === 'duration') return episodeDuration(b) - episodeDuration(a);
         return b.updatedAt - a.updatedAt;
       });
-  }, [episodes, filter, query, sort]);
+  }, [episodes, filter, query, sort, showPublished]);
 
   const flash = (msg: string) => {
     setStatusMsg(msg);
@@ -277,6 +280,7 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
                   </button>
                 ))}
               </div>
+              <button type="button" onClick={() => setShowPublished((v) => !v)} aria-pressed={showPublished} className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold ${showPublished ? 'border-[#ffe600]/40 text-[#ffe600]' : 'border-[#30394e] text-slate-400 hover:text-white'}`}><Archive className="h-3.5 w-3.5" /> {showPublished ? 'Ukryj wydane' : 'Pokaż wydane'} ({episodes.filter((ep) => ep.published).length})</button>
               <div className="ml-auto flex items-center gap-1.5 text-[10px] text-slate-500">
                 <SlidersHorizontal className="h-3.5 w-3.5" />
                 <select
@@ -320,6 +324,7 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
+                          {episode.published && <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold text-slate-300">wydany</span>}
                           {active && <span className="rounded-full bg-[#ffe600] px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-[#101319]">otwarty</span>}
                           {completed ? (
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-300"><CheckCircle2 className="h-3 w-3" /> gotowy</span>
@@ -340,6 +345,7 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
                       </div>
                     </button>
                     <div className="flex shrink-0 flex-col items-end justify-between gap-2">
+                      <button type="button" onClick={() => onChangeEpisodes(episodes.map((item) => item.id === episode.id ? { ...item, published: !item.published, updatedAt: Date.now() } : item))} title={episode.published ? 'Przywróć do odcinków w pracy' : 'Oznacz jako wydany i ukryj'} aria-label={`${episode.published ? 'Przywróć' : 'Oznacz jako wydany'}: ${episode.title}`} className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white">{episode.published ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}</button>
                       {episodes.length > 1 && (
                         <button
                           onClick={() => deleteEpisode(episode.id)}
@@ -366,7 +372,7 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
               <div className="rounded-2xl border border-dashed border-[#35405a] bg-[#0d1119] px-5 py-10 text-center">
                 <Search className="mx-auto h-6 w-6 text-slate-600" />
                 <p className="mt-2 text-sm font-bold text-slate-300">Nie ma takiego odcinka</p>
-                <button onClick={() => { setQuery(''); setFilter('all'); }} className="mt-2 text-xs font-bold text-[#00d8ff] hover:text-white">Wyczyść filtry</button>
+                <button onClick={() => { setQuery(''); setFilter('all'); setShowPublished(true); }} className="mt-2 text-xs font-bold text-[#00d8ff] hover:text-white">Pokaż wszystkie odcinki</button>
               </div>
             )}
           </div>
