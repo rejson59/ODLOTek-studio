@@ -263,12 +263,23 @@ async function cmdUploadYt(pos, flags) {
     throw new Error(`YouTube init HTTP ${initRes.status}: ${await initRes.text()}`);
   }
 
-  const videoBytes = fs.readFileSync(filePath);
+  // Strumień zamiast `readFileSync`: wielogigabajtowy MP4 nie trafia do RAM.
+  // `duplex: 'half'` jest wymagane przez undici przy strumieniowym ciele żądania.
+  const videoStream = fs.createReadStream(filePath);
+  let uploadedBytes = 0;
+  videoStream.on('data', (chunk) => {
+    uploadedBytes += chunk.length;
+    const pct = stat.size ? Math.round((uploadedBytes / stat.size) * 100) : 0;
+    if (pct % 10 === 0) process.stdout.write(`\r⬆️  Wysyłanie: ${pct}%`);
+  });
+
   const upRes = await fetch(uploadUrl, {
     method: 'PUT',
     headers: { 'Content-Type': 'video/mp4', 'Content-Length': String(stat.size) },
-    body: videoBytes,
+    body: videoStream,
+    duplex: 'half',
   });
+  process.stdout.write('\r⬆️  Wysyłanie: 100%\n');
   const upJson = /** @type {any} */ (await upRes.json());
   if (!upRes.ok || !upJson?.id) {
     throw new Error(`YouTube upload HTTP ${upRes.status}: ${JSON.stringify(upJson)}`);

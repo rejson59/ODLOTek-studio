@@ -1,8 +1,40 @@
 # AGENT.md — zasady pracy nad ODLOTek Studio
 
 > Ten plik jest **kontraktem** między właścicielem projektu (Rejson) a agentem AI.
-> Czytaj go **zawsze na starcie sesji**, zanim tkniesz jakikolwiek plik.
 > Jeśli tracisz kontekst — ten plik + `README.md` + `supabase/schema.sql` wystarczą, żeby wrócić do pracy.
+
+---
+
+## 0. OBOWIĄZEK AGENTA: CZYTAJ I AKTUALIZUJ TEN PLIK
+
+**Zanim zrobisz cokolwiek innego — przeczytaj cały `AGENT.md`.**
+
+Praca z tym plikiem to nie opcja, a część zadania:
+
+1. **Na START każdej sesji / każdej wiadomości po przerwie:**
+   przeczytaj `AGENT.md` w całości. To jedyne źródło zasad właściciela,
+   pułapek projektu i stanu prac. Bez tego nie zaczynaj edycji.
+
+2. **W TRAKCIE pracy:** gdy tylko odkryjesz coś istotnego, dopisz to **od razu**
+   (nie „potem”, bo kontekst się urywa):
+   - nowa pułapka / pułapka potwierdzona w praktyce → sekcja 3,
+   - nowa decyzja architektoniczna albo ograniczenie → sekcja 2 lub 5,
+   - nowy skrypt / zmienna środowiskowa / adres → sekcje 2 i 6,
+   - ukończony etap → przenieś z „Do zrobienia” do „Zrobione” (sekcja 5).
+
+3. **Na KOŃCU każdej sesji (obowiązkowo, przed podsumowaniem):**
+   zaktualizuj sekcję **5. STAN PRACY**: co zrobione, co w toku, co zostało,
+   oraz dopisz wszystko, co następny agent musi wiedzieć, żeby nie powtarzać
+   czyjejś pracy ani nie cofnąć czyjejś zmiany.
+
+4. **Zasada kompletności:** lepiej zapisać o jeden fakt za dużo niż o jeden za mało.
+   Ten plik jest pamięcią projektu — kosztuje mniej niż powtarzanie analizy od zera.
+
+5. **Nigdy** nie usuwaj z tego pliku zasad właściciela ani wpisów o pułapkach.
+   Możesz je porządkować i uzupełniać, ale nie kasować historii błędów.
+
+---
+
 
 ---
 

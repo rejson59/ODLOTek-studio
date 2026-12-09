@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Briefcase,
+  Bus,
   CheckCircle2,
   Clock,
   ExternalLink,
@@ -10,8 +12,11 @@ import {
   Mail,
   Mic,
   PenLine,
+  Pizza,
   Send,
   ShieldCheck,
+  ShoppingCart,
+  Skull,
   Sparkles,
   UserCheck,
   UserX,
@@ -77,13 +82,14 @@ const HERO_MOODS: Array<{ emotion: Emotion; armPose: ArmPose; quote: string; bg:
   },
 ];
 
-const STORY_CATEGORIES: Array<{ id: string; label: string; emoji: string }> = [
-  { id: 'codziennosc', label: 'Zwykły dzień', emoji: '🚌' },
-  { id: 'sklep', label: 'Sklep / miasto', emoji: '🛒' },
-  { id: 'znajomi', label: 'Ze znajomymi', emoji: '🍕' },
-  { id: 'szkola_praca', label: 'Szkoła / praca', emoji: '💼' },
-  { id: 'przypal', label: 'Przypał', emoji: '💀' },
-  { id: 'inne', label: 'Inne', emoji: '🌀' },
+// Ikony (lucide) zamiast emoji — spójny wygląd na każdym systemie.
+const STORY_CATEGORIES: Array<{ id: string; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+  { id: 'codziennosc', label: 'Zwykły dzień', icon: Bus },
+  { id: 'sklep', label: 'Sklep / miasto', icon: ShoppingCart },
+  { id: 'znajomi', label: 'Ze znajomymi', icon: Pizza },
+  { id: 'szkola_praca', label: 'Szkoła / praca', icon: Briefcase },
+  { id: 'przypal', label: 'Przypał', icon: Skull },
+  { id: 'inne', label: 'Inne', icon: Sparkles },
 ];
 
 /** Kwadratowy „badge" z maskotką (statyczny kadr, bez ładowania silnika scen). */
@@ -1279,13 +1285,14 @@ export const PortfolioPage: React.FC = () => {
                           key={cat.id}
                           type="button"
                           onClick={() => setCategory(cat.id)}
-                          className={`rounded-xl border-2 border-[#0e1014] px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                          className={`inline-flex items-center gap-1.5 rounded-xl border-2 border-[#0e1014] px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
                             active
                               ? 'bg-[#ffe600] text-[#0e1014] shadow-[2px_2px_0_#0e1014]'
                               : 'bg-[#f6f1e4] text-slate-800 hover:bg-[#e5decb]'
                           }`}
                         >
-                          {cat.emoji} {cat.label}
+                          <cat.icon className="h-3.5 w-3.5" aria-hidden="true" />
+                          {cat.label}
                         </button>
                       );
                     })}

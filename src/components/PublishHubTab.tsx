@@ -606,6 +606,8 @@ export const PublishHubTab: React.FC<PublishHubTabProps> = ({ localDev, onOpenSe
     <div className="space-y-4">
       {toast && (
         <div
+          role="status"
+          aria-live="polite"
           className={`flex items-start justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${
             toast.kind === 'ok'
               ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-200'
