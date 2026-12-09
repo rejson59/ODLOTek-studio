@@ -112,6 +112,10 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
     if (typeof window === 'undefined') return false;
     return window.innerHeight <= 850 || window.matchMedia('(pointer: coarse)').matches;
   });
+  const [collapsed, setCollapsed] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return window.innerWidth >= 1024 && window.innerWidth <= 1365 && window.matchMedia('(pointer: coarse)').matches;
+  });
   const [autoFollow, setAutoFollow] = useState(true);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [dropTargetIdx, setDropTargetIdx] = useState<number | null>(null);
@@ -298,7 +302,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
   return (
     <section
       aria-label="Oś czasu scen (Timeline)"
-      className="studio-timeline-dock hidden lg:flex flex-col shrink-0 border-t-2 border-[#262c3b] bg-[#0e1117] select-none"
+      className={`studio-timeline-dock hidden lg:flex flex-col shrink-0 border-t-2 border-[#262c3b] bg-[#0e1117] select-none ${collapsed ? 'studio-timeline-is-collapsed' : ''}`}
     >
       {/* Timeline Toolbar */}
       <div className="studio-timeline-toolbar flex items-center justify-between gap-2 border-b border-[#1f2533] bg-[#131720] px-3 py-1.5">
@@ -431,15 +435,58 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
           <button
             type="button"
             onClick={() => setCompactHeight((v) => !v)}
-            title={compactHeight ? 'Rozwiń wysokość timeline' : 'Zwiń timeline (kompaktowy)'}
-            className="rounded-md border border-[#262c3b] bg-[#181c25] p-1 text-slate-400 hover:text-white cursor-pointer"
+            title={compactHeight ? 'Rozwiń wysokość ścieżek' : 'Zagęść ścieżki'}
+            aria-label={compactHeight ? 'Rozwiń ścieżki' : 'Zagęść ścieżki'}
+            className="min-h-8 min-w-8 rounded-md border border-[#262c3b] bg-[#181c25] p-1 text-slate-400 hover:text-white cursor-pointer"
           >
             {compactHeight ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setCollapsed((v) => !v)}
+            title={collapsed ? 'Pokaż pełny timeline' : 'Zwiń timeline, aby powiększyć podgląd'}
+            aria-label={collapsed ? 'Pokaż pełny timeline' : 'Zwiń timeline'}
+            className={`min-h-8 rounded-md border px-2 text-[10px] font-bold cursor-pointer transition ${
+              collapsed
+                ? 'border-[#00d8ff]/45 bg-[#00d8ff]/10 text-[#8beeff]'
+                : 'border-[#262c3b] bg-[#181c25] text-slate-300 hover:text-white'
+            }`}
+          >
+            {collapsed ? 'Pokaż ścieżki' : 'Zwiń timeline'}
           </button>
         </div>
       </div>
 
-      {/* Track Headers + Horizontal Scrollable Multi-Track Canvas */}
+      {collapsed ? (
+        <div className="studio-timeline-collapsed-strip flex min-h-0 items-stretch gap-1 overflow-x-auto px-2 py-1.5">
+          {episode.scenes.map((scene, index) => {
+            const character = charMap.get(scene.speakerId);
+            const isSelected = scene.id === selectedSceneId;
+            return (
+              <button
+                key={scene.id}
+                type="button"
+                onClick={() => onSelectScene(scene.id)}
+                title={`Scena ${index + 1}: ${scene.text}`}
+                className={`min-w-[104px] max-w-[150px] flex-none overflow-hidden rounded-md border px-2 py-1 text-left transition cursor-pointer ${
+                  isSelected
+                    ? 'border-[#ffe600] bg-[#ffe600]/12 text-white'
+                    : 'border-[#2a3040] bg-[#151923] text-slate-300 hover:border-[#56617a]'
+                }`}
+              >
+                <span className="flex items-center gap-1 text-[9px] font-bold">
+                  <span className="font-mono text-[#ffe600]">#{index + 1}</span>
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: character?.tagColor || '#a855f7' }} />
+                  <span className="truncate">{character?.name || 'Plansza'}</span>
+                  <span className="ml-auto shrink-0 font-mono text-slate-500">{scene.durationSec.toFixed(1)}s</span>
+                </span>
+                <span className="mt-0.5 block truncate text-[9px] text-slate-400">{scene.text}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+      /* Track Headers + Horizontal Scrollable Multi-Track Canvas */
       <div className="flex min-h-0 overflow-hidden">
         {/* Sticky left track label column */}
         <div className={`${compactHeight ? 'w-[58px]' : 'w-[74px]'} shrink-0 border-r border-[#222838] bg-[#11151d] flex flex-col text-[9.5px] font-bold uppercase tracking-wider text-slate-400`}>
@@ -759,6 +806,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
           </div>
         </div>
       </div>
+      )}
     </section>
   );
 };
