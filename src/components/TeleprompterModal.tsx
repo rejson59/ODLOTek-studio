@@ -1,4 +1,5 @@
 import { narrationRange, spokenScenes } from '../lib/narrationRange';
+import { proposeTakeCuts, validTakeCuts } from '../lib/continuousTake';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
@@ -25,7 +26,6 @@ import {
   getStudioRecorderConfig,
   processVoiceBuffer,
   sliceAudioBuffer,
-  splitContinuousNarration,
 } from '../lib/audioEngine';
 import { loadAudioBlob, removeAudioBlob, saveAudioBlob } from '../lib/audioStore';
 import type { CharacterConfig, Episode, Scene } from '../types/studio';
@@ -62,8 +62,31 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
   const [continuousStoryMode, setContinuousStoryMode] = useState(false);
   const [rangeStart, setRangeStart] = useState(() => Math.max(0, episode.scenes.findIndex(s => s.id === initialSceneId)));
   const [rangeEnd, setRangeEnd] = useState(episode.scenes.length - 1);
-  const [pendingTake, setPendingTake] = useState<{ blob: Blob; scenes: Scene[] } | null>(null);
+  const [pendingTake, setPendingTake] = useState<{ blob: Blob; scenes: Scene[]; markers: number[] } | null>(null);
   const [lastSpoken, setLastSpoken] = useState(-1);
+  const [takeBuffer, setTakeBuffer] = useState<AudioBuffer | null>(null);
+  const [takeCuts, setTakeCuts] = useState<number[]>([]);
+  const [takeUrl, setTakeUrl] = useState('');
+  const [markedIndex, setMarkedIndex] = useState(0);
+  const markersRef = useRef<number[]>([]);
+  const captureStartedRef = useRef(0);
+  const reviewAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    if (!pendingTake) { setTakeBuffer(null); setTakeCuts([]); setTakeUrl(''); return; }
+    const url = URL.createObjectURL(pendingTake.blob);
+    setTakeUrl(url);
+    let cancelled = false;
+    decodeBlobToAudioBuffer(pendingTake.blob).then(buffer => {
+      if (!cancelled) setTakeBuffer(buffer);
+    }).catch(() => { if (!cancelled) setError('Nie udało się odczytać nagrania.'); });
+    return () => { cancelled = true; URL.revokeObjectURL(url); };
+  }, [pendingTake]);
+
+  useEffect(() => {
+    if (!pendingTake || !takeBuffer || lastSpoken < 0) { setTakeCuts([]); return; }
+    setTakeCuts(proposeTakeCuts(takeBuffer, spokenScenes(pendingTake.scenes, lastSpoken).map(s => s.text), pendingTake.markers));
+  }, [pendingTake, takeBuffer, lastSpoken]);
   const [isFinalizing, setIsFinalizing] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [isApplyingContinuousTake, setIsApplyingContinuousTake] = useState(false);
@@ -196,30 +219,27 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
   }, [stopRecording, stopPreviewAudio]);
 
   const applyContinuousTake = useCallback(
-    async (blob: Blob, targetScenes: Scene[]) => {
+    async (buffer: AudioBuffer, targetScenes: Scene[], cuts: number[]) => {
       if (targetScenes.some(s => s.audioId) && !window.confirm('Wybrane sceny mają już nagrania. Zastąpić je nowym dublem?')) return;
+      stopPreviewAudio();
+      reviewAudioRef.current?.pause();
       setIsApplyingContinuousTake(true);
       setContinuousTakeSummary(null);
       const savedAudio: Array<{ audioId: string; blob: Blob }> = [];
       let applied = false;
       try {
-        const decoded = await decodeBlobToAudioBuffer(blob);
-        const speech = detectSpeechBounds(decoded, 0.02, 0.03);
-        const usableDuration = speech.trimEnd > speech.trimStart ? speech.trimEnd - speech.trimStart : decoded.duration;
-        if (usableDuration < Math.max(0.55, targetScenes.length * 0.32)) throw new Error('Nagranie jest za krótkie dla wybranej liczby scen. Wybierz mniej scen lub nagraj ponownie.');
-        const ranges = splitContinuousNarration(decoded, targetScenes.map((item) => item.text));
-        if (ranges.length !== targetScenes.length || ranges.some(r => r.endSec <= r.startSec)) throw new Error('Nie udało się podzielić nagrania na sceny.');
+        if (!validTakeCuts(cuts, targetScenes.length) || cuts[cuts.length - 1] > buffer.duration) throw new Error('Sprawdź kolejność i długość granic scen.');
 
         const patches: ContinuousTakeScenePatch[] = [];
         for (let index = 0; index < targetScenes.length; index++) {
           const targetScene = targetScenes[index];
-          const range = ranges[index];
-          const clip = sliceAudioBuffer(decoded, range.startSec, range.endSec);
+          const clip = sliceAudioBuffer(buffer, cuts[index], cuts[index + 1]);
           const clipBlob = audioBufferToWavBlob(clip);
           const audioId = `story-${targetScene.id}-${Date.now()}-${index}`;
           await saveAudioBlob(audioId, clipBlob);
           savedAudio.push({ audioId, blob: clipBlob });
-          const trim = autoTrimRec ? detectSpeechBounds(clip) : { trimStart: 0, trimEnd: 0, savedSec: 0 };
+          // Reviewed boundaries are authoritative: do not trim soft syllables at a cut.
+          const trim = { trimStart: 0, trimEnd: 0 };
           const trimEnd = trim.trimEnd > trim.trimStart ? trim.trimEnd : clip.duration;
           const spokenSec = Math.max(0.45, trimEnd - trim.trimStart);
           const playbackSec = spokenSec / Math.max(0.65, Math.min(1.6, targetScene.voiceEffects.speed || 1));
@@ -242,8 +262,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
         savedAudio.forEach(({ audioId, blob: savedBlob }) => onAudioSaved?.(audioId, savedBlob));
         setCurrentSceneId(targetScenes[targetScenes.length - 1]?.id ?? '');
         setPendingTake(null);
-        const pauseCount = ranges.filter((range) => range.usesDetectedPause).length;
-        setContinuousTakeSummary(`Gotowe: ${patches.length} scen • ${pauseCount} cięć na wykrytej pauzie • długości scen dopasowane do Twojej narracji.`);
+        setContinuousTakeSummary(`Gotowe: ${patches.length} scen • czas i lip-sync dopasowane do nagranych fragmentów.`);
       } catch (cause) {
         if (!applied) await Promise.all(savedAudio.map(({ audioId }) => removeAudioBlob(audioId).catch(() => {})));
         setError(cause instanceof Error ? cause.message : 'Nie udało się automatycznie podzielić nagrania.');
@@ -251,7 +270,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
         setIsApplyingContinuousTake(false);
       }
     },
-    [autoTrimRec, onApplyContinuousTake, onAudioSaved]
+    [onApplyContinuousTake, onAudioSaved, stopPreviewAudio]
   );
 
   const startCaptureNow = useCallback(
@@ -260,6 +279,8 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
       setIsStarting(true);
       stopPreviewAudio();
       const captureScenes = selectedRange.slice();
+      markersRef.current = [];
+      setMarkedIndex(0);
       try {
         const stream = await navigator.mediaDevices.getUserMedia(getStudioMicConstraints(rawMicMode));
         streamRef.current = stream;
@@ -286,7 +307,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
           if (blob.size < 200) { setError('Nagranie jest puste. Spróbuj ponownie.'); setIsFinalizing(false); return; }
           try {
             if (isContinuousTake) {
-              setPendingTake({ blob, scenes: captureScenes });
+              setPendingTake({ blob, scenes: captureScenes, markers: [...markersRef.current] });
               setLastSpoken(-1);
               return;
             }
@@ -313,6 +334,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
 
         const startedMs = performance.now();
         recorder.start(100);
+        captureStartedRef.current = performance.now();
         setIsRecording(true);
         setRecSec(0);
         setJustSavedId(null);
@@ -370,6 +392,30 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
       begin();
     }
   }, [scene, isRecording, countdown, useCountdown, stopRecording, startCaptureNow, continuousStoryMode, isApplyingContinuousTake, isFinalizing, isStarting, pendingTake]);
+
+  const markNextScene = useCallback(() => {
+    if (!continuousStoryMode || !isRecording || markersRef.current.length >= selectedRange.length - 1) return;
+    const at = (performance.now() - captureStartedRef.current) / 1000;
+    const previous = markersRef.current.at(-1) ?? 0;
+    if (at - previous < 0.1) return;
+    markersRef.current.push(at);
+    setMarkedIndex(markersRef.current.length);
+  }, [continuousStoryMode, isRecording, selectedRange.length]);
+
+  const playTakeClip = useCallback(async (index: number) => {
+    if (!takeBuffer || !validTakeCuts(takeCuts, lastSpoken + 1)) return;
+    stopPreviewAudio();
+    reviewAudioRef.current?.pause();
+    const ctx = getAudioContext();
+    if (ctx.state === 'suspended') await ctx.resume();
+    const source = ctx.createBufferSource();
+    source.buffer = takeBuffer;
+    source.connect(ctx.destination);
+    playSrcRef.current = source;
+    setIsPlayingTake(true);
+    source.onended = () => { if (playSrcRef.current === source) { playSrcRef.current = null; setIsPlayingTake(false); } };
+    source.start(0, takeCuts[index], takeCuts[index + 1] - takeCuts[index]);
+  }, [takeBuffer, takeCuts, lastSpoken, stopPreviewAudio]);
 
   const handlePlayTake = useCallback(async () => {
     if (!scene?.audioId || isRecording) return;
@@ -463,7 +509,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
         toggleRecord();
       } else if (e.code === 'Enter') {
         e.preventDefault();
-        goNext();
+        if (continuousStoryMode && isRecording) markNextScene(); else goNext();
       } else if (e.code === 'ArrowRight') {
         e.preventDefault();
         goNext();
@@ -485,7 +531,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [toggleRecord, goNext, goPrev, handlePlayTake, isRecording, scene, startCaptureNow, stopRecording, stopPreviewAudio, onClose, continuousStoryMode, isApplyingContinuousTake, isFinalizing, isStarting, pendingTake, countdown, closeTeleprompter]);
+  }, [toggleRecord, goNext, goPrev, handlePlayTake, isRecording, scene, startCaptureNow, stopRecording, stopPreviewAudio, onClose, continuousStoryMode, isApplyingContinuousTake, isFinalizing, isStarting, pendingTake, countdown, closeTeleprompter, markNextScene]);
 
   if (!scene) return null;
 
@@ -673,8 +719,30 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
             <div role="status" className="space-y-3 rounded-2xl border border-[#00d8ff]/40 bg-[#00d8ff]/10 p-4">
               <strong className="block text-sm text-white">Gdzie skończyłeś czytać?</strong>
               <label className="block text-xs text-slate-300">Ostatnia przeczytana scena<select aria-label="Ostatnia przeczytana scena" disabled={isApplyingContinuousTake} value={lastSpoken} onChange={e => setLastSpoken(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-[#344052] bg-[#141a24] px-3 py-2 text-sm text-white"><option value={-1} disabled>Wybierz ostatnią scenę…</option>{pendingTake.scenes.map((item, i) => <option key={item.id} value={i}>{rangeStart + i + 1}. {item.text.slice(0, 70)}</option>)}</select></label>
-              <p className="text-xs text-slate-300">Zapiszemy tylko sceny do wybranej. Podział na pauzach jest przybliżony — sprawdź odsłuch.</p>
-              <div className="flex flex-wrap gap-2"><button type="button" disabled={isApplyingContinuousTake || lastSpoken < 0} onClick={() => { setError(null); void applyContinuousTake(pendingTake.blob, spokenScenes(pendingTake.scenes, lastSpoken)); }} className="rounded-xl bg-[#ffe600] px-4 py-2 text-xs font-bold text-[#101319] disabled:opacity-50">{lastSpoken < 0 ? 'Zapisz sceny' : `Zapisz ${lastSpoken + 1} scen`}</button><button type="button" disabled={isApplyingContinuousTake} onClick={() => { if (window.confirm('Odrzucić niezapisany dubel?')) { setPendingTake(null); setError(null); } }} className="rounded-xl border border-[#465166] px-4 py-2 text-xs font-bold text-slate-200 disabled:opacity-50">Odrzuć dubel</button></div>
+              <p className="text-xs text-slate-300">Automatyczny podział jest przybliżony, nie rozpoznaje słów. Odsłuchaj i popraw granice przed zapisem.</p>
+              {takeUrl && <audio ref={reviewAudioRef} controls src={takeUrl} className="w-full" onPlay={stopPreviewAudio} />}
+              {lastSpoken >= 0 && takeBuffer && validTakeCuts(takeCuts, lastSpoken + 1) && (
+                <div className="space-y-3">
+                  <label className="block text-xs text-slate-300">Początek nagrania: {takeCuts[0].toFixed(2)} s
+                    <input aria-label="Początek nagrania" type="range" min="0" max={takeCuts[1] - 0.05} step="0.01" value={takeCuts[0]} onChange={e => { const value = Number(e.target.value); setTakeCuts(prev => prev.map((cut, j) => j === 0 ? value : cut)); }} className="mt-1 w-full accent-cyan-400" />
+                  </label>
+                  {spokenScenes(pendingTake.scenes, lastSpoken).map((item, i) => (
+                    <div key={item.id} className="rounded-xl border border-[#344052] bg-[#141a24] p-3">
+                      <div className="flex items-center justify-between gap-2"><span className="text-xs font-bold">{rangeStart + i + 1}. {item.text}</span><button type="button" onClick={() => void playTakeClip(i)} className="shrink-0 rounded-lg bg-[#263347] px-3 py-2 text-xs font-bold">▶ Odsłuchaj scenę</button></div>
+                      <div className="mt-1 text-[11px] text-slate-400">{takeCuts[i].toFixed(2)}–{takeCuts[i + 1].toFixed(2)} s</div>
+                      {i < lastSpoken && <label className="mt-2 block text-xs text-slate-300">Koniec tej sceny / początek następnej
+                        <input aria-label={`Granica po scenie ${rangeStart + i + 1}`} type="range" min={takeCuts[i] + 0.05} max={takeCuts[i + 2] - 0.05} step="0.01" value={takeCuts[i + 1]} onChange={e => { const value = Number(e.target.value); setTakeCuts(prev => prev.map((cut, j) => j === i + 1 ? value : cut)); }} className="mt-1 w-full accent-cyan-400" />
+                        <button type="button" onClick={() => { const value = reviewAudioRef.current?.currentTime; if (value !== undefined && value >= takeCuts[i] + 0.05 && value <= takeCuts[i + 2] - 0.05) setTakeCuts(prev => prev.map((cut, j) => j === i + 1 ? value : cut)); }} className="rounded-lg border border-[#465166] px-2 py-1">Ustaw granicę w pozycji odtwarzacza</button>
+                      </label>}
+                    </div>
+                  ))}
+                  <label className="block text-xs text-slate-300">Koniec nagrania: {takeCuts.at(-1)?.toFixed(2)} s
+                    <input aria-label="Koniec nagrania" type="range" min={takeCuts[takeCuts.length - 2] + 0.05} max={takeBuffer.duration} step="0.01" value={takeCuts[takeCuts.length - 1]} onChange={e => { const value = Number(e.target.value); setTakeCuts(prev => prev.map((cut, j) => j === prev.length - 1 ? value : cut)); }} className="mt-1 w-full accent-cyan-400" />
+                  </label>
+                </div>
+              )}
+              {lastSpoken >= 0 && takeBuffer && !validTakeCuts(takeCuts, lastSpoken + 1) && <p className="text-xs text-amber-300">Nagranie jest za krótkie dla tylu scen. Wybierz mniej scen lub nagraj ponownie.</p>}
+              <div className="flex flex-wrap gap-2"><button type="button" disabled={isApplyingContinuousTake || lastSpoken < 0 || !takeBuffer || !validTakeCuts(takeCuts, lastSpoken + 1)} onClick={() => { setError(null); if (takeBuffer) void applyContinuousTake(takeBuffer, spokenScenes(pendingTake.scenes, lastSpoken), takeCuts); }} className="rounded-xl bg-[#ffe600] px-4 py-2 text-xs font-bold text-[#101319] disabled:opacity-50">{lastSpoken < 0 ? 'Zapisz sceny' : `Zapisz ${lastSpoken + 1} scen`}</button><button type="button" disabled={isApplyingContinuousTake} onClick={() => { if (window.confirm('Odrzucić niezapisany dubel?')) { setPendingTake(null); setError(null); } }} className="rounded-xl border border-[#465166] px-4 py-2 text-xs font-bold text-slate-200 disabled:opacity-50">Odrzuć dubel</button></div>
             </div>
           )}
 
@@ -699,7 +767,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
             {continuousStoryMode ? (
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-3 text-xs font-bold text-[#7ceeff]">
-                  <span>{isRecording ? '● NAGRYWANIE — podświetlenie jest orientacyjne; pauza między scenami pomaga w podziale.' : 'Jedno nagranie dla wybranego zakresu. Po STOP zdecydujesz, gdzie skończyłeś.'}</span>
+                  <span>{isRecording ? '● NAGRYWANIE — klikaj „Następna scena” na granicach lub zostaw pauzy do automatycznego podziału.' : 'Jedno nagranie dla wybranego zakresu. Po STOP zdecydujesz, gdzie skończyłeś.'}</span>
                   <span className="shrink-0 font-mono text-slate-400">~{storyCue.total.toFixed(0)} s tekstu</span>
                 </div>
                 <ol className="max-h-[44vh] space-y-2 overflow-y-auto pr-2 text-left">
@@ -707,7 +775,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                     <li
                       key={item.id}
                       className={`rounded-xl border px-4 py-3 transition ${
-                        isRecording && index === storyCue.activeIndex
+                        isRecording && index === (markedIndex > 0 ? markedIndex : storyCue.activeIndex)
                           ? 'border-[#ffe600] bg-[#ffe600]/15 text-white shadow-[0_0_18px_rgba(255,230,0,.12)]'
                           : 'border-[#2b3445] bg-[#10151f] text-slate-300'
                       }`}
@@ -814,6 +882,12 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                 </>
               )}
             </button>
+
+            {continuousStoryMode && isRecording && selectedRange.length > 1 && (
+              <button type="button" onClick={markNextScene} disabled={markedIndex >= selectedRange.length - 1} className="inline-flex items-center gap-2 rounded-2xl border border-cyan-400 bg-cyan-400/15 px-4 py-3 text-sm font-bold text-cyan-200 disabled:opacity-40">
+                <ChevronRight className="h-4 w-4" /> Następna scena · Enter
+              </button>
+            )}
 
             {!continuousStoryMode && scene.audioId && !isRecording && (
               <>

@@ -754,7 +754,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
   // ---- STOP / PAUSE PLAYBACK CLEANLY (stays locked at the exact paused scene & timestamp!) ----
   const stopPlayback = useCallback(
-    (resetHead = false) => {
+    (resetHead = false, keepSelectedScene = false) => {
       playbackEpochRef.current += 1;
       stopVoicePreview();
       cancelAnimationFrame(rafRef.current);
@@ -773,7 +773,13 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       setLoadingAudio(false);
       setTestingVoice(false);
 
-      if (resetHead) {
+      if (keepSelectedScene) {
+        preservePlayheadRef.current = false;
+        pausedLocalTimeRef.current = null;
+        currentPlaySceneIdRef.current = null;
+        const selectedStart = estTimeline.segments.find((seg) => seg.id === selectedSceneId)?.start ?? 0;
+        syncPlayheadDom(selectedStart, estTimeline.total, true);
+      } else if (resetHead) {
         preservePlayheadRef.current = false;
         pausedLocalTimeRef.current = null;
         currentPlaySceneIdRef.current = null;
@@ -797,7 +803,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       setActivePlaySceneId(null);
       if (isFullscreenRef.current) setFsHudVisible(true);
     },
-    [syncPlayheadDom, estTimeline, episode.scenes, stopVoicePreview]
+    [syncPlayheadDom, estTimeline, episode.scenes, stopVoicePreview, selectedSceneId]
   );
 
   // Stop recording & playback + release offscreen GPU & audio RAM caches on unmount
@@ -1405,7 +1411,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   // ---- MICROPHONE RECORDING ----
   const beginMicCapture = async (sceneId: string) => {
     setMicError(null);
-    stopPlayback();
+    stopPlayback(false, true);
     try {
       const stream = await navigator.mediaDevices.getUserMedia(getStudioMicConstraints(rawMicMode));
       const ctx = getAudioContext();
