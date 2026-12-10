@@ -362,6 +362,64 @@ Przed powiedzeniem „gotowe" sprawdź **wszystkie** punkty:
 
 ## 5. STAN PRACY (aktualizuj na końcu każdej sesji)
 
+### Sesja 2026-12-10 (c.d.) — studio ikonami, szybsze nagrywanie, nowa reżyseria „Co jest najszybsze?”
+
+**⚠️ PRODUKCJA ZALEGA: limit Vercela `api-deployments-free-per-day` (402, >100/dobę).**
+Merge `2eca117` (PR #2) jest w `main`, ale **NIE ma go na produkcji**.
+Ostatni deploy produkcyjny: `dpl_FrKHUbNK…` @ `efc1766`, `PROMOTED`,
+alias `odlotek.vercel.app`. `create_deployment` i webhook z Git dostają 402 —
+kolejna próba dopiero po resecie limitu (24 h). **Nie pisać „wdrożone”.**
+
+**1. Studio: więcej ikon, mniej tekstu (zgłoszenie właściciela).**
+- górny pasek projektu: Odcinki / Ustawienia / Eksport jako kwadratowe ikony
+  36 px z `aria-label` + `title`; licznik nagrań jako `Mic 3/22` zamiast
+  „22 scen · 3 nagranych”,
+- karta nagrania: nagłówek „Nagranie” z ikoną mikrofonu, przycisk
+  **następna scena bez nagrania** (`SkipForward`, zawija się na początek),
+- „Odsłuch” i skok w mobilnym pasku voice tab to same ikony,
+- emoji `🎙️` w dymku ustawień zastąpione ikoną `Mic` (zasada 5),
+- przełącznik animacji: ikona `Sparkles` jako `role="switch"`, test ruchu jako
+  osobny przycisk `Play` — wcześniej dwa tekstowe „Włączone/Wyłączone”,
+- status sceny (nagrano/demo) jako ikona w kółku zamiast pigułki z napisem.
+
+**2. Szybsze nagrywanie: Shift+N.**
+`goNextUnrecorded()` przeskakuje do pierwszej sceny bez `audioId`
+(z zawijaniem). Podpięte w `shortcutActionsRef` (wrapper, bo ref jest
+przypisywany wcześniej niż definicja funkcji — bez tego TDZ) i w skrótach
+klawiszowych; pozycja dopisana do okna „?”. Efekt: nagrywasz R → Shift+N → R
+bez klikania osi czasu.
+
+**3. „Co jest najszybsze?” — nowa reżyseria (`src/data/coJestNajszybszeEpisode.ts`).**
+- 22 ujęcia z **identycznymi ID i tekstami** co w bazie (sprawdzone zapytaniem
+  `jsonb_array_elements` na `odlotek_workspace`; inserty mają prefiks
+  `praca-insert-…`, nie `insert-…`),
+- BGM `elevator` 0.12 z duckingiem, `demoVoiceMode: silent`, `includeIntro: false`,
+  outro zachowane, `muteBgm` na puencie (`praca-13`),
+- kamery: pan-right, punch-zoom, slow-zoom, zoom-out, micro-shake, static;
+  tła `room-office` (18), `room-sushi-street` (2, flashback), `solid-dark` (2),
+- nakładki: vignette, flashback, speed-lines, spotlight; bannery ROZMOWA O PRACĘ,
+  PYTANIE SZEFA, KANDYDAT 1–3, ODLOTek?; kebab jako rekwizyt `anchor: hand`
+  w `praca-11` i `praca-insert-11-kebab`,
+- głosy: szef `boss`, ziomek `buddy`, seba `seba`, reszta `clean`; `speakerScale`
+  0.65–1.02, czyli postacie wypełniają kadr 9:16 zamiast być kropkami,
+- nowa postać `praca-asystent` („Asystent szefa”, garnitur `#1d2233`) w
+  `DEFAULT_CHARACTERS`.
+
+**4. Migracja `CURRENT_POLISH_REV = 29`.**
+`applyRev29NajszybszeDirection()` opakowuje `applyRev27NoSoundEffects`, podmienia
+odcinek **tylko gdy nie ma żadnego nagrania** (`audioId`), zachowuje `published`
+i notatki, domyka brakujące postacie z `DEFAULT_CHARACTERS`. Podpięta w obu
+miejscach: start z localStorage/chmury i synchronizacja z Supabase.
+
+**5. Test publicznych historii (przy okazji).**
+`test-public-stories` był czerwony od dodania ręcznej kolejności: `publicStory()`
+zwraca `sortOrder`, a `/api/stories` celowo je usuwa. Oczekiwania poprawione,
+ale z rozróżnieniem obu ścieżek. `mma-bus-continuity` dostaje SIGKILL tylko przy
+równoległym `npm test` (limit pamięci) — solo przechodzi.
+
+**Weryfikacja:** `tsc -b`, `tsc -p tsconfig.api.json`, `vite build` — czysto;
+`npm test` 19/19 (solo). Produkcja **niewdrożona** — patrz 402 wyżej.
+
 ### Sesja 2026-12-10 (c.d.) — Vercel odblokowany, historie, ręczna kolejność
 
 **Limit Vercela się zresetował — produkcja nadrobiona.** Wdrożone:
