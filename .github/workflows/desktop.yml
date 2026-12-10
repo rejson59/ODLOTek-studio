@@ -1,0 +1,65 @@
+name: Desktop — ODLOTek Studio (.exe)
+
+# Buduje aplikację desktopową na Windowsie i wrzuca gotowy ZIP do Releases.
+# Ty tylko pobierasz ZIP z Releases: „desktop-latest” → ODLOTek-Studio-win64.zip
+# (raz), a studio w środku aktualizuje się potem samo z produkcji.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'desktop-v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-build
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Zależności
+        run: npm ci
+
+      - name: Kontrola typów
+        run: npm run typecheck
+
+      - name: Ikona aplikacji
+        run: npm run desktop:icon
+
+      - name: Build .exe
+        run: npm run desktop:build
+        env:
+          # Bez podpisu kodu — Windows pokaże „Nieznany wydawca”, to normalne.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Podgląd artefaktu
+        run: dir desktop-release
+
+      - name: Publikacja w Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view desktop-latest >/dev/null 2>&1 || gh release create desktop-latest \
+            --title "ODLOTek Studio — aplikacja na Windows" \
+            --notes "Pobierz ODLOTek-Studio-win64.zip, rozpakuj i uruchom **ODLOTek Studio.exe**. Aktualizacje studia pobierają się same — nie trzeba pobierać aplikacji ponownie."
+          gh release upload desktop-latest desktop-release/ODLOTek-Studio-win64.zip --clobber
+
+      - name: Artefakt do pobrania z zakładki Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: ODLOTek-Studio-win64
+          path: desktop-release/ODLOTek-Studio-win64.zip
+          retention-days: 30
