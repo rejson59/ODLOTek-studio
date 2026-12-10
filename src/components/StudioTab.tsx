@@ -1365,11 +1365,13 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     duplicateSelected: () => void;
     deleteSelected: () => void;
     toggleRec: () => void;
+    nextUnrecorded: () => void;
   }>({
     addScene: () => {},
     duplicateSelected: () => {},
     deleteSelected: () => {},
     toggleRec: () => {},
+    nextUnrecorded: () => {},
   });
 
   // PC Keyboard shortcuts: Ctrl+Z/Y (Undo/Redo), Space (play/pause), Arrows (prev/next scene),
@@ -1411,6 +1413,10 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       } else if (e.code === 'KeyF' && !mod && !e.altKey) {
         e.preventDefault();
         toggleFullscreen();
+      } else if (e.code === 'KeyN' && !mod && !e.altKey && e.shiftKey) {
+        // Shift+N: skok do pierwszej sceny bez nagrania (szybkie nagrywanie po kolei).
+        e.preventDefault();
+        shortcutActionsRef.current.nextUnrecorded();
       } else if (e.code === 'KeyN' && !mod && !e.altKey) {
         e.preventDefault();
         shortcutActionsRef.current.addScene();
@@ -1932,6 +1938,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     duplicateSelected: () => { if (selectedScene) duplicateScene(selectedScene); },
     deleteSelected: () => { if (selectedScene) deleteScene(selectedScene); },
     toggleRec: () => { handleToggleRecord(); },
+    nextUnrecorded: () => goNextUnrecorded(),
   };
 
   const handleUploadCustomBg = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2003,6 +2010,20 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     }
   };
 
+  /** Skok do następnej sceny bez nagrania (zawija się na początek).
+   *  Najszybszy przepływ nagrywania: nagraj → skok → nagraj, bez klikania osi czasu. */
+  const goNextUnrecorded = () => {
+    const total = episode.scenes.length;
+    if (total === 0) return;
+    for (let step = 1; step <= total; step += 1) {
+      const candidate = episode.scenes[(selectedSceneIndex + step) % total];
+      if (!candidate.audioId) {
+        selectSceneAndSnap(candidate.id);
+        return;
+      }
+    }
+  };
+
   return (
     <div className={`studio-workspace-enter ${studioMotion ? 'studio-motion-enabled' : 'studio-motion-disabled'} flex flex-1 min-h-0 flex-col overflow-hidden bg-[#0d0f13] pb-0`}>
       {/* MOBILE COMPACT 1-ROW TOOLBAR */}
@@ -2046,10 +2067,11 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             stopPlayback();
             setExportOpen(true);
           }}
-          className="flex shrink-0 items-center gap-1 rounded-lg bg-[#ffe600] px-2.5 py-1.5 text-[11px] font-extrabold text-[#0e1014] active:scale-95 transition cursor-pointer"
+          aria-label="Eksportuj MP4"
+          title="Eksportuj MP4"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#ffe600] text-[#0e1014] active:scale-95 transition cursor-pointer"
         >
-          <Film className="h-3.5 w-3.5" />
-          MP4
+          <Film className="h-4 w-4" />
         </button>
 
         {/* Skrót do shorta 9:16. Na telefonie nie ma panelu „Odcinki”
@@ -2092,10 +2114,11 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         <div className="max-h-[45vh] overflow-y-auto space-y-2 border-b border-[#2a3040] bg-[#161a24] px-4 py-3 text-xs lg:ml-auto lg:w-[440px] lg:rounded-b-xl lg:border lg:shadow-xl">
           <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#101319] p-2.5">
             <Sparkles className="h-4 w-4 shrink-0 text-[#ffe600]" />
-            <div className="min-w-0 flex-1"><span className="block text-xs font-bold text-white">Animacje interfejsu</span><span className="block text-[10px] text-slate-400">{studioMotion ? 'Włączone także przy ograniczeniu ruchu' : 'Wyłączone'}</span></div>
-            <button type="button" role="switch" aria-checked={studioMotion} onClick={toggleStudioMotion} className={`rounded-lg px-3 py-2 text-xs font-bold ${studioMotion ? 'bg-[#ffe600] text-[#101319]' : 'bg-[#252b38] text-slate-300'}`}>{studioMotion ? 'Włączone' : 'Wyłączone'}</button>
+            <div className="min-w-0 flex-1"><span className="block text-xs font-bold text-white">Animacje</span></div>
+            <button type="button" onClick={() => setMotionDemo(v => v + 1)} disabled={!studioMotion} aria-label="Sprawdź animację" title="Sprawdź animację" className="grid h-9 w-9 place-items-center rounded-lg bg-white/5 text-slate-200 disabled:opacity-40"><Play className="h-4 w-4" /></button>
+            <span className="studio-motion-test-track" aria-hidden="true"><span key={motionDemo} className={motionDemo && studioMotion ? 'studio-motion-test-dot is-playing' : 'studio-motion-test-dot'} /></span>
+            <button type="button" role="switch" aria-checked={studioMotion} onClick={toggleStudioMotion} aria-label="Animacje interfejsu" title="Animacje interfejsu" className={`grid h-9 w-9 place-items-center rounded-lg ${studioMotion ? 'bg-[#ffe600] text-[#101319]' : 'bg-[#252b38] text-slate-300'}`}><Sparkles className="h-4 w-4" /></button>
           </div>
-          <div className="flex items-center gap-2 px-1"><button type="button" onClick={() => setMotionDemo(v => v + 1)} disabled={!studioMotion} className="rounded-lg bg-white/5 px-2 py-1.5 text-[11px] text-slate-200 disabled:opacity-40">▶ Sprawdź animację</button><span className="studio-motion-test-track" aria-hidden="true"><span key={motionDemo} className={motionDemo && studioMotion ? 'studio-motion-test-dot is-playing' : 'studio-motion-test-dot'} /></span></div>
           <button type="button" onClick={() => setShowPublishedEpisodes(v => !v)} aria-pressed={showPublishedEpisodes} className="lg:hidden flex min-h-10 w-full items-center gap-2 rounded-lg bg-white/5 px-3 text-left text-xs text-slate-200"><Archive className="h-4 w-4" />{showPublishedEpisodes ? 'Ukryj wydane odcinki' : 'Pokaż wydane odcinki'}</button>
           <div className="flex items-center gap-2 pb-1"><span className="text-xs font-bold text-white">Format filmu</span>{(['16:9', '9:16'] as const).map((ar) => <button key={ar} type="button" onClick={() => patchEpisode({ aspectRatio: ar, subtitleStyle: ar === '9:16' && episode.subtitleStyle === 'classic' ? 'shorts-pop' : episode.subtitleStyle })} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${episode.aspectRatio === ar ? 'bg-[#ffe600] text-[#111]' : 'bg-[#252b38] text-slate-300'}`}>{ar}</button>)}</div>
           <div className="grid grid-cols-2 gap-2">
@@ -2145,8 +2168,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               />
               Intro / Outro
             </label>
-            <span className="text-slate-400">
-              🎙️ {recordedCount}/{episode.scenes.length}
+            <span className="inline-flex items-center gap-1 text-slate-400" title={`${recordedCount}/${episode.scenes.length} nagranych`}>
+              <Mic className="h-3.5 w-3.5" /> {recordedCount}/{episode.scenes.length}
             </span>
           </div>
         </div>
@@ -2155,13 +2178,13 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
       {/* A single, quiet project bar. Less-used settings live in the expandable panel above. */}
       <div className="studio-desktop-toolbar hidden lg:flex shrink-0 items-center gap-3 border-b border-[#252a34] bg-[#11141a] px-4 py-2.5">
-        <button type="button" onClick={() => setStoryboardOpen(!storyboardOpen)} aria-pressed={storyboardOpen} title="Pokaż lub ukryj odcinki" className={`flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold transition ${storyboardOpen ? 'bg-[#252a35] text-white' : 'text-slate-400 hover:bg-[#252a35] hover:text-white'}`}><FolderOpen className="h-4 w-4" /> Odcinki</button>
+        <button type="button" onClick={() => setStoryboardOpen(!storyboardOpen)} aria-pressed={storyboardOpen} aria-label="Odcinki" title="Odcinki" className={`grid h-9 w-9 place-items-center rounded-lg transition ${storyboardOpen ? 'bg-[#252a35] text-white' : 'text-slate-400 hover:bg-[#252a35] hover:text-white'}`}><FolderOpen className="h-4 w-4" /></button>
         <div className="h-5 w-px bg-[#303542]" />
         <div className="min-w-0 truncate px-2 text-sm font-semibold text-white" title={episode.title}>{episode.title}{episode.published && <span className="ml-2 text-xs font-normal text-slate-500">Wydany</span>}</div>
-        <span className="hidden xl:inline text-xs text-slate-500">{episode.scenes.length} scen · {recordedCount} nagranych</span>
+        <span className="hidden xl:inline-flex items-center gap-1.5 text-xs text-slate-500" title={`${episode.scenes.length} scen, ${recordedCount} nagranych`}><Mic className="h-3.5 w-3.5" />{recordedCount}/{episode.scenes.length}</span>
         <div className="ml-auto flex items-center gap-2">
-          <button type="button" onClick={() => setMobileSettingsOpen((v) => !v)} aria-expanded={mobileSettingsOpen} className={`flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold ${mobileSettingsOpen ? 'bg-[#252a35] text-white' : 'text-slate-400 hover:bg-[#252a35] hover:text-white'}`}><Settings2 className="h-4 w-4" /> Ustawienia</button>
-          <button type="button" onClick={() => { stopPlayback(); setExportOpen(true); }} className="flex h-9 items-center gap-2 rounded-lg bg-[#ffe600] px-4 text-xs font-bold text-[#101319] hover:bg-[#ffed4a]"><Film className="h-4 w-4" /> Eksportuj</button>
+          <button type="button" onClick={() => setMobileSettingsOpen((v) => !v)} aria-expanded={mobileSettingsOpen} aria-label="Ustawienia" title="Ustawienia" className={`grid h-9 w-9 place-items-center rounded-lg ${mobileSettingsOpen ? 'bg-[#252a35] text-white' : 'text-slate-400 hover:bg-[#252a35] hover:text-white'}`}><Settings2 className="h-4 w-4" /></button>
+          <button type="button" onClick={() => { stopPlayback(); setExportOpen(true); }} aria-label="Eksportuj" title="Eksportuj" className="grid h-9 w-9 place-items-center rounded-lg bg-[#ffe600] text-[#101319] hover:bg-[#ffed4a]"><Film className="h-4 w-4" /></button>
         </div>
       </div>
 
@@ -2814,11 +2837,12 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             <div key={`${selectedScene.id}-${inspectorTab}-${focusedElement ?? 'all'}`} className="studio-inspector-reveal min-w-0 flex-1 space-y-4 overflow-y-auto p-4 pb-8 lg:p-5">
               <div className="hidden lg:flex items-center justify-between border-b border-white/[.06] pb-4">
                 <div><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-slate-500">Scena {selectedSceneIndex + 1}</p><h2 className="mt-1 text-base font-bold text-white">{focusedElement === 'speaker' ? (characters.find(c => c.id === selectedScene.speakerId)?.name ?? 'Postać') : focusedElement?.startsWith('extra-') ? (characters.find(c => c.id === selectedScene.extras[Number(focusedElement.slice(6))]?.characterId)?.name ?? 'Postać') : ({ voice: 'Tekst i głos', scene: 'Postacie', motion: 'Animacja', background: 'Tło', fx: 'Kamera', props: 'Rekwizyty' } as const)[inspectorTab]}</h2></div>
-                <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${selectedScene.audioId ? 'bg-emerald-500/10 text-emerald-300' : 'bg-white/5 text-slate-400'}`}>{selectedScene.audioId ? 'Nagrano' : 'Demo'}</span>
+                <span className={`grid h-7 w-7 place-items-center rounded-full ${selectedScene.audioId ? 'bg-emerald-500/10 text-emerald-300' : 'bg-white/5 text-slate-400'}`} title={selectedScene.audioId ? 'Nagrano' : 'Demo'} aria-label={selectedScene.audioId ? 'Nagrano' : 'Demo'}>{selectedScene.audioId ? <Mic className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}</span>
               </div>
               {inspectorTab === 'voice' && <div className="flex gap-2 lg:hidden">
                 <button type="button" onClick={handleToggleRecord} className={`flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl text-sm font-bold text-white ${isRecording ? 'bg-red-700' : 'bg-[#ff3d1f]'}`}><Mic className="h-4 w-4" />{isRecording ? `Zatrzymaj ${recSeconds.toFixed(1)}s` : countdown !== null ? `Anuluj ${countdown}` : selectedScene.audioId ? 'Nagraj ponownie' : 'Nagraj'}</button>
-                <button type="button" disabled={!selectedScene.audioId} onClick={() => testingVoice ? stopVoicePreview() : handlePreviewProcessedVoice()} className="flex min-h-12 items-center gap-2 rounded-xl bg-[#222a39] px-4 text-xs font-bold text-white disabled:opacity-40"><Volume2 className="h-4 w-4" />{testingVoice ? 'Stop' : 'Odsłuch'}</button>
+                <button type="button" disabled={!selectedScene.audioId} onClick={() => testingVoice ? stopVoicePreview() : handlePreviewProcessedVoice()} aria-label={testingVoice ? 'Stop' : 'Odsłuch'} title={testingVoice ? 'Stop' : 'Odsłuch'} className="grid min-h-12 w-12 place-items-center rounded-xl bg-[#222a39] text-white disabled:opacity-40">{testingVoice ? <Square className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</button>
+                <button type="button" onClick={goNextUnrecorded} aria-label="Następna scena bez nagrania" title="Następna scena bez nagrania" className="grid min-h-12 w-12 place-items-center rounded-xl bg-[#222a39] text-[#ffe600]"><SkipForward className="h-4 w-4" /></button>
               </div>}
               {/* TAB 1: VOICE & SCRIPT */}
               {inspectorTab === 'voice' && (
@@ -2928,11 +2952,11 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
                   {/* MICROPHONE RECORDER CARD */}
                   <div className="space-y-2.5 rounded-xl border border-[#2d3446] bg-[#161a24] p-3">
-                    <div className="flex items-center justify-between"><span className="text-sm font-semibold text-white">Nagranie</span></div>
+                    <div className="flex items-center justify-between"><span className="inline-flex items-center gap-1.5 text-sm font-semibold text-white"><Mic className="h-4 w-4 text-[#ff3d1f]" />Nagranie</span><button type="button" onClick={goNextUnrecorded} aria-label="Następna scena bez nagrania" title="Następna scena bez nagrania" className="grid h-9 w-9 place-items-center rounded-lg bg-[#222a39] text-[#ffe600]"><SkipForward className="h-4 w-4" /></button></div>
                     <details className="text-xs text-slate-400"><summary className="cursor-pointer">Opcje mikrofonu</summary><div className="mt-2 space-y-2">                    <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <span className="flex items-center gap-1.5 text-xs font-bold text-white">
                         <Mic className="h-4 w-4 text-[#ff3d1f]" />
-                        Twój mikrofon (auto lip-sync!)
+                        Mikrofon (auto lip-sync)
                       </span>
                       <label className="flex items-center gap-1 text-[10px] text-slate-400 cursor-pointer">
                         <input
@@ -3838,6 +3862,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 ['T', 'Otwórz tryb Telepromptera (szybkie nagrywanie)'],
                 ['R', 'Nagraj / Stop mikrofon dla wybranej sceny'],
                 ['N', 'Dodaj nową scenę po aktywnej'],
+                ['Shift + N', 'Skocz do następnej sceny bez nagrania'],
                 ['D', 'Duplikuj aktywną scenę'],
                 ['Shift + Delete', 'Usuń aktywną scenę (można cofnąć Ctrl+Z)'],
                 ['F', 'Pełny ekran (Esc zamyka)'],

@@ -28,6 +28,10 @@ import {
   PAJACZEK_LOPATA_EPISODE_ID,
 } from './data/featuredEpisodes';
 import { createNajdrozszaWyplataEpisode } from './data/najdrozszaWyplataEpisode';
+import {
+  createCoJestNajszybszeEpisode,
+  CO_JEST_NAJSZYBSZE_EPISODE_ID,
+} from './data/coJestNajszybszeEpisode';
 import { CloudSyncMenu, type CloudSyncState } from './components/CloudSyncMenu';
 import { useConfirm } from './components/ConfirmDialog';
 import { TikTokRenameReminder } from './components/TikTokRenameReminder';
@@ -59,7 +63,7 @@ const STORAGE_KEYS = {
   polishRev: 'odlotek_v1_polish_rev',
 };
 
-const CURRENT_POLISH_REV = 28;
+const CURRENT_POLISH_REV = 29;
 const RETIRED_MMA_CAST_IDS = new Set([
   'mma-ziomek', 'mma-ziomek-crowned', 'mma-kierowca', 'mma-menel-1',
   'mma-maks', 'mma-trenerka-nela', 'mma-dawid',
@@ -166,6 +170,38 @@ function applyRev27NoSoundEffects(
   const base = applyRev26SpiderStoryDirection(episodes, characters, mergedIds);
   const stripped = stripLegacySoundEffects(base.episodes);
   return { episodes: stripped.episodes, characters: base.characters, changed: base.changed || stripped.changed };
+}
+
+/** Rev 29: poprawiona reżyseria „Co jest najszybsze?” — te same teksty i ID scen,
+ *  nowe kamery/nakładki/bannery/muzyka i większe postacie w 9:16.
+ *  Nagrania twórcy nigdy nie są nadpisywane (jak w Rev 26). */
+function applyRev29NajszybszeDirection(
+  episodes: Episode[],
+  characters: CharacterConfig[],
+  mergedIds: Set<string> = new Set()
+) {
+  const base = applyRev27NoSoundEffects(episodes, characters, mergedIds);
+  let changed = base.changed;
+  const nextEpisodes = base.episodes.map((episode) => {
+    if (episode.id !== CO_JEST_NAJSZYBSZE_EPISODE_ID) return episode;
+    if (episode.scenes.some((scene) => Boolean(scene.audioId))) return episode;
+    changed = true;
+    return {
+      ...createCoJestNajszybszeEpisode(),
+      published: episode.published,
+      ...(episode.notes?.trim() ? { notes: episode.notes } : {}),
+    };
+  });
+  const referenced = episodeCharacterIds(nextEpisodes);
+  const nextCharacters = [...base.characters];
+  const existing = new Set(nextCharacters.map((character) => character.id));
+  DEFAULT_CHARACTERS
+    .filter((character) => referenced.has(character.id) && !existing.has(character.id))
+    .forEach((character) => {
+      nextCharacters.push(character);
+      changed = true;
+    });
+  return { episodes: nextEpisodes, characters: nextCharacters, changed };
 }
 
 /** One-time non-destructive Rev 14 upgrade: swap casual friendly 'laugh' (XD) smiles to new 'smile' (:D), keeping su50 mega-laugh XD and NEVER touching user recordings/pitch/text! */
@@ -548,9 +584,10 @@ function loadMergedInitialState() {
   const mergedEpisodes = refreshedSavedEps ? [...newBuiltInEps, ...refreshedSavedEps] : DEFAULT_EPISODES;
   // Rev 28 adds a source-bound production for the planned "Najdroższa wypłata w życiu" story.
   // Rev 27 removes legacy sound-effect cues while retaining the source-bound Spider direction and speech split.
+  // Rev 29 poprawia reżyserię „Co jest najszybsze?” (bez nadpisywania nagrań).
   // Later user deletions remain respected because this runs only while crossing the revision boundary.
   const rev27Library = prevPolishRev < CURRENT_POLISH_REV
-    ? applyRev27NoSoundEffects(mergedEpisodes, baseCharacters, mergedSeen)
+    ? applyRev29NajszybszeDirection(mergedEpisodes, baseCharacters, mergedSeen)
     : { episodes: mergedEpisodes, characters: baseCharacters };
   const episodes = rev27Library.episodes;
   const characters = rev27Library.characters;
@@ -715,9 +752,10 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           const remoteHadRetiredDemos = remoteEpisodes.length !== remote.episodes.length;
           let remoteCharacters = remote.characters || [];
           // Rev 24 grounds productions in their inbox stories; Rev 27 removes legacy procedural SFX while retaining source-bound Spider direction and the exact narrator/dialogue lip-sync split.
+          // Rev 29 poprawia reżyserię „Co jest najszybsze?” (bez nadpisywania nagrań).
           // Existing unrelated episodes and recordings stay intact.
           const libraryRefresh = remotePolishRev < CURRENT_POLISH_REV
-            ? applyRev27NoSoundEffects(remoteEpisodes, remoteCharacters)
+            ? applyRev29NajszybszeDirection(remoteEpisodes, remoteCharacters)
             : { episodes: remoteEpisodes, characters: remoteCharacters, changed: false };
           remoteEpisodes = libraryRefresh.episodes;
           remoteCharacters = libraryRefresh.characters;

@@ -8,8 +8,8 @@ assert.equal(safeVideoUrl('https://youtube.com@evil.example/watch'), null);
 assert.equal(safeVideoUrl('https://youtu.be/abc'), 'https://youtu.be/abc');
 const privateRow = { id: '12345678-1234-1234-1234-123456789012', status: 'planned', title: 'tajny tytuł', content: 'prywatna treść', author_name: 'autor', ip_hash: 'hash', admin_note: 'notatka', video_url: 'https://youtu.be/abc' };
 // Tytuł jest zawsze publiczny: wystarczy `title`, nie trzeba `public_title`.
-assert.deepEqual(publicStory(privateRow), { title: 'tajny tytuł', status: 'planned', videoUrl: null });
-assert.deepEqual(publicStory({ ...privateRow, public_title: 'Tytuł' }), { title: 'Tytuł', status: 'planned', videoUrl: null });
+assert.deepEqual(publicStory(privateRow), { title: 'tajny tytuł', status: 'planned', videoUrl: null, sortOrder: null });
+assert.deepEqual(publicStory({ ...privateRow, public_title: 'Tytuł' }), { title: 'Tytuł', status: 'planned', videoUrl: null, sortOrder: null });
 assert.equal(publicStory({ ...privateRow, status: 'recorded', public_title: 'Za zgodą' }).videoUrl, 'https://youtu.be/abc');
 assert.equal(publicStory({ ...privateRow, status: 'new', title: '   ' }), null);
 assert.equal(publicStory({ ...privateRow, status: 'rejected' }), null);
@@ -41,7 +41,9 @@ async function run(method, body) {
 }
 const get = await run('GET');
 assert.equal(get.statusCode, 200);
-assert.deepEqual(get.body.stories, [publicStory({ ...privateRow, public_title: 'Tytuł' })]);
+// `/api/stories` celowo nie wysyła `sortOrder` do klienta (tylko do sortowania po stronie serwera).
+const { sortOrder: _sortOrderIgnored, ...publicTitleStory } = publicStory({ ...privateRow, public_title: 'Tytuł' });
+assert.deepEqual(get.body.stories, [publicTitleStory]);
 assert(!JSON.stringify(get.body).includes('tajny'));
 // Treść celowo dłuższa niż 200 znaków — krótsze wpisy dostają notatkę
 // „bardzo krótkie” (poprawne zachowanie, sprawdzane osobno niżej).
