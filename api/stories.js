@@ -146,7 +146,20 @@ export default async function handler(req, res) {
         createdAt: Date.parse(r.created_at) || 0,
         status: r.status,
       }));
-      const scoreable = new Set(['repetitive', 'duplicate-title', 'duplicate-content', 'too-fast-form', 'no-content']);
+      const scoreable = new Set([
+        'repetitive',
+        'duplicate-title',
+        'duplicate-content',
+        'too-fast-form',
+        'no-content',
+        // Odrzucenia „za szybko/za dużo” też się liczą: to ten sam osobnik,
+        // który po blokadzie próbuje dalej.
+        'too-soon',
+        'hour-limit',
+        'day-limit',
+        'silent-accept',
+        'honeypot',
+      ]);
       const strikeRows = (Array.isArray(strikesRes?.data) ? strikesRes.data : []).filter((e) => scoreable.has(e.reason));
       const strikes = strikeRows.length;
       const lastStrikeMs = strikeRows[0] ? Date.parse(strikeRows[0].created_at) || 0 : 0;
