@@ -38,6 +38,34 @@ Praca z tym plikiem to nie opcja, a część zadania:
 
 ---
 
+## 0b. ZNANE POTKNIĘCIA AGENTA (czytaj, zanim powtórzysz)
+
+Te błędy **już się zdarzyły** i kosztowały właściciela czas na poprawianie.
+Każdy z nich to bezpośredni powód jego zdenerwowania.
+
+1. **Pominięcie `AGENT.md` na starcie sesji.** Agent dostał skrót kontekstu,
+   uznał go za wystarczający i zaczął edycję bez przeczytania tego pliku.
+   Efekt: nie wiedział o zasadzie deployu, nie aktualizował sekcji 5 przez
+   wiele sesji, a plik zarósł nieaktualnym ostrzeżeniem „produkcja ≠ main",
+   które już było nieprawdą.   **Reguła: pierwsza komenda każdej sesji to `cat AGENT.md`.** Nie skrót,
+   nie „chyba pamiętam" — pełny odczyt.
+
+2. **Ogłaszanie „gotowe" bez weryfikacji na produkcji.** Agent pisał
+   „wdrożone", opierając się na `list_deployments`, ale nie sprawdzał, czy
+   najnowszy deploy ma `target: production` i `PROMOTED`. Deploy `STAGED`
+   z brancha `arena/...` **nie jest produkcją**, choć wygląda podobnie.
+
+3. **Zaufanie własnemu podsumowaniu zamiast plikowi.** Sekcja 5 przez wiele
+   sesji nie była ruszana, więc następny agent czytał nieaktualny stan
+   i powtarzał analizę od zera. To dokładnie to, czemu ten plik ma zapobiegać.
+
+4. **Naprawianie objawu zamiast przyczyny.** Antyspam „udawał sukces" botom
+   i przy okazji gubił historie prawdziwych ludzi. Wyglądało to na działające
+   zabezpieczenie — dopóki właściciel nie powiedział, że kolega nie może
+   wysłać historii. **Zawsze pytaj: kogo jeszcze dotknie ta reguła?**
+
+---
+
 ## 1. ZASADY TWÓRCY (nienegocjowalne)
 
 1. **Każda zmiana kończy się wdrożeniem na produkcję.**
@@ -74,15 +102,38 @@ Praca z tym plikiem to nie opcja, a część zadania:
 - **Hosting:** Vercel, projekt **`odlotek`** (`prj_Did9D09z6oPOAKAMsbwKU6b9y7Lv`),
   produkcja: `https://odlotek.vercel.app`, branch produkcyjny w konfiguracji: `main`.
 
-### ⚠️ KRYTYCZNE: produkcja ≠ `main`
-Produkcja stoi na **preview z brancha `arena/9c80d206-odlotek-studio`** (commit `3eb381b3`),
-który **nigdy nie został zmergowany do `main`**. `main` jest ~31 commitów z tyłu.
-**Deployuj zawsze z aktualnego brancha roboczego, który zawiera kod z `3eb381b3`.**
-Jeśli zaczniesz od `main` — **cofniesz produkcję** (nowy edytor mobilny, publiczna tabela historii, testy).
+### ✅ HISTORIA ZAMKNIĘTA: `main` = produkcja (stan 2026-12-10)
 
-### ⚠️ Auto-deploy z Git jest WYŁĄCZONY
-`gitProviderOptions.createDeployments = "disabled"`. Push do GitHuba **nie** uruchamia deployu.
-Deploy trzeba zrobić **explicite** przez Vercel API/connector (target: `production`).
+Poprzednie ostrzeżenie „produkcja ≠ main" **już nie obowiązuje** i zostało
+zweryfikowane empiricalnie, nie tylko z pamięci. Każdy push na `main` tworzy
+**dwa** deploye: `target: production` (PROMOTED) oraz `target: null` /
+`STAGED` z brancha `arena/...`. Produkcja bierze ten pierwszy.
+
+Dowód (2026-12-10): push `f6e4d026` → `dpl_4fvqXJhHqM2R6m22XcbnByjicfxF`
+(`target: production`, `readySubstate: PROMOTED`, ref `main`) oraz
+`dpl_Grv3pehv3qARTV3kmxAe6CrAcgQh` (`readySubstate: STAGED`, ref `arena/...`).
+
+**Zasada, która obowiązuje teraz:** push na `main` = automatyczny deploy
+produkcyjny. Zawsze pushuj `HEAD:main` **i** `HEAD:arena/...`.
+
+### ⚠️ Weryfikacja, że deploy faktycznie jest na produkcji
+
+`gitProviderOptions.createDeployments` **nie jest już `"disabled"`** — auto-deploy
+z Git działa. Ale nie zakładaj tego: po pushu sprawdź w `list_deployments`, że
+najświeższy wpis ma `target: "production"` i `readySubstate: "PROMOTED"`.
+Deploy ze `target: null` / `STAGED` to **preview brancha**, nie produkcja.
+
+### 🔍 LUKA, KTÓRĄ TRZEBA ZNAĆ (wykryta 2026-12-10)
+
+Produkcja pokazywała historię „Mój stary kupił hulajnogę elektryczną", której
+**nie ma w tym repo** (`grep` w `src/` = 0 trafień), a w bazie ma `created_at`
+13:09. Wniosek: **na produkcji działa kod spoza tej gałęzi** — prawdopodobnie
+równoległa sesja/agent pracuje na `arena/9c80d206` i deployuje bezpośrednio.
+
+To znaczy: **nie zakładaj, że Twoje zmiany są jedyne na produkcji.** Przed
+dużą zmianą sprawdź stan bazy (historie) i porównaj z tym, co widzisz na
+`https://odlotek.vercel.app`. Jeśli coś się nie zgadza — zgłoś właścicielowi,
+nie nadpisuj po cichu.
 
 ### Struktura (najważniejsze pliki)
 ```
@@ -165,6 +216,39 @@ Pełne DDL w **`supabase/schema.sql`**. Tabele: `odlotek_workspace`, `odlotek_wo
     `HeroMascotCanvas` importuje `drawCharacter`, `EpisodeStill` nadal ładuje
     `drawScene` dynamicznie (IntersectionObserver).
 
+12. **`ctx.scale(flipX ? -1 : 1)` w `drawCharacter` obejmuje TEŻ tekst na
+    koronie.** Prawa połowa tłumu ma `flipX = true`, więc napis „TYSKIE" na
+    kartonowej koronie czytał się jako „EKSIYT". Naprawa: tekst i naklejka są
+    rysowane w `ctx.save()` + `ctx.scale(-1, 1)` z **zanegowanymi
+    współrzędnymi X**, więc literały są zawsze czytelne. Nie usuwaj tego
+    bloku — `drawCardboardCrownAdornment` dostaje `branded` z zewnątrz.
+
+13. **Overlay `spotlight` miał `rgba(0,0,0,0.78)` na krawędzi** — scena
+    wyglądała jak czarny prostokąt na telefonie z przygaszonym ekranem.
+    Zmniejszone do `0.42` + przystanek `0.14` w połowie promienia. Przy
+    zmianie gradientów overlayów **zawsze sprawdź render**, nie sam kod:
+    `0.78` w kodzie wygląda niewinnie, a zabija całą scenę.
+
+14. **`node --check` NIE obejmuje `src/`.** Typecheck (`tsc`) nie obejmuje
+    `api/`. Zmiana w `api/_lib/*.js` wymaga `node --check`; zmiana w `src/`
+    wymaga `npm run typecheck`. Oba — przed commitem.
+
+15. **Klatki animacji da się oglądać bez przeglądarki.** Przepis, który
+    działa w tym sandboksie (`canvas` z npm **nie kompiluje się** — brak
+    nagłówków), użyj `@napi-rs/canvas` (prekompilowany):
+    ```bash
+    mkdir -p /tmp/renderer && cd /tmp/renderer
+    npm init -y && npm i @napi-rs/canvas esbuild
+    # bundle silnika (ESM, platform neutral):
+    npx esbuild /repo/src/lib/drawScene.ts --bundle --format=esm \
+      --platform=neutral --outfile=drawScene.mjs
+    # to samo dla src/data/featuredEpisodes.ts i src/data/presets.ts
+    ```
+    Potem `createCanvas` + `renderSceneFrame(ctx, scene, DEFAULT_CHARACTERS,
+    '9:16', 'shorts-pop', false, t, 2.8, mouthOpen, true, { skipCharBlur: true })`
+    i zapis PNG. `getCanvasSize` zwraca `{ w, h }`, **nie** `{ width, height }`
+    — częsty błąd dający `undefined` i domyślny rozmiar kanwy.
+
 ---
 
 ## 4. DEFINICJA UKOŃCZENIA (DoD) — checklist agenta
@@ -185,6 +269,52 @@ Przed powiedzeniem „gotowe" sprawdź **wszystkie** punkty:
 ---
 
 ## 5. STAN PRACY (aktualizuj na końcu każdej sesji)
+
+### Sesja 2026-12-10 — antyspam, panel notatek, Scenariusze, krytyka animacji
+
+Branch `arena/f4e9a24d-odlotek-studio`, HEAD przechodzi przez
+`ef55a8f → a636290 → 258d559 → 011f6f1 → be073f7 → 43f560c → 8d54f19
+→ 5af358e → f6e4d02` i dalej. Każdy commit wypchnięty na `arena/...`
+**oraz** `main` i zweryfikowany jako `target: production` / `PROMOTED`.
+
+**1. Antyspam historii (`api/_lib/spamGuard.js`, nowy).**
+Zgłoszenie: 5 identycznych wpisów z jednego IP w 32 s. Potem atak 16 wpisów
+w 4 minuty („cipacipacipa", treść adresowana do agenta). Trzy iteracje:
+1. pierwsza wersja **fałszywie blokowała ludzi** (botom udawała sukces 201
+   i nic nie zapisywała — kolega właściciela stracił historię, widząc
+   „wysłano"). **To był błąd projektowy, nie do powtórzenia.**
+2. druga wersja: `allow` / `review` / `reject`. `review` **zapisuje** wpis
+   z `admin_note = "Do sprawdzenia: …"`. Nic nie ginie.
+3. trzecia: znane frazy trolla, pasmo sylab (`isSyllableLoop`, KMP),
+   `isSamePatternSpam`, wykrywanie „gibberish" i „profanity", twardy limit
+   powodzi (8/h, 12/dobę) i blokada liczona od **najstarszego** trafienia.
+
+**Reguła, którą trzeba zachować:** `AGENT.md` i UI mówią wprost — prawdziwy
+człowiek **nigdy** nie może stracić historii. Odrzucenie zawsze z komunikatem.
+Ciche „udawanie sukcesu" wolno tylko dla honeypota.
+
+**2. Publiczna lista nie pokazuje „do sprawdzenia".**
+`/api/stories` filtruje `admin_note NOT LIKE 'Do sprawdzenia%'`. Wcześniej
+notatka niczego nie ukrywała i prowizorka wisiała na stronie głównej.
+
+**3. Panel notatek w osi czasu (`DesktopTimeline.tsx`).**
+Przycisk „Notatki (N)" otwiera panel: wszystkie notatki naraz, edycja
+w miejscu, „✓" usuwa, „Przejdź" przenosi do sceny, wiersz dodawania do
+sceny bez notatki. Nowy prop `onUpdateScene` (idzie przez `updateScene`,
+więc działa undo/redo i sync z chmurą).
+
+**4. „Odcinki & Pasty" → „Scenariusze" (`EpisodesTab.tsx`, `App.tsx`).**
+KPI w języku produkcji, karty pokazują pierwsze zdanie historii, etap
+produkcji jako plakietka, licznik scen **na żywo** w kreatorze.
+`TikTokPartsPanel` zaktualizowany (komunikaty).
+
+**5. Krytyka animacji — metodologia i dwa błędy.**
+Klatki renderowane poza przeglądarką (`@napi-rs/canvas`, przepis w pułapce 15),
+17 scen „MMA żuli w autobusie" obejrzane. Znalezione i naprawione:
+korona „TYSKIE" czytana jako „EKSIYT" (flipX) oraz `spotlight` zabijający
+scenę (78% czerni). **Otwarta krytyka, jeszcze nierozwiązana:** 11 z 17 scen
+to to samo tło autobusu; postacie stoją nieruchomo; scena 13 ma pusty środek.
+To wymaga pracy w geometrii scen, nie jednej linijki.
 
 ### Zrobione (sesja 2026-12-09, branch `arena/f4e9a24d-odlotek-studio`)
 
@@ -381,8 +511,11 @@ Zmiany w `src/index.css` (blok 1024–1365 px, wys. ≤ 900, dotyk):
       już potrzebny do niczego.
 - [ ] `main` zmergowany fast-forwardem 2026-12-09 (`main` = `816f113`,
       zero commits behind). Ryzyko „deploy ze starego main” zamknięte.
-- [ ] Zmergować `main` z bieżącym kodem (produkcja stoi na niezmargowanym
-      branchu — `main` jest 43 commity z tyłu). **Nie deployuj z `main`!**
+- [x] **NIEAKTUALNE — ZAMKNIĘTE 2026-12-10.** „`main` jest 43 commity z tyłu"
+      było prawdą 2026-12-09. Dziś każdy commit idzie na `arena/...` **i**
+      `main`, produkcja buduje się z `main` (`target: production` /
+      `PROMOTED`). Szczegóły i dowód w sekcji 2 «HISTORIA ZAMKNIĘTA».
+      **Nie traktuj tego punktu jako otwartego zadania.**
 - [ ] **Zaplanowana publikacja nie działa i dziś nie może działać sama.** Fakty:
       w UI nie ma nawet pola na datę (`scheduledFor` jest tylko typowane, API je
       przyjmie, ale formularz go nie wysyła); nie ma crona; a upload YouTube
