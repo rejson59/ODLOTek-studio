@@ -357,8 +357,13 @@ Przed powiedzeniem „gotowe" sprawdź **wszystkie** punkty:
 
 ### Sesja 2026-12-10 (c.d.) — RESET LIMITU: produkcja nadrobiona
 
-Po ~24 h limit Vercela się zresetował i **`create_deployment` przeszło**.
-Wdrożone na produkcję: `3791b23` (panel odcinków) i `37cde6c` (duplikat).
+Po ~24 h limit Vercela się zresetował na tyle, by przepuścić **jeden**
+deploy. Wdrożone na produkcję: **`3791b23`** (panel odcinków: shorts 9:16,
+notatki, ikony raila, timeline, zwijane historie).
+Kolejne `create_deployment` (dla `37cde6c` z duplikatem i `58eb471`) dostały
+znowu `402 … api-deployments-free-per-day` — czyli reset był częściowy
+albo slot zużył się na starcie. **Duplikat odcinka jest w `main`, ale
+NIE na produkcji** do następnego resetu.
 
 **Weryfikacja bez zaufania statusowi HTTP** (pułapka #21 niżej):
 - `get_deployment` → `READY`, `readySubstate: PROMOTED`,
