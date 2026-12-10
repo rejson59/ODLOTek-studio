@@ -172,6 +172,35 @@ function applyRev27NoSoundEffects(
   return { episodes: stripped.episodes, characters: base.characters, changed: base.changed || stripped.changed };
 }
 
+/**
+ * Rev 29 przy nagranych scenach: reżyseria bierze kadr, tło, nakładki, kamerę
+ * i bannery, ale NIGDY nie dotyka tego, co zrobił twórca — słów, mówcy,
+ * nagrania (audioId + przycięcia + waveform) ani jego notatek.
+ * Dzięki temu można nagrywać na starym studiu i po deployu dostać nową oprawę.
+ */
+function mergeDirectedSceneKeepingAudio(existing: Scene, directed: Scene): Scene {
+  const recorded = Boolean(existing.audioId);
+  return {
+    ...directed,
+    speakerId: existing.speakerId,
+    text: existing.text,
+    collabNote: existing.collabNote,
+    ...(recorded
+      ? {
+          audioId: existing.audioId,
+          audioDurationSec: existing.audioDurationSec,
+          audioTrimStart: existing.audioTrimStart,
+          audioTrimEnd: existing.audioTrimEnd,
+          audioWaveform: existing.audioWaveform,
+          voiceEffects: existing.voiceEffects,
+          // Tempo i pauzy dobrane pod własny głos zostają.
+          durationSec: existing.durationSec,
+          pauseAfterSec: existing.pauseAfterSec,
+        }
+      : {}),
+  };
+}
+
 /** Rev 29: poprawiona reżyseria „Co jest najszybsze?” — te same teksty i ID scen,
  *  nowe kamery/nakładki/bannery/muzyka i większe postacie w 9:16.
  *  Nagrania twórcy nigdy nie są nadpisywane (jak w Rev 26). */
@@ -184,10 +213,39 @@ function applyRev29NajszybszeDirection(
   let changed = base.changed;
   const nextEpisodes = base.episodes.map((episode) => {
     if (episode.id !== CO_JEST_NAJSZYBSZE_EPISODE_ID) return episode;
-    if (episode.scenes.some((scene) => Boolean(scene.audioId))) return episode;
+    const directed = createCoJestNajszybszeEpisode();
     changed = true;
+
+    // Właściciel mógł już nagrać część (albo całość) na starym studiu —
+    // wtedy reżyseria aktualizuje tylko WYGLĄD ujęć, a audio zostaje.
+    if (episode.scenes.some((scene) => Boolean(scene.audioId))) {
+      const remaining = new Map(episode.scenes.map((scene) => [scene.id, scene]));
+      const mergedScenes = directed.scenes.map((scene) => {
+        const existing = remaining.get(scene.id);
+        if (!existing) return scene;
+        remaining.delete(scene.id);
+        return mergeDirectedSceneKeepingAudio(existing, scene);
+      });
+      // Sceny dodane ręcznie przez twórcę (nie ma ich w produkcji) zostają na końcu,
+      // żeby migracja nigdy nie skasowała jego pracy.
+      mergedScenes.push(...episode.scenes.filter((scene) => remaining.has(scene.id)));
+      return {
+        ...episode,
+        bgmId: directed.bgmId,
+        bgmVolume: directed.bgmVolume,
+        bgmDucking: directed.bgmDucking,
+        subtitleStyle: directed.subtitleStyle,
+        boilEnabled: directed.boilEnabled,
+        includeIntro: directed.includeIntro,
+        includeOutro: directed.includeOutro,
+        outroText: directed.outroText,
+        demoVoiceMode: directed.demoVoiceMode,
+        scenes: mergedScenes,
+      };
+    }
+
     return {
-      ...createCoJestNajszybszeEpisode(),
+      ...directed,
       published: episode.published,
       ...(episode.notes?.trim() ? { notes: episode.notes } : {}),
     };
