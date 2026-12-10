@@ -289,7 +289,21 @@ Pełne DDL w **`supabase/schema.sql`**. Tabele: `odlotek_workspace`, `odlotek_wo
     Wszystkie korekty muszą być w `applyCamera`, **przed** rysowaniem
     napisów — wtedy tekst zostaje nieruchomy i czytelny.
 
-19. **Push na `main` i `arena/...` w jednej komendzie może NIE utworzyć
+19. **LIMIT VERCELA: 100 deployów API na dobę (plan Hobby).** Sprawdzone
+    2026-12-10: `create_deployment` zwrócił `402 Payment Required …
+    more than 100, code: "api-deployments-free-per-day"`. Gdy limit jest
+    wyczerpany, **webhooki z Git też przestają tworzyć deploye** — push
+    przechodzi do GitHuba, ale Vercel nic nie buduje i **nie ma żadnego
+    błędu w UI**. Objaw: `git log` ma nowy commit, `list_deployments`
+    pokazuje stary `gitSource.sha`.
+    **Konsekwencja dla pracy:** nie da się obejść limitu ani z poziomu
+    agenta, ani przez `create_deployment`, ani przez push. Trzeba
+    **powiedzieć właścicielowi wprost**: kod jest na `main`, build lokalny
+    przechodzi, ale produkcja zostanie zaktualizowana po resecie limitu
+    (24 h) albo po ręcznym „Redeploy” w panelu Vercel następnego dnia.
+    **Nie pisz „wdrożone”, jeśli `gitSource.sha` ≠ `HEAD`.**
+
+20. **Push na `main` i `arena/...` w jednej komendzie może NIE utworzyć
     deployu produkcyjnego.** Sprawdzone 2026-12-10: commit `78436de` dostał
     **tylko** deploy `target: null` / `STAGED` z `githubCommitRef:
     arena/f4e9a24d-…`. Produkcja **została na poprzednim commicie**
