@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, ChevronDown, Clock, Edit3, Film, Flame, Inbox, RefreshCw, Save, ShieldAlert, Sparkles, Trash2, UserCheck, UserX, X, XCircle } from 'lucide-react';
+import { ArrowDown, ArrowUp, CheckCircle2, ChevronDown, Clock, Edit3, Film, Flame, Inbox, RefreshCw, Save, ShieldAlert, Sparkles, Trash2, UserCheck, UserX, X } from 'lucide-react';
 import type { CharacterConfig, Episode } from '../types/studio';
 import { getProducedStoryEpisode, hasProducedStoryEpisode } from '../data/creatorStoryEpisodes';
 import { useConfirm } from './ConfirmDialog';
@@ -18,6 +18,8 @@ export interface SubmittedStory {
   admin_note: string | null;
   public_title: string | null;
   video_url: string | null;
+  /** Ręczna kolejność na stronie głównej; null/undefined = automat. */
+  sort_order?: number | null;
 }
 
 const STATUS_META: Record<
@@ -131,6 +133,27 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
     [stories, filter]
   );
 
+  /**
+   * Lista w kolejności, w jakiej widzi ją widz na stronie głównej.
+   * Numery `sort_order` liczą się na CAŁEJ liście, nie na przefiltrowanej —
+   * inaczej przesunięcie „w górę” w filtrze „W planach” zapisałoby numer
+   * liczony od pozycji w filtrze i rozjechało kolejność na stronie.
+   * Ten sam komparator co `sortByStatusPriority` w API.
+   */
+  const orderedStories = useMemo(() => {
+    const statusRank: Record<string, number> = { processing: 0, planned: 1, new: 2 };
+    return [...stories].sort((a, b) => {
+      const am = a.sort_order;
+      const bm = b.sort_order;
+      const aHas = typeof am === 'number';
+      const bHas = typeof bm === 'number';
+      if (aHas && bHas) return am - bm;
+      if (aHas) return -1;
+      if (bHas) return 1;
+      return (statusRank[a.status] ?? 9) - (statusRank[b.status] ?? 9);
+    });
+  }, [stories]);
+
   const updateStatus = async (id: string, status: SubmittedStory['status']) => {
     setBusyId(id);
     try {
@@ -167,11 +190,81 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
     } catch { setError('Błąd połączenia podczas zapisywania linku.'); } finally { setBusyId(null); }
   };
 
+  /**
+   * Odrzucenie = usunięcie. Wcześniej były dwa osobne przyciski („Odrzuć”
+   * zmieniało status na `rejected`, „Usuń” kasowało wiersz), a użytkownik
+   * i tak używał obu tak samo — „odrzucam, czyli ma zniknąć”. Dwa przyciski
+   * robiące prawie to samo to zaproszenie do pomyłki: jeden chowa historię,
+   * drugi kasuje nieodwracalnie, a ikony są obok siebie.
+   *
+   * Teraz jest jedna akcja: wiersz znika. Status `rejected` nadal istnieje
+   * w bazie (stare rekordy, filtry), ale UI go nie tworzy — nie ma po co
+   * trzymać śmiecia, którego i tak się nie ogląda.
+   */
+  /**
+   * Ręczna kolejność tematów na stronie głównej.
+   *
+   * Po co numerować CAŁĄ listę zamiast zamieniać dwa numery: po przesunięciu
+   * wiersza „w górę” na pozycję 3 trzeba wiedzieć, czy 3 jest zajęte przez
+   * kogoś z `sort_order`, czy przez wiersz automatyczny. Numerowanie 0..n-1
+   * od góry jest jednoznaczne i samoczyszczące: zawsze widać dokładnie taką
+   * kolejność, jaką ustawiono, a wiersze bez numeru spadają niżej.
+   *
+   * Zapisujemy tylko te wiersze, którym numer faktycznie się zmienił —
+   * przesunięcie o jeden to zwykle 2–3 żądania zamiast 40.
+   * `optimistic` od razu ustawia nowy stan, więc klik nie czeka na sieć;
+   * przy błędzie wracamy do poprzedniej kolejności.
+   */
+  const moveStory = async (id: string, dir: -1 | 1) => {
+    const idx = orderedStories.findIndex((s) => s.id === id);
+    if (idx < 0) return;
+    const target = idx + dir;
+    if (target < 0 || target >= orderedStories.length) return;
+
+    const previous = stories;
+    const reordered = [...orderedStories];
+    const [moved] = reordered.splice(idx, 1);
+    reordered.splice(target, 0, moved);
+    const numbered = reordered.map((s, i) => ({ ...s, sort_order: i }));
+
+    setStories(numbered);
+    setBusyId(id);
+    setError(null);
+    try {
+      const changed = numbered.filter((s) => s.sort_order !== stories.find((o) => o.id === s.id)?.sort_order);
+      const results = await Promise.all(
+        changed.map((s) =>
+          fetch('/api/admin/stories', {
+            method: 'PATCH',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: s.id, sortOrder: s.sort_order }),
+          })
+        )
+      );
+      if (results.some((r) => r.status === 401)) {
+        callbacksRef.current.onUnauthorized?.();
+        return;
+      }
+      if (results.some((r) => !r.ok)) {
+        setStories(previous);
+        setError('Nie udało się zapisać kolejności. Spróbuj ponownie.');
+        return;
+      }
+      setStories(numbered);
+    } catch {
+      setStories(previous);
+      setError('Błąd połączenia podczas zapisywania kolejności.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const deleteStory = async (id: string) => {
     const accepted = await confirm({
-      title: 'Usunąć tę historię?',
-      description: 'Zniknie na stałe razem z treścią i notatkami. Tej operacji nie można cofnąć.',
-      confirmLabel: 'Usuń historię',
+      title: 'Odrzucić tę historię?',
+      description: 'Zniknie na stałe razem z treścią i notatkami — tak samo jak przy usuwaniu. Tej operacji nie można cofnąć i nie da się jej przywrócić.',
+      confirmLabel: 'Odrzuć i usuń',
       tone: 'danger',
     });
     if (!accepted) return;
@@ -390,6 +483,7 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
         <div className="space-y-4">
           {filtered.map((st) => {
             const meta = STATUS_META[st.status];
+            const orderedIndex = orderedStories.findIndex((s) => s.id === st.id);
             const isBusy = busyId === st.id;
             const isEditing = editingId === st.id;
             const isOpen = expandedStoryId === st.id;
@@ -525,6 +619,32 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
                     na oślep” i nie zajmuje pół szerokości karty. */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[.06] pt-3">
                   <div className="flex flex-wrap items-center gap-2">
+                    {/* Kolejność na stronie głównej: strzałki, jak w playliście.
+                        Podpisy tylko w title/aria-label — w wierszu jest już
+                        dziesięć ikon i kolejny tekst go rozsadzi. */}
+                    <div role="group" aria-label="Kolejność na stronie głównej" className="inline-flex items-center gap-0.5 rounded-xl border border-[#2a3040] bg-[#141821] p-0.5">
+                      <button
+                        type="button"
+                        disabled={isBusy || orderedIndex === 0}
+                        onClick={() => moveStory(st.id, -1)}
+                        aria-label="Przesuń wyżej na stronie głównej"
+                        title="Przesuń wyżej na stronie głównej"
+                        className="grid h-8 w-7 place-items-center rounded-lg text-slate-400 transition hover:bg-white/[.08] hover:text-white disabled:opacity-25 cursor-pointer disabled:cursor-default"
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy || orderedIndex === orderedStories.length - 1}
+                        onClick={() => moveStory(st.id, 1)}
+                        aria-label="Przesuń niżej na stronie głównej"
+                        title="Przesuń niżej na stronie głównej"
+                        className="grid h-8 w-7 place-items-center rounded-lg text-slate-400 transition hover:bg-white/[.08] hover:text-white disabled:opacity-25 cursor-pointer disabled:cursor-default"
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
                     <div role="group" aria-label="Status historii" className="inline-flex items-center gap-0.5 rounded-xl border border-[#2a3040] bg-[#141821] p-0.5">
                       {([
                         ['new', 'Nowa', Inbox],
@@ -555,20 +675,6 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
                           <Icon className="h-3.5 w-3.5" />
                         </button>
                       ))}
-                      {/* Odrzucenie jest destrukcyjne → trzymamy je z dala od
-                          pozostałych, żeby nie kliknąć przez pomyłkę. */}
-                      <span className="mx-0.5 h-4 w-px bg-[#2a3040]" />
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => updateStatus(st.id, 'rejected')}
-                        aria-pressed={st.status === 'rejected'}
-                        aria-label="Odrzuć"
-                        title="Odrzuć"
-                        className={`grid h-8 w-8 place-items-center rounded-lg transition cursor-pointer disabled:opacity-50 ${st.status === 'rejected' ? 'bg-slate-500/25 text-slate-200' : 'text-slate-600 hover:bg-[#ff3d1f]/15 hover:text-[#ff6b52]'}`}
-                      >
-                        <XCircle className="h-3.5 w-3.5" />
-                      </button>
                     </div>
 
                     {/* Edycja i usunięcie: potrzebne, ale nie w każdym obiegu. */}

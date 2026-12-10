@@ -53,7 +53,7 @@ export default async function handler(req, res) {
         // Tylko wiersze, które NIE czekają na sprawdzenie. Wcześniej każdy
         // spam trafiał na stronę główną, bo notatka niczego nie ukrywała —
         // „cipacipacipa” wisiało publicznie, dopóki ktoś ręcznie nie usunął.
-        supabaseRest(`odlotek_stories?select=title,status,video_url,admin_note&status=neq.rejected&or=(admin_note.is.null,admin_note.not.like.Do%20sprawdzenia*)&order=created_at.desc,id.desc&limit=${pageSize}&offset=${page * pageSize}`, {
+        supabaseRest(`odlotek_stories?select=title,status,video_url,admin_note,sort_order&status=neq.rejected&or=(admin_note.is.null,admin_note.not.like.Do%20sprawdzenia*)&order=sort_order.asc.nullslast,created_at.desc,id.desc&limit=${pageSize}&offset=${page * pageSize}`, {
           prefer: 'count=exact',
         }),
         supabaseRest('odlotek_stories?select=id&status=neq.rejected&or=(admin_note.is.null,admin_note.not.like.Do%20sprawdzenia*)&limit=1', { prefer: 'count=exact' }),
@@ -70,8 +70,12 @@ export default async function handler(req, res) {
       return sendJson(res, 200, {
         totalCount: parseTotalFromRange(countRes.contentRange),
         publicCount: parseTotalFromRange(storiesRes.contentRange),
-        // Najwyżej to, co się robi; niżej plany; na dole nowe zgłoszenia.
-        stories: sortByStatusPriority((Array.isArray(storiesRes.data) ? storiesRes.data : []).map(publicStory).filter(Boolean)),
+        // Najpierw ręczna kolejność właściciela, potem automat
+        // (to się robi → plany → nowe). `sortOrder` jest potrzebny tylko
+        // do posortowania, więc nie wysyłamy go do przeglądarki.
+        stories: sortByStatusPriority(
+          (Array.isArray(storiesRes.data) ? storiesRes.data : []).map(publicStory).filter(Boolean)
+        ).map(({ sortOrder: _ignored, ...rest }) => rest),
         page,
         configured: true,
         ...(socials ? { socials } : {}),

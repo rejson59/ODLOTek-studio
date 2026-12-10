@@ -22,7 +22,7 @@ export default async function handler(req, res) {
       const status = url.searchParams.get('status');
       const filter = status && ALLOWED_STATUSES.has(status) ? `&status=eq.${status}` : '';
       const { data } = await supabaseRest(
-        `odlotek_stories?select=id,created_at,story_type,is_anonymous,author_name,category,title,content,status,admin_note,public_title,video_url${filter}&order=created_at.desc&limit=200`
+        `odlotek_stories?select=id,created_at,story_type,is_anonymous,author_name,category,title,content,status,admin_note,public_title,video_url,sort_order${filter}&order=sort_order.asc.nullslast,created_at.desc&limit=200`
       );
       const stories = Array.isArray(data) ? data : [];
       return sendJson(res, 200, { stories }, noIndex);
@@ -64,6 +64,18 @@ export default async function handler(req, res) {
     if (body?.adminNote !== undefined) {
       patch.admin_note = String(body.adminNote || '').trim().slice(0, 500) || null;
     }
+    // Ręczna kolejność na stronie głównej. `null` = oddaj automatowi.
+    if (body?.sortOrder !== undefined) {
+      if (body.sortOrder === null) {
+        patch.sort_order = null;
+      } else {
+        const n = Number(body.sortOrder);
+        if (!Number.isInteger(n) || n < -100000 || n > 100000) {
+          return sendJson(res, 400, { error: 'Nieprawidłowa kolejność.' }, noIndex);
+        }
+        patch.sort_order = n;
+      }
+    }
     if (body?.title !== undefined) {
       const title = String(body.title || '').trim().replace(/\s+/g, ' ').slice(0, 120);
       if (title.length < 3) {
@@ -87,7 +99,7 @@ export default async function handler(req, res) {
 
     try {
       const { data } = await supabaseRest(
-        `odlotek_stories?id=eq.${encodeURIComponent(id)}&select=id,status,admin_note,title,content,public_title,video_url`,
+        `odlotek_stories?id=eq.${encodeURIComponent(id)}&select=id,status,admin_note,title,content,public_title,video_url,sort_order`,
         { method: 'PATCH', prefer: 'return=representation', body: patch }
       );
       const story = Array.isArray(data) ? data[0] : data;

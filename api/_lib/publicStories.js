@@ -10,6 +10,8 @@ export function publicStory(row) {
     title: title.slice(0, 120),
     status: row.status,
     videoUrl: row.status === 'recorded' ? safeVideoUrl(row.video_url) : null,
+    // Tylko do sortowania po stronie serwera — nie wychodzi do klienta.
+    sortOrder: typeof row.sort_order === 'number' ? row.sort_order : null,
   };
 }
 
@@ -25,14 +27,30 @@ export function safeVideoUrl(value) {
 }
 
 /**
- * Kolejność na stronie głównej: to, co się robi, ma być najwyżej; niżej plany,
- * na końcu nowe zgłoszenia. „Zrobione” trafiają między te grupy (są nowsze od
- * planów, więc trzymają miejsce w środku). W obrębie grupy zostaje kolejność
- * z bazy (najnowsze pierwsze). Grupowanie robimy tutaj, a nie tylko w SQL, bo „Pokaż więcej”
- * dokleja kolejne strony — bez tego druga porcja zaczynałaby listę od nowa.
+ * Kolejność na stronie głównej.
+ *
+ * Priorytet ma RĘCZNA kolejność (`sort_order`, mniejsza liczba = wyżej):
+ * właściciel ustawia ją strzałkami w panelu, bo chce decydować, co ludzie
+ * zobaczą najpierw — nie algorytm. Wiersze bez `sort_order` spadają niżej
+ * i układają się po staremu: to, co się robi, najwyżej; niżej plany,
+ * na końcu nowe zgłoszenia. W obrębie grupy zostaje kolejność z bazy
+ * (najnowsze pierwsze).
+ *
+ * Grupowanie robimy tutaj, a nie tylko w SQL, bo „Pokaż więcej” dokleja
+ * kolejne strony — bez tego druga porcja zaczynałaby listę od nowa.
  */
 const STATUS_ORDER = { processing: 0, planned: 1, new: 2 };
 
 export function sortByStatusPriority(stories) {
-  return [...stories].sort((a, b) => (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9));
+  return [...stories].sort((a, b) => {
+    const am = a.sortOrder;
+    const bm = b.sortOrder;
+    const aHas = typeof am === 'number' && Number.isFinite(am);
+    const bHas = typeof bm === 'number' && Number.isFinite(bm);
+    // Ręcznie ustawione zawsze przed automatycznymi.
+    if (aHas && bHas) return am - bm;
+    if (aHas) return -1;
+    if (bHas) return 1;
+    return (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9);
+  });
 }
