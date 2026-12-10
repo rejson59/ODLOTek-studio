@@ -3606,6 +3606,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           onReorderScene={reorderScene}
           onUndo={handleUndo}
           onRedo={handleRedo}
+          onUpdateScene={updateScene}
         />
       )}
 

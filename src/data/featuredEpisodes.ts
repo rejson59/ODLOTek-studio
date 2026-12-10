@@ -69,6 +69,7 @@ type AuthoredShot = {
   pauseAfterSec?: number;
   voiceEffects?: VoiceEffectSettings;
   muteBgm?: boolean;
+  collabNote?: string;
 };
 
 const makeShot = (shot: AuthoredShot): Scene => ({
@@ -91,6 +92,7 @@ const makeShot = (shot: AuthoredShot): Scene => ({
   voiceNote: shot.voiceNote,
   ...(shot.bannerText ? { bannerText: shot.bannerText } : {}),
   ...(shot.muteBgm ? { muteBgm: true } : {}),
+  ...(shot.collabNote ? { collabNote: shot.collabNote } : {}),
 });
 
 /**
@@ -122,6 +124,8 @@ export function createMmaZuliAutobusEpisode(): Episode {
         camera: 'punch-zoom',
         emotion: 'shock', armPose: 'wave', speakerSlot: 'closeup-center', speakerScale: 1.02,
         bannerText: 'HISTORIA WIDZA • MMA W AUTOBUSIE',
+        // Przykładowe notatki — widać je w panelu „Notatki” pod osią czasu.
+        collabNote: 'Sprawdzić, czy „Załoga” brzmi naturalnie przy tym tempie.',
       }),
       makeShot({
         id: 'mma-zuli-02-rule',
@@ -143,6 +147,7 @@ export function createMmaZuliAutobusEpisode(): Episode {
         extras: [cast('mma-spioch-korona', 'right', 'chad', 'rest', true, 0.9)],
         overlay: 'spotlight',
         pauseAfterSec: 0.26,
+        collabNote: 'Korona z kartonu po piwie — dopiąć w kadrze, inaczej żart nie działa.',
       }),
       makeShot({
         id: 'mma-zuli-04-sleep',

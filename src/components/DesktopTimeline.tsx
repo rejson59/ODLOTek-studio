@@ -1,6 +1,7 @@
 import { StudioContextMenu } from './StudioContextMenu';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Check,
   ChevronDown,
   ChevronUp,
   Copy,
@@ -11,6 +12,7 @@ import {
   Redo2,
   Trash2,
   Undo2,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -72,7 +74,75 @@ interface DesktopTimelineProps {
   onReorderScene: (fromIdx: number, toIdx: number) => void;
   onUndo: () => void;
   onRedo: () => void;
+  /** Zmiana pola sceny — panel notatek zapisuje w miejscu, bez skakania do sceny. */
+  onUpdateScene?: (sceneId: string, patch: Partial<Scene>) => void;
 }
+
+/**
+ * Wiersz „dodaj notatkę do sceny, która jej nie ma”. Bez niego panel pokazywał
+ * tylko istniejące notatki, więc nową trzeba było wpisać w panelu sceny —
+ * czyli tam, gdzie szukanie notatek zaczynało się od klikania.
+ */
+const SceneWithoutNote: React.FC<{
+  scenes: Scene[];
+  onAdd: (sceneId: string, note: string) => void;
+}> = ({ scenes, onAdd }) => {
+  const withoutNote = scenes.filter((s) => !s.collabNote?.trim());
+  const [sceneId, setSceneId] = useState('');
+  const [note, setNote] = useState('');
+  if (withoutNote.length === 0) {
+    return (
+      <p className="px-1 py-1 text-[10px] text-emerald-400/80">
+        Wszystkie sceny mają notatkę.
+      </p>
+    );
+  }
+  const target = sceneId || withoutNote[0].id;
+  const submit = () => {
+    const clean = note.trim();
+    if (!clean) return;
+    onAdd(target, clean.slice(0, 350));
+    setNote('');
+    setSceneId('');
+  };
+  return (
+    <div className="flex items-center gap-2 rounded-lg border border-dashed border-[#2d3446] bg-[#0f1218] px-2 py-1">
+      <Plus className="h-3 w-3 shrink-0 text-slate-500" />
+      <select
+        value={target}
+        onChange={(e) => setSceneId(e.target.value)}
+        className="w-24 shrink-0 rounded-md border border-[#2d3446] bg-[#12151f] px-1 py-0.5 text-[10px] text-slate-200 outline-none focus:border-violet-400"
+      >
+        {withoutNote.map((s, i) => (
+          <option key={s.id} value={s.id}>
+            scena {scenes.findIndex((x) => x.id === s.id) + 1}
+            {s.text ? `: ${s.text.slice(0, 18)}` : ` (${i + 1})`}
+          </option>
+        ))}
+      </select>
+      <input
+        type="text"
+        value={note}
+        maxLength={350}
+        onChange={(e) => setNote(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') submit();
+        }}
+        placeholder="Nowa notatka do tej sceny…"
+        className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[10.5px] text-white outline-none placeholder:text-slate-600 hover:border-violet-500/30 focus:border-violet-400 focus:bg-[#181c25]"
+      />
+      <button
+        type="button"
+        onClick={submit}
+        disabled={!note.trim()}
+        title="Dodaj notatkę (Enter)"
+        className="shrink-0 rounded-md border border-violet-400/40 bg-violet-500/15 px-1.5 py-0.5 text-[9.5px] font-bold text-violet-200 hover:bg-violet-500/25 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+      >
+        Dodaj
+      </button>
+    </div>
+  );
+};
 
 function fmtShortTime(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
@@ -108,6 +178,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
   onReorderScene,
   onUndo,
   onRedo,
+  onUpdateScene,
 }) => {
   const [timelineMenu, setTimelineMenu] = useState<{ x: number; y: number; sec?: number } | null>(null);
   const [pxPerSec, setPxPerSec] = useState(46); // Zoom range: 26..92 px/s
@@ -128,6 +199,10 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
   const [autoFollow, setAutoFollow] = useState(true);
   const [showVoice, setShowVoice] = useState(true);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
+  // Panel notatek: wszystkie naraz, edytowalne w miejscu. Wcześniej jedyny
+  // dostęp był przez „Dodatkowe informacje” w panelu sceny — jedno kliknięcie
+  // w scenę, drugie w <details>, trzecie w pole. Przy 20 scenach to 60 kliknięć.
+  const [notesOpen, setNotesOpen] = useState(false);
   const [dropTargetIdx, setDropTargetIdx] = useState<number | null>(null);
 
   useEffect(() => {
@@ -380,12 +455,17 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
             Narracja
           </button>}
 
-          {notesScenes.length > 0 && !collapsed && (
+          {!collapsed && (
             <button
               type="button"
-              onClick={jumpToNextNote}
-              title="Przeskocz do kolejnej sceny z notatką do współpracy"
-              className="inline-flex items-center gap-1 rounded-lg border border-violet-400/40 bg-violet-500/15 px-2 py-1 text-[10.5px] font-bold text-violet-200 hover:bg-violet-500/25 transition cursor-pointer"
+              onClick={() => setNotesOpen((v) => !v)}
+              aria-expanded={notesOpen}
+              title="Pokaż wszystkie notatki do scen w jednym miejscu"
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10.5px] font-bold transition cursor-pointer ${
+                notesOpen
+                  ? 'border-violet-400/70 bg-violet-500/30 text-white'
+                  : 'border-violet-400/40 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25'
+              }`}
             >
               <MessageSquareText className="h-3 w-3" />
               Notatki ({notesScenes.length})
@@ -393,6 +473,100 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
           )}
         </div>
 
+      </div>
+
+      {/* ── Panel notatek ──────────────────────────────────────────────────
+          Wszystkie notatki do scen w jednym miejscu: edycja w polu, „✓”
+          usuwa notatkę, „Przejdź” przeskakuje do sceny. Wpisanie notatki
+          w scenie bez notatki dodaje ją od razu na listę. */}
+      {notesOpen && !collapsed && (
+        <div className="border-b border-[#1f2533] bg-[#0b0e14] px-3 py-2">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-violet-300">
+              Notatki do scen
+            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] text-slate-500">
+                {notesScenes.length === 0 ? 'brak — wpisz niżej, żeby dodać' : `${notesScenes.length} ${notesScenes.length === 1 ? 'notatka' : 'notatki'}`}
+              </span>
+              {notesScenes.length > 1 && (
+                <button
+                  type="button"
+                  onClick={jumpToNextNote}
+                  className="rounded-md border border-violet-400/40 bg-violet-500/15 px-1.5 py-0.5 text-[9.5px] font-bold text-violet-200 hover:bg-violet-500/25 cursor-pointer"
+                >
+                  Następna →
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setNotesOpen(false)}
+                title="Zamknij notatki"
+                className="rounded-md p-0.5 text-slate-500 hover:text-white cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="max-h-36 space-y-1 overflow-y-auto pr-1">
+            {notesScenes.map((sc) => {
+              const idx = episode.scenes.findIndex((x) => x.id === sc.id);
+              return (
+                <div
+                  key={sc.id}
+                  className={`flex items-center gap-2 rounded-lg border px-2 py-1 ${
+                    sc.id === selectedSceneId
+                      ? 'border-violet-400/60 bg-violet-500/10'
+                      : 'border-[#252b38] bg-[#12151f]'
+                  }`}
+                >
+                  <span className="shrink-0 font-mono text-[9.5px] font-bold text-slate-500">
+                    {idx + 1}
+                  </span>
+                  <span
+                    className="w-20 shrink-0 truncate text-[10px] text-slate-400"
+                    title={sc.text}
+                  >
+                    {sc.text || '(bez tekstu)'}
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={350}
+                    value={sc.collabNote ?? ''}
+                    onChange={(e) => onUpdateScene?.(sc.id, { collabNote: e.target.value || undefined })}
+                    className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[10.5px] text-white outline-none placeholder:text-slate-600 hover:border-violet-500/30 focus:border-violet-400 focus:bg-[#181c25]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onSelectScene(sc.id)}
+                    title="Przejdź do tej sceny"
+                    className="shrink-0 rounded-md px-1.5 py-0.5 text-[9.5px] font-bold text-[#00d8ff] hover:bg-[#00d8ff]/15 cursor-pointer"
+                  >
+                    Przejdź
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateScene?.(sc.id, { collabNote: undefined })}
+                    title="Notatka zrobiona — usuń"
+                    className="shrink-0 rounded-md p-0.5 text-emerald-400 hover:bg-emerald-500/15 cursor-pointer"
+                  >
+                    <Check className="h-3 w-3" />
+                  </button>
+                </div>
+              );
+            })}
+
+            {/* Dodaj notatkę do sceny, która jej jeszcze nie ma. */}
+            <SceneWithoutNote
+              scenes={episode.scenes}
+              onAdd={(id, note) => onUpdateScene?.(id, { collabNote: note })}
+            />
+          </div>
+        </div>
+      )}
+
+      <div className="studio-timeline-toolbar flex items-center justify-between gap-2 border-b border-[#1f2533] bg-[#131720] px-3 py-1.5">
         {/* Right: Auto-follow + Zoom + Height */}
         <div className="flex items-center gap-2 shrink-0">
           {!collapsed && <><button type="button" onClick={() => setShowVoice((v) => !v)} aria-pressed={showVoice} title="Pokaż lub ukryj ścieżkę głosu" className={`rounded-md border px-2 py-1 text-[10px] font-bold ${showVoice ? 'border-emerald-500/40 text-emerald-300' : 'border-[#252b38] text-slate-500'}`}><Mic className="inline h-3 w-3" /> Głos</button>
