@@ -1,20 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  CheckCircle2,
-  Clock,
-  Edit3,
-  Film,
-  Flame,
-  Inbox,
-  RefreshCw,
-  Save,
-  Sparkles,
-  Trash2,
-  UserCheck,
-  UserX,
-  X,
-  XCircle,
-} from 'lucide-react';
+import { CheckCircle2, Clock, Edit3, Film, Flame, Inbox, RefreshCw, Save, ShieldAlert, Sparkles, Trash2, UserCheck, UserX, X, XCircle } from 'lucide-react';
 import type { CharacterConfig, Episode } from '../types/studio';
 import { getProducedStoryEpisode, hasProducedStoryEpisode } from '../data/creatorStoryEpisodes';
 import { useConfirm } from './ConfirmDialog';
@@ -467,6 +452,22 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
                     {formatDate(st.created_at)}
                   </span>
                 </div>
+
+                {/* Antyspam nie blokuje — tylko oznacza. Ta plakietka mówi,
+                    że zgłoszenie warto obejrzeć, a nie że jest złe. */}
+                {st.admin_note?.startsWith('Do sprawdzenia') && (
+                  <div className="flex items-start gap-2 rounded-xl border border-[#ffcf5c]/40 bg-[#ffcf5c]/10 px-3 py-2">
+                    <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#ffcf5c]" />
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-black uppercase tracking-wide text-[#ffcf5c]">
+                        Sprawdź przed produkcją
+                      </p>
+                      <p className="text-[11px] leading-snug text-slate-300">
+                        {st.admin_note.replace(/^Do sprawdzenia:\s*/i, '')}
+                      </p>
+                    </div>
+                  </div>
+                )}
 
                 {isEditing ? (
                   <div className="space-y-2 rounded-xl border border-[#00d8ff]/45 bg-[#00d8ff]/8 p-3.5">

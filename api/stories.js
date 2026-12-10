@@ -3,9 +3,8 @@ import { getClientIp, hashIp, readJsonBody, sendJson } from './_lib/auth.js';
 import { isSupabaseConfigured, parseTotalFromRange, supabaseRest } from './_lib/supabase.js';
 import {
   BLOCK_MS,
-  MAX_PER_DAY,
-  MIN_GAP_MS,
   STRIKES_FOR_BLOCK,
+  describeReview,
   evaluateStorySubmission,
 } from './_lib/spamGuard.js';
 
@@ -146,18 +145,13 @@ export default async function handler(req, res) {
         createdAt: Date.parse(r.created_at) || 0,
         status: r.status,
       }));
+      // Liczą się tylko realne sygnały spamu. Zwykłe walidacje („za krótki
+      // tytuł”) NIE są podstawą blokady — inaczej literówka blokowała konto.
       const scoreable = new Set([
         'repetitive',
+        'known-spam',
         'duplicate-title',
         'duplicate-content',
-        'too-fast-form',
-        'no-content',
-        // Odrzucenia „za szybko/za dużo” też się liczą: to ten sam osobnik,
-        // który po blokadzie próbuje dalej.
-        'too-soon',
-        'hour-limit',
-        'day-limit',
-        'silent-accept',
         'honeypot',
       ]);
       const strikeRows = (Array.isArray(strikesRes?.data) ? strikesRes.data : []).filter((e) => scoreable.has(e.reason));
@@ -183,15 +177,19 @@ export default async function handler(req, res) {
           prefer: 'return=minimal',
         }).catch(() => {});
 
-      if (verdict.action === 'silent-accept') {
-        // Bot nie może się dowiedzieć, że wpadł — udajemy zapis, nic nie zapisujemy.
-        void noteSpam(verdict.reason);
-        return sendJson(res, 201, { ok: true, id: 'accepted' });
-      }
       if (verdict.action === 'reject') {
         void noteSpam(verdict.reason);
+        // Honeypot: bot dostaje zmyślony sukces, ale nic nie zapisujemy.
+        // Człowiek nigdy tu nie trafi (ukryte pole jest niewidoczne).
+        if (verdict.silent) return sendJson(res, 201, { ok: true, id: 'accepted' });
         return sendJson(res, 429, { error: verdict.message || 'Nie udało się przyjąć historii. Spróbuj później.' });
       }
+      // 'allow' i 'review' zapisujemy oba. Różnica: 'review' dostaje notatkę,
+      // żeby wiedzieć, że to zgłoszenie warto obejrzeć, a nie że jest złe.
+      // Wcześniej 'review' nie istniało — wszystko podejrzane leciało do kosza
+      // i ludzie tracili historie, widząc „wysłano”.
+      const reviewNote = verdict.action === 'review' ? describeReview(verdict.reasons) : null;
+      if (verdict.action === 'review') void noteSpam(`review:${(verdict.reasons || []).join(',')}`);
 
       const { data } = await supabaseRest('odlotek_stories?select=id,created_at', {
         method: 'POST',
@@ -208,6 +206,7 @@ export default async function handler(req, res) {
           consent_youtube: true,
           status: 'new',
           ip_hash: ipHash,
+          admin_note: reviewNote,
         },
       });
 

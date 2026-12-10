@@ -266,6 +266,7 @@ function localFfmpegPlugin(): Plugin {
           }
           // Ta sama ochrona co na produkcji — inaczej podgląd „puszczałby” spam,
           // który na Vercelu zostałby odrzucony. Sprawdzenie jest tanie i lokalne.
+          let reviewNote: string | null = null;
           {
             const guard = await import('./api/_lib/spamGuard.js');
             const verdict = guard.evaluateStorySubmission({
@@ -280,16 +281,18 @@ function localFfmpegPlugin(): Plugin {
                 status: s.status,
               })),
             });
-            if (verdict.action === 'silent-accept') {
-              res.statusCode = 201;
-              res.end(JSON.stringify({ ok: true, id: 'accepted' }));
-              return;
-            }
             if (verdict.action === 'reject') {
+              if (verdict.silent) {
+                res.statusCode = 201;
+                res.end(JSON.stringify({ ok: true, id: 'accepted' }));
+                return;
+              }
               res.statusCode = 429;
               res.end(JSON.stringify({ error: verdict.message }));
               return;
             }
+            // 'review' też ZAPISUJE — tylko z notatką, tak jak produkcja.
+            reviewNote = verdict.action === 'review' ? guard.describeReview(verdict.reasons) : null;
           }
           const item = {
             id: mod.randomUUID(),
@@ -303,7 +306,7 @@ function localFfmpegPlugin(): Plugin {
             video_url: null,
             content: String(body.content).trim().slice(0, 6000),
             status: 'new',
-            admin_note: null,
+            admin_note: reviewNote,
           };
           store.unshift(item);
           res.statusCode = 201;

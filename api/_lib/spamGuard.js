@@ -1,24 +1,29 @@
-// Antyspam dla zgłoszeń historii. Jeden moduł, żeby reguły były w jednym miejscu
-// i żeby dały się przetestować bez bazy.
+// Antyspam dla zgłoszeń historii.
 //
-// Co łapie (każda warstwa osobno, suma decyduje o wyniku):
-//  1. honeypot          — ukryte pole wypełnione przez bota,
-//  2. czas wypełnienia  — formularz wysłany w < 4 s od otwarcia = bot,
-//  3. zbyt szybko       — ta sama osoba wysyła częściej niż co 20 s,
-//  4. limit godzinowy   — 3 zgłoszenia na godzinę,
-//  5. limit dzienny     — 6 zgłoszeń na dobę,
-//  6. duplikaty treści  — ten sam tytuł albo bardzo podobna treść,
-//  7. powtarzalne znaki — „aaaaaaa”, „kiedy waliem koniakiedy waliem konia”,
-//  8. brak wartości     — sama emotka, same znaki interpunkcyjne,
-//  9. blokada           — po 3 podejrzanych zgłoszeniach drobna przerwa.
+// ZASADA NADRZĘDNA: prawdziwy człowiek MUSI móc wysłać historię.
+// Wolimy wpuścić jednego spamera do kolejki „Do sprawdzenia” (jedno kliknięcie
+// w studio), niż odciąć kogoś, kto napisał 600 znaków o tym, jak zgubił klucze.
+//
+// Dlatego decyzje są dwustanowe:
+//   allow     → zapisze się normalnie (status 'new'),
+//   review    → ZAPISZE SIĘ, ale z notatką antyspamu (“do sprawdzenia”),
+//   reject    → jedyny przypadek, gdy nic nie zapisujemy: powtórzony spam
+//               albo kobieta/bot wysyłający bez przerwy. Zawsze z komunikatem,
+//               nigdy po cichu.
+//
+// Wcześniejsza wersja „udawała sukces” botom (201 + nic nie zapisywała).
+// Efekt: kolega kliknął „Wyślij”, zobaczył „wysłano”, a historia przepadła.
+// To było gorsze niż spam.
 
-/** Ile czasu musi minąć od otwarcia formularza do wysłania. */
-export const MIN_FILL_MS = 4000;
-/** Najkrótszy odstęp między dwoma zgłoszeniami tej samej osoby. */
-export const MIN_GAP_MS = 20_000;
-export const MAX_PER_HOUR = 3;
-export const MAX_PER_DAY = 6;
-/** Po tylu podejrzanych zgłoszeniach blokujemy na krótko. */
+/** Zgłoszenia krótsze niż to nie mają szans być historią. */
+export const MIN_TITLE = 3;
+export const MIN_CONTENT = 30;
+export const MAX_CONTENT = 6000;
+
+/** Ile zgłoszeń dziennie, zanim zaczniemy przepuszczać do „do sprawdzenia”. */
+export const SOFT_MAX_PER_DAY = 8;
+
+/** Po tylu podejrzanych zgłoszeniach blokada. */
 export const STRIKES_FOR_BLOCK = 3;
 export const BLOCK_MS = 60 * 60 * 1000;
 
@@ -28,20 +33,18 @@ export function normalizeForCompare(text) {
     .toLowerCase()
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
-    // „ł” nie ma rozkładu Unicode (nie da się go zapisać jako l + ogonek),
-    // więc trzeba je podmienić ręcznie — inaczej porównania tytułów nie łapią
-    // wariantów „klucze”/„kłucze”.
+    // „ł” nie ma rozkładu Unicode, więc trzeba je podmienić ręcznie.
     .replace(/ł/g, 'l')
     .replace(/[^a-z0-9ąćęłńóśźż]+/gi, '');
 }
 
-/** 0..1 — jak bardzo dwie treści są podobne (współczynnik Dice’a na dwuznakach). */
+/** 0..1 — jak podobne są dwie treści (Dice na dwuznakach). */
 export function similarity(a, b) {
   const x = normalizeForCompare(a);
   const y = normalizeForCompare(b);
   if (!x || !y) return 0;
   if (x === y) return 1;
-  if (x.length < 2 || y.length < 2) return x === y ? 1 : 0;
+  if (x.length < 2 || y.length < 2) return 0;
   const bigrams = (s) => {
     const out = new Map();
     for (let i = 0; i < s.length - 1; i++) {
@@ -61,16 +64,14 @@ export function similarity(a, b) {
 }
 
 /**
- * Czy jedna treść jest po prostu drugą powtórzoną kilka razy?
- * Dice na dwuznakach tego nie widzi (długi tekst „rozmywa” wynik), a to
- * najczęstszy spam: „kiedy waliem koniakiedy waliem konia”.
+ * Czy jedna treść jest drugą powtórzoną kilka razy?
+ * „kiedy waliem koniakiedy waliem konia” — Dice tego nie widzi.
  */
 export function isRepeatedCopy(shortText, longText) {
   const a = normalizeForCompare(shortText);
   const b = normalizeForCompare(longText);
   if (a.length < 8 || b.length < 8) return false;
   if (b.length < a.length * 1.5) return false;
-  // Policz, ile razy krótszy tekst mieści się w dłuższym.
   let count = 0;
   let idx = b.indexOf(a);
   while (idx !== -1) {
@@ -81,40 +82,136 @@ export function isRepeatedCopy(shortText, longText) {
 }
 
 /**
- * Wykrywa „wklejone w kółko” i „rozciągnięte litery”.
- * Przykłady: „kiedy waliem koniakiedy waliem konia”, „aaaaaaaa”, „Looooool”.
+ * Wykrywa wyłącznie SYGNATURY BOTA:
+ *  - ta sama litera 8+ razy („aaaaaaaaaa”),
+ *  - ten sam fragment 3+ znaków dokładnie powtórzony 3+ razy,
+ *  - długi tekst sklejony bez ani jednej spacji.
+ *
+ * Czego CELOWO nie łapie (wcześniej łapało i blokowało ludzi):
+ *  - słów z przedłużonymi literami („Nooooo ale urwał!”),
+ *  - krótkich powtórzeń w normalnym zdaniu („tak, tak, tak myślałem”),
+ *  - niskiej różnorodności słów w opowiadaniu.
+ * Spam z niską różnorodnością i tak wyląduje w „do sprawdzenia”,
+ * więc nie musimy go odrzucać.
  */
 export function looksRepetitive(text) {
   const s = String(text ?? '').toLowerCase().trim();
   if (!s) return false;
 
-  // Ta sama litera 5+ razy pod rząd.
-  if (/(.)\1{4,}/u.test(s)) return true;
+  // Ta sama litera 8+ razy pod rząd. Próg celowo wysoki: „Nooooo!”, „Loooool”
+  // i „taaaak” to normalny polski, a boty sypią „aaaaaaaaaa…”.
+  if (/(.)\1{7,}/u.test(s)) return true;
 
-  // Ten sam fragment (3+ znaki) powtórzony 3+ razy.
-  if (/(.{3,20}?)\1{2,}/u.test(s)) return true;
+  // Ten sam fragment powtórzony trzy razy DOKŁADNIE pod rząd.
+  if (/(.{3,24}?)\1{2,}/u.test(s)) return true;
 
-  // Brak spacji w długim tekście — boty sklejają słowa.
+  // Długi ciąg bez spacji (boty sklejają wszystko w jedno „słowo”).
   const words = s.split(/\s+/).filter(Boolean);
-  if (s.length > 60 && words.length <= 2) return true;
-
-  // Zbyt mało różnych słów w długim tekście.
-  if (words.length >= 8 && new Set(words).size / words.length < 0.35) return true;
+  if (s.length > 80 && words.length <= 2) return true;
 
   return false;
 }
 
-/** Czy tekst ma w ogóle treść (a nie samą emotkę czy przecinki). */
-export function hasRealContent(text, minLetters = 3) {
+/**
+ * Czy tekst to w kółko te same dwa–trzy słowa?
+ * „kiedy waliem konia kiedy waliem konia kiedy waliem konia” — tak.
+ * „Wpadka po schodach zdarzyła się w mojej szkole…” — nie, ma dziesiątki słów.
+ *
+ * Sprawdzamy tylko DŁUŻSZE teksty (40+ znaków) i bardzo niską różnorodność,
+ * żeby nie karać krótkich, konkretnych wpisów.
+ */
+export function isLowDiversity(text) {
+  const s = normalizeForCompare(text);
+  if (s.length < 40) return false;
+  const words = String(text ?? '')
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => normalizeForCompare(w))
+    .filter((w) => w.length > 1);
+  if (words.length < 6) return false;
+  return new Set(words).size <= 4;
+}
+
+/** Czy tekst ma w ogóle liter (a nie same emotki / przecinki). */
+export function hasRealContent(text, minLetters) {
   const letters = String(text ?? '').match(/\p{L}/gu);
   return Boolean(letters && letters.length >= minLetters);
 }
 
+/** Średnia długość zdania — boty nie stawiają kropek. */
+function sentenceQuality(text) {
+  const s = String(text ?? '').trim();
+  const sentences = s.split(/[.!?…]+/).map((x) => x.trim()).filter(Boolean);
+  const withCapitals = sentences.filter((x) => /^\p{Lu}/u.test(x)).length;
+  return {
+    sentences: sentences.length,
+    avgLength: sentences.length ? s.length / sentences.length : s.length,
+    ratioCapitalized: sentences.length ? withCapitals / sentences.length : 0,
+  };
+}
+
+/** Powody „do sprawdzenia” — wszystkie nieblokujące, każdy wart jeden rzut oka. */
+function reviewReasons({ title, content, formOpenedAt, now, recent }) {
+  const reasons = [];
+
+  // Formularz wypełniony podejrzanie szybko — MOŻE bot, ale człowiek, któremu
+  // przeglądarka odtworzyła szkic z localStorage, też bywa szybki. Nie blokujemy.
+  const opened = Number(formOpenedAt);
+  if (Number.isFinite(opened) && opened > 0 && now - opened >= 0 && now - opened < 4000) {
+    reasons.push('szybkie-formularz');
+  }
+
+  if (looksRepetitive(title) || looksRepetitive(content)) {
+    reasons.push('powtorzenia');
+  }
+
+  // Ten sam tytuł w ciągu doby — może ktoś wysłał dwa razy przez pomyłkę.
+  const titleKey = normalizeForCompare(title);
+  if (recent.some((r) => normalizeForCompare(r.title) === titleKey)) {
+    reasons.push('ten-sam-tytul');
+  }
+
+  // Bardzo podobna treść w ciągu doby.
+  if (recent.some((r) => similarity(r.content, content) >= 0.85)) {
+    reasons.push('podobna-tresc');
+  }
+
+  // Kilka zgłoszeń z rzędu w krótkim czasie, ale nie tyle, żeby blokować.
+  const lastHour = recent.filter((r) => now - r.createdAt < 60 * 60 * 1000).length;
+  if (lastHour >= 3) reasons.push('kilka-na-godzine');
+
+  const lastDay = recent.filter((r) => now - r.createdAt < 24 * 60 * 60 * 1000).length;
+  if (lastDay >= SOFT_MAX_PER_DAY) reasons.push('duzo-na-dobe');
+
+  // Zero interpunkcji w długim tekście — typowe dla wklejonego szumu.
+  // Tylko przy dłuższym tekście, żeby nie karać krótkich wpisów bez kropek.
+  if (content.length > 200) {
+    const q = sentenceQuality(content);
+    if (q.sentences <= 1 && !/[.!?…]/.test(content)) reasons.push('brak-zdan');
+  }
+
+  return reasons;
+}
+
+/** Czy to ten sam spam, który już odrzuciliśmy — z tolerancją na warianty. */
+function matchesKnownSpam({ title, content }, recent) {
+  const t = normalizeForCompare(title);
+  const c = normalizeForCompare(content);
+  return recent.some((r) => {
+    if (r.status !== 'spam') return false;
+    if (!t || !c) return false;
+    // Identyczny tytuł LUB wklejona w kółko ta sama treść.
+    if (normalizeForCompare(r.title) === t) return true;
+    if (isRepeatedCopy(r.title, content) || isRepeatedCopy(r.title, title)) return true;
+    return similarity(r.content, content) >= 0.9;
+  });
+}
+
 /**
- * Główna decyzja. Zwraca:
- *  - { action: 'allow' }
- *  - { action: 'reject', reason, message }        → pokazujemy użytkownikowi błąd
- *  - { action: 'silent-accept', reason }          → botowi udajemy sukces
+ * Główna decyzja. Zwraca jedno z:
+ *   { action: 'allow',  reasons: [] }
+ *   { action: 'review', reasons: [...], message? }   → zapisujemy z notatką
+ *   { action: 'reject', reason, message }             → nic nie zapisujemy
  */
 export function evaluateStorySubmission(input) {
   const {
@@ -128,100 +225,104 @@ export function evaluateStorySubmission(input) {
     blockedUntil = 0,
   } = input || {};
 
+  // Honeypot: człowiek nigdy nie wypełnia ukrytego pola. Zero zapisu, zero
+  // komunikatu o sukcesie — ale też nie odrzucamy „z błędem”, bo bot ma się
+  // tylko domyślić, że nie warto. Zapisujemy zdarzenie do statystyk.
   if (typeof honeypot === 'string' && honeypot.trim().length > 0) {
-    return { action: 'silent-accept', reason: 'honeypot' };
+    return { action: 'reject', reason: 'honeypot', silent: true, message: '' };
   }
 
+  // ── Blokady twarde (naprawdę trzeba kogoś powstrzymać) ──────────────────
   if (blockedUntil && now < blockedUntil) {
     return {
       action: 'reject',
       reason: 'blocked',
-      message: `Za dużo zgłoszeń w krótkim czasie. Spróbuj ponownie po ${new Date(blockedUntil).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}.`,
+      message: 'Za dużo zgłoszeń w krótkim czasie z tego adresu. Spróbuj ponownie za około godzinę.',
     };
   }
 
-  const opened = Number(formOpenedAt);
-  if (Number.isFinite(opened) && opened > 0) {
-    const elapsed = now - opened;
-    // Ujemny czas = ktoś grzebie w znacznikach; zerowy = formularz nie zdążył się pokazać.
-    if (elapsed < 0 || elapsed < MIN_FILL_MS) {
-      return { action: 'silent-accept', reason: 'too-fast-form' };
-    }
-  }
-
-  if (!hasRealContent(title, 3) || !hasRealContent(content, 20)) {
+  // Ten sam znany spam, który już odrzuciliśmy — nie ma sensu zapisywać go w kółko.
+  if (recent.length && matchesKnownSpam({ title, content }, recent)) {
     return {
       action: 'reject',
-      reason: 'no-content',
-      message: 'Wpisz tytuł i historię normalnymi słowami — same emotki nie wystarczą.',
+      reason: 'known-spam',
+      message: 'Ta historia została już zgłoszona i odrzucona.',
     };
   }
 
-  if (looksRepetitive(title) || looksRepetitive(content) || isRepeatedCopy(title, content) || isRepeatedCopy(content.slice(0, 60), content)) {
-    return {
-      action: 'reject',
-      reason: 'repetitive',
-      message: 'Ten tekst wygląda na wklejony w kółko. Napisz historię po swojemu.',
-    };
-  }
-
-  const titleKey = normalizeForCompare(title);
-  const sorted = [...recent].sort((a, b) => b.createdAt - a.createdAt);
-
-  const lastAny = sorted[0];
-  if (lastAny && now - lastAny.createdAt < MIN_GAP_MS) {
-    return {
-      action: 'reject',
-      reason: 'too-soon',
-      message: 'Właśnie wysłałeś historię. Odczekaj chwilę przed następną.',
-    };
-  }
-
-  const lastHour = sorted.filter((r) => now - r.createdAt < 60 * 60 * 1000).length;
-  if (lastHour >= MAX_PER_HOUR) {
-    return {
-      action: 'reject',
-      reason: 'hour-limit',
-      message: `Maksymalnie ${MAX_PER_HOUR} historie na godzinę. Wróć za jakiś czas!`,
-    };
-  }
-
-  const lastDay = sorted.filter((r) => now - r.createdAt < 24 * 60 * 60 * 1000).length;
-  if (lastDay >= MAX_PER_DAY) {
+  // Kilkanaście zgłoszeń w ciągu doby i wciąż te same znaki — to już nie rozmowa.
+  const lastDay = recent.filter((r) => now - r.createdAt < 24 * 60 * 60 * 1000).length;
+  if (lastDay >= 20) {
     return {
       action: 'reject',
       reason: 'day-limit',
-      message: `Maksymalnie ${MAX_PER_DAY} historii na dobę — tyle wystarczy.`,
+      message: 'Dziś wysłałeś już naprawdę dużo historii. Wróć jutro — spokojnie zdążymy.',
     };
   }
 
-  // Duplikaty: ten sam tytuł (także po sklejeniu i bez znaków) albo bardzo podobna treść.
-  for (const r of sorted) {
-    if (now - r.createdAt > 24 * 60 * 60 * 1000) continue;
-    if (normalizeForCompare(r.title) === titleKey) {
-      return {
-        action: 'reject',
-        reason: 'duplicate-title',
-        message: 'Historia o tym tytule już do nas trafiła. Zmień tytuł albo rozwiń inną historię.',
-      };
-    }
-    if (similarity(r.content, content) >= 0.85) {
-      return {
-        action: 'reject',
-        reason: 'duplicate-content',
-        message: 'Bardzo podobna historia już do nas trafiła. Napisz coś nowego!',
-      };
-    }
-  }
-
-  // Powtarzające się podejrzane próby → krótka przerwa.
   if (strikes >= STRIKES_FOR_BLOCK) {
     return {
       action: 'reject',
       reason: 'strikes',
-      message: 'Wykryliśmy kilka nieudanych prób. Zrób sobie krótką przerwę i wróć.',
+      message: 'Kilka zgłoszeń z tego adresu zostało odrzuconych. Odczekaj godzinę i wróć.',
     };
   }
 
-  return { action: 'allow' };
+  // ── Walidacja treści — komunikat, nie ciche odrzucenie ──────────────────
+  if (!hasRealContent(title, MIN_TITLE)) {
+    return {
+      action: 'reject',
+      reason: 'no-title',
+      message: 'Tytuł musi zawierać chociaż kilka liter.',
+    };
+  }
+  if (!hasRealContent(content, 20)) {
+    return {
+      action: 'reject',
+      reason: 'no-content',
+      message: 'Treść musi zawierać chociaż kilka liter — same emotki nie wystarczą.',
+    };
+  }
+
+  // Tekst złożony z tych samych dwóch–trzech słów to nie historia, tylko szum.
+  // Odrzucamy z jasnym komunikatem — nie po cichu.
+  if (isLowDiversity(content) || (isLowDiversity(title) && looksRepetitive(content))) {
+    return {
+      action: 'reject',
+      reason: 'gibberish',
+      message: 'Ta treść to te same słowa w kółko. Napisz historię swoimi słowami — nawet krótko.',
+    };
+  }
+
+  // ── Wszystko inne: ZAPISUJEMY. Podejrzane trafia do „do sprawdzenia”. ──
+  const reasons = reviewReasons({
+    title,
+    content,
+    formOpenedAt,
+    now,
+    recent: recent.map((r) => ({
+      ...r,
+      createdAt: typeof r.createdAt === 'number' ? r.createdAt : Date.parse(r.created_at) || 0,
+    })),
+  });
+
+  if (reasons.length > 0) {
+    return { action: 'review', reasons };
+  }
+
+  return { action: 'allow', reasons: [] };
+}
+
+/** Ludzki opis powodów, wrzucany do `admin_note` w studio. */
+export function describeReview(reasons) {
+  const labels = {
+    'szybkie-formularz': 'formularz wysłany bardzo szybko',
+    powtorzenia: 'powtórzone fragmenty / rozciągnięte litery',
+    'ten-sam-tytul': 'ten sam tytuł już był w ciągu doby',
+    'podobna-tresc': 'bardzo podobna treść była już w ciągu doby',
+    'kilka-na-godzine': '3+ zgłoszenia w godzinie',
+    'duzo-na-dobe': '8+ zgłoszeń w dobie',
+    'brak-zdan': 'brak interpunkcji w długim tekście',
+  };
+  return `Do sprawdzenia: ${(reasons || []).map((r) => labels[r] || r).join(', ')}`;
 }

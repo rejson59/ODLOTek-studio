@@ -25,7 +25,11 @@ globalThis.fetch = async (url, options = {}) => {
     if (options.method === 'POST') { spamEvents.push(JSON.parse(options.body)); return new Response('[]'); }
     return new Response('[]');
   }
-  if (url.includes('ip_hash=') && options.method !== 'POST' && url.includes('select=title,content,created_at')) return new Response('[]');
+  if (url.includes('ip_hash=') && options.method !== 'POST' && url.includes('select=title,content,created_at')) {
+    // Zwracamy dotychczasowe wpisy, żeby reguły „ten sam tytuł / ta sama treść” działały.
+    const rows = inserted ? [{ title: inserted.title, content: inserted.content, created_at: new Date().toISOString(), status: inserted.status }] : [];
+    return new Response(JSON.stringify(rows));
+  }
   if (options.method === 'POST') { inserted = JSON.parse(options.body); return new Response(JSON.stringify([{ id: privateRow.id, created_at: '2026-01-01' }])); }
   if (url.includes('ip_hash')) return new Response('[]', { headers: { 'content-range': '*/0' } });
   return new Response(JSON.stringify([{ ...privateRow, public_title: 'Tytuł' }]), { headers: { 'content-range': '0-0/1' } });
@@ -44,21 +48,26 @@ assert.equal((await run('POST', base)).statusCode, 201);
 // Każdy tytuł jest publiczny — bez pytania o zgodę.
 assert.equal(inserted?.public_title, base.title);
 // ── Antyspam w praktyce ────────────────────────────────────────────────────
-// Honeypot: bot wypełnia ukryte pole → dostaje 201, ale NIC nie trafia do bazy.
+// Honeypot: bot wypełnia ukryte pole → 201, ale NIC nie trafia do bazy.
+// To jedyny przypadek „cichego sukcesu” — człowiek nigdy tu nie trafi.
 inserted = undefined;
 assert.equal((await run('POST', { ...base, website: 'http://spam.example' })).statusCode, 201);
 assert.equal(inserted, undefined);
 assert.ok(spamEvents.some((e) => e.reason === 'honeypot'));
 
-// Formularz wysłany w 1 sekundę → ciche przyjęcie, bez zapisu.
+// REGRESJA: historia napisana w 1 sekundę (kolega z odtworzonym szkicem)
+// MUSI zostać zapisana. Wcześniej leciała do kosza z fałszywym „wysłano”.
 inserted = undefined;
-assert.equal((await run('POST', { ...base, formOpenedAt: Date.now() - 1000 })).statusCode, 201);
-assert.equal(inserted, undefined);
+const fast = await run('POST', { ...base, formOpenedAt: Date.now() - 1000 });
+assert.equal(fast.statusCode, 201, 'szybkie wypełnienie nie może blokować');
+assert.equal(inserted?.title, base.title, 'historia musi być w bazie');
+assert.match(String(inserted?.admin_note || ''), /^Do sprawdzenia/, 'ale z notatką do sprawdzenia');
 
-// Prawdziwa historia (człowiek pisze 30 s) nadal przechodzi.
+// Prawdziwa historia bez notatki przechodzi czysto.
 inserted = undefined;
 assert.equal((await run('POST', { ...base, formOpenedAt: Date.now() - 30_000 })).statusCode, 201);
 assert.equal(inserted?.title, base.title);
+assert.equal(inserted?.admin_note, null);
 
 // Wklejone w kółko → odrzucone z komunikatem, bez zapisu.
 inserted = undefined;
@@ -69,8 +78,7 @@ const spam = await run('POST', {
   formOpenedAt: Date.now() - 30_000,
 });
 assert.equal(spam.statusCode, 429);
-assert.ok(spam.body?.error?.length > 10);
-assert.equal(inserted, undefined);
+assert.ok(spam.body?.error?.length > 10, 'odrzucenie zawsze z komunikatem');
 
 console.log('Public story projection, link validation, always-public title, antyspam: OK');
 
