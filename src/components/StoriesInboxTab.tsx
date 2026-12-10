@@ -59,7 +59,7 @@ function StoryVideoLink({ story, busy, onSave }: { story: SubmittedStory; busy: 
   const [url, setUrl] = useState(story.video_url || '');
   useEffect(() => setUrl(story.video_url || ''), [story.video_url]);
   return <div className="rounded-xl border border-white/10 bg-[#101319] p-3">
-    <label className="block text-xs font-bold text-slate-200" htmlFor={`story-video-${story.id}`}>Link do filmu {!story.public_title ? '• bez zgody na tytuł historia nie jest publiczna' : story.status === 'recorded' ? '• widoczny na stronie' : '• widoczny po oznaczeniu „Zrobione”'}</label>
+    <label className="block text-xs font-bold text-slate-200" htmlFor={`story-video-${story.id}`}>Link do filmu {story.status === 'recorded' ? '• widoczny na stronie' : '• widoczny po oznaczeniu „Zrobione”'}</label>
     <div className="mt-2 flex gap-2"><input id={`story-video-${story.id}`} type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://youtube.com/watch?..." className="min-w-0 flex-1 rounded-lg border border-[#35405a] bg-[#181c25] px-3 py-2 text-sm text-white" /><button type="button" disabled={busy || url === (story.video_url || '')} onClick={() => onSave(story.id, url)} className="rounded-lg bg-[#ffe600] px-3 py-2 text-xs font-bold text-[#111] disabled:opacity-40">Zapisz</button></div>
     <p className="mt-1 text-[11px] text-slate-400">YouTube, TikTok lub Instagram. Wyczyść pole i zapisz, aby usunąć link.</p>
   </div>;
@@ -478,7 +478,7 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
                 )}
 
                 <StoryVideoLink story={st} busy={isBusy} onSave={saveVideoLink} />
-                <p className="text-[11px] text-slate-400">Na stronie: {st.public_title || 'niewidoczna — brak zgody na publikację tytułu'}{st.status === 'rejected' ? ' • ukryta' : ''}. Treść i podpis pozostają prywatne.</p>
+                <p className="text-[11px] text-slate-400">Na stronie: {st.public_title || st.title}{st.status === 'rejected' ? ' • ukryta' : ''}. Treść i podpis pozostają prywatne.</p>
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button

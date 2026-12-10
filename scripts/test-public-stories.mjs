@@ -7,9 +7,11 @@ assert.equal(safeVideoUrl('https://youtube.com.evil.example/watch'), null);
 assert.equal(safeVideoUrl('https://youtube.com@evil.example/watch'), null);
 assert.equal(safeVideoUrl('https://youtu.be/abc'), 'https://youtu.be/abc');
 const privateRow = { id: '12345678-1234-1234-1234-123456789012', status: 'planned', title: 'tajny tytuł', content: 'prywatna treść', author_name: 'autor', ip_hash: 'hash', admin_note: 'notatka', video_url: 'https://youtu.be/abc' };
-assert.equal(publicStory(privateRow), null);
+// Tytuł jest zawsze publiczny: wystarczy `title`, nie trzeba `public_title`.
+assert.deepEqual(publicStory(privateRow), { title: 'tajny tytuł', status: 'planned', videoUrl: null });
 assert.deepEqual(publicStory({ ...privateRow, public_title: 'Tytuł' }), { title: 'Tytuł', status: 'planned', videoUrl: null });
 assert.equal(publicStory({ ...privateRow, status: 'recorded', public_title: 'Za zgodą' }).videoUrl, 'https://youtu.be/abc');
+assert.equal(publicStory({ ...privateRow, status: 'new', title: '   ' }), null);
 assert.equal(publicStory({ ...privateRow, status: 'rejected' }), null);
 process.env.SUPABASE_URL = 'https://example.invalid';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
@@ -32,7 +34,6 @@ assert.deepEqual(get.body.stories, [publicStory({ ...privateRow, public_title: '
 assert(!JSON.stringify(get.body).includes('tajny'));
 const base = { storyType: 'real', isAnonymous: true, title: 'Prywatny tytuł', content: 'To jest wystarczająco długa testowa historia.', consentYoutube: true };
 assert.equal((await run('POST', base)).statusCode, 201);
-assert.equal(inserted?.public_title, null);
-assert.equal((await run('POST', { ...base, publishTitle: true })).statusCode, 201);
+// Każdy tytuł jest publiczny — bez pytania o zgodę.
 assert.equal(inserted?.public_title, base.title);
-console.log('Public story projection, link validation and title consent: OK');
+console.log('Public story projection, link validation, always-public title: OK');

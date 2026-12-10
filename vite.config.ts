@@ -147,6 +147,33 @@ function localFfmpegPlugin(): Plugin {
         }
       }
 
+      // Podgląd lokalny: pokaż sekcję „Zobacz odcinki" z tego samego kształtu
+      // danych, co production (api/youtube-videos.js czyta Supabase/YouTube).
+      if (req.url?.startsWith('/api/youtube-videos')) {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({
+          configured: true,
+          localDev: true,
+          videos: [
+            {
+              id: 'J1Iu6C_vsuk',
+              title: 'ŚLISKIE WYJŚCIE NA SUSHI',
+              url: 'https://www.youtube.com/watch?v=J1Iu6C_vsuk',
+              thumbnailUrl: 'https://i.ytimg.com/vi/J1Iu6C_vsuk/hqdefault.jpg',
+              publishedAt: '2026-12-08T07:00:10Z',
+            },
+            {
+              id: 'ojMfphPxojA',
+              title: '„A masz łopatę?" 🤣 #odlotek #animacja #storytime #pasty #humor #shorts',
+              url: 'https://www.youtube.com/watch?v=ojMfphPxojA',
+              thumbnailUrl: 'https://i.ytimg.com/vi/ojMfphPxojA/hqdefault.jpg',
+              publishedAt: '2026-12-09T17:45:31Z',
+            },
+          ],
+        }));
+        return;
+      }
+
       if (req.url?.startsWith('/api/stories') || req.url?.startsWith('/api/admin/stories')) {
         const mod = await import('node:crypto');
         const store: any[] = ((globalThis as any).__odlotekDevStories ??= []);
@@ -154,7 +181,8 @@ function localFfmpegPlugin(): Plugin {
         if (req.url.startsWith('/api/stories') && req.method === 'GET') {
           const rows = store.filter((s) => s.status !== 'rejected');
           const page = Math.max(0, Number.parseInt(new URL(req.url, 'http://localhost').searchParams.get('page') || '0', 10) || 0);
-          const visible = rows.filter(s => s.public_title);
+          // Tytuł jest zawsze publiczny (public_title zostaje dla starych wierszy).
+          const visible = rows.filter(s => s.public_title || s.title);
           const stories = visible.slice(page * 50, page * 50 + 50).map(s => ({ title: s.public_title, status: s.status, videoUrl: s.status === 'recorded' ? s.video_url || null : null }));
           res.end(JSON.stringify({ totalCount: rows.length, publicCount: visible.length, stories, page, configured: true, localDev: true }));
           return;
@@ -177,7 +205,7 @@ function localFfmpegPlugin(): Plugin {
             author_name: body.isAnonymous === false ? String(body.authorName || '').trim().slice(0, 50) : null,
             category: String(body.category || 'codziennosc'),
             title: String(body.title).trim().slice(0, 120),
-            public_title: body.publishTitle === true ? String(body.title).trim().slice(0, 120) : null,
+            public_title: String(body.title).trim().slice(0, 120),
             video_url: null,
             content: String(body.content).trim().slice(0, 6000),
             status: 'new',

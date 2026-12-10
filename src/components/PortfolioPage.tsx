@@ -13,6 +13,7 @@ import {
   Menu,
   Mic,
   PenLine,
+  Play,
   Pizza,
   Send,
   ShieldCheck,
@@ -381,11 +382,18 @@ export const PortfolioPage: React.FC = () => {
   /** Menu sekcji na telefonie — na desktopie pasek nawigacji jest zawsze widoczny. */
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [publicStories, setPublicStories] = useState<Array<{ title: string | null; status: 'new' | 'planned' | 'processing' | 'recorded'; videoUrl: string | null }>>([]);
+  /**
+   * Filmy prosto z kanału YouTube (nie ze studia!). Wcześniej sekcja
+   * „Zobacz odcinki" rysowała własny kadr ze scen odcinka i linkowała na
+   * sztywno do JEDNEGO filmu — dlatego brakowało pozostałych i miniatury nie
+   * zgadzały się z YouTube.
+   */
+  const [youtubeVideos, setYoutubeVideos] = useState<Array<{ id: string; title: string; url: string; thumbnailUrl: string; publishedAt: string | null }>>([]);
+  const [youtubeFallback, setYoutubeFallback] = useState(false);
   const [storyPage, setStoryPage] = useState(0);
   const [storyListError, setStoryListError] = useState(false);
   const [storyListLoading, setStoryListLoading] = useState(true);
   const [publicStoryCount, setPublicStoryCount] = useState(0);
-  const [publishTitle, setPublishTitle] = useState(false);
   const loadPublicStories = async (page = 0) => {
     setStoryListLoading(true); setStoryListError(false);
     try {
@@ -468,6 +476,16 @@ export const PortfolioPage: React.FC = () => {
   useEffect(() => {
     document.title = 'ODLOTek | Animowane historie i pasty';
     void loadPublicStories();
+    let cancelled = false;
+    fetch('/api/youtube-videos')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (cancelled || !d) return;
+        if (Array.isArray(d.videos) && d.videos.length > 0) setYoutubeVideos(d.videos);
+        else setYoutubeFallback(true);
+      })
+      .catch(() => { if (!cancelled) setYoutubeFallback(true); });
+    return () => { cancelled = true; };
   }, []);
 
   const upcomingCards = useMemo(() => {
@@ -525,7 +543,6 @@ export const PortfolioPage: React.FC = () => {
           title: title.trim(),
           content: content.trim(),
           consentYoutube,
-          publishTitle,
           website,
         }),
       });
@@ -546,7 +563,6 @@ export const PortfolioPage: React.FC = () => {
       setContent('');
       setAuthorName('');
       setConsentYoutube(false);
-      setPublishTitle(false);
     } catch {
       setSubmitError('Nie da się połączyć z serwerem. Sprawdź neta i kliknij jeszcze raz.');
     } finally {
@@ -981,57 +997,87 @@ export const PortfolioPage: React.FC = () => {
           </div>
 
           <a href={socials.youtube.url} target="_blank" rel="noopener noreferrer" className="mb-5 inline-flex items-center gap-2 rounded-xl bg-[#ffe600] px-4 py-2 text-sm font-bold text-[#111]">Wszystkie filmy na kanale <ExternalLink className="h-4 w-4" /></a>
-          <div className="grid max-w-xl gap-6">
-            {upcomingCards.map((card) => (
-              <article
-                key={card.episode.id}
-                className="comic-card group overflow-hidden rounded-3xl bg-[#1f2430] flex flex-col"
-              >
-                <div className="relative aspect-video w-full overflow-hidden border-b-[3px] border-[#0e1014] bg-[#0e1014]">
-                  <EpisodeStill episode={card.episode} sceneId={card.sceneId} />
-                  <span
-                    className={`absolute left-3 top-3 rounded-lg border-2 border-[#0e1014] px-2.5 py-0.5 text-[10px] font-black uppercase shadow-[2px_2px_0_#0e1014] ${card.badgeBg}`}
-                  >
-                    {card.badge}
-                  </span>
-                  <span className="absolute right-3 bottom-3 rounded-lg border border-black/60 bg-[#0e1014]/85 px-2 py-0.5 text-[11px] font-mono font-bold text-[#ffe600]">
-                    {card.duration}
-                  </span>
-                </div>
-                <div className="flex flex-1 flex-col justify-between p-5">
-                  <div>
-                    <h3
-                      className="text-lg font-black text-white leading-snug"
-                      style={{ fontFamily: 'var(--font-display)' }}
-                    >
-                      {card.episode.title}
+
+          {youtubeVideos.length > 0 ? (
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {youtubeVideos.map((video) => (
+                <a
+                  key={video.id}
+                  href={video.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="comic-card group flex flex-col overflow-hidden rounded-3xl bg-[#1f2430] transition hover:-translate-y-0.5"
+                  title={video.title}
+                >
+                  <div className="relative aspect-video w-full overflow-hidden border-b-[3px] border-[#0e1014] bg-[#0e1014]">
+                    {/* Miniatura jest tą samą, którą widz widzi na YouTube (autor ją ustawia na YT). */}
+                    <img
+                      src={video.thumbnailUrl}
+                      alt={video.title}
+                      loading="lazy"
+                      decoding="async"
+                      width={640}
+                      height={360}
+                      className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                    />
+                    <span className="absolute inset-0 flex items-center justify-center opacity-0 transition group-hover:opacity-100">
+                      <span className="grid h-12 w-12 place-items-center rounded-full border-[3px] border-[#0e1014] bg-[#ffe600] text-[#0e1014] shadow-[3px_3px_0_#0e1014]">
+                        <Play className="h-5 w-5 fill-current" />
+                      </span>
+                    </span>
+                  </div>
+                  <div className="flex flex-1 flex-col justify-between gap-3 p-4">
+                    <h3 className="line-clamp-2 text-sm font-black leading-snug text-white" style={{ fontFamily: 'var(--font-display)' }}>
+                      {video.title}
                     </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-slate-300">
-                      {card.tagline}
-                    </p>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#ffe600]">
+                      <Youtube className="h-3.5 w-3.5" />
+                      {video.publishedAt ? new Date(video.publishedAt).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Obejrzyj'}
+                    </span>
                   </div>
-                  <div className="mt-4 flex items-center justify-between border-t border-[#2e3545] pt-3 text-xs font-bold text-slate-400">
-                    <span>{card.episode.scenes.length} scen</span>
-                    <a
-                      href="https://www.youtube.com/watch?v=J1Iu6C_vsuk"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[#ffe600] hover:underline"
-                    >
-                      Obejrzyj na YouTube
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
+                </a>
+              ))}
+            </div>
+          ) : (
+            <>
+              {!youtubeFallback && youtubeVideos.length === 0 && (
+                <p className="mb-4 text-sm text-slate-400">Ładuję filmy z kanału…</p>
+              )}
+              <div className="grid max-w-xl gap-6">
+                {upcomingCards.map((card) => (
+                  <article key={card.episode.id} className="comic-card group overflow-hidden rounded-3xl bg-[#1f2430] flex flex-col">
+                    <div className="relative aspect-video w-full overflow-hidden border-b-[3px] border-[#0e1014] bg-[#0e1014]">
+                      <EpisodeStill episode={card.episode} sceneId={card.sceneId} />
+                      <span className={`absolute left-3 top-3 rounded-lg border-2 border-[#0e1014] px-2.5 py-0.5 text-[10px] font-black uppercase shadow-[2px_2px_0_#0e1014] ${card.badgeBg}`}>
+                        {card.badge}
+                      </span>
+                    </div>
+                    <div className="flex flex-1 flex-col justify-between p-5">
+                      <div>
+                        <h3 className="text-lg font-black text-white leading-snug" style={{ fontFamily: 'var(--font-display)' }}>
+                          {card.episode.title}
+                        </h3>
+                        <p className="mt-2 text-sm leading-relaxed text-slate-300">{card.tagline}</p>
+                      </div>
+                      <div className="mt-4 flex items-center justify-between border-t border-[#2e3545] pt-3 text-xs font-bold text-slate-400">
+                        <span>{card.episode.scenes.length} scen</span>
+                        <a href={socials.youtube.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[#ffe600] hover:underline">
+                          Oglądaj na kanale
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       </section>
 
       <section id="wyslane-historie" className="border-b-[3px] border-[#0e1014] bg-[#202634] py-14 sm:py-18">
         <div className="mx-auto max-w-4xl px-4 sm:px-6">
-          <div className="mb-6 flex flex-wrap items-end justify-between gap-3"><div><span className="rounded-lg bg-[#ffe600] px-2.5 py-1 text-xs font-black uppercase text-[#101319]">Od was</span><h2 className="mt-3 text-2xl font-black text-white sm:text-4xl">Wysłane historie</h2><p className="mt-2 text-sm text-slate-300">Tytuły i statusy historii, których autorzy zgodzili się na pokazanie tytułu. Treść i podpis pozostają prywatne.</p></div><a href="#wyslij-historie" className="rounded-xl bg-[#ff3d1f] px-4 py-2 text-sm font-bold text-white">Wyślij historię</a></div>
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-3"><div><span className="rounded-lg bg-[#ffe600] px-2.5 py-1 text-xs font-black uppercase text-[#101319]">Od was</span><h2 className="mt-3 text-2xl font-black text-white sm:text-4xl">Wysłane historie</h2><p className="mt-2 text-sm text-slate-300">Tytuły i statusy wszystkich wysłanych historii. Treść i podpis pozostają prywatne.</p></div><a href="#wyslij-historie" className="rounded-xl bg-[#ff3d1f] px-4 py-2 text-sm font-bold text-white">Wyślij historię</a></div>
           <div className="overflow-hidden rounded-2xl border-2 border-[#0e1014] bg-[#151a23]">
             {storyListError && <div className="p-5 text-sm text-slate-300">Nie udało się pobrać historii. <button type="button" onClick={() => loadPublicStories(0)} className="font-bold text-[#ffe600] underline">Spróbuj ponownie</button></div>}
             {!storyListError && !storyListLoading && publicStories.length === 0 && <p className="p-5 text-sm text-slate-300">Na razie nie ma tu historii.</p>}
@@ -1311,7 +1357,7 @@ export const PortfolioPage: React.FC = () => {
                   />
                 </div>
 
-                <label className="flex items-start gap-3 rounded-2xl border-2 border-[#0e1014]/25 bg-[#e2dbc7] p-3.5 text-xs font-semibold text-slate-800"><input type="checkbox" checked={publishTitle} onChange={e => setPublishTitle(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-[#0e1014]" /><span>Chcę pokazać tytuł w publicznej tabeli (opcjonalnie). Nie wpisuj w tytule danych osobowych. Bez tej zgody historia nie pojawi się w publicznej tabeli.</span></label>
+                
                 {/* Consent checkbox */}
                 <label className="flex items-start gap-3 rounded-2xl border-2 border-[#0e1014]/25 bg-[#e2dbc7] p-3.5 cursor-pointer select-none">
                   <input

@@ -1,8 +1,13 @@
 // Only public metadata is ever projected; story text, submitter and notes stay private.
+// Tytuł jest zawsze publiczny. `public_title` zostaje na wypadek historii
+// sprzed zmiany — wtedy bierzemy je; dla nowych wierszy wystarczy `title`.
 export function publicStory(row) {
-  if (!row || typeof row.public_title !== 'string' || !row.public_title.trim() || !['new', 'planned', 'processing', 'recorded'].includes(row.status)) return null;
+  const title = typeof row?.public_title === 'string' && row.public_title.trim()
+    ? row.public_title
+    : row?.title;
+  if (!row || typeof title !== 'string' || !title.trim() || !['new', 'planned', 'processing', 'recorded'].includes(row.status)) return null;
   return {
-    title: typeof row.public_title === 'string' ? row.public_title.slice(0, 120) : null,
+    title: title.slice(0, 120),
     status: row.status,
     videoUrl: row.status === 'recorded' ? safeVideoUrl(row.video_url) : null,
   };

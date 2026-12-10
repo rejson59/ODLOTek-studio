@@ -44,7 +44,7 @@ export default async function handler(req, res) {
       const page = Math.max(0, Math.min(10000, Number.parseInt(new URL(req.url || '/', 'http://localhost').searchParams.get('page') || '0', 10) || 0));
       const pageSize = 50;
       const [storiesRes, countRes, wsRes] = await Promise.all([
-        supabaseRest(`odlotek_stories?select=public_title,status,video_url&status=neq.rejected&public_title=not.is.null&order=created_at.desc,id.desc&limit=${pageSize}&offset=${page * pageSize}`, {
+        supabaseRest(`odlotek_stories?select=title,status,video_url&status=neq.rejected&order=created_at.desc,id.desc&limit=${pageSize}&offset=${page * pageSize}`, {
           prefer: 'count=exact',
         }),
         supabaseRest('odlotek_stories?select=id&status=neq.rejected&limit=1', { prefer: 'count=exact' }),
@@ -141,7 +141,8 @@ export default async function handler(req, res) {
           author_name: isAnonymous ? null : rawAuthor,
           category,
           title,
-          public_title: body?.publishTitle === true ? title : null,
+          // Każdy tytuł jest publiczny — tabela na stronie głównej pokazuje wszystkie historie.
+          public_title: title,
           content,
           consent_youtube: true,
           status: 'new',
