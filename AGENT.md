@@ -302,6 +302,47 @@ Przed powiedzeniem „gotowe" sprawdź **wszystkie** punkty:
 
 ## 5. STAN PRACY (aktualizuj na końcu każdej sesji)
 
+### Sesja 2026-12-10 (c.d.) — UI: mniej tekstu, więcej ikon
+
+Zgłoszenie właściciela ze zrzutami: „wszystkiego jest za dużo, nie jest
+minimalistycznie, zrób ładniej z samymi ikonami, napraw ucięty timeline,
+narzędzia daj w pionowej linii po prawej".
+
+**1. Pionowy rail narzędzi (`StudioTab.tsx`).**
+Był rozwijany poziomy pasek „Narzędzia" z podpisami pod ikonami — zajmował
+wysokość, dublował nazwę z nagłówka panelu i wyglądał ciasno. Teraz wąski
+rail 40 px przy lewej krawędzi panelu: **same ikony**, podpis w `title`
+i `aria-label`, aktywna pozycja = żółte tło + 3 px kreska. `aside` dostał
+`lg:flex-row`, więc rail stoi **obok** treści. Usunięty martwy stan
+`toolsOpen` i wszystkie reguły `.studio-tools-*` z `index.css`
+(sprawdzone: `grep` = 0, `studio-settings-*` zostało, bo jest używane).
+
+**2. Ucięty timeline (`DesktopTimeline.tsx`).**
+Zwinięty dok miał **84 px** i musiał zmieścić trzy wiersze: pasek narzędzi,
+zegar + transport, pas scen. `overflow: hidden` w `index.css` zamieniał brak
+miejsca na **cięcie**. Podniesione: 84 → **104 px**, rozwinięty 177 → **193**,
+kompaktowy 134 → **150**. Jeśli kiedyś znowu coś zniknie — **podnoś
+`--timeline-height`, nie zmniejszaj zawartości**, bo cięcie jest ciche.
+
+**3. Inwentarz historii (`StoriesInboxTab.tsx`).**
+Karta pokazywała naraz: całą historię (do 6000 znaków), pole linku, metadane
+publiczne i **10 przycisków** w jednym rządku. Lista 8 historii = ściana
+tekstu. Teraz:
+- tekst zwinięty do **3 linii** (`line-clamp-3`) + „Rozwiń całą historię”,
+- link do filmu i metadane strony dopiero po rozwinięciu,
+- status jako **jeden kontrolka z 4 ikonami** (`role="group"`, `aria-pressed`),
+  „Odrzuć” oddzielone pionową kreską, żeby nie kliknąć przez pomyłkę,
+- edycja i usunięcie jako dwie osobne ikony, nie pełne przyciski,
+- główna akcja „Zamień w odcinek” zostaje żółta i po prawej.
+
+**Czego NIE dało się zweryfikować:** zrzutu ekranu. Playwright nie instaluje
+chromium w tym sandboksie (brak dostępu do CDN przeglądarek), a studio jest
+za hasłem, którego agent nie ma i mieć nie powinien. Weryfikacja = typecheck,
+build, `test:scene`, `node --check api`, `grep` na martwe klasy + **prośba do
+właściciela o obejrzenie**. Nie pisz „wygląda dobrze”, jeśli tego nie widziałeś.
+
+
+
 ### Sesja 2026-12-10 — antyspam, panel notatek, Scenariusze, krytyka animacji
 
 Branch `arena/f4e9a24d-odlotek-studio`, HEAD przechodzi przez

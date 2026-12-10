@@ -253,7 +253,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const [selectedSceneId, setSelectedSceneId] = useState<string>(episode.scenes[0]?.id ?? '');
   const hitRegionsRef = useRef<SceneHitRegion[]>([]);
   const [focusedElement, setFocusedElement] = useState<'speaker' | 'prop' | 'text' | 'background' | `extra-${number}` | null>(null);
-  const [toolsOpen, setToolsOpen] = useState(true);
   // Explicit user preference for studio chrome only; never affects the rendered episode.
   const [studioMotion, setStudioMotion] = useState(() => {
     try { return localStorage.getItem('odlotek_studio_ui_motion') !== 'off'; } catch { return true; }
@@ -2643,7 +2642,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
         {/* RIGHT (Desktop) / TABS 'voice' | 'scene' | 'fx' (Mobile): Scene Inspector (hidden during fullscreen to save GPU/RAM!) */}
         <aside
-          className={`studio-tablet-inspector order-3 min-h-0 flex-1 lg:flex-none lg:h-full flex-col bg-[#11141b] lg:border-l lg:border-[#242936] ${
+          className={`studio-tablet-inspector order-3 min-h-0 flex-1 lg:flex-none lg:h-full flex-col lg:flex-row bg-[#11141b] lg:border-l lg:border-[#242936] ${
             isFullscreen ? 'hidden' : mobilePanelOpen && mobileSheetTab !== 'scenes' ? 'flex' : 'hidden lg:flex'
           } ${tabletInspectorOpen ? 'studio-tablet-inspector-open' : ''} ${mobilePanelExpanded ? 'mobile-panel-expanded' : ''}`}
         >
@@ -2661,19 +2660,42 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-slate-600" />
             <div className="flex items-center justify-between px-3 py-1"><div><p className="text-[10px] font-bold uppercase text-slate-400">Scena {selectedSceneIndex + 1}</p><p className="text-sm font-bold text-white">{({ voice: 'Tekst i głos', scene: 'Postacie', motion: 'Animacja', background: 'Tło', fx: 'Kamera', props: 'Rekwizyty' } as const)[inspectorTab]}</p></div><div className="flex"><button type="button" onClick={() => setMobilePanelExpanded(v => !v)} aria-label={mobilePanelExpanded ? 'Zmniejsz panel' : 'Powiększ panel'} className="grid h-10 w-10 place-items-center rounded-lg text-slate-300">{mobilePanelExpanded ? <ChevronDown className="h-5 w-5" /> : <Maximize2 className="h-4 w-4" />}</button><button type="button" onClick={() => setMobilePanelOpen(false)} aria-label="Zamknij panel" className="grid h-10 w-10 place-items-center rounded-lg text-slate-300"><X className="h-5 w-5" /></button></div></div>
           </div>
-          {/* Horizontal, collapsible tools */}
-          <div className="hidden lg:block shrink-0 border-b border-[#252a34] bg-[#101318]">
-            <button type="button" onClick={() => setToolsOpen(v => !v)} aria-expanded={toolsOpen} className="flex w-full items-center justify-between px-3 py-2 text-xs font-bold text-slate-300 hover:text-white"><span>Narzędzia</span><ChevronDown className={`h-4 w-4 transition-transform duration-300 ${toolsOpen ? 'rotate-180' : ''}`} /></button>
-            <div className={`studio-tools-drawer ${toolsOpen ? 'is-open' : ''}`} aria-hidden={!toolsOpen} inert={!toolsOpen}><div className="studio-tools-inner"><div className="flex gap-1 overflow-x-auto px-2 pb-2" aria-label="Narzędzia sceny">
-              {([['voice', 'Tekst', Mic], ['scene', 'Postacie', Users], ['motion', 'Animacja', Sparkles], ['background', 'Tło', Image], ['fx', 'Kamera', Camera], ['props', 'Rekwizyty', Package]] as const).map(([id, label, Icon]) => (
-                <button key={id} type="button" onClick={() => { setFocusedElement(null); setInspectorTab(id); }} aria-pressed={inspectorTab === id} title={label} className={`flex shrink-0 flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-[9px] font-bold transition ${inspectorTab === id ? 'bg-[#ffe600] text-[#0e1014]' : 'text-slate-400 hover:bg-[#1e2330] hover:text-white'}`}><Icon className="h-4 w-4" /><span>{label}</span></button>
-              ))}
-              <button type="button" onClick={() => { stopPlayback(); setTeleprompterStartId(selectedScene?.id); setTeleprompterOpen(true); }} title="Teleprompter" className="flex shrink-0 flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-[9px] font-bold text-emerald-300 hover:bg-[#1e2330] hover:text-white"><Radio className="h-4 w-4" /><span>Teleprompter</span></button>
-            </div></div></div>
-          </div>
+          {/* PIONOWY PASEK NARZĘDZI (desktop)
+              Wcześniej był tu rozwijany poziomy pasek z podpisami pod ikonami:
+              zajmował wysokość, dublował nazwy z nagłówka panelu i wyglądał
+              ciasno. Teraz to wąski rail z same ikony — podpis pojawia się jako
+              tooltip, a aktywna pozycja ma wyraźne tło i kreskę z lewej. */}
+          <nav
+            aria-label="Narzędzia sceny"
+            className="studio-tool-rail hidden shrink-0 flex-col gap-1 border-r border-[#242936] bg-[#0d1015] p-1.5 lg:flex"
+          >
+            {([['voice', 'Tekst i głos', Mic], ['scene', 'Postacie', Users], ['motion', 'Animacja', Sparkles], ['background', 'Tło', Image], ['fx', 'Kamera', Camera], ['props', 'Rekwizyty', Package]] as const).map(([id, label, Icon]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => { setFocusedElement(null); setInspectorTab(id); }}
+                aria-pressed={inspectorTab === id}
+                aria-label={label}
+                title={label}
+                className={`studio-tool-rail-btn relative grid h-10 w-10 place-items-center rounded-xl transition ${inspectorTab === id ? 'bg-[#ffe600] text-[#0e1014] shadow-[0_2px_10px_rgba(255,230,0,.22)]' : 'text-slate-500 hover:bg-white/[.06] hover:text-white'}`}
+              >
+                <Icon className="h-[18px] w-[18px]" />
+              </button>
+            ))}
+            <div className="my-1 h-px w-6 self-center bg-[#242936]" />
+            <button
+              type="button"
+              onClick={() => { stopPlayback(); setTeleprompterStartId(selectedScene?.id); setTeleprompterOpen(true); }}
+              aria-label="Teleprompter"
+              title="Teleprompter"
+              className="studio-tool-rail-btn grid h-10 w-10 place-items-center rounded-xl text-emerald-400/80 transition hover:bg-emerald-500/10 hover:text-emerald-300"
+            >
+              <Radio className="h-[18px] w-[18px]" />
+            </button>
+          </nav>
 
           {selectedScene && (
-            <div key={`${selectedScene.id}-${inspectorTab}-${focusedElement ?? 'all'}`} className="studio-inspector-reveal min-w-0 flex-1 space-y-4 overflow-y-auto p-4 lg:p-5 pb-8">
+            <div key={`${selectedScene.id}-${inspectorTab}-${focusedElement ?? 'all'}`} className="studio-inspector-reveal min-w-0 flex-1 space-y-4 overflow-y-auto p-4 pb-8 lg:p-5">
               <div className="hidden lg:flex items-center justify-between border-b border-white/[.06] pb-4">
                 <div><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-slate-500">Scena {selectedSceneIndex + 1}</p><h2 className="mt-1 text-base font-bold text-white">{focusedElement === 'speaker' ? (characters.find(c => c.id === selectedScene.speakerId)?.name ?? 'Postać') : focusedElement?.startsWith('extra-') ? (characters.find(c => c.id === selectedScene.extras[Number(focusedElement.slice(6))]?.characterId)?.name ?? 'Postać') : ({ voice: 'Tekst i głos', scene: 'Postacie', motion: 'Animacja', background: 'Tło', fx: 'Kamera', props: 'Rekwizyty' } as const)[inspectorTab]}</h2></div>
                 <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${selectedScene.audioId ? 'bg-emerald-500/10 text-emerald-300' : 'bg-white/5 text-slate-400'}`}>{selectedScene.audioId ? 'Nagrano' : 'Demo'}</span>

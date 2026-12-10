@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Clock, Edit3, Film, Flame, Inbox, RefreshCw, Save, ShieldAlert, Sparkles, Trash2, UserCheck, UserX, X, XCircle } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Clock, Edit3, Film, Flame, Inbox, RefreshCw, Save, ShieldAlert, Sparkles, Trash2, UserCheck, UserX, X, XCircle } from 'lucide-react';
 import type { CharacterConfig, Episode } from '../types/studio';
 import { getProducedStoryEpisode, hasProducedStoryEpisode } from '../data/creatorStoryEpisodes';
 import { useConfirm } from './ConfirmDialog';
@@ -78,6 +78,10 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | SubmittedStory['status']>('all');
+  // Karta historii pokazuje na start tylko 3 linijki tekstu. Wcześniej wrzucała
+  // całą historię (nawet 6000 znaków), pole linku, metadane i 10 przycisków
+  // naraz — lista 8 historii była ścianą tekstu nie do ogarnięcia wzrokiem.
+  const [expandedStoryId, setExpandedStoryId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [localDev, setLocalDev] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -388,6 +392,7 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
             const meta = STATUS_META[st.status];
             const isBusy = busyId === st.id;
             const isEditing = editingId === st.id;
+            const isOpen = expandedStoryId === st.id;
             const hasProducedEpisode = hasProducedStoryEpisode(st.id);
             return (
               <article
@@ -486,105 +491,120 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
                     <p className="text-[11px] text-slate-400">Zmiany są prywatne i to z tego tekstu powstaną sceny po kliknięciu „Zamień w odcinek”.</p>
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-[#232836] bg-[#101319] p-3.5 text-sm leading-relaxed text-slate-200 whitespace-pre-wrap max-h-64 overflow-y-auto">
-                    {st.content}
+                  /* Zwijany podgląd: 3 linijki + „Rozwiń”. Pełny tekst dopiero
+                     po kliknięciu, żeby lista czytała się jak lista, nie jak dokument. */
+                  <div>
+                    <div className={`rounded-xl border border-[#232836] bg-[#101319] px-3.5 py-3 text-[13px] leading-relaxed text-slate-200 whitespace-pre-wrap ${isOpen ? 'max-h-[26rem] overflow-y-auto' : 'line-clamp-3'}`}>
+                      {st.content}
+                    </div>
+                    {st.content.length > 180 && (
+                      <button
+                        type="button"
+                        onClick={() => setExpandedStoryId(isOpen ? null : st.id)}
+                        aria-expanded={isOpen}
+                        className="mt-1.5 inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-[11px] font-bold text-slate-400 transition hover:text-[#ffe600] cursor-pointer"
+                      >
+                        <ChevronDown className={`h-3 w-3 transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} />
+                        {isOpen ? 'Zwiń' : 'Rozwiń całą historię'}
+                      </button>
+                    )}
                   </div>
                 )}
 
-                <StoryVideoLink story={st} busy={isBusy} onSave={saveVideoLink} />
-                <p className="text-[11px] text-slate-400">Na stronie: {st.public_title || st.title}{st.status === 'rejected' ? ' • ukryta' : ''}. Treść i podpis pozostają prywatne.</p>
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => updateStatus(st.id, 'planned')}
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
-                        st.status === 'planned'
-                          ? 'border-[#00d8ff] bg-[#00d8ff]/20 text-[#00d8ff]'
-                          : 'border-[#2d3446] bg-[#1f2430] text-slate-300 hover:border-[#00d8ff]'
-                      }`}
-                    >
-                      W planach
-                    </button>
-                    <button type="button" disabled={isBusy} onClick={() => updateStatus(st.id, 'new')} className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold ${st.status === 'new' ? 'border-[#ffe600] text-[#ffe600]' : 'border-[#2d3446] text-slate-300'}`}>Nowa</button>
-                    <button type="button" disabled={isBusy} onClick={() => updateStatus(st.id, 'processing')} className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold ${st.status === 'processing' ? 'border-orange-400 bg-orange-500/15 text-orange-300' : 'border-[#2d3446] text-slate-300'}`}>Robi się</button>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => updateStatus(st.id, 'recorded')}
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
-                        st.status === 'recorded'
-                          ? 'border-[#4ade80] bg-[#22c55e]/20 text-[#4ade80]'
-                          : 'border-[#2d3446] bg-[#1f2430] text-slate-300 hover:border-[#4ade80]'
-                      }`}
-                    >
-                      <CheckCircle2 className="h-3 w-3" /> Zrobione
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => updateStatus(st.id, 'rejected')}
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
-                        st.status === 'rejected'
-                          ? 'border-slate-400 bg-slate-500/20 text-slate-200'
-                          : 'border-[#2d3446] bg-[#1f2430] text-slate-400 hover:border-slate-500'
-                      }`}
-                    >
-                      <XCircle className="h-3 w-3" /> Odrzuć
-                    </button>
-                    {isEditing ? (
-                      <>
+                {/* Link do filmu i metadane strony dopiero po rozwinięciu —
+                    przy przeglądaniu listy są zbędnym szumem. */}
+                {isOpen && (
+                  <div className="space-y-2">
+                    <StoryVideoLink story={st} busy={isBusy} onSave={saveVideoLink} />
+                    <p className="text-[11px] text-slate-400">Na stronie: {st.public_title || st.title}{st.status === 'rejected' ? ' • ukryta' : ''}. Treść i podpis pozostają prywatne.</p>
+                  </div>
+                )}
+                {/* STOPKA KARTY — trzy strefy zamiast dziesięciu przycisków w rządku:
+                    [status: 4 ikony]  [⋯ mniej ważne]  [Zamień w odcinek]
+                    Status jest jedną kontrolką (radio), więc nie da się „kliknąć
+                    na oślep” i nie zajmuje pół szerokości karty. */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[.06] pt-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div role="group" aria-label="Status historii" className="inline-flex items-center gap-0.5 rounded-xl border border-[#2a3040] bg-[#141821] p-0.5">
+                      {([
+                        ['new', 'Nowa', Inbox],
+                        ['planned', 'W planach', Clock],
+                        ['processing', 'Robi się', Film],
+                        ['recorded', 'Zrobione', CheckCircle2],
+                      ] as const).map(([value, label, Icon]) => (
                         <button
+                          key={value}
                           type="button"
                           disabled={isBusy}
-                          onClick={() => saveEdits(st.id)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#00d8ff] bg-[#00d8ff] px-2.5 py-1.5 text-[11px] font-black text-[#061316] transition hover:bg-[#75f3ff] cursor-pointer disabled:opacity-50"
+                          onClick={() => updateStatus(st.id, value)}
+                          aria-pressed={st.status === value}
+                          aria-label={label}
+                          title={label}
+                          className={`grid h-8 w-8 place-items-center rounded-lg transition cursor-pointer disabled:opacity-50 ${
+                            st.status === value
+                              ? value === 'recorded'
+                                ? 'bg-[#22c55e]/20 text-[#4ade80]'
+                                : value === 'processing'
+                                ? 'bg-orange-500/20 text-orange-300'
+                                : value === 'planned'
+                                ? 'bg-[#00d8ff]/20 text-[#00d8ff]'
+                                : 'bg-[#ffe600]/20 text-[#ffe600]'
+                              : 'text-slate-500 hover:bg-white/[.06] hover:text-slate-200'
+                          }`}
                         >
-                          <Save className="h-3 w-3" /> {isBusy ? 'Zapis...' : 'Zapisz poprawki'}
+                          <Icon className="h-3.5 w-3.5" />
                         </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={cancelEditing}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#2d3446] bg-[#1f2430] px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:border-slate-400 transition cursor-pointer disabled:opacity-50"
-                        >
-                          <X className="h-3 w-3" /> Anuluj
-                        </button>
-                      </>
-                    ) : (
+                      ))}
+                      {/* Odrzucenie jest destrukcyjne → trzymamy je z dala od
+                          pozostałych, żeby nie kliknąć przez pomyłkę. */}
+                      <span className="mx-0.5 h-4 w-px bg-[#2a3040]" />
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => startEditing(st)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#2d3446] bg-[#1f2430] px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:border-[#00d8ff] hover:text-[#7cecff] transition cursor-pointer disabled:opacity-50"
+                        onClick={() => updateStatus(st.id, 'rejected')}
+                        aria-pressed={st.status === 'rejected'}
+                        aria-label="Odrzuć"
+                        title="Odrzuć"
+                        className={`grid h-8 w-8 place-items-center rounded-lg transition cursor-pointer disabled:opacity-50 ${st.status === 'rejected' ? 'bg-slate-500/25 text-slate-200' : 'text-slate-600 hover:bg-[#ff3d1f]/15 hover:text-[#ff6b52]'}`}
                       >
-                        <Edit3 className="h-3 w-3" /> Edytuj
+                        <XCircle className="h-3.5 w-3.5" />
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => deleteStory(st.id)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#2d3446] bg-[#1f2430] px-2.5 py-1.5 text-[11px] font-bold text-slate-400 hover:border-[#ff3d1f] hover:text-[#ff6b52] transition cursor-pointer"
-                      title="Usuń historię"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
+                    </div>
+
+                    {/* Edycja i usunięcie: potrzebne, ale nie w każdym obiegu. */}
+                    <div className="flex items-center gap-1">
+                      {isEditing ? (
+                        <>
+                          <button type="button" disabled={isBusy} onClick={() => saveEdits(st.id)} className="inline-flex items-center gap-1 rounded-lg bg-[#00d8ff] px-2.5 py-1.5 text-[11px] font-black text-[#061316] transition hover:bg-[#75f3ff] cursor-pointer disabled:opacity-50">
+                            <Save className="h-3 w-3" /> {isBusy ? 'Zapis...' : 'Zapisz'}
+                          </button>
+                          <button type="button" disabled={isBusy} onClick={cancelEditing} aria-label="Anuluj edycję" className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 transition hover:bg-white/[.06] hover:text-white cursor-pointer">
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </>
+                      ) : (
+                        <button type="button" disabled={isBusy} onClick={() => startEditing(st)} aria-label="Edytuj tekst historii" title="Edytuj tekst" className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[.06] hover:text-[#7cecff] cursor-pointer disabled:opacity-50">
+                          <Edit3 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      <button type="button" disabled={isBusy} onClick={() => deleteStory(st.id)} aria-label="Usuń historię" title="Usuń" className="grid h-8 w-8 place-items-center rounded-lg text-slate-600 transition hover:bg-[#ff3d1f]/15 hover:text-[#ff6b52] cursor-pointer">
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
 
                   {isEditing ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#00d8ff]/35 bg-[#00d8ff]/10 px-3.5 py-2 text-xs font-bold text-[#7cecff]">
-                      <Edit3 className="h-3.5 w-3.5" /> Zapisz, potem zamień w odcinek
+                    <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#00d8ff]/35 bg-[#00d8ff]/10 px-3 py-1.5 text-[11px] font-bold text-[#7cecff]">
+                      <Edit3 className="h-3 w-3" /> Zapisz, potem zamień
                     </span>
                   ) : (
                     <button
                       type="button"
                       onClick={() => handleImportEpisode(st)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#ffe600] px-3.5 py-2 text-xs font-black text-[#0e1014] hover:bg-[#ffed4a] active:scale-95 transition cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#ffe600] px-3.5 py-2 text-xs font-black text-[#0e1014] transition hover:bg-[#ffed4a] active:scale-95 cursor-pointer"
                     >
                       <Film className="h-3.5 w-3.5" />
-                      {hasProducedEpisode ? 'Otwórz realizację zgłoszenia' : `Zamień w odcinek (${st.content.length} zn.)`}
+                      {hasProducedEpisode ? 'Otwórz realizację' : 'Zamień w odcinek'}
                     </button>
                   )}
                 </div>

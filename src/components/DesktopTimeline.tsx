@@ -394,7 +394,11 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
         setTimelineMenu({ x: e.clientX, y: e.clientY, sec });
       }}
       aria-label="Oś czasu scen (Timeline)"
-      style={{ '--timeline-height': `${(collapsed ? 84 : (compactHeight ? 134 : 177) - (showVoice ? 0 : compactHeight ? 18 : 27)) + (showTemplates ? 48 : 0)}px` } as React.CSSProperties}
+      /* Zwinięty pas musi pomieścić pasek narzędzi, wiersz zegara i pasek scen.
+         84 px ucinało trzeci wiersz na laptopach 1440×900 — stąd 104 px.
+         `overflow: hidden` na doku (index.css) zamieniał brak miejsca na cięcie,
+         więc podnosimy wysokość zamiast zmniejszać zawartość. */
+      style={{ '--timeline-height': `${(collapsed ? 104 : (compactHeight ? 150 : 193) - (showVoice ? 0 : compactHeight ? 18 : 27)) + (showTemplates ? 48 : 0)}px` } as React.CSSProperties}
       className={`studio-timeline-dock hidden lg:flex flex-col shrink-0 border-t-2 border-[#262c3b] bg-[#0e1117] select-none ${collapsed ? 'studio-timeline-is-collapsed' : ''}`}
     >
       {/* Timeline Toolbar */}

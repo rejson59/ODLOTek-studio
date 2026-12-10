@@ -401,23 +401,20 @@ html {
 @keyframes studio-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes studio-reveal { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 .studio-workspace-enter { animation: studio-enter .3s ease-out; }
-.studio-inspector-reveal, .studio-tools-reveal { animation: studio-reveal .2s ease-out; }
+.studio-inspector-reveal { animation: studio-reveal .2s ease-out; }
 
 
 /* Workbench transitions: keep drawers mounted so they can animate both ways. */
-.studio-settings-drawer, .studio-tools-drawer {
+.studio-settings-drawer {
   max-height: 0;
   overflow: hidden;
   opacity: 0;
   transition: max-height 650ms cubic-bezier(.22, 1, .36, 1), opacity 400ms ease;
 }
 .studio-settings-drawer.is-open { max-height: 45vh; opacity: 1; }
-.studio-tools-drawer.is-open { max-height: 90px; opacity: 1; }
-.studio-settings-inner, .studio-tools-inner { min-height: 0; overflow: hidden; }
+.studio-settings-inner { min-height: 0; overflow: hidden; }
 .studio-settings-inner > div { transform: translateY(-12px); transition: transform 380ms cubic-bezier(.22, 1, .36, 1); }
 .studio-settings-drawer.is-open .studio-settings-inner > div { transform: translateY(0); }
-.studio-tools-inner > div { transform: translateY(-8px); transition: transform 380ms cubic-bezier(.22, 1, .36, 1); }
-.studio-tools-drawer.is-open .studio-tools-inner > div { transform: translateY(0); }
 
 @media (min-width: 1024px) {
   .studio-workbench {
@@ -466,10 +463,30 @@ html {
   .studio-workbench, .studio-workbench.studio-library-open { grid-template-columns: minmax(0, 1fr); }
 }
 
-.studio-desktop-toolbar button, .studio-episode-library button, .studio-tools-drawer button {
+/* Pionowy rail narzędzi w panelu sceny (desktop).
+   Zastąpił rozwijany poziomy pasek z podpisami — mniej tekstu, więcej ikon,
+   zero zajętej wysokości. Aktywna pozycja: żółte tło + kreska przy krawędzi. */
+.studio-tool-rail-btn:focus-visible { outline: 2px solid #ffe600; outline-offset: 2px; }
+.studio-tool-rail-btn[aria-pressed="true"]::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 50%;
+  height: 18px;
+  width: 3px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: #ffe600;
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-tool-rail-btn { transition: none !important; }
+}
+.studio-motion-disabled .studio-tool-rail-btn { transition: none !important; }
+
+.studio-desktop-toolbar button, .studio-episode-library button, .studio-tool-rail-btn {
   transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease, transform 200ms cubic-bezier(.22, 1, .36, 1);
 }
-.studio-desktop-toolbar button:active, .studio-episode-library button:active, .studio-tools-drawer button:active { transform: scale(.96); }
+.studio-desktop-toolbar button:active, .studio-episode-library button:active, .studio-tool-rail-btn:active { transform: scale(.96); }
 .studio-inspector-reveal { animation: studio-content-in 340ms cubic-bezier(.22, 1, .36, 1) both; }
 @keyframes studio-content-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
 
@@ -482,10 +499,10 @@ html {
 
 /* The studio has its own explicit motion switch, independent of OS motion settings. */
 .studio-motion-disabled .studio-workbench, .studio-motion-disabled .studio-settings-drawer,
-.studio-motion-disabled .studio-tools-drawer, .studio-motion-disabled .studio-settings-inner > div,
-.studio-motion-disabled .studio-tools-inner > div, .studio-motion-disabled .studio-episode-library,
+.studio-motion-disabled .studio-settings-inner > div,
+.studio-motion-disabled .studio-episode-library,
 .studio-motion-disabled .studio-tablet-inspector, .studio-motion-disabled .studio-desktop-toolbar button,
-.studio-motion-disabled .studio-episode-library button, .studio-motion-disabled .studio-tools-drawer button { transition: none !important; }
+.studio-motion-disabled .studio-episode-library button { transition: none !important; }
 .studio-motion-disabled, .studio-motion-disabled .studio-inspector-reveal, .studio-motion-disabled .studio-mobile-sheet { animation: none !important; }
 .studio-motion-test-track { position: relative; display: block; width: 78px; height: 8px; border-radius: 999px; background: #303747; overflow: hidden; }
 .studio-motion-test-dot { position: absolute; left: 0; top: 0; width: 8px; height: 8px; border-radius: 50%; background: #ffe600; }
