@@ -304,6 +304,13 @@ export interface Episode {
   outroText: string;
   demoVoiceMode: 'babble' | 'silent' | 'tts';
   updatedAt: number;
+  /**
+   * Notatki produkcyjne (luźna kartka pod ręką, nie część scenariusza).
+   * Osobne pole, bo `scenes[].collabNote` dotyczy konkretnej sceny, a tu
+   * chodzi o cały odcinek: „nagraj to w piątek”, „kolega prosił o zmianę
+   * nicku”. Tekst dowolny, nie wpływa na render.
+   */
+  notes?: string;
   scenes: Scene[];
 }
 

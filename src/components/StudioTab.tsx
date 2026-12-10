@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  CopyPlus,
   Download,
   Film,
   Gauge,
@@ -34,6 +35,7 @@ import {
   RotateCcw,
   Scissors,
   Settings2,
+  StickyNote,
   SkipBack,
   SkipForward,
   Sliders,
@@ -282,6 +284,11 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const dragTargetRef = useRef<{ sceneId: string; mode: 'speaker' | 'prop'; pointerId: number } | null>(null);
   const [tabletInspectorOpen, setTabletInspectorOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  // Na jakiej zakładce otworzyć Eksport. Lista odcinków potrzebuje tego, żeby
+  // „Shortsy 9:16” prowadziły od razu do zwiastuna, a nie do ekranu renderu.
+  const [exportTab, setExportTab] = useState<'render' | 'teaser' | 'parts' | 'publish'>('render');
+  // Który odcinek ma otwartą kartkę z notatkami (null = żaden).
+  const [notesEpisodeId, setNotesEpisodeId] = useState<string | null>(null);
   const [teleprompterOpen, setTeleprompterOpen] = useState(false);
   const [teleprompterStartId, setTeleprompterStartId] = useState<string | undefined>(undefined);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -2103,9 +2110,42 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               <div key={ep.id} className={`group flex items-center gap-1 rounded-xl border p-1.5 ${ep.id === episode.id ? 'border-[#ffe600]/40 bg-[#252a31]' : 'border-transparent hover:bg-white/[.04]'}`}>
                 <button type="button" onClick={() => { stopPlayback(); onSelectEpisode(ep.id); }} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-1 text-left" aria-current={ep.id === episode.id ? 'true' : undefined}>
                   <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${ep.id === episode.id ? 'bg-[#ffe600] text-[#171912]' : 'bg-[#202633] text-slate-400'}`}><Film className="h-4 w-4" /></span>
-                  <span className="min-w-0"><span className="block truncate text-xs font-semibold text-slate-100">{ep.title}</span><span className="mt-1 block text-[10px] text-slate-500">{ep.aspectRatio} · {ep.published ? 'Wydany' : `${ep.scenes.length} scen`}</span></span>
+                  <span className="min-w-0"><span className="block truncate text-xs font-semibold text-slate-100">{ep.title}</span><span className="mt-1 flex items-center gap-1 text-[10px] text-slate-500">{ep.aspectRatio} · {ep.published ? 'Wydany' : `${ep.scenes.length} scen`}{ep.notes?.trim() ? <StickyNote className="h-2.5 w-2.5 text-[#ffe600]" aria-label="Ma notatki" /> : null}</span></span>
                 </button>
-                <button type="button" onClick={() => onUpdateEpisode({ ...ep, published: !ep.published, updatedAt: Date.now() })} title={ep.published ? 'Przywróć do odcinków w pracy' : 'Oznacz jako wydany i ukryj'} aria-label={`${ep.published ? 'Przywróć' : 'Oznacz jako wydany'}: ${ep.title}`} className="rounded-lg p-2 text-slate-500 hover:bg-white/10 hover:text-white"><span className="sr-only">{ep.published ? 'Przywróć' : 'Wydany'}</span>{ep.published ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}</button>
+                {/* Akcje odcinka — same ikony, pojawiają się po najechaniu
+                    (na dotyku zawsze widoczne). Wcześniej był jeden przycisk
+                    archiwum; teraz jest komplet: shorts 9:16, notatki,
+                    duplikat, archiwum. Podpisy tylko w title/aria-label. */}
+                <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100 max-lg:opacity-100">
+                  <button
+                    type="button"
+                    onClick={() => { stopPlayback(); onSelectEpisode(ep.id); setExportTab('teaser'); setExportOpen(true); }}
+                    title="Wytnij short 9:16 (TikTok / Reels)"
+                    aria-label={`Wytnij short 9:16: ${ep.title}`}
+                    className="rounded-lg p-2 text-slate-500 hover:bg-[#ff3d1f]/15 hover:text-[#ff8a75] cursor-pointer"
+                  >
+                    <Scissors className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { stopPlayback(); onSelectEpisode(ep.id); setNotesEpisodeId(ep.id); }}
+                    title="Notatki do odcinka"
+                    aria-label={`Notatki: ${ep.title}`}
+                    className={`relative rounded-lg p-2 cursor-pointer hover:bg-white/10 ${ep.notes?.trim() ? 'text-[#ffe600]' : 'text-slate-500 hover:text-white'}`}
+                  >
+                    <StickyNote className="h-4 w-4" />
+                    {ep.notes?.trim() ? <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[#ffe600]" /> : null}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateEpisode({ ...ep, published: !ep.published, updatedAt: Date.now() })}
+                    title={ep.published ? 'Przywróć do odcinków w pracy' : 'Oznacz jako wydany i ukryj'}
+                    aria-label={`${ep.published ? 'Przywróć' : 'Oznacz jako wydany'}: ${ep.title}`}
+                    className="rounded-lg p-2 text-slate-500 hover:bg-white/10 hover:text-white cursor-pointer"
+                  >
+                    {ep.published ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
+                  </button>
+                </div>
               </div>
             ))}
             {episodes.every((ep) => ep.published) && !showPublishedEpisodes && <p className="px-3 py-4 text-xs leading-relaxed text-slate-500">Brak odcinków w pracy. Wydane znajdziesz poniżej.</p>}
@@ -3741,6 +3781,43 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         </div>
       )}
 
+      {/* NOTATKI DO ODCINKA — lekki modal, ta sama estetyka co reszta studia.
+          `collabNote` przy scenie zostaje osobno (notatka do konkretnego ujęcia),
+          to jest kartka na cały odcinek. Escape zamyka, klik w tło też. */}
+      {notesEpisodeId && (() => {
+        const noteEpisode = episodes.find((ep) => ep.id === notesEpisodeId);
+        if (!noteEpisode) return null;
+        return (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-label="Notatki do odcinka" onClick={() => setNotesEpisodeId(null)}>
+            <div className="w-full max-w-lg rounded-2xl border border-[#2a3040] bg-[#11141b] p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+              <div className="mb-3 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-[.14em] text-slate-500">Notatki do odcinka</p>
+                  <h2 className="mt-1 truncate text-sm font-bold text-white">{noteEpisode.title}</h2>
+                </div>
+                <button type="button" onClick={() => setNotesEpisodeId(null)} aria-label="Zamknij notatki" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <textarea
+                autoFocus
+                value={noteEpisode.notes ?? ''}
+                onChange={(e) => onUpdateEpisode({ ...noteEpisode, notes: e.target.value, updatedAt: Date.now() })}
+                onKeyDown={(e) => { if (e.key === 'Escape') setNotesEpisodeId(null); }}
+                rows={7}
+                maxLength={4000}
+                placeholder="Co trzeba pamiętać przed nagraniem? Np. „nagraj w piątek”, „kolega prosił o zmianę nicku”, „puenta za słaba”."
+                className="w-full resize-y rounded-xl border border-[#2d3446] bg-[#0d1015] p-3 text-sm leading-relaxed text-slate-100 outline-none placeholder:text-slate-600 focus:border-[#ffe600]"
+              />
+              <div className="mt-2 flex items-center justify-between">
+                <span className="text-[10px] font-mono text-slate-500">{(noteEpisode.notes ?? '').length}/4000</span>
+                <button type="button" onClick={() => setNotesEpisodeId(null)} className="rounded-lg bg-[#ffe600] px-3 py-1.5 text-xs font-black text-[#0e1014] hover:bg-[#ffed4a] cursor-pointer">Gotowe</button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       <ExportModal
         open={exportOpen}
         onClose={() => setExportOpen(false)}
@@ -3750,6 +3827,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         thumbnailConfig={thumbnailConfig}
         selectedSceneId={selectedScene?.id}
         onCreateShortEpisode={onCreateEpisode}
+        initialTab={exportTab}
       />
     </div>
   );

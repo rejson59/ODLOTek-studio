@@ -59,7 +59,15 @@ Każdy z nich to bezpośredni powód jego zdenerwowania.
    sesji nie była ruszana, więc następny agent czytał nieaktualny stan
    i powtarzał analizę od zera. To dokładnie to, czemu ten plik ma zapobiegać.
 
-4. **Naprawianie objawu zamiast przyczyny.** Antyspam „udawał sukces" botom
+4. **Marnowanie czasu na `sleep`.** Agent czekał `sleep 120`/`sleep 165` na
+   deploy Vercela. To dwie stracone minuty, w których nic się nie dzieje.
+   **Reguła:** nigdy nie blokuj na `sleep` dłużej niż ~20 s. Deploy buduje się
+   sam — w tym czasie rób coś pożytecznego (czytaj kod, pisz następny etap,
+   sprawdzaj dane), a status deployu sprawdź **na końcu** jednym zapytaniem
+   `list_deployments`. Jeśli musisz czekać, użyj `get_process_output` z
+   `wait_for`, nie `sleep`.
+
+5. **Naprawianie objawu zamiast przyczyny.** Antyspam „udawał sukces" botom
    i przy okazji gubił historie prawdziwych ludzi. Wyglądało to na działające
    zabezpieczenie — dopóki właściciel nie powiedział, że kolega nie może
    wysłać historii. **Zawsze pytaj: kogo jeszcze dotknie ta reguła?**
@@ -281,6 +289,19 @@ Pełne DDL w **`supabase/schema.sql`**. Tabele: `odlotek_workspace`, `odlotek_wo
     Wszystkie korekty muszą być w `applyCamera`, **przed** rysowaniem
     napisów — wtedy tekst zostaje nieruchomy i czytelny.
 
+19. **Push na `main` i `arena/...` w jednej komendzie może NIE utworzyć
+    deployu produkcyjnego.** Sprawdzone 2026-12-10: commit `78436de` dostał
+    **tylko** deploy `target: null` / `STAGED` z `githubCommitRef:
+    arena/f4e9a24d-…`. Produkcja **została na poprzednim commicie**
+    (`dpl_GXocVBT9…` @ `f764390`). Poprzednie commity miały oba deploye —
+    więc to **wyścig, nie reguła**. Vercel deduplikuje po SHA i czasem
+    buduje tylko jeden.
+    **Reguła:** po każdym pushu sprawdź `list_deployments` z filtrem
+    `target: "production"` i porównaj `gitSource.sha` z lokalnym `HEAD`.
+    Jeśli się nie zgadza — **wymuś deploy jawnie** przez `create_deployment`
+    (`git_source: {type: github, ref: main, repoId: "1486291021"}`,
+    `target: "production"`). Nie zakładaj, że push = wdrożenie.
+
 ---
 
 ## 4. DEFINICJA UKOŃCZENIA (DoD) — checklist agenta
@@ -301,6 +322,46 @@ Przed powiedzeniem „gotowe" sprawdź **wszystkie** punkty:
 ---
 
 ## 5. STAN PRACY (aktualizuj na końcu każdej sesji)
+
+### Sesja 2026-12-10 (c.d.) — panel odcinków: shorts, notatki, ikony
+
+Zgłoszenie właściciela: „dodasz więcej możliwości do panelu odcinki, np.
+robienie z dłuższych 16:9 krótszych zachęcających na TikToka/Rolki; no i
+jakieś notatki, dopiski; poukładaj to, minimalistycznie, same ikony”.
+
+**Co już było, a czego brakowało.** Wycinanie shortsów **istniało**:
+`TeaserMakerPanel` (w `ExportModal` → zakładka „Zwiastun”) robi 9:16,
+`shorts-pop`, haczyk, ucięcie przed puentą, rewind, wybór scen.
+Problem był w **odkrywalności**: 3 kliknięcia w głąb pod nazwą „Zwiastun”,
+nic nie sugerowało TikToka.
+
+**1. Akcje w wierszu odcinka (`StudioTab.tsx`).**
+Wiersz miał tylko archiwum. Teraz ikony (pojawiają się na hover, na dotyku
+zawsze): **nożyczki** → od razu `ExportModal` na zakładce `teaser` dla tego
+odcinka, **kartka** → notatki, **archiwum**. Podpisy tylko `title`/`aria-label`.
+
+**2. `initialTab` w `ExportModal`.** Modal zawsze startował na `render`.
+Dodany opcjonalny prop, więc panel odcinków otwiera od razu właściwą
+zakładkę. `StudioTab` trzyma `exportTab` w stanie.
+
+**3. Notatki do odcinka.** Nowe pole `Episode.notes?: string` (typ
+`src/types/studio.ts`). Modal: `textarea` 4000 znaków, `autoFocus`,
+Escape i klik w tło zamykają, licznik znaków. Kropka przy ikonie i mała
+kartka w podtytule pokazują, że odcinek **ma** notatki.
+**Ważne:** migracje `applyRev*` robią `{ ...episode }`, więc pole przeżywa
+i idzie do chmury przez istniejący sync — nie trzeba zmieniać API.
+`scenes[].collabNote` zostaje osobno (notatka do ujęcia); to jest kartka
+na cały odcinek.
+
+**4. Pionowy rail narzędzi** (poprzedni commit) — dopisuję tu, bo właściciel
+prosił o „ikony bez tekstu” także w panelu: rail 40 px, same ikony,
+aktywna pozycja z kreską.
+
+**Zasada na przyszłość:** zanim dodasz nową funkcję, **sprawdź, czy już nie
+istnieje gdzieś głębiej**. Teaser był gotowy od dawna — brakowało jednego
+przycisku. Szukaj `grep -rn "Panel\|Maker"` w `src/components/`.
+
+
 
 ### Sesja 2026-12-10 (c.d.) — UI: mniej tekstu, więcej ikon
 

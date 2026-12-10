@@ -49,6 +49,12 @@ interface ExportModalProps {
   thumbnailConfig?: ThumbnailConfig;
   selectedSceneId?: string;
   onCreateShortEpisode?: (shortEp: Episode) => void;
+  /**
+   * Zakładka, na której modal ma się otworzyć. Bez tego lista odcinków
+   * musiała otworzyć Eksport i kazać użytkownikowi klikać dalej, żeby
+   * trafić w zwiastun 9:16 — trzy kliknięcia na jedną czynność.
+   */
+  initialTab?: 'render' | 'teaser' | 'parts' | 'publish';
 }
 
 type ModalTab = 'render' | 'teaser' | 'parts' | 'publish';
@@ -120,8 +126,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   thumbnailConfig,
   selectedSceneId,
   onCreateShortEpisode,
+  initialTab,
 }) => {
-  const [modalTab, setModalTab] = useState<ModalTab>('render');
+  const [modalTab, setModalTab] = useState<ModalTab>(initialTab ?? 'render');
   const { confirm, dialog: confirmDialog } = useConfirm();
   const [platform, setPlatform] = useState<SocialPlatform>('youtube');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
