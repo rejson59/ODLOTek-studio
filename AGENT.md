@@ -321,6 +321,27 @@ scenę (78% czerni). **Otwarta krytyka, jeszcze nierozwiązana:** 11 z 17 scen
 to to samo tło autobusu; postacie stoją nieruchomo; scena 13 ma pusty środek.
 To wymaga pracy w geometrii scen, nie jednej linijki.
 
+### Sesja 2026-12-10 (c.d.) — weryfikacja produkcji end-to-end
+
+Właściciel zgłosił, że nie pilnuję kontraktu. Słusznie — `AGENT.md` nie był
+czytany ani aktualizowany. Naprawione w `2ae7a7b` i `73fc51a`.
+
+**Weryfikacja, tym razem faktyczna (nie z pamięci):**
+- `npm run build` lokalnie → `dist/assets/App-Czg6YWlX.js`
+- produkcja serwuje `/assets/App-Czg6YWlX.js` → **byte-identyczny plik**
+- w bundlu: 2× „Scenariusze", 0× „Odcinki & Pasty"
+- `dpl_7mAjG6RmPcznw8oos4W6ECtMzJML` @ `73fc51a`, `target: production`,
+  `readySubstate: PROMOTED`, alias `odlotek.vercel.app` przypisany,
+  `environment: production`
+
+**Metoda na przyszłość (działa, powtarzaj):** pobierz HTML, wyciągnij nazwę
+`/assets/index-*.js`, potem `fetch` bundla i sprawdź w nim nowy string.
+Hash się zgadza = produkcja ma Twój kod. To jedyny dowód, który cokolwiek
+znaczy — `list_deployments` sam nie wystarcza.
+
+**Czego nie da się zrobić w sandboksie:** `curl` do Vercel kończy się
+`HTTP 000` (SSL). Do sprawdzania HTTP używaj `fetch_page`, nie `curl`.
+
 ### Zrobione (sesja 2026-12-09, branch `arena/f4e9a24d-odlotek-studio`)
 
 Branch został przesunięty na kod, który **faktycznie dział na produkcji**
