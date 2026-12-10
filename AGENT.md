@@ -1054,8 +1054,11 @@ wylogowania nie ma.
   z produkcji i z kopii wbudowanej — otwieramy **nowszą**. Dzięki temu .exe nigdy
   nie pokaże starszego interfejsu, nawet gdy deploy jest zablokowany (402).
   Pieczątkę wstrzykuje `buildStampPlugin()` w `vite.config.ts`.
-- Build: `npm run desktop:build` (Windows) — lub GitHub Actions
-  `.github/workflows/desktop.yml`, który publikuje ZIP w Release `desktop-latest`.
+- Build: `npm run desktop:build` (Windows) — electron-builder robi **instalator NSIS**
+  (`ODLOTek-Studio-Setup-<wersja>.exe`: one-click, bez admina, skróty w menu Start
+  i na pulpicie, przy ponownym uruchomieniu nadpisuje poprzednią wersję) + ZIP zapasowy.
+  Konfiguracja: `desktop/builder.config.cjs`. Publikacja: GitHub Actions
+  `.github/workflows/desktop.yml` → Release `desktop-latest`.
   Workflow odpala się tagiem `desktop-v*` (dispatch z API bywa zablokowany: 403).
 - `desktop/app/` i `desktop-release/` są w `.gitignore` (artefakty, nie kod).
 - Testy: `scripts/test-desktop-shell.mjs` (`node --test`, wchodzi w `npm test`).

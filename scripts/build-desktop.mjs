@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// Buduje aplikację desktopową ODLOTek Studio (Electron) i pakuje ją w ZIP.
+// Buduje aplikację desktopową ODLOTek Studio (Electron) i robi INSTALATOR .exe.
 //
 // Użycie:
-//   npm run desktop:build                 # Windows x64 (to daje .exe)
-//   npm run desktop:build -- --linux      # Linux x64 (do testów w sandboxie)
-//   npm run desktop:build -- --mac        # macOS (arm64)
+//   npm run desktop:build                 # Windows: instalator NSIS + ZIP zapasowy
+//   npm run desktop:build -- --linux      # katalog z aplikacją (do testów)
+//   npm run desktop:build -- --prepare-only   # tylko złożenie desktop/app
 //
-// Wynik: desktop-release/ODLOTek-Studio-win64.zip z plikiem
-//        „ODLOTek Studio.exe” w środku. Nie wymaga Node na komputerze odbiorcy.
+// Wynik: desktop-release/ODLOTek-Studio-Setup-<wersja>.exe
+//        — jedno kliknięcie, sam nadpisuje poprzednią wersję, dodaje skrót
+//          w menu Start i na pulpicie. Nie wymaga Node na komputerze odbiorcy.
 //
 // Uwaga: `dist/` NIE jest commitowany — skrypt robi świeży build Vite,
 // więc aplikacja zawsze zawiera kod z tego checkoutu.
@@ -75,49 +76,28 @@ if (prepareOnly) {
   process.exit(0);
 }
 
-console.log(`\n▸ 3/4  Pakowanie Electrona (${platformLabel} ${arch})`);
-const { packager } = await import('@electron/packager');
-const [outPath] = await packager({
-  dir: appDir,
-  out: releaseDir,
-  platform,
-  arch,
-  name: 'ODLOTek Studio',
-  appVersion: pkg.version,
-  overwrite: true,
-  asar: true,
-  prune: false,
-  icon: existsSync(path.join(appDir, 'icon.ico')) ? path.join(appDir, 'icon.ico') : undefined,
-  win32metadata: {
-    CompanyName: 'ODLOTek',
-    FileDescription: 'ODLOTek Studio',
-    ProductName: 'ODLOTek Studio',
-    InternalName: 'odlotek-studio',
-    OriginalFilename: 'ODLOTek Studio.exe',
-  },
-  ignore: [/^\/desktop-release/, /^\/src/, /^\/scripts/, /^\/public/, /^\/\.git/],
-});
+console.log(`\n▸ 3/4  Pakowanie instalatora (electron-builder)`);
+const { createRequire } = await import('node:module');
+const requireFromRoot = createRequire(path.join(root, 'package.json'));
+const builder = requireFromRoot('electron-builder');
 
-console.log('\n▸ 4/4  Archiwum ZIP');
-const folderName = path.basename(outPath);
-const zipName =
-  platform === 'win32' ? 'ODLOTek-Studio-win64.zip' : platform === 'darwin' ? 'ODLOTek-Studio-macos.zip' : 'ODLOTek-Studio-linux.zip';
-const zipPath = path.join(releaseDir, zipName);
-rmSync(zipPath, { force: true });
-try {
-  // Linux/macOS mają zip; na Windowsie (GitHub Actions) jest PowerShell.
-  execFileSync('zip', ['-r', '-q', zipPath, folderName], { cwd: releaseDir, stdio: 'inherit' });
-} catch {
-  execFileSync(
-    'powershell',
-    [
-      '-NoProfile',
-      '-Command',
-      `Compress-Archive -Path '${path.join(releaseDir, folderName, '*')}' -DestinationPath '${zipPath}' -Force`,
-    ],
-    { stdio: 'inherit' }
-  );
+const targets =
+  platform === 'win32'
+    ? builder.Platform.WINDOWS.createTarget(['nsis', 'zip'], builder.Arch.x64)
+    : platform === 'darwin'
+      ? builder.Platform.MAC.createTarget(['dir'], builder.Arch.arm64)
+      : builder.Platform.LINUX.createTarget(['dir'], builder.Arch.x64);
+
+// Konfigurację podajemy jako OBEKT (nie ścieżkę): repo ma `"type": "module"`,
+// więc plik `.js` byłby ESM-em, a electron-builder oczekuje CommonJS.
+const config = requireFromRoot(path.join(desktopDir, 'builder.config.cjs'));
+const artifacts = await builder.build({ targets, config });
+
+console.log('\n▸ 4/4  Gotowe pliki:');
+for (const file of artifacts) {
+  console.log(`   • ${path.relative(process.cwd(), file)}`);
 }
 
-console.log(`\n✅ Gotowe: ${path.relative(process.cwd(), zipPath)}`);
-console.log(`   Rozpakuj i uruchom: ${folderName}/ODLOTek Studio${platform === 'win32' ? '.exe' : ''}\n`);
+const setupExe = artifacts.find((f) => f.endsWith('.exe')) || artifacts[0];
+console.log(`\n✅ Instalator: ${path.relative(process.cwd(), setupExe)}`);
+console.log('   Uruchom go na Windowsie — sam znajdzie i nadpisze poprzednią wersję.\n');

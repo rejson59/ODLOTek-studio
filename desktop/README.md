@@ -6,8 +6,12 @@ własne okno i pasek zadań.
 
 ## Co dostajesz
 
-- `ODLOTek-Studio-win64.zip` → rozpakuj i uruchom **ODLOTek Studio.exe** (bez instalatora,
-  bez uprawnień administratora, bez Node.js na komputerze).
+- `ODLOTek-Studio-Setup-<wersja>.exe` → **uruchom i gotowe**: instaluje się w jedno
+  kliknięcie dla Twojego użytkownika (bez uprawnień administratora), dodaje skrót
+  w **menu Start** i na pulpicie oraz wpis w „Dodaj/usuń programy”.
+- Ponowne uruchomienie nowszego `Setup.exe` **samo nadpisuje** poprzednią wersję —
+  nie trzeba nic rozpakowywać ani szukać folderu.
+- Zapasowo w Release leży też ZIP (wersja przenośna, bez instalacji).
 - Okno **porównuje wersje** przy każdym starcie: wbudowaną (z dnia pobrania) i tę
   na produkcji, po czym otwiera **nowszą**. Nie musisz więc pobierać nowego `.exe`,
   żeby zobaczyć nowe studio — a jeśli deploy się nie uda, aplikacja i tak pokaże
@@ -40,19 +44,17 @@ własne okno i pasek zadań.
 | `F11` | pełny ekran |
 | `F12` | narzędzia deweloperskie |
 
-## Masz starszą wersję? Tak się aktualizuje (1 minuta)
+## Masz starszą wersję? Dwa kliknięcia
 
-Kolejność ma znaczenie — Windows nie pozwoli nadpisać pliku, który właśnie działa:
-
-1. **Zamknij ODLOTek Studio** (jeśli działa).
-2. Wejdź na https://github.com/rejson59/ODLOTek-studio/releases/tag/desktop-latest
-   i pobierz `ODLOTek-Studio-win64.zip` (w aplikacji: *Pomoc → Sprawdź nową wersję aplikacji*).
-3. Rozpakuj ZIP i **nadpisz zawartość tego samego folderu**, w którym masz `ODLOTek Studio.exe`
-   (nazwa folderu się nie zmienia, więc skrót na pulpicie dalej działa).
-4. Uruchom `ODLOTek Studio.exe`.
+1. W aplikacji: *Pomoc → Sprawdź nową wersję aplikacji* (albo link do Releases).
+2. Pobierz `ODLOTek-Studio-Setup-<wersja>.exe` i uruchom — instalator sam zamknie
+   starą wersję, nadpisze pliki, odświeży skróty w menu Start i na pulpicie.
 
 Co zostaje bez zmian: logowanie, dane, nagrania (Supabase), rozmiar okna i zoom
-(`%APPDATA%\ODLOTek Studio`) oraz ikona na pulpicie.
+(`%APPDATA%\ODLOTek Studio`).
+
+Masz zainstalowaną wersję przenośną (ZIP z wcześniejszych buildów)? Odinstaluj ją
+w myślach — wystarczy usunąć stary folder po zainstalowaniu nowej wersji.
 
 **Kiedy to jest potrzebne:** tylko gdy zmienia się sama powłoka — okno, ikona, menu,
 skróty. Zmiany w studiu (interfejs, reżyseria, oś czasu) przychodzą **same**, bez
@@ -60,18 +62,19 @@ pobierania czegokolwiek — aplikacja porównuje wersje przy każdym starcie.
 
 ## Skąd pobrać / jak zbudować nową wersję
 
-**Ty:** GitHub → zakładka **Releases** → `desktop-latest` → `ODLOTek-Studio-win64.zip`.
+**Ty:** GitHub → zakładka **Releases** → `desktop-latest` → `ODLOTek-Studio-Setup-<wersja>.exe`.
 
 **Nowy build (po zmianie samej powłoki, np. ikony/okna):** GitHub → **Actions** →
-„Desktop — ODLOTek Studio (.exe)” → *Run workflow*. Po ~5 min nowy ZIP leży w Releases.
-Zmiany w samym studiu (React) **nie wymagają** nowego builda — wystarczy deploy strony.
+„Desktop — ODLOTek Studio (.exe)” → *Run workflow*. Po ~5 min nowy instalator leży
+w Releases. Zmiany w samym studiu (React) **nie wymagają** nowego builda — wystarczy
+deploy strony.
 
 **Lokalnie (na Windowsie z Node 22):**
 
 ```bash
 npm ci
 npm run desktop:icon     # desktop/icon.ico z logo
-npm run desktop:build    # → desktop-release/ODLOTek-Studio-win64.zip
+npm run desktop:build    # → desktop-release/ODLOTek-Studio-Setup-<wersja>.exe
 ```
 
 Na Linuksie/macOS do testów: `npm run desktop:build -- --linux` / `-- --mac`.
@@ -82,7 +85,9 @@ Na Linuksie/macOS do testów: `npm run desktop:build -- --linux` / `-- --mac`.
   pozycję i rozmiar). Domyślnie ładuje produkcję; przy błędzie sieci wraca do offline.
 - `server.cjs` — czysty Node: serwuje wbudowaną kopię studia i proxuje `/api/*` do
   produkcji (zdejmuje `Secure` z ciasteczka sesji, żeby logowanie działało).
-- `scripts/build-desktop.mjs` — `vite build` → `@electron/packager` → ZIP.
+- `scripts/build-desktop.mjs` — `vite build` → `electron-builder` → instalator NSIS.
+- `desktop/builder.config.cjs` — konfiguracja instalatora (one-click, bez admina,
+  skróty Start/pulpit, `deleteAppDataOnUninstall: false`).
 - `scripts/make-desktop-icon.mjs` — `public/icon-512.png` → `desktop/icon.ico`.
 
 Test serwera bez Electrona: `ODLOTEK_DIST_DIR=./dist node desktop/server.cjs 5199`.

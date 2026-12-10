@@ -1,7 +1,7 @@
 {
   "name": "podlotek-studio",
   "private": true,
-  "version": "1.0.3",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5173",
@@ -9,7 +9,7 @@
     "desktop:icon": "node scripts/make-desktop-icon.mjs",
     "desktop:build": "node scripts/build-desktop.mjs",
     "desktop:build:linux": "node scripts/build-desktop.mjs --linux",
-    "desktop:run": "npm run desktop:build:linux && ./desktop-release/ODLOTek\\ Studio-linux-x64/odlotek-studio",
+    "desktop:run": "npm run desktop:build:linux && ./desktop-release/linux-unpacked/odlotek-studio",
     "build": "tsc -b && tsc -p tsconfig.api.json && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 5173",
     "typecheck": "tsc -b && tsc -p tsconfig.api.json",
@@ -22,7 +22,8 @@
     "audit:mma": "node scripts/mma-motion-audit.mjs",
     "audit:spider": "node scripts/mma-motion-audit.mjs --episode=spider",
     "audit:salary": "node scripts/mma-motion-audit.mjs --episode=salary",
-    "cli": "node scripts/odlotek-cli.mjs"
+    "cli": "node scripts/odlotek-cli.mjs",
+    "desktop:prepare": "node scripts/build-desktop.mjs --prepare-only"
   },
   "dependencies": {
     "lucide-react": "^0.487.0",
@@ -31,7 +32,6 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@electron/packager": "^18.3.6",
     "@napi-rs/canvas": "^0.1.78",
     "@tailwindcss/vite": "^4.0.14",
     "@types/node": "^22.13.10",
@@ -39,6 +39,7 @@
     "@types/react-dom": "^19.0.4",
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
     "esbuild": "^0.25.12",
     "tailwindcss": "^4.0.14",
     "typescript": "^5.8.2",

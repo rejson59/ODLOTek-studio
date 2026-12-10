@@ -57,12 +57,15 @@ jobs:
         run: |
           gh release view desktop-latest >/dev/null 2>&1 || gh release create desktop-latest \
             --title "ODLOTek Studio — aplikacja na Windows" \
-            --notes "Pobierz ODLOTek-Studio-win64.zip, rozpakuj i uruchom **ODLOTek Studio.exe**. Aktualizacje studia pobierają się same — nie trzeba pobierać aplikacji ponownie."
-          gh release upload desktop-latest desktop-release/ODLOTek-Studio-win64.zip --clobber
+            --notes "Pobierz **ODLOTek-Studio-Setup-*.exe** i uruchom. Instalator sam znajdzie i nadpisze poprzednią wersję, doda skrót w menu Start i na pulpicie. Studio w środku aktualizuje się samo."
+          gh release upload desktop-latest desktop-release/*.exe --clobber
+          gh release upload desktop-latest desktop-release/*.zip --clobber
 
       - name: Artefakt do pobrania z zakładki Actions
         uses: actions/upload-artifact@v4
         with:
-          name: ODLOTek-Studio-win64
-          path: desktop-release/ODLOTek-Studio-win64.zip
+          name: ODLOTek-Studio-instalator
+          path: |
+            desktop-release/*.exe
+            desktop-release/*.zip
           retention-days: 30
