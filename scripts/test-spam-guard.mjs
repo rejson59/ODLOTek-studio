@@ -46,6 +46,7 @@ const realPeople = [
   ['same wielkie litery', { ...base, title: 'NIE WIERZE CO SIE STALO', content: 'POSZEDLEM DO PRACY I SZEF MI POWIEDZIAL ZE ZWOLNIA MNIE ZA SPOZNIENIA. NIE WIERZE DO DZISIAJ.' }],
   ['emoji w treści', { ...base, title: 'Wpadka po schodach 😂😂', content: 'Spadłem ze schodów w szkole 😂😂😂 i cała klasa to widziała. Do dziś mi to wypominają 😭' }],
   ['tytuł powtórzony w treści', { ...base, title: 'Wpadka po schodach', content: 'Wpadka po schodach zdarzyła się w mojej szkole. Spadłem przy całej klasie i nauczycielka nawet nie spytała, czy się nie potłukłem.' }],
+  ['krótka, ale prawdziwa anegdota', { ...base, title: 'Kebab po pracy', content: 'Zamówiłem kebab, a okazało się, że nie mają mięsa. Musiałem jeść samą bułkę z sosem i płakałem.' }],
   ['nowe zgłoszenie po 7 historiach w dobie (poniżej progu powodzi)', { ...base, recent: Array.from({ length: 7 }, (_, i) => ({ title: `inna ${i}`, content: `inna tresc numer ${i} o czyms zupelnie innym`, createdAt: NOW - (i + 1) * 3 * HOUR })) }],
   ['długi tekst z jednym słowem powtórzonym 2×', { ...base, title: 'Historia o psie', content: 'Mój pies uciekł z domu i biegał po całym osiedlu. Biegał biegał, aż w końcu złapałem go przy sklepie. Wtedy okazało się, że ma cudzą obrożę.' }],
 ];

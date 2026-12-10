@@ -168,6 +168,11 @@ function sentenceQuality(text) {
 function reviewReasons({ title, content, formOpenedAt, now, recent }) {
   const reasons = [];
 
+  // Za krótkie jak na historię. NIE blokujemy — krótka anegdota bywa dobra —
+  // ale 80 znaków to zwykle żart, a nie materiał na odcinek. Właściciel
+  // decyduje jednym klikiem w studio.
+  if (content.trim().length < 200) reasons.push('bardzo-krotkie');
+
   // Formularz wypełniony podejrzanie szybko — MOŻE bot, ale człowiek, któremu
   // przeglądarka odtworzyła szkic z localStorage, też bywa szybki. Nie blokujemy.
   const opened = Number(formOpenedAt);
@@ -449,6 +454,7 @@ export function describeReview(reasons) {
     'kilka-na-godzine': '3+ zgłoszenia w godzinie',
     'duzo-na-dobe': '8+ zgłoszeń w dobie',
     'brak-zdan': 'brak interpunkcji w długim tekście',
+    'bardzo-krotkie': 'bardzo krótkie (poniżej 200 znaków) — sprawdź, czy to historia',
   };
   return `Do sprawdzenia: ${(reasons || []).map((r) => labels[r] || r).join(', ')}`;
 }

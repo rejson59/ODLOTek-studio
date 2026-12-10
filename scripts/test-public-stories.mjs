@@ -43,7 +43,10 @@ const get = await run('GET');
 assert.equal(get.statusCode, 200);
 assert.deepEqual(get.body.stories, [publicStory({ ...privateRow, public_title: 'Tytuł' })]);
 assert(!JSON.stringify(get.body).includes('tajny'));
-const base = { storyType: 'real', isAnonymous: true, title: 'Prywatny tytuł', content: 'To jest wystarczająco długa testowa historia.', consentYoutube: true };
+// Treść celowo dłuższa niż 200 znaków — krótsze wpisy dostają notatkę
+// „bardzo krótkie” (poprawne zachowanie, sprawdzane osobno niżej).
+const RICH = 'Wsiadłem do tramwaju numer siedem i wysiadłem na rynku, dopiero po godzinie zorientowałem się, że kluczy nie ma w kieszeni. Wróciłem na pętlę i leżały na ławce, jakby ktoś je tam specjalnie położył. Do dziś nie wiem, jak to się stało, ale od tamtej pory sprawdzam kieszenie trzy razy.';
+const base = { storyType: 'real', isAnonymous: true, title: 'Prywatny tytuł', content: RICH, consentYoutube: true };
 assert.equal((await run('POST', base)).statusCode, 201);
 // Każdy tytuł jest publiczny — bez pytania o zgodę.
 assert.equal(inserted?.public_title, base.title);
@@ -68,6 +71,13 @@ inserted = undefined;
 assert.equal((await run('POST', { ...base, formOpenedAt: Date.now() - 30_000 })).statusCode, 201);
 assert.equal(inserted?.title, base.title);
 assert.equal(inserted?.admin_note, null);
+
+// Krótka historia NIE jest odrzucana — trafia do „sprawdź” (poprawne zachowanie).
+inserted = undefined;
+const shortOne = await run('POST', { ...base, title: 'Kebab po pracy', content: 'Zamówiłem kebab, a okazało się, że nie mają mięsa. Musiałem jeść samą bułkę.', formOpenedAt: Date.now() - 30_000 });
+assert.equal(shortOne.statusCode, 201, 'krótkie nie może być odrzucone');
+assert.equal(inserted?.title, 'Kebab po pracy');
+assert.match(String(inserted?.admin_note || ''), /bardzo krótkie/, 'krótkie dostaje notatkę');
 
 // Wklejone w kółko → odrzucone z komunikatem, bez zapisu.
 inserted = undefined;
