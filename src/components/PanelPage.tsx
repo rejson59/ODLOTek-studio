@@ -844,7 +844,7 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
                 {liveMode && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />}
                 <span className={`relative inline-flex h-2 w-2 rounded-full ${liveMode ? 'bg-emerald-400' : 'bg-slate-500'}`} />
               </span>
-              <span className="hidden xs:inline">{liveMode ? `NA ŻYWO · ${autoIn}s` : 'PAUZA'}</span>
+              <span>{liveMode ? `NA ŻYWO · ${autoIn}s` : 'PAUZA'}</span>
             </button>
             <button
               type="button"
@@ -974,6 +974,49 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
       />
 
       <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-3 sm:px-6 py-5 sm:py-7">
+        {/* Pasek „na żywo” — pierwsza rzecz, jaką widać. Pokazuje, że dane
+            odświeżają się same, kiedy ostatnio przyszły i ile zostało do następnego. */}
+        <div className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl border px-4 py-2.5 text-xs font-bold ${
+          liveMode
+            ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+            : 'border-[#2a3040] bg-[#14171e] text-slate-400'
+        }`}>
+          <span className="inline-flex items-center gap-2">
+            <span className="relative flex h-2.5 w-2.5">
+              {liveMode && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />}
+              <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${liveMode ? 'bg-emerald-400' : 'bg-slate-500'}`} />
+            </span>
+            {liveMode ? 'Dane aktualizują się same' : 'Automat wstrzymany'}
+          </span>
+          <span className="text-slate-300/70">•</span>
+          <span>
+            Ostatnia aktualizacja:{' '}
+            <strong className="font-mono text-white">
+              {lastLoadedAt ? new Date(lastLoadedAt).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—'}
+            </strong>
+          </span>
+          {liveMode && (
+            <>
+              <span className="text-slate-300/70">•</span>
+              <span>Następna za <strong className="font-mono text-white">{autoIn}s</strong></span>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => setLiveMode((v) => !v)}
+            className="ml-auto rounded-lg border border-current/30 px-2.5 py-1 text-[11px] font-extrabold hover:bg-white/10 transition cursor-pointer"
+          >
+            {liveMode ? 'Wstrzymaj' : 'Wznów'}
+          </button>
+          <button
+            type="button"
+            onClick={() => fetchPanel({ silent: true })}
+            className="rounded-lg border border-current/30 px-2.5 py-1 text-[11px] font-extrabold hover:bg-white/10 transition cursor-pointer"
+          >
+            Odśwież teraz
+          </button>
+        </div>
+
         {/* Title Row */}
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
