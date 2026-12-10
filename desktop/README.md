@@ -1,0 +1,54 @@
+# ODLOTek Studio — aplikacja desktopowa
+
+Pobierasz **raz**, a studio w środku aktualizuje się samo. Nie ma już terminala,
+`npm run dev:live` ani wpisywania adresów w przeglądarce: jest ikona na pulpicie,
+własne okno i pasek zadań.
+
+## Co dostajesz
+
+- `ODLOTek-Studio-win64.zip` → rozpakuj i uruchom **ODLOTek Studio.exe** (bez instalatora,
+  bez uprawnień administratora, bez Node.js na komputerze).
+- Okno ładuje studio z produkcji (`https://odlotek.vercel.app`) — czyli **zawsze
+  najnowszą wersję**: każda zmiana, którą wdrożymy, jest u Ciebie po odświeżeniu (F5).
+- Gdy nie ma internetu, aplikacja przełącza się na **wbudowaną kopię** studia
+  (wersja z dnia pobrania aplikacji) — można nagrywać dalej. `F9` wraca do online.
+- Dane, nagrania i sesja logowania są te same co w przeglądarce (Supabase).
+
+## Skróty
+
+| Skrót | Działanie |
+| --- | --- |
+| `F5` / `Ctrl+R` | odśwież studio (pobierz najnowszą wersję) |
+| `F8` | wymuś wersję offline (bez internetu) |
+| `F9` | wróć do wersji online |
+| `F11` | pełny ekran |
+| `F12` | narzędzia deweloperskie |
+
+## Skąd pobrać / jak zbudować nową wersję
+
+**Ty:** GitHub → zakładka **Releases** → `desktop-latest` → `ODLOTek-Studio-win64.zip`.
+
+**Nowy build (po zmianie samej powłoki, np. ikony/okna):** GitHub → **Actions** →
+„Desktop — ODLOTek Studio (.exe)” → *Run workflow*. Po ~5 min nowy ZIP leży w Releases.
+Zmiany w samym studiu (React) **nie wymagają** nowego builda — wystarczy deploy strony.
+
+**Lokalnie (na Windowsie z Node 22):**
+
+```bash
+npm ci
+npm run desktop:icon     # desktop/icon.ico z logo
+npm run desktop:build    # → desktop-release/ODLOTek-Studio-win64.zip
+```
+
+Na Linuksie/macOS do testów: `npm run desktop:build -- --linux` / `-- --mac`.
+
+## Jak to działa w środku
+
+- `main.cjs` — okno Electrona (bez menu, własna ikona, jedna instancja, zapamiętuje
+  pozycję i rozmiar). Domyślnie ładuje produkcję; przy błędzie sieci wraca do offline.
+- `server.cjs` — czysty Node: serwuje wbudowaną kopię studia i proxuje `/api/*` do
+  produkcji (zdejmuje `Secure` z ciasteczka sesji, żeby logowanie działało).
+- `scripts/build-desktop.mjs` — `vite build` → `@electron/packager` → ZIP.
+- `scripts/make-desktop-icon.mjs` — `public/icon-512.png` → `desktop/icon.ico`.
+
+Test serwera bez Electrona: `ODLOTEK_DIST_DIR=./dist node desktop/server.cjs 5199`.
