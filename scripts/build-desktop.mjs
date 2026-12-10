@@ -41,6 +41,7 @@ mkdirSync(path.join(appDir, 'dist'), { recursive: true });
 cpSync(path.join(root, 'dist'), path.join(appDir, 'dist'), { recursive: true });
 cpSync(path.join(desktopDir, 'main.cjs'), path.join(appDir, 'main.cjs'));
 cpSync(path.join(desktopDir, 'server.cjs'), path.join(appDir, 'server.cjs'));
+cpSync(path.join(desktopDir, 'version.cjs'), path.join(appDir, 'version.cjs'));
 if (existsSync(path.join(desktopDir, 'icon.ico'))) {
   cpSync(path.join(desktopDir, 'icon.ico'), path.join(appDir, 'icon.ico'));
 }

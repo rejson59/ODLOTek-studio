@@ -16,6 +16,7 @@ const { app, BrowserWindow, Menu, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startServer } = require('./server.cjs');
+const { readLocalStamp, fetchStamp } = require('./version.cjs');
 
 const REMOTE_URL = process.env.ODLOTEK_REMOTE_URL || 'https://odlotek.vercel.app/studio';
 const REMOTE_ORIGIN = new URL(REMOTE_URL).origin;
@@ -23,6 +24,7 @@ const ICON = path.join(__dirname, 'icon.ico');
 const WINDOW_STATE = path.join(app.getPath('userData'), 'window-state.json');
 
 let mainWindow = null;
+let localStamp = 0;
 let offlineUrl = null;
 let mode = 'online';
 
@@ -50,10 +52,25 @@ function setMode(next) {
   mainWindow.setTitle(next === 'online' ? 'ODLOTek Studio' : 'ODLOTek Studio — wersja offline');
 }
 
-/** Produkcja pierwsza, wbudowana kopia jako ratunek. */
-async function loadStudio(prefer = 'online') {
+/**
+ * Wybiera nowszą wersję studia.
+ * - produkcja nowsza lub równa → ładujemy produkcję (najświeższy kod),
+ * - produkcja starsza (np. deploy się nie udał) → wbudowana kopia, żeby nigdy
+ *   nie pokazać starszego interfejsu niż ten, który mamy w projekcie,
+ * - brak sieci → wbudowana kopia.
+ */
+async function pickSource() {
+  const remote = await fetchStamp(REMOTE_URL);
+  if (remote && remote >= localStamp) return 'online';
+  return 'offline';
+}
+
+/** Produkcja albo wbudowana kopia — zależnie od tego, która jest nowsza. */
+async function loadStudio(prefer = 'auto') {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  if (prefer === 'offline') {
+  const source = prefer === 'auto' ? await pickSource() : prefer;
+
+  if (source === 'offline') {
     await mainWindow.loadURL(offlineUrl);
     setMode('offline');
     return;
@@ -63,9 +80,8 @@ async function loadStudio(prefer = 'online') {
     setMode('online');
   } catch (err) {
     // -3 = przerwane przekierowaniem, nie traktujemy tego jako awarii sieci
-    const code = err && err.errno;
-    if (code === -3) return;
-    console.warn('[ODLOTek Studio] brak połączenia z produkcją, wersja offline:', err && err.message);
+    if (err && err.errno === -3) return;
+    console.warn('[ODLOTek Studio] brak połączenia z produkcją, wersja wbudowana:', err && err.message);
     await mainWindow.loadURL(offlineUrl);
     setMode('offline');
   }
@@ -130,11 +146,13 @@ async function createWindow() {
     }
   });
 
-  // Serwer z wbudowaną kopią studia — używany tylko jako wersja offline.
+  localStamp = readLocalStamp(path.join(__dirname, 'dist'));
+
+  // Serwer z wbudowaną kopią studia — używany, gdy produkcja jest starsza lub offline.
   const { port } = await startServer();
   offlineUrl = `http://127.0.0.1:${port}/studio`;
 
-  await loadStudio('online');
+  await loadStudio('auto');
 }
 
 // Jedna instancja — drugie uruchomienie tylko podnosi istniejące okno.
