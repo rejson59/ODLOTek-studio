@@ -100,7 +100,10 @@ create table if not exists public.odlotek_stories (
 -- Migracja z 20261209 (publiczna tabela historii) — bezpieczna do powtórzenia.
 alter table public.odlotek_stories
   add column if not exists public_title text,
-  add column if not exists video_url    text;
+  add column if not exists video_url    text,
+  -- Ręczna kolejność na stronie głównej (mniejsza liczba = wyżej).
+  -- NULL = automat: to się robi → plany → nowe.
+  add column if not exists sort_order   integer;
 
 create index if not exists idx_odlotek_stories_created_at
   on public.odlotek_stories (created_at desc);
@@ -108,6 +111,8 @@ create index if not exists idx_odlotek_stories_ip_created
   on public.odlotek_stories (ip_hash, created_at desc);
 create index if not exists idx_odlotek_stories_status
   on public.odlotek_stories (status, created_at desc);
+create index if not exists idx_odlotek_stories_sort_order
+  on public.odlotek_stories (sort_order asc nulls last);
 
 comment on table  public.odlotek_stories is
   'Zgłoszenia widzów. Treść i podpis są PRYWATNE — publicznie wychodzi wyłącznie public_title/status/video_url przez api/_lib/publicStories.js.';

@@ -302,6 +302,13 @@ Pełne DDL w **`supabase/schema.sql`**. Tabele: `odlotek_workspace`, `odlotek_wo
     przechodzi, ale produkcja zostanie zaktualizowana po resecie limitu
     (24 h) albo po ręcznym „Redeploy” w panelu Vercel następnego dnia.
     **Nie pisz „wdrożone”, jeśli `gitSource.sha` ≠ `HEAD`.**
+    **SPROSTOWANIE (2026-12-10, wieczór):** webhooki Git **działają**.
+    Gdy limit się zresetował, push `efc1766` sam utworzył deploy
+    produkcyjny `dpl_FrKHUbNK…` bez żadnego `create_deployment`. Wcześniej
+    brak deployu tłumaczył **limit**, nie wyłączone webhooki. Uwaga na
+    mylące pole projektu `gitProviderOptions.createDeployments:
+    "disabled"` — w tym projekcie występuje, a push i tak deployuje.
+    **Nie diagnozuj po tym polu; patrz na `list_deployments`.**
 
 20. **Push na `main` i `arena/...` w jednej komendzie może NIE utworzyć
     deployu produkcyjnego.** Sprawdzone 2026-12-10: commit `78436de` dostał
