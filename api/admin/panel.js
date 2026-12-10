@@ -9,6 +9,7 @@ import {
   sanitizeAccountForClient,
   syncPlatform,
 } from '../_lib/socialSync.js';
+import { refreshMedia } from '../_lib/mediaAutoRefresh.js';
 
 function cleanInt(v, max = 1_000_000_000_000) {
   const n = Number(v);
@@ -213,6 +214,17 @@ export default async function handler(req, res) {
 
   if (req.method === 'GET') {
     try {
+      const url = new URL(req.url || '/', 'http://localhost');
+      // Automat: jeśli cokolwiek jest starsze niż ~45 min, dociągamy świeże
+      // liczby ZANIM pokażemy panel. Cap 6 s — gdy źródło muli, oddajemy to,
+      // co jest w bazie, zamiast trzymać użytkownika przed spinnerem.
+      // `?auto=0` wyłącza (używane po ręcznym odświeżeniu w interfejsie).
+      if (url.searchParams.get('auto') !== '0') {
+        await Promise.race([
+          refreshMedia({ force: false, handles: DEFAULT_HANDLES }).catch(() => null),
+          new Promise((resolve) => setTimeout(resolve, 6000)),
+        ]);
+      }
       const payload = await buildPanelPayload(req);
       return sendJson(res, 200, payload);
     } catch (err) {
@@ -232,15 +244,20 @@ export default async function handler(req, res) {
     const action = String(body.action || '');
 
     try {
-      if (action === 'sync') {
+      if (action === 'sync' || action === 'refresh_all') {
         const target = String(body.platform || 'all');
         const targets = target === 'all' ? PLATFORMS : PLATFORMS.includes(target) ? [target] : [];
         if (targets.length === 0) {
           return sendJson(res, 400, { error: 'Nieznana platforma.' });
         }
-        const results = await Promise.all(targets.map((p) => syncPlatform(p, DEFAULT_HANDLES)));
+        // Jeden wspólny silnik: OAuth/API tam, gdzie jest klucz, a obok tego
+        // publiczny licznik TT/IG — bez pytania użytkownika o cokolwiek.
+        const refresh = await refreshMedia({ force: true, platforms: targets, handles: DEFAULT_HANDLES });
+        const results = refresh.results.length > 0
+          ? refresh.results
+          : await Promise.all(targets.map((p) => syncPlatform(p, DEFAULT_HANDLES)));
         const payload = await buildPanelPayload(req);
-        return sendJson(res, 200, { ...payload, syncResults: results });
+        return sendJson(res, 200, { ...payload, syncResults: results, autoMode: refresh.mode });
       }
 
       if (action === 'manual_account') {

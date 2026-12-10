@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   BarChart3,
@@ -300,6 +300,15 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
   const [editingGoals, setEditingGoals] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  /** Kiedy panel ostatni raz dostał świeże dane — do „na żywo”. */
+  const [lastLoadedAt, setLastLoadedAt] = useState<number | null>(null);
+  const [liveMode, setLiveMode] = useState(true);
+  /** „⋯” na kartach platform: klucze API, ręczny wpis, odłączenie. */
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  /** Ręczne wklejanie filmów TT/IG — schowane, bo zwykle robi to automat. */
+  const [showSocialManual, setShowSocialManual] = useState(false);
+  /** Sekundy do następnego automatycznego odświeżenia (widoczne w nagłówku). */
+  const [autoIn, setAutoIn] = useState(60);
   const [panelTab, setPanelTab] = useState<'stats' | 'queue' | 'templates'>(() => {
     if (typeof window === 'undefined') return 'stats';
     if (window.location.hash === '#kolejka') return 'queue';
@@ -311,8 +320,8 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
     document.title = 'ODLOTek — Panel analityczny';
   }, []);
 
-  const fetchPanel = useCallback(async () => {
-    setLoadError(null);
+  const fetchPanel = useCallback(async (opts: { silent?: boolean } = {}) => {
+    if (!opts.silent) setLoadError(null);
     try {
       const res = await fetch('/api/admin/panel', { credentials: 'include' });
       if (res.status === 401) {
@@ -324,11 +333,15 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
         throw new Error(json?.error || `HTTP ${res.status}`);
       }
       setData(json as PanelPayload);
+      setLastLoadedAt(Date.now());
     } catch (err: any) {
-      if (localDev) {
-        setLoadError('Lokalny Vite dev server nie uruchamia funkcji /api/admin/panel — otwórz odlotek.vercel.app/panel.');
-      } else {
-        setLoadError(err?.message || 'Nie udało się wczytać danych panelu.');
+      // Ciche odświeżenie nie może podmienić ekranu na błąd — panel zostaje.
+      if (!opts.silent) {
+        if (localDev) {
+          setLoadError('Lokalny Vite dev server nie uruchamia funkcji /api/admin/panel — otwórz odlotek.vercel.app/panel.');
+        } else {
+          setLoadError(err?.message || 'Nie udało się wczytać danych panelu.');
+        }
       }
     } finally {
       setLoading(false);
@@ -338,6 +351,35 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
   useEffect(() => {
     fetchPanel();
   }, [fetchPanel]);
+
+  // Panel „na żywo”: co 60 s ciche odświeżenie (bez spinnera, bez migania).
+  // Gdy karta jest w tle — pauza, żeby nie strzelać do bazy bez potrzeby;
+  // po powrocie od razu dociągamy świeże dane.
+  const liveBusyRef = useRef(false);
+  useEffect(() => {
+    if (!liveMode) return;
+    liveBusyRef.current = false;
+    const tick = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const remaining = Math.max(0, 60 - Math.round((Date.now() - (lastLoadedAt || 0)) / 1000));
+      setAutoIn(remaining);
+      if (remaining <= 0 && !liveBusyRef.current) {
+        liveBusyRef.current = true;
+        void fetchPanel({ silent: true }).finally(() => {
+          liveBusyRef.current = false;
+        });
+      }
+    };
+    const id = window.setInterval(tick, 1000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void fetchPanel({ silent: true });
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [liveMode, lastLoadedAt, fetchPanel]);
 
   // Handle OAuth redirect feedback (?connected=... / ?oauth_error=...)
   useEffect(() => {
@@ -400,7 +442,7 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
     setSyncing(target);
     setBanner(null);
     try {
-      const json = await postPanel({ action: 'sync', platform: target });
+      const json = await postPanel({ action: 'refresh_all', platform: target });
       setData(json as PanelPayload);
       const results = (json.syncResults || []) as Array<{
         platform?: string;
@@ -426,7 +468,7 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
       } else {
         setBanner({
           kind: 'info',
-          text: 'Żadne konto nie ma jeszcze podpiętego API/OAuth. Kliknij „Połącz konto” albo „Wpisz ręcznie”.',
+          text: 'Odświeżono to, co dało się odczytać publicznie. Reszta dociągnie się sama przy kolejnym odświeżeniu.',
         });
       }
     } catch (err: any) {
@@ -782,15 +824,37 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Wskaźnik „na żywo”: pokazuje, że panel sam się odświeża. */}
+            <button
+              type="button"
+              onClick={() => setLiveMode((v) => !v)}
+              aria-pressed={liveMode}
+              title={
+                liveMode
+                  ? 'Panel odświeża się sam co 60 s. Kliknij, żeby zatrzymać.'
+                  : 'Panel zatrzymany. Kliknij, żeby wrócić do odświeżania na żywo.'
+              }
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-[10.5px] font-extrabold transition cursor-pointer ${
+                liveMode
+                  ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-300'
+                  : 'border-[#2a3040] bg-[#181c26] text-slate-400'
+              }`}
+            >
+              <span className="relative flex h-2 w-2">
+                {liveMode && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />}
+                <span className={`relative inline-flex h-2 w-2 rounded-full ${liveMode ? 'bg-emerald-400' : 'bg-slate-500'}`} />
+              </span>
+              <span className="hidden xs:inline">{liveMode ? `NA ŻYWO · ${autoIn}s` : 'PAUZA'}</span>
+            </button>
             <button
               type="button"
               disabled={syncing !== null || loading}
               onClick={() => handleSync('all')}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#ffe600] px-2.5 sm:px-3 py-1.5 text-[11px] font-extrabold text-[#0e1014] hover:bg-[#ffed4a] disabled:opacity-50 transition cursor-pointer"
-              title="Pobierz aktualne statystyki z połączonych kont"
+              title="Pobierz teraz najświeższe dane ze wszystkich mediów"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${syncing === 'all' ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">{syncing === 'all' ? 'Synchronizacja...' : 'Odśwież wszystko'}</span>
+              <span className="hidden sm:inline">{syncing === 'all' ? 'Odświeżam...' : 'Odśwież'}</span>
             </button>
             <a
               href="/studio"
@@ -920,23 +984,16 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
               Łączne statystyki ODLOTek
             </h1>
             <p className="mt-1 text-xs sm:text-sm text-slate-400">
-              YouTube (<span className="font-mono text-slate-200">{socials.youtube.handle}</span>) •
-              TikTok (<span className="font-mono text-slate-200">{socials.tiktok.handle}</span>) •
-              Instagram (<span className="font-mono text-slate-200">{socials.instagram.handle}</span>) — wszystko w jednym miejscu.
+              <span className="font-mono text-slate-300">{socials.youtube.handle}</span> •{' '}
+              <span className="font-mono text-slate-300">{socials.tiktok.handle}</span> •{' '}
+              <span className="font-mono text-slate-300">{socials.instagram.handle}</span>
+              <span className="text-slate-500"> — dane uzupełniają się same.</span>
             </p>
           </div>
           <div className="flex items-center gap-2 text-[11px] font-bold">
             <span className="rounded-full border border-[#2a3040] bg-[#151923] px-3 py-1 text-slate-300">
-              Połączone API: <strong className="text-[#ffe600]">{connectedCount}/3</strong>
+              Automat: <strong className="text-emerald-300">{connectedCount}/3</strong>
             </span>
-            <button
-              type="button"
-              onClick={() => setSetupPlatform('youtube')}
-              className="inline-flex items-center gap-1 rounded-full border border-[#2a3040] bg-[#151923] px-3 py-1 text-slate-300 hover:border-[#00d8ff] hover:text-[#00d8ff] transition cursor-pointer"
-            >
-              <KeyRound className="h-3 w-3" />
-              Konfiguracja API
-            </button>
           </div>
         </div>
 
@@ -960,7 +1017,19 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
             </button>
           </div>
           {publicNote && <p className="mt-2 rounded-lg bg-[#0f1218] px-3 py-2 text-[11px] text-slate-300">{publicNote}</p>}
-          <form onSubmit={addManualSocialVideo} className="mt-3 grid gap-2 sm:grid-cols-[auto_1fr_1fr_auto]">
+          {(data?.accounts || []).some((a) => (a.platform === 'tiktok' || a.platform === 'instagram') && a.lastSyncSource === 'public') && (
+            <p className="mt-2 text-[11px] text-emerald-300">✓ TikTok i Instagram czytane bez logowania — liczby są aktualne.</p>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowSocialManual((v) => !v)}
+            aria-expanded={showSocialManual}
+            className="mt-2 text-[11px] font-bold text-slate-400 underline decoration-dotted hover:text-white cursor-pointer"
+          >
+            {showSocialManual ? 'Ukryj ręczne wklejanie' : 'Wklej film ręcznie (gdy scraper nie ma dostępu)'}
+          </button>
+          {showSocialManual && (
+          <form onSubmit={addManualSocialVideo} className="mt-2 grid gap-2 sm:grid-cols-[auto_1fr_1fr_auto]">
             <select
               value={manualSocial.platform}
               onChange={(e) => setManualSocial((m) => ({ ...m, platform: e.target.value as 'tiktok' | 'instagram' }))}
@@ -988,6 +1057,7 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
               Dodaj film
             </button>
           </form>
+          )}
         </div>
 
         {/* Section switcher: Statystyki | Kolejka i wrzutki | Opisy i szablony */}
@@ -1092,7 +1162,7 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
             <p className="font-bold">{loadError}</p>
             <button
               type="button"
-              onClick={fetchPanel}
+              onClick={() => fetchPanel()}
               className="rounded-lg bg-[#ffe600] px-3 py-1.5 text-xs font-extrabold text-[#0e1014] cursor-pointer"
             >
               Spróbuj ponownie
@@ -1348,28 +1418,40 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
 
                     <div className="space-y-2 border-t border-[#202635] pt-3">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {canAutoSync ? (
-                          <button
-                            type="button"
-                            disabled={syncing !== null}
-                            onClick={() => handleSync(acc.platform)}
-                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#ffe600] px-3 py-1.5 text-xs font-extrabold text-[#0e1014] hover:bg-[#ffed4a] disabled:opacity-50 transition cursor-pointer"
-                          >
-                            <RefreshCw className={`h-3.5 w-3.5 ${syncing === acc.platform ? 'animate-spin' : ''}`} />
-                            Synchronizuj
-                          </button>
-                        ) : (
+                        {/* Jedno główne działanie. Reszta (klucze, wpis ręczny) jest schowana. */}
+                        <button
+                          type="button"
+                          disabled={syncing !== null}
+                          onClick={() => handleSync(acc.platform)}
+                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#ffe600] px-3 py-1.5 text-xs font-extrabold text-[#0e1014] hover:bg-[#ffed4a] disabled:opacity-50 transition cursor-pointer"
+                        >
+                          <RefreshCw className={`h-3.5 w-3.5 ${syncing === acc.platform ? 'animate-spin' : ''}`} />
+                          Odśwież
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowAdvanced((v) => !v)}
+                          aria-expanded={showAdvanced}
+                          className="rounded-xl border border-[#2d3548] bg-[#1a1f2b] px-2.5 py-1.5 text-xs font-bold text-slate-300 hover:border-[#ffe600]/60 hover:text-white transition cursor-pointer"
+                          title="Klucze API, połączenie konta, wpis ręczny"
+                        >
+                          ⋯
+                        </button>
+                      </div>
+                      {showAdvanced && (
+                      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#252b38] bg-[#101319] p-2">
+                        {!canAutoSync && (
                           <button
                             type="button"
                             onClick={() => handleConnectClick(acc.platform)}
-                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-extrabold transition cursor-pointer"
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11px] font-extrabold transition cursor-pointer"
                             style={{
                               borderColor: `${meta.color}66`,
                               backgroundColor: `${meta.color}1c`,
                               color: '#ffffff',
                             }}
                           >
-                            <Link2 className="h-3.5 w-3.5" style={{ color: meta.color }} />
+                            <Link2 className="h-3 w-3" style={{ color: meta.color }} />
                             {oauthConfigured ? 'Połącz konto' : 'Podepnij API'}
                           </button>
                         )}
@@ -1411,6 +1493,7 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
                           </button>
                         )}
                       </div>
+                      )}
                       <p className="text-[10px] text-slate-500">
                         Ostatnia aktualizacja: <span className="text-slate-400">{fmtRelTime(acc.lastSyncAt)}</span>
                       </p>
