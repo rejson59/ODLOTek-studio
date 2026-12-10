@@ -123,17 +123,22 @@ z Git działa. Ale nie zakładaj tego: po pushu sprawdź w `list_deployments`, �
 najświeższy wpis ma `target: "production"` i `readySubstate: "PROMOTED"`.
 Deploy ze `target: null` / `STAGED` to **preview brancha**, nie produkcja.
 
-### 🔍 LUKA, KTÓRĄ TRZEBA ZNAĆ (wykryta 2026-12-10)
+### 🧠 BŁĄD ROZUMOWANIA DO NIE POWTARZANIA (mój, 2026-12-10)
 
-Produkcja pokazywała historię „Mój stary kupił hulajnogę elektryczną", której
-**nie ma w tym repo** (`grep` w `src/` = 0 trafień), a w bazie ma `created_at`
-13:09. Wniosek: **na produkcji działa kod spoza tej gałęzi** — prawdopodobnie
-równoległa sesja/agent pracuje na `arena/9c80d206` i deployuje bezpośrednio.
+Zobaczyłem na produkcji historię „Mój stary kupił hulajnogę elektryczną".
+`grep` w `src/` dał 0 trafień — i wpisałem tu wniosek „na produkcji działa
+kod spoza tej gałęzi, prawdopodobnie równoległa sesja". **To było nieprawdą
+i przez chwilę stało w tym pliku jako fakt.**
 
-To znaczy: **nie zakładaj, że Twoje zmiany są jedyne na produkcji.** Przed
-dużą zmianą sprawdź stan bazy (historie) i porównaj z tym, co widzisz na
-`https://odlotek.vercel.app`. Jeśli coś się nie zgadza — zgłoś właścicielowi,
-nie nadpisuj po cichu.
+Historie **nie żyją w kodzie** — są w bazie Supabase, a `PortfolioPage.tsx`
+pobiera je przez `fetch('/api/stories')`. Zero trafień w `src/` jest stanem
+**normalnym**, nie dowodem obcego kodu. Wpis był w bazie (`created_at`
+2026-12-10 13:09), więc produkcja pokazywała dokładnie to, co powinna.
+
+**Reguła:** zanim napiszesz „to nie z naszej gałęzi", ustal, skąd dane
+faktycznie pochodzą — API, baza czy plik. Fałszywy wpis w tym pliku jest
+gorszy niż jego brak, bo następny agent będzie się nim kierował.
+
 
 ### Struktura (najważniejsze pliki)
 ```
