@@ -4,6 +4,7 @@ import {
   evaluateStorySubmission,
   hasRealContent,
   isLowDiversity,
+  isSyllableLoop,
   isRepeatedCopy,
   looksRepetitive,
   normalizeForCompare,
@@ -44,7 +45,7 @@ const realPeople = [
   ['same wielkie litery', { ...base, title: 'NIE WIERZE CO SIE STALO', content: 'POSZEDLEM DO PRACY I SZEF MI POWIEDZIAL ZE ZWOLNIA MNIE ZA SPOZNIENIA. NIE WIERZE DO DZISIAJ.' }],
   ['emoji w treści', { ...base, title: 'Wpadka po schodach 😂😂', content: 'Spadłem ze schodów w szkole 😂😂😂 i cała klasa to widziała. Do dziś mi to wypominają 😭' }],
   ['tytuł powtórzony w treści', { ...base, title: 'Wpadka po schodach', content: 'Wpadka po schodach zdarzyła się w mojej szkole. Spadłem przy całej klasie i nauczycielka nawet nie spytała, czy się nie potłukłem.' }],
-  ['nowe zgłoszenie po wielu historiach w dobie', { ...base, recent: Array.from({ length: 7 }, (_, i) => ({ title: `inna ${i}`, content: `inna tresc numer ${i} o czyms zupelnie innym`, createdAt: NOW - (i + 1) * 3 * HOUR })) }],
+  ['nowe zgłoszenie po 7 historiach w dobie (poniżej progu powodzi)', { ...base, recent: Array.from({ length: 7 }, (_, i) => ({ title: `inna ${i}`, content: `inna tresc numer ${i} o czyms zupelnie innym`, createdAt: NOW - (i + 1) * 3 * HOUR })) }],
   ['długi tekst z jednym słowem powtórzonym 2×', { ...base, title: 'Historia o psie', content: 'Mój pies uciekł z domu i biegał po całym osiedlu. Biegał biegał, aż w końcu złapałem go przy sklepie. Wtedy okazało się, że ma cudzą obrożę.' }],
 ];
 for (const [label, input] of realPeople) {
@@ -64,6 +65,26 @@ assert.equal(spamRepeat.action, 'reject');
 assert.equal(spamRepeat.reason, 'known-spam');
 assert.ok(spamRepeat.message.length > 10, 'komunikat przy znanym spamię');
 assert.notEqual(spamRepeat.silent, true, 'odrzucenie nie może być ciche');
+
+// ── Pasmo sylab (atak z 11:37–11:38: 16 zgłoszeń) ──────────────────────────
+assert.equal(isSyllableLoop('cipacipacipacipacipacipacipacipa'), true);
+assert.equal(isSyllableLoop('cipa'), false, 'krótkie słowo to nie pasmo');
+assert.equal(isSyllableLoop('Wpadka po schodach zdarzyła się w szkole'), false);
+assert.equal(isSyllableLoop('Jak zgubiłem klucze w tramwaju numer siedem'), false);
+const cipa = evaluateStorySubmission({ ...base, title: 'cipa', content: 'cipacipacipacipacipacipacipacipa' });
+assert.equal(cipa.action, 'reject');
+assert.equal(cipa.reason, 'syllable-loop');
+assert.ok(cipa.message.length > 10);
+
+// ── Powódź: 8+ w godzinie / 12+ w dobie to twarda blokada ──────────────────
+const eightInHour = Array.from({ length: 8 }, (_, i) => ({ title: `t${i}`, content: `zupełnie inna treść numer ${i}`, createdAt: NOW - i * 60_000, status: 'new' }));
+assert.equal(evaluateStorySubmission({ ...base, recent: eightInHour }).reason, 'flood-hour');
+const twelveInDay = Array.from({ length: 12 }, (_, i) => ({ title: `d${i}`, content: `inna treść ${i}`, createdAt: NOW - (i + 2) * HOUR, status: 'new' }));
+assert.equal(evaluateStorySubmission({ ...base, recent: twelveInDay }).reason, 'flood-day');
+
+// Ale 3 historie w dobie — normalne, przechodzi.
+const threeInDay = Array.from({ length: 3 }, (_, i) => ({ title: `n${i}`, content: `normalna treść ${i}`, createdAt: NOW - (i + 1) * 2 * HOUR, status: 'new' }));
+assert.notEqual(evaluateStorySubmission({ ...base, recent: threeInDay }).action, 'reject');
 
 // ── Szum: te same słowa w kółko ────────────────────────────────────────────
 assert.equal(isLowDiversity('kiedy waliem konia kiedy waliem konia kiedy waliem konia kiedy waliem konia'), true);
@@ -150,8 +171,6 @@ for (const { label, input, expectedReason } of reviewCases) {
 assert.equal(evaluateStorySubmission({ ...base, blockedUntil: NOW + HOUR }).action, 'reject');
 assert.equal(evaluateStorySubmission({ ...base, blockedUntil: NOW + HOUR }).reason, 'blocked');
 assert.equal(evaluateStorySubmission({ ...base, strikes: 3 }).reason, 'strikes');
-const twentyToday = Array.from({ length: 20 }, (_, i) => ({ title: `x${i}`, content: `y${i} tresc`, createdAt: NOW - i * 60_000, status: 'new' }));
-assert.equal(evaluateStorySubmission({ ...base, recent: twentyToday }).reason, 'day-limit');
 
 // ── Walidacje z komunikatem ────────────────────────────────────────────────
 assert.equal(evaluateStorySubmission({ ...base, title: '🤣🤣🤣' }).reason, 'no-title');

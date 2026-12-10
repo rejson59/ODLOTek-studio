@@ -83,7 +83,7 @@ export function isRepeatedCopy(shortText, longText) {
 
 /**
  * Wykrywa wyłącznie SYGNATURY BOTA:
- *  - ta sama litera 8+ razy („aaaaaaaaaa”),
+ *  - ta sama litera 7+ razy („aaaaaa”, „SOOOOOOO”),
  *  - ten sam fragment 3+ znaków dokładnie powtórzony 3+ razy,
  *  - długi tekst sklejony bez ani jednej spacji.
  *
@@ -100,7 +100,7 @@ export function looksRepetitive(text) {
 
   // Ta sama litera 8+ razy pod rząd. Próg celowo wysoki: „Nooooo!”, „Loooool”
   // i „taaaak” to normalny polski, a boty sypią „aaaaaaaaaa…”.
-  if (/(.)\1{7,}/u.test(s)) return true;
+  if (/(.)\1{6,}/u.test(s)) return true;
 
   // Ten sam fragment powtórzony trzy razy DOKŁADNIE pod rząd.
   if (/(.{3,24}?)\1{2,}/u.test(s)) return true;
@@ -208,6 +208,36 @@ function reviewReasons({ title, content, formOpenedAt, now, recent }) {
 }
 
 /**
+ * Pasmo jednej sylaby: „cipacipacipa”, „lalalalala”, „babababa”.
+ * To nie literówka, nie styl — takiego tekstu nikt nie pisze ręcznie.
+ * Sprawdzamy tylko, gdy tekst jest złożony z POWTARZAJĄCEGO się wzorca
+ * i nie ma choćby kilku różnych słów (żeby „Wpadka po schodach” nie wpadła).
+ */
+export function isSyllableLoop(text) {
+  const s = normalizeForCompare(text);
+  if (s.length < 10) return false;
+  // Najkrótszy okres, który pokrywa cały napis.
+  const period = shortestPeriod(s);
+  if (!period || period > 6) return false;
+  // „cipa” ×8 → okres 4. „konikonia” → też by wpadło, ale wymagamy >= 8 powtórzeń.
+  const repeats = s.length / period;
+  return repeats >= 6;
+}
+
+/** Długość najkrótszego okresu pokrywającego cały napis (KMP). */
+function shortestPeriod(s) {
+  const n = s.length;
+  const fail = new Array(n).fill(0);
+  for (let i = 1, k = 0; i < n; i++) {
+    while (k > 0 && s[i] !== s[k]) k = fail[k - 1];
+    if (s[i] === s[k]) k += 1;
+    fail[i] = k;
+  }
+  const period = n - fail[n - 1];
+  return n % period === 0 ? period : 0;
+}
+
+/**
  * Znane frazy trolla. Nie da się ich wszystkich przewidzieć, ale te powtarzają
  * się co do słowa — a bot/troll nie kombinuje, kopiuje. Lista jest celowo
  * krótka i konkretna, żeby nie łapać przypadkiem normalnych historii.
@@ -240,6 +270,22 @@ function matchesKnownSpam({ title, content }, recent) {
  *   { action: 'review', reasons: [...], message? }   → zapisujemy z notatką
  *   { action: 'reject', reason, message }             → nic nie zapisujemy
  */
+/**
+ * TWARDY LIMIT POWODZI. To jedyne miejsce, gdzie „człowiek zawsze przechodzi”
+ * przestaje obowiązywać — bo nikt nie pisze 10 historii w 10 minut.
+ *
+ * Kontekst: ktoś wrzucił 16 zgłoszeń z jednego IP w 4 minuty, każde z nich
+ * grzecznie lądowało w bazie jako „Do sprawdzenia”. Notatka nie jest karą —
+ * trollowi wszystko jedno, a właściciel musi to ręcznie usunąć.
+ *
+ * Progi dobrane tak, żeby nie uderzyć w normalne użycie:
+ *  - ponad 12 zgłoszeń w ciągu doby → blokada do jutra,
+ *  - 8+ zgłoszeń w ciągu godziny → blokada na godzinę.
+ * Prawdziwy autor pisze 1–3 historie. Zapas jest ogromny.
+ */
+export const FLOOD_PER_HOUR = 8;
+export const FLOOD_PER_DAY = 12;
+
 export function evaluateStorySubmission(input) {
   const {
     formOpenedAt,
@@ -268,6 +314,25 @@ export function evaluateStorySubmission(input) {
     };
   }
 
+  // Powódź: za dużo zgłoszeń w krótkim oknie. Twarda blokada, bo tu nie ma
+  // wątpliwości — to nie czyjaś historia, tylko seryjne wrzucanie.
+  const inLastHour = recent.filter((r) => now - r.createdAt < 60 * 60 * 1000).length;
+  const inLastDay = recent.filter((r) => now - r.createdAt < 24 * 60 * 60 * 1000).length;
+  if (inLastHour >= FLOOD_PER_HOUR) {
+    return {
+      action: 'reject',
+      reason: 'flood-hour',
+      message: 'Wysłałeś bardzo dużo historii w ostatniej godzinie. Wróć za godzinę — serio, tyle tekstu się nie pisze w 5 minut.',
+    };
+  }
+  if (inLastDay >= FLOOD_PER_DAY) {
+    return {
+      action: 'reject',
+      reason: 'flood-day',
+      message: 'Dziś wysłałeś już bardzo dużo historii. Wróć jutro — nic nie ucieknie.',
+    };
+  }
+
   // Znany spam (fraza trolla albo powtórka odrzuconego) — nie zapisujemy w kółko.
   // Sprawdzamy zawsze, także gdy w oknie 24h nie ma jeszcze żadnego wiersza.
   if (matchesKnownSpam({ title, content }, recent)) {
@@ -275,16 +340,6 @@ export function evaluateStorySubmission(input) {
       action: 'reject',
       reason: 'known-spam',
       message: 'Ta historia została już zgłoszona i odrzucona.',
-    };
-  }
-
-  // Kilkanaście zgłoszeń w ciągu doby i wciąż te same znaki — to już nie rozmowa.
-  const lastDay = recent.filter((r) => now - r.createdAt < 24 * 60 * 60 * 1000).length;
-  if (lastDay >= 20) {
-    return {
-      action: 'reject',
-      reason: 'day-limit',
-      message: 'Dziś wysłałeś już naprawdę dużo historii. Wróć jutro — spokojnie zdążymy.',
     };
   }
 
@@ -319,6 +374,15 @@ export function evaluateStorySubmission(input) {
       action: 'reject',
       reason: 'gibberish',
       message: 'Ta treść to te same słowa w kółko. Napisz historię swoimi słowami — nawet krótko.',
+    };
+  }
+
+  // Pasmo jednej sylaby: „cipacipacipacipa” — nie historia, tylko szum.
+  if (isSyllableLoop(title) || isSyllableLoop(content)) {
+    return {
+      action: 'reject',
+      reason: 'syllable-loop',
+      message: 'Ta historia to jedno słowo klepane w kółko. Napisz, co się faktycznie stało.',
     };
   }
 

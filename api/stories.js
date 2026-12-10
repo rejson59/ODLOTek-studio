@@ -50,10 +50,13 @@ export default async function handler(req, res) {
       const page = Math.max(0, Math.min(10000, Number.parseInt(new URL(req.url || '/', 'http://localhost').searchParams.get('page') || '0', 10) || 0));
       const pageSize = 50;
       const [storiesRes, countRes, wsRes] = await Promise.all([
-        supabaseRest(`odlotek_stories?select=title,status,video_url&status=neq.rejected&order=created_at.desc,id.desc&limit=${pageSize}&offset=${page * pageSize}`, {
+        // Tylko wiersze, które NIE czekają na sprawdzenie. Wcześniej każdy
+        // spam trafiał na stronę główną, bo notatka niczego nie ukrywała —
+        // „cipacipacipa” wisiało publicznie, dopóki ktoś ręcznie nie usunął.
+        supabaseRest(`odlotek_stories?select=title,status,video_url,admin_note&status=neq.rejected&or=(admin_note.is.null,admin_note.not.like.Do%20sprawdzenia*)&order=created_at.desc,id.desc&limit=${pageSize}&offset=${page * pageSize}`, {
           prefer: 'count=exact',
         }),
-        supabaseRest('odlotek_stories?select=id&status=neq.rejected&limit=1', { prefer: 'count=exact' }),
+        supabaseRest('odlotek_stories?select=id&status=neq.rejected&or=(admin_note.is.null,admin_note.not.like.Do%20sprawdzenia*)&limit=1', { prefer: 'count=exact' }),
         supabaseRest('odlotek_workspace?id=eq.main&select=branding&limit=1').catch(() => null),
       ]);
       const br = Array.isArray(wsRes?.data) && wsRes.data[0]?.branding ? wsRes.data[0].branding : null;
@@ -155,6 +158,9 @@ export default async function handler(req, res) {
         'honeypot',
         'gibberish',
         'profanity',
+        'syllable-loop',
+        'flood-hour',
+        'flood-day',
       ]);
       // Odrzucenia zapisujemy z prefiksem 'blocked:' (nie 'blocked'), więc
       // trafienia nie mnożą się przy każdym odrzuconym żądaniu.
