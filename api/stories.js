@@ -1,4 +1,4 @@
-import { publicStory } from './_lib/publicStories.js';
+import { publicStory, sortByStatusPriority } from './_lib/publicStories.js';
 import { getClientIp, hashIp, readJsonBody, sendJson } from './_lib/auth.js';
 import { isSupabaseConfigured, parseTotalFromRange, supabaseRest } from './_lib/supabase.js';
 
@@ -61,7 +61,8 @@ export default async function handler(req, res) {
       return sendJson(res, 200, {
         totalCount: parseTotalFromRange(countRes.contentRange),
         publicCount: parseTotalFromRange(storiesRes.contentRange),
-        stories: (Array.isArray(storiesRes.data) ? storiesRes.data : []).map(publicStory).filter(Boolean),
+        // Najwyżej to, co się robi; niżej plany; na dole nowe zgłoszenia.
+        stories: sortByStatusPriority((Array.isArray(storiesRes.data) ? storiesRes.data : []).map(publicStory).filter(Boolean)),
         page,
         configured: true,
         ...(socials ? { socials } : {}),

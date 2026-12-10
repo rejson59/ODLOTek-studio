@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { publicStory, safeVideoUrl } from '../api/_lib/publicStories.js';
+import { publicStory, safeVideoUrl, sortByStatusPriority } from '../api/_lib/publicStories.js';
 import handler from '../api/stories.js';
 
 assert.equal(safeVideoUrl('javascript:alert(1)'), null);
@@ -37,3 +37,17 @@ assert.equal((await run('POST', base)).statusCode, 201);
 // Każdy tytuł jest publiczny — bez pytania o zgodę.
 assert.equal(inserted?.public_title, base.title);
 console.log('Public story projection, link validation, always-public title: OK');
+
+// Kolejność na stronie głównej: robiące się → w planach → nowe.
+{
+  const ordered = sortByStatusPriority([
+    { title: 'Nowa A', status: 'new' },
+    { title: 'W planach', status: 'planned' },
+    { title: 'Robi się', status: 'processing' },
+    { title: 'Nowa B', status: 'new' },
+    { title: 'W planach 2', status: 'planned' },
+  ]);
+  assert.deepEqual(ordered.map((s) => s.status), ['processing', 'planned', 'planned', 'new', 'new']);
+  // Stabilnie: w obrębie grupy zostaje kolejność wejściowa (najnowsze pierwsze).
+  assert.deepEqual(ordered.map((s) => s.title), ['Robi się', 'W planach', 'W planach 2', 'Nowa A', 'Nowa B']);
+}

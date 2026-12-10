@@ -23,3 +23,16 @@ export function safeVideoUrl(value) {
     return url.toString();
   } catch { return null; }
 }
+
+/**
+ * Kolejność na stronie głównej: to, co się robi, ma być najwyżej; niżej plany,
+ * na końcu nowe zgłoszenia. „Zrobione” trafiają między te grupy (są nowsze od
+ * planów, więc trzymają miejsce w środku). W obrębie grupy zostaje kolejność
+ * z bazy (najnowsze pierwsze). Grupowanie robimy tutaj, a nie tylko w SQL, bo „Pokaż więcej”
+ * dokleja kolejne strony — bez tego druga porcja zaczynałaby listę od nowa.
+ */
+const STATUS_ORDER = { processing: 0, planned: 1, new: 2 };
+
+export function sortByStatusPriority(stories) {
+  return [...stories].sort((a, b) => (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9));
+}

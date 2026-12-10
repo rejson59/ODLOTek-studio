@@ -204,7 +204,9 @@ function localFfmpegPlugin(): Plugin {
           const page = Math.max(0, Number.parseInt(new URL(req.url, 'http://localhost').searchParams.get('page') || '0', 10) || 0);
           // Tytuł jest zawsze publiczny (public_title zostaje dla starych wierszy).
           const visible = rows.filter(s => s.public_title || s.title);
-          const stories = visible.slice(page * 50, page * 50 + 50).map(s => ({ title: s.public_title, status: s.status, videoUrl: s.status === 'recorded' ? s.video_url || null : null }));
+          const rank = { processing: 0, planned: 1, new: 2 };
+          const sorted = [...visible].sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9));
+          const stories = sorted.slice(page * 50, page * 50 + 50).map(s => ({ title: s.public_title || s.title, status: s.status, videoUrl: s.status === 'recorded' ? s.video_url || null : null }));
           res.end(JSON.stringify({ totalCount: rows.length, publicCount: visible.length, stories, page, configured: true, localDev: true }));
           return;
         }
