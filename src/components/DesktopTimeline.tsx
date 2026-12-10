@@ -111,16 +111,30 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
 }) => {
   const [timelineMenu, setTimelineMenu] = useState<{ x: number; y: number; sec?: number } | null>(null);
   const [pxPerSec, setPxPerSec] = useState(46); // Zoom range: 26..92 px/s
+  // Tryb zwarty TYLKO dla naprawdę niskich okien. Wcześniej włączało go samo
+  // „pointer: coarse", czyli każdy tablet — przez co na 1280×800 ścieżki miały
+  // 48 px, a 3. wiersz był ucięty. Wysokość nadal liczy JS, ale bez nożyczek.
   const [compactHeight, setCompactHeight] = useState(() => {
     if (typeof window === 'undefined') return false;
-    return window.innerHeight <= 850 || window.matchMedia('(pointer: coarse)').matches;
+    return window.innerHeight <= 720;
   });
-  const [collapsed, setCollapsed] = useState(true);
+  // Na starcie timeline jest zwinięty (pas 44 px), żeby od razu było widać kadr.
+  // Rozwija się przyciskiem w pasku — wtedy pokazuje wszystkie wiersze ścieżek.
+  const [collapsed, setCollapsed] = useState(() => {
+    if (typeof window === 'undefined') return true;
+    return window.innerWidth < 1440 || window.innerHeight < 900;
+  });
   const [showTemplates, setShowTemplates] = useState(false);
   const [autoFollow, setAutoFollow] = useState(true);
   const [showVoice, setShowVoice] = useState(true);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [dropTargetIdx, setDropTargetIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    const syncCompact = () => setCompactHeight(window.innerHeight <= 720);
+    window.addEventListener('resize', syncCompact);
+    return () => window.removeEventListener('resize', syncCompact);
+  }, []);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const rulerScrubbingRef = useRef(false);

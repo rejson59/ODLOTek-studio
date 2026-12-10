@@ -376,22 +376,11 @@ html {
     padding-block: 0.2rem !important;
   }
 
-  /* Tablet landscape: więcej ścieżek bez przewijania w pionie.
-     132 px pokazywało 2,5 wiersza (Sceny, Głos, „cienka"). 172 px mieści 3–4. */
-  .studio-timeline-dock {
-    height: 172px;
-    min-height: 172px;
-    max-height: 172px;
-    flex: 0 0 172px;
-  }
-
-  .studio-timeline-dock.studio-timeline-is-collapsed {
-    height: 84px;
-    min-height: 84px;
-    max-height: 84px;
-    flex-basis: 84px;
-  }
-
+  /* Tablet landscape: timeline NIE ma stałej wysokości — liczy ją JS
+     (--timeline-height, zależna od trybu zwartego i widoczności ścieżek).
+     Wcześniej ten blok przybijał 132 px i ucinał 3. wiersz ścieżek.
+     172 px zabierało całego kadru, więc idziemy w drugą stronę:
+     timeline na tablecie jest w trybie zwartym (48 px scen + 18 px głosu). */
   .studio-timeline-collapsed-strip {
     min-height: 48px;
     height: 48px;
