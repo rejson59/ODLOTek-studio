@@ -132,6 +132,20 @@ export function isLowDiversity(text) {
   return new Set(words).size <= 4;
 }
 
+/**
+ * Krótki wpis złożony głównie z przekleństw — to nie historia, to zaczepka.
+ * Sprawdzamy tylko gdy tekst jest krótki (< 80 znaków); dłuższa historia
+ * z przekleństwem w środku przechodzi normalnie (to styl, nie spam).
+ */
+export function isProfanityOnly(text) {
+  const s = String(text ?? '').toLowerCase();
+  if (s.length >= 80) return false;
+  const words = s.split(/[^a-ząćęłńóśźż]+/i).filter((w) => w.length > 2);
+  if (words.length === 0) return false;
+  const bad = words.filter((w) => /^(chuj|huj|kurwa|jebać|jebac|jebany|pierdol|pizda|skurwysyn)/.test(w)).length;
+  return bad >= 2;
+}
+
 /** Czy tekst ma w ogóle liter (a nie same emotki / przecinki). */
 export function hasRealContent(text, minLetters) {
   const letters = String(text ?? '').match(/\p{L}/gu);
@@ -193,8 +207,21 @@ function reviewReasons({ title, content, formOpenedAt, now, recent }) {
   return reasons;
 }
 
+/**
+ * Znane frazy trolla. Nie da się ich wszystkich przewidzieć, ale te powtarzają
+ * się co do słowa — a bot/troll nie kombinuje, kopiuje. Lista jest celowo
+ * krótka i konkretna, żeby nie łapać przypadkiem normalnych historii.
+ */
+const KNOWN_SPAM_PHRASES = [/waliem\s+konia/i, /wali[łl]em\s+konia/i, /jeba[cć]\s+ten\s+kana[łl]/i];
+
+export function matchesKnownPhrase(text) {
+  const s = String(text ?? '');
+  return KNOWN_SPAM_PHRASES.some((re) => re.test(s));
+}
+
 /** Czy to ten sam spam, który już odrzuciliśmy — z tolerancją na warianty. */
 function matchesKnownSpam({ title, content }, recent) {
+  if (matchesKnownPhrase(title) || matchesKnownPhrase(content)) return true;
   const t = normalizeForCompare(title);
   const c = normalizeForCompare(content);
   return recent.some((r) => {
@@ -241,8 +268,9 @@ export function evaluateStorySubmission(input) {
     };
   }
 
-  // Ten sam znany spam, który już odrzuciliśmy — nie ma sensu zapisywać go w kółko.
-  if (recent.length && matchesKnownSpam({ title, content }, recent)) {
+  // Znany spam (fraza trolla albo powtórka odrzuconego) — nie zapisujemy w kółko.
+  // Sprawdzamy zawsze, także gdy w oknie 24h nie ma jeszcze żadnego wiersza.
+  if (matchesKnownSpam({ title, content }, recent)) {
     return {
       action: 'reject',
       reason: 'known-spam',
@@ -291,6 +319,16 @@ export function evaluateStorySubmission(input) {
       action: 'reject',
       reason: 'gibberish',
       message: 'Ta treść to te same słowa w kółko. Napisz historię swoimi słowami — nawet krótko.',
+    };
+  }
+
+  // Krótka zaczepka z samych przekleństw — nie historia. Komunikat, nie cisza.
+  // Liczy się CAŁOŚĆ wpisu (tytuł + treść), bo ludzie klną w obu miejscach.
+  if (content.length < 80 && isProfanityOnly(`${title} ${content}`)) {
+    return {
+      action: 'reject',
+      reason: 'profanity',
+      message: 'To nie jest historia, tylko zaczepka. Napisz, co się faktycznie stało.',
     };
   }
 

@@ -74,9 +74,42 @@ const gibberish = evaluateStorySubmission({
   content: 'kiedy waliem konia kiedy waliem konia kiedy waliem konia kiedy waliem konia',
 });
 assert.equal(gibberish.action, 'reject');
-assert.equal(gibberish.reason, 'gibberish');
+// Ta konkretna fraza jest już na liście znanego spamu, więc łapie ją
+// wcześniejsza reguła — ważne, że nie zapisujemy i że jest komunikat.
+assert.ok(['gibberish', 'known-spam'].includes(gibberish.reason), gibberish.reason);
 assert.ok(gibberish.message.length > 10);
 assert.notEqual(gibberish.silent, true, 'nigdy cicho');
+
+// Ten sam mechanizm dla treści z tych samych słów, ale bez znanej frazy.
+const pureGibberish = evaluateStorySubmission({
+  ...base,
+  title: 'historyjka',
+  content: 'rower rower rower rower rower rower rower rower rower rower',
+});
+assert.equal(pureGibberish.action, 'reject');
+assert.equal(pureGibberish.reason, 'gibberish');
+assert.ok(pureGibberish.message.length > 10);
+
+// Krótka zaczepka z przekleństwami.
+const profanity = evaluateStorySubmission({
+  ...base,
+  title: 'najgorszy dzień',
+  content: 'Kurwa, chuj, pierdolę to wszystko dzisiaj',
+});
+assert.equal(profanity.action, 'reject');
+assert.equal(profanity.reason, 'profanity');
+assert.ok(profanity.message.length > 10);
+assert.notEqual(profanity.silent, true);
+
+// Historia z przekleństwem w środku NIE jest blokowana.
+assert.notEqual(
+  evaluateStorySubmission({
+    ...base,
+    title: 'Kierowca autobusu',
+    content: 'Kurwa, ale mnie wkurzył ten kierowca, bo zamknął mi drzwi przed nosem i musiałem czekać dwadzieścia minut na następny autobus.',
+  }).action,
+  'reject'
+);
 
 // ── Honeypot: jedyny cichy przypadek (bot, nie człowiek) ────────────────────
 const bot = evaluateStorySubmission({ ...base, honeypot: 'http://spam.example' });

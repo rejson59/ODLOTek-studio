@@ -153,11 +153,23 @@ export default async function handler(req, res) {
         'duplicate-title',
         'duplicate-content',
         'honeypot',
+        'gibberish',
+        'profanity',
       ]);
+      // Odrzucenia zapisujemy z prefiksem 'blocked:' (nie 'blocked'), więc
+      // trafienia nie mnożą się przy każdym odrzuconym żądaniu.
       const strikeRows = (Array.isArray(strikesRes?.data) ? strikesRes.data : []).filter((e) => scoreable.has(e.reason));
       const strikes = strikeRows.length;
-      const lastStrikeMs = strikeRows[0] ? Date.parse(strikeRows[0].created_at) || 0 : 0;
-      const blockedUntil = strikes >= STRIKES_FOR_BLOCK ? lastStrikeMs + BLOCK_MS : 0;
+      // Blokada liczona od NAJSTARSZEGO z 3 trafień, nie od ostatniego.
+      // Poprzednio okno przesuwało się z każdą blokadą i po 3 trafieniach
+      // „samo się odnawiało” w nieskończoność — a gdy trafienia wypadły
+      // z okna 24h, trolle znów przechodziły. Teraz blokada jest od
+      // pierwszego trafienia i kończy się dokładnie po BLOCK_MS.
+      const strikeWindow = strikeRows.slice(0, STRIKES_FOR_BLOCK);
+      const oldestStrikeMs = strikeWindow.length
+        ? Math.min(...strikeWindow.map((e) => Date.parse(e.created_at) || 0))
+        : 0;
+      const blockedUntil = strikes >= STRIKES_FOR_BLOCK ? oldestStrikeMs + BLOCK_MS : 0;
 
       const verdict = evaluateStorySubmission({
         formOpenedAt: Number(body?.formOpenedAt) || 0,
@@ -178,7 +190,9 @@ export default async function handler(req, res) {
         }).catch(() => {});
 
       if (verdict.action === 'reject') {
-        void noteSpam(verdict.reason);
+        // Prefiks 'blocked:' — inaczej każde odrzucenie „w trakcie blokady”
+        // dopisywałoby nowe trafienie i blokada przedłużała się bez końca.
+        void noteSpam(verdict.reason === 'blocked' ? 'blocked:seen' : verdict.reason);
         // Honeypot: bot dostaje zmyślony sukces, ale nic nie zapisujemy.
         // Człowiek nigdy tu nie trafi (ukryte pole jest niewidoczne).
         if (verdict.silent) return sendJson(res, 201, { ok: true, id: 'accepted' });
