@@ -40,6 +40,24 @@ własne okno i pasek zadań.
 | `F11` | pełny ekran |
 | `F12` | narzędzia deweloperskie |
 
+## Masz starszą wersję? Tak się aktualizuje (1 minuta)
+
+Kolejność ma znaczenie — Windows nie pozwoli nadpisać pliku, który właśnie działa:
+
+1. **Zamknij ODLOTek Studio** (jeśli działa).
+2. Wejdź na https://github.com/rejson59/ODLOTek-studio/releases/tag/desktop-latest
+   i pobierz `ODLOTek-Studio-win64.zip` (w aplikacji: *Pomoc → Sprawdź nową wersję aplikacji*).
+3. Rozpakuj ZIP i **nadpisz zawartość tego samego folderu**, w którym masz `ODLOTek Studio.exe`
+   (nazwa folderu się nie zmienia, więc skrót na pulpicie dalej działa).
+4. Uruchom `ODLOTek Studio.exe`.
+
+Co zostaje bez zmian: logowanie, dane, nagrania (Supabase), rozmiar okna i zoom
+(`%APPDATA%\ODLOTek Studio`) oraz ikona na pulpicie.
+
+**Kiedy to jest potrzebne:** tylko gdy zmienia się sama powłoka — okno, ikona, menu,
+skróty. Zmiany w studiu (interfejs, reżyseria, oś czasu) przychodzą **same**, bez
+pobierania czegokolwiek — aplikacja porównuje wersje przy każdym starcie.
+
 ## Skąd pobrać / jak zbudować nową wersję
 
 **Ty:** GitHub → zakładka **Releases** → `desktop-latest` → `ODLOTek-Studio-win64.zip`.
