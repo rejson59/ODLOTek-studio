@@ -2296,7 +2296,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               <button
                 type="button"
                 onClick={() => setTabletInspectorOpen((open) => !open)}
-                className="tablet-inspector-toggle absolute right-3 top-3 z-20 hidden items-center gap-1.5 rounded-lg border border-white/15 bg-[#111722]/90 px-3 py-2 text-[11px] font-extrabold text-white shadow-lg backdrop-blur hover:border-[#00d8ff] hover:text-[#8ceeff] cursor-pointer"
+                className="tablet-inspector-toggle absolute right-3 top-3 z-20 hidden items-center gap-1.5 rounded-lg border-2 border-[#0e1014] bg-[#ffe600] px-3 py-2 text-[11px] font-extrabold text-[#0e1014] shadow-lg cursor-pointer active:scale-95"
                 aria-expanded={tabletInspectorOpen}
                 aria-label={tabletInspectorOpen ? 'Ukryj panel edycji' : 'Pokaż panel edycji'}
               >
