@@ -6,6 +6,25 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+/**
+ * Tryb „live”: lokalne studio (nowy kod), ale PRAWDZIWE dane z produkcji.
+ *
+ * Ustaw `ODLOTEK_API_PROXY=https://odlotek.vercel.app` (najprościej: `npm run dev:live`),
+ * a wszystkie `/api/*` polecą do produkcji — logujesz się swoim hasłem studia,
+ * widzisz swój workspace z Supabase, a nagrania wgrywają się tam, gdzie zwykle.
+ * Lokalnie zostaje tylko render (`/api/capabilities`, `/api/render-mp4`), bo tam
+ * potrzebny jest ffmpeg z tej maszyny.
+ *
+ * Bez tej zmiennej dev-server działa jak dotąd: mocki w pamięci, zero danych właściciela.
+ */
+const LIVE_API_TARGET = process.env.ODLOTEK_API_PROXY?.trim() || null;
+const LOCAL_ONLY_API = ['/api/capabilities', '/api/render-mp4'];
+
+function isLocalOnlyApi(url: string | undefined): boolean {
+  if (!url) return false;
+  return LOCAL_ONLY_API.some((prefix) => url.startsWith(prefix));
+}
+
 function localFfmpegPlugin(): Plugin {
   let ffmpegBin: string | null = null;
   let checked = false;
@@ -24,6 +43,12 @@ function localFfmpegPlugin(): Plugin {
 
   function attachRoutes(middlewares: { use: Function }) {
     middlewares.use(async (req: any, res: any, next: Function) => {
+      // W trybie live mocki nie mają nic do gadania — dane idą z produkcji.
+      if (LIVE_API_TARGET && !isLocalOnlyApi(req.url)) {
+        next();
+        return;
+      }
+
       if (req.url === '/api/capabilities' && req.method === 'GET') {
         const bin = await detectFfmpeg();
         res.setHeader('Content-Type', 'application/json');
@@ -405,16 +430,45 @@ function localFfmpegPlugin(): Plugin {
   };
 }
 
+/**
+ * Proxy `/api` → produkcja. Produkcyjny backend ustawia ciasteczko sesji z `Secure`
+ * (bo na Vercelu jest https), a my serwujemy studio po `http://localhost` — przeglądarka
+ * odrzuciłaby takie ciasteczko i logowanie „nie działałoby”. Dlatego zdejmujemy
+ * tylko `Secure` (i ewentualny `Domain`), resztę atrybutów zostawiamy bez zmian.
+ */
+function buildLiveProxy(target: string) {
+  return {
+    '/api': {
+      target,
+      changeOrigin: true,
+      secure: true,
+      bypass: (req: any) => (isLocalOnlyApi(req.url) ? req.url : undefined),
+      configure: (proxy: any) => {
+        proxy.on('proxyRes', (proxyRes: any) => {
+          const raw = proxyRes.headers['set-cookie'];
+          if (!raw) return;
+          const list = Array.isArray(raw) ? raw : [raw];
+          proxyRes.headers['set-cookie'] = list.map((cookie: string) =>
+            cookie.replace(/;\s*Secure/gi, '').replace(/;\s*Domain=[^;]+/gi, '')
+          );
+        });
+      },
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), localFfmpegPlugin()],
   server: {
     host: '0.0.0.0',
     port: 5173,
     allowedHosts: true,
+    ...(LIVE_API_TARGET ? { proxy: buildLiveProxy(LIVE_API_TARGET) } : {}),
   },
   preview: {
     host: '0.0.0.0',
     port: 5173,
     allowedHosts: true,
+    ...(LIVE_API_TARGET ? { proxy: buildLiveProxy(LIVE_API_TARGET) } : {}),
   },
 });

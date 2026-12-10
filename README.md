@@ -32,10 +32,32 @@ Bez zmiennych środowiskowych strona publiczna działa w trybie demo, ale
 `/studio` i `/panel` pokażą stan „lokalny dev” (bez bazy). Żeby mieć pełnię
 funkcji, potrzebujesz Supabase + hasła.
 
+### Studio lokalnie na prawdziwych danych (`dev:live`)
+
+Gdy na Vercelu nie ma jak wdrożyć (np. `402 api-deployments-free-per-day`),
+a chcesz pracować w **najnowszym studiu ze swoimi danymi**:
+
+```bash
+npm ci
+npm run dev:live        # http://localhost:5173/studio
+```
+
+`dev:live` uruchamia Vite z proxy `/api` → `https://odlotek.vercel.app`:
+- logujesz się **swoim hasłem studia** (sesja z produkcji),
+- workspace, postacie, odcinki i nagrania idą do **tej samej bazy Supabase**,
+- podmiana ciasteczka sesji zdejmuje tylko `Secure` (produkcja to https,
+  localhost to http) — bez tego przeglądarka odrzuciłaby logowanie,
+- lokalnie zostaje wyłącznie render (`/api/capabilities`, `/api/render-mp4`),
+  bo tam potrzebny jest ffmpeg z Twojej maszyny.
+
+Inny cel (np. własny backend): `ODLOTEK_API_PROXY=http://127.0.0.1:3000 npm run dev:live`.
+Zwykłe `npm run dev` dalej działa na mockach w pamięci i nie dotyka danych właściciela.
+
 ### Skrypty
 
 ```bash
-npm run dev         # dev server (0.0.0.0:5173)
+npm run dev         # dev server na mockach (0.0.0.0:5173)
+npm run dev:live    # dev server + prawdziwe API/Supabase (proxy /api → produkcja)
 npm run build       # typecheck src + api + build produkcyjny
 npm run preview     # podgląd builda
 npm run typecheck   # tsc -b && tsc -p tsconfig.api.json
