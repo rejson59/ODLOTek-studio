@@ -362,6 +362,42 @@ Przed powiedzeniem „gotowe" sprawdź **wszystkie** punkty:
 
 ## 5. STAN PRACY (aktualizuj na końcu każdej sesji)
 
+### Sesja 2026-12-10 (c.d.) — Vercel odblokowany, historie, ręczna kolejność
+
+**Limit Vercela się zresetował — produkcja nadrobiona.** Wdrożone:
+- `dpl_FrKHUbNK…` @ **`efc1766`**, `READY`/`PROMOTED`, alias przypisany
+  (`aliasAssigned` ≠ null). Zweryfikowane: `/api/stories` zwraca 8 historii.
+- Webhooki Git **działają** — push sam utworzył deploy, bez
+  `create_deployment`. Wcześniejszy brak deployu to był wyłącznie limit.
+  **Uwaga:** pole projektu `gitProviderOptions.createDeployments:
+  "disabled"` jest mylące — występuje, a push i tak deployuje.
+
+**1. „Odrzuć” = „Usuń” (zgłoszenie właściciela).** Dwa przyciski obok
+siebie: `XCircle` → status `rejected` (wiersz zostawał w bazie, znikał
+tylko ze strony), `Trash2` → DELETE. Użytkownik i tak używał ich tak samo.
+Teraz jedna akcja: potwierdzenie „Odrzuć i usuń” → DELETE. Status
+`rejected` zostaje w bazie (stare wiersze, filtr), ale UI go nie tworzy.
+
+**2. Ręczna kolejność tematów na stronie głównej.**
+- DB: `odlotek_stories.sort_order integer` (migracja WYKONANA na
+  produkcji, projekt `hzbqzfimtroixnldzjeq`) + indeks
+  `(sort_order asc nulls last)`; zsynchronizowane w `supabase/schema.sql`,
+- `api/admin/stories.js`: `sortOrder` w PATCH (walidacja int, `null` =
+  automat), `sort_order` w SELECT, order `sort_order.asc.nullslast,created_at.desc`,
+- `api/_lib/publicStories.js`: `sortByStatusPriority` stawia wiersze
+  z ręcznym numerem PRZED automatycznymi; bez numeru stara reguła
+  processing → planned → new,
+- `api/stories.js`: `sortOrder` jest **usuwany** z odpowiedzi przed
+  wysłaniem (potrzebny tylko do sortowania),
+- `StoriesInboxTab.tsx`: strzałki góra/dół; numeracja liczona na CAŁEJ
+  liście (`orderedStories`), nie na przefiltrowanej — inaczej ruch
+  w filtrze „W planach” zapisałby numer od pozycji w filtrze.
+
+**Test końcowy (wykonany):** ustawione `sort_order` 0 i 1 na dwóch
+tematach → `/api/stories` zwróciło je na dwóch pierwszych miejscach,
+reszta wróciła do automatu. Potem `sort_order = null` dla wszystkich,
+żeby właściciel zaczynał od czystego stanu.
+
 ### Sesja 2026-12-10 (c.d.) — RESET LIMITU: produkcja nadrobiona
 
 Po ~24 h limit Vercela się zresetował na tyle, by przepuścić **jeden**
