@@ -16,6 +16,8 @@ const { readLocalStamp, fetchStamp } = require('./version.cjs');
 const REMOTE_URL = process.env.ODLOTEK_REMOTE_URL || 'https://odlotek.vercel.app/studio';
 const REMOTE_ORIGIN = new URL(REMOTE_URL).origin;
 const ICON = path.join(__dirname, 'icon.ico');
+// Zawsze ten sam adres — nowsze buildy podmieniają ten sam plik ZIP.
+const RELEASES_URL = 'https://github.com/rejson59/ODLOTek-studio/releases/tag/desktop-latest';
 const SPLASH = path.join(__dirname, 'splash.html');
 
 // Windows: własny AppUserModelID → powiadomienia i grupowanie na pasku zadań
@@ -204,6 +206,7 @@ function buildMenu() {
     {
       label: 'Pomoc',
       submenu: [
+        { label: `Sprawdź nową wersję aplikacji (masz ${app.getVersion()})`, click: showUpdateInfo },
         { label: 'Skróty klawiszowe…', click: showShortcuts },
         { label: 'Otwórz stronę ODLOTek', click: () => shell.openExternal('https://odlotek.vercel.app') },
         { type: 'separator' },
@@ -215,6 +218,33 @@ function buildMenu() {
 
 function refreshMenu() {
   Menu.setApplicationMenu(buildMenu());
+}
+
+/**
+ * Aktualizacja samej aplikacji (nie studia!). Studio aktualizuje się samo —
+ * nowy .exe jest potrzebny tylko wtedy, gdy zmienia się powłoka: okno, ikona,
+ * menu, skróty. Wtedy podmieniamy plik ZIP w tym samym Release.
+ */
+async function showUpdateInfo() {
+  const response = await dialog.showMessageBox(mainWindow, {
+    type: 'info',
+    title: 'Aktualizacja aplikacji',
+    message: `Masz ODLOTek Studio ${app.getVersion()}`,
+    detail: [
+      'Studio w środku aktualizuje się samo — nowy plik .exe potrzebny jest tylko,',
+      'gdy zmienia się sama aplikacja (okno, ikona, menu, skróty).',
+      '',
+      'Jak zaktualizować:',
+      '1. Kliknij „Pobierz nową wersję” (otworzy się Releases w przeglądarce).',
+      '2. Zamknij ODLOTek Studio.',
+      '3. Rozpakuj ZIP i nadpisz pliki w tym samym folderze.',
+      '4. Uruchom „ODLOTek Studio.exe” — ustawienia i sesja zostają.',
+    ].join('\n'),
+    buttons: ['Pobierz nową wersję', 'Zamknij'],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (response.response === 0) shell.openExternal(RELEASES_URL);
 }
 
 function showShortcuts() {
@@ -246,7 +276,8 @@ function showAbout() {
       `Źródło: ${where}`,
       `Produkcja: ${REMOTE_URL}`,
       '',
-      'Aplikacja pobiera się raz — studio aktualizuje się samo.',
+      'Studio aktualizuje się samo. Nowy .exe tylko przy zmianach powłoki:',
+      'Pomoc → Sprawdź nową wersję aplikacji.',
     ].join('\n'),
     buttons: ['OK'],
   });
