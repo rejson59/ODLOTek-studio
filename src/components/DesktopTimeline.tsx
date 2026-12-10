@@ -10,6 +10,7 @@ import {
   Mic,
   Plus,
   Redo2,
+  StickyNote,
   Trash2,
   Undo2,
   X,
@@ -76,6 +77,9 @@ interface DesktopTimelineProps {
   onRedo: () => void;
   /** Zmiana pola sceny — panel notatek zapisuje w miejscu, bez skakania do sceny. */
   onUpdateScene?: (sceneId: string, patch: Partial<Scene>) => void;
+  /** Notatki całego odcinka — kartka pod ręką, obok osi czasu. */
+  episodeNotes?: string;
+  onEpisodeNotesChange?: (notes: string) => void;
 }
 
 /**
@@ -179,8 +183,12 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
   onUndo,
   onRedo,
   onUpdateScene,
+  episodeNotes,
+  onEpisodeNotesChange,
 }) => {
   const [timelineMenu, setTimelineMenu] = useState<{ x: number; y: number; sec?: number } | null>(null);
+  // Notatka odcinka prosto z osi czasu — bez wchodzenia w kartę odcinka.
+  const [episodeNoteOpen, setEpisodeNoteOpen] = useState(false);
   const [pxPerSec, setPxPerSec] = useState(46); // Zoom range: 26..92 px/s
   // Tryb zwarty TYLKO dla naprawdę niskich okien. Wcześniej włączało go samo
   // „pointer: coarse", czyli każdy tablet — przez co na 1280×800 ścieżki miały
@@ -397,8 +405,12 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
       /* Zwinięty pas musi pomieścić pasek narzędzi, wiersz zegara i pasek scen.
          84 px ucinało trzeci wiersz na laptopach 1440×900 — stąd 104 px.
          `overflow: hidden` na doku (index.css) zamieniał brak miejsca na cięcie,
-         więc podnosimy wysokość zamiast zmniejszać zawartość. */
-      style={{ '--timeline-height': `${(collapsed ? 104 : (compactHeight ? 150 : 193) - (showVoice ? 0 : compactHeight ? 18 : 27)) + (showTemplates ? 48 : 0)}px` } as React.CSSProperties}
+         więc podnosimy wysokość zamiast zmniejszać zawartość.
+         Panel notatek MUSI powiększyć dok — wcześniej otwarcie „Notatek”
+         wypychało ścieżkę głosu pod krawędź i użytkownik widział „brak
+         głosów” zamiast własnych nagrań. Panel ma `max-h-36` (144 px)
+         plus obramowanie i padding, więc rezerwujemy 150 px. */
+      style={{ '--timeline-height': `${(collapsed ? 104 : (compactHeight ? 150 : 193) - (showVoice ? 0 : compactHeight ? 18 : 27)) + (showTemplates ? 48 : 0) + (notesOpen && !collapsed ? 150 : 0) + (episodeNoteOpen && !collapsed ? 104 : 0)}px` } as React.CSSProperties}
       className={`studio-timeline-dock hidden lg:flex flex-col shrink-0 border-t-2 border-[#262c3b] bg-[#0e1117] select-none ${collapsed ? 'studio-timeline-is-collapsed' : ''}`}
     >
       {/* Timeline Toolbar */}
@@ -475,9 +487,48 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
               Notatki ({notesScenes.length})
             </button>
           )}
+
+          {/* Notatka CAŁEGO odcinka — wcześniej tylko w panelu „Odcinki”
+              po prawej, czyli trzy kliknięcia od miejsca, w którym się
+              montuje. Tu jest pod ręką, obok scen. */}
+          {!collapsed && onEpisodeNotesChange && (
+            <button
+              type="button"
+              onClick={() => setEpisodeNoteOpen((v) => !v)}
+              aria-expanded={episodeNoteOpen}
+              title="Notatka do całego odcinka (nie do jednej sceny)"
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10.5px] font-bold transition cursor-pointer ${
+                episodeNoteOpen
+                  ? 'border-[#ffe600] bg-[#ffe600]/25 text-white'
+                  : episodeNotes?.trim()
+                    ? 'border-[#ffe600]/40 bg-[#ffe600]/10 text-[#ffe600] hover:bg-[#ffe600]/20'
+                    : 'border-[#2b3346] bg-[#191e2a] text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <StickyNote className="h-3 w-3" />
+              Odcinek
+              {episodeNotes?.trim() ? <span className="h-1.5 w-1.5 rounded-full bg-[#ffe600]" /> : null}
+            </button>
+          )}
         </div>
 
       </div>
+
+      {/* Notatka odcinka — edytor. Osobny pasek, nie modal: przy montażu
+          chce się widzieć sceny równocześnie z notatką. */}
+      {episodeNoteOpen && !collapsed && onEpisodeNotesChange && (
+        <div className="border-b border-[#1f2533] bg-[#0b0e14] px-3 py-2">
+          <textarea
+            value={episodeNotes ?? ''}
+            onChange={(e) => onEpisodeNotesChange(e.target.value)}
+            maxLength={4000}
+            rows={3}
+            placeholder="Np. „nagraj ponownie scenę 4”, „kolega prosił o zmianę nicku”, „dokończyć puentę”…"
+            aria-label="Notatka do odcinka"
+            className="w-full resize-y rounded-lg border border-[#252b38] bg-[#12151f] px-2.5 py-2 text-[11.5px] leading-relaxed text-white outline-none placeholder:text-slate-600 focus:border-[#ffe600]"
+          />
+        </div>
+      )}
 
       {/* ── Panel notatek ──────────────────────────────────────────────────
           Wszystkie notatki do scen w jednym miejscu: edycja w polu, „✓”

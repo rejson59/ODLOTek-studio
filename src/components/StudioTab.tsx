@@ -2051,6 +2051,39 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           <Film className="h-3.5 w-3.5" />
           MP4
         </button>
+
+        {/* Skrót do shorta 9:16. Na telefonie nie ma panelu „Odcinki”
+            (jest `hidden lg:flex`), więc bez tego przycisku wycinanie
+            shorta wymagało przejścia przez „MP4 → zakładka Zwiastun”. */}
+        <button
+          type="button"
+          onClick={() => {
+            stopPlayback();
+            setExportTab('teaser');
+            setExportOpen(true);
+          }}
+          title="Wytnij short 9:16 (TikTok / Reels)"
+          aria-label="Wytnij short 9:16"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#ff3d1f]/15 text-[#ff8a75] active:scale-95 transition cursor-pointer"
+        >
+          <Scissors className="h-4 w-4" />
+        </button>
+
+        {/* Notatki odcinka — ta sama kartka co w panelu desktopowym. */}
+        <button
+          type="button"
+          onClick={() => setNotesEpisodeId(episode.id)}
+          title="Notatki do odcinka"
+          aria-label="Notatki do odcinka"
+          className={`relative grid h-8 w-8 shrink-0 place-items-center rounded-lg active:scale-95 transition cursor-pointer ${
+            episode.notes?.trim() ? 'bg-[#ffe600]/15 text-[#ffe600]' : 'bg-white/5 text-slate-400'
+          }`}
+        >
+          <StickyNote className="h-4 w-4" />
+          {episode.notes?.trim() ? (
+            <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[#ffe600]" />
+          ) : null}
+        </button>
       </div>
 
       {/* MOBILE EXPANDABLE EPISODE SETTINGS DRAWER */}
@@ -2750,7 +2783,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               tooltip, a aktywna pozycja ma wyraźne tło i kreskę z lewej. */}
           <nav
             aria-label="Narzędzia sceny"
-            className="studio-tool-rail hidden shrink-0 flex-col gap-1 border-r border-[#242936] bg-[#0d1015] p-1.5 lg:flex"
+            className="studio-tool-rail hidden shrink-0 flex-col gap-1 border-l border-[#242936] bg-[#0d1015] p-1.5 lg:flex lg:order-last"
           >
             {([['voice', 'Tekst i głos', Mic], ['scene', 'Postacie', Users], ['motion', 'Animacja', Sparkles], ['background', 'Tło', Image], ['fx', 'Kamera', Camera], ['props', 'Rekwizyty', Package]] as const).map(([id, label, Icon]) => (
               <button
@@ -3712,6 +3745,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           onUndo={handleUndo}
           onRedo={handleRedo}
           onUpdateScene={updateScene}
+          episodeNotes={episode.notes}
+          onEpisodeNotesChange={(notes) => patchEpisode({ notes })}
         />
       )}
 

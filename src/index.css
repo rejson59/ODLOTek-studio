@@ -467,10 +467,12 @@ html {
    Zastąpił rozwijany poziomy pasek z podpisami — mniej tekstu, więcej ikon,
    zero zajętej wysokości. Aktywna pozycja: żółte tło + kreska przy krawędzi. */
 .studio-tool-rail-btn:focus-visible { outline: 2px solid #ffe600; outline-offset: 2px; }
+/* Kreska aktywnej pozycji. Rail stoi teraz po PRAWEJ stronie panelu,
+   więc wskaźnik musi wychodzić w prawo, nie w lewo jak wcześniej. */
 .studio-tool-rail-btn[aria-pressed="true"]::before {
   content: '';
   position: absolute;
-  left: -6px;
+  right: -6px;
   top: 50%;
   height: 18px;
   width: 3px;
