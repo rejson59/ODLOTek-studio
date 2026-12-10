@@ -199,10 +199,24 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
   });
   // Na starcie timeline jest zwinięty (pas 44 px), żeby od razu było widać kadr.
   // Rozwija się przyciskiem w pasku — wtedy pokazuje wszystkie wiersze ścieżek.
+  // Timeline startuje ROZWINIĘTY. Wcześniej zwijał się na każdym ekranie
+  // węższym niż 1440 px lub niższym niż 900 px, a zwinięty pokazuje tylko
+  // pasek scen — bez ścieżki głosu. Efekt: użytkownik nagrywał głosy
+  // i ich nie widział, bo dok był domyślnie zwinięty.
+  // Preferencję użytkownika (raz zwinięty = zostaje zwinięty) trzymamy
+  // w localStorage, żeby nie wracał na siłę.
   const [collapsed, setCollapsed] = useState(() => {
-    if (typeof window === 'undefined') return true;
-    return window.innerWidth < 1440 || window.innerHeight < 900;
+    if (typeof window === 'undefined') return false;
+    try {
+      const saved = localStorage.getItem('odlotek_timeline_collapsed');
+      if (saved === '1') return true;
+      if (saved === '0') return false;
+    } catch { /* Storage może być zablokowany. */ }
+    return false;
   });
+  useEffect(() => {
+    try { localStorage.setItem('odlotek_timeline_collapsed', collapsed ? '1' : '0'); } catch { /* j.w. */ }
+  }, [collapsed]);
   const [showTemplates, setShowTemplates] = useState(false);
   const [autoFollow, setAutoFollow] = useState(true);
   const [showVoice, setShowVoice] = useState(true);
@@ -236,6 +250,10 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
 
   const notesScenes = useMemo(
     () => episode.scenes.filter((s) => Boolean(s.collabNote?.trim())),
+    [episode.scenes]
+  );
+  const recordedCount = useMemo(
+    () => episode.scenes.filter((s) => Boolean(s.audioId)).length,
     [episode.scenes]
   );
 
@@ -423,6 +441,22 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
           <span className="rounded-md bg-[#1d2230] px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-300">
             {episode.scenes.length} scen • {fmtShortTime(totalSec)}
           </span>
+          {/* Licznik nagrań. Bez niego zwinięty dok wyglądał, jakby głosów
+              nie było — a one były, tylko schowane pod ścieżką. */}
+          <button
+            type="button"
+            onClick={() => setShowVoice(true)}
+            disabled={showVoice && !collapsed}
+            title={recordedCount > 0 ? `Nagrane głosy: ${recordedCount} z ${episode.scenes.length} scen` : 'Brak nagranych głosów'}
+            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[10px] font-bold transition ${
+              recordedCount > 0
+                ? 'bg-emerald-500/15 text-emerald-300'
+                : 'bg-white/5 text-slate-500'
+            } disabled:cursor-default`}
+          >
+            <Mic className="h-2.5 w-2.5" />
+            {recordedCount}/{episode.scenes.length}
+          </button>
 
           <div className="h-4 w-px bg-[#262c3b]" />
 
