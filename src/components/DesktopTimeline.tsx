@@ -4,16 +4,24 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  ChevronsDown,
+  ChevronsUp,
+  Clock,
   Copy,
+  Crosshair,
   Film,
+  LayoutTemplate,
   MessageSquareText,
   Mic,
   Plus,
   Redo2,
   StickyNote,
   Trash2,
+  Type,
   Undo2,
+  Users,
   X,
+  Zap,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -167,6 +175,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
   isPlaying,
   canUndo,
   canRedo,
+  undoLabel,
   playheadRef,
   onLayoutChange,
   onSceneContextMenu,
@@ -428,18 +437,32 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
          wypychało ścieżkę głosu pod krawędź i użytkownik widział „brak
          głosów” zamiast własnych nagrań. Panel ma `max-h-36` (144 px)
          plus obramowanie i padding, więc rezerwujemy 150 px. */
-      style={{ '--timeline-height': `${(collapsed ? 104 : (compactHeight ? 150 : 193) - (showVoice ? 0 : compactHeight ? 18 : 27)) + (showTemplates ? 48 : 0) + (notesOpen && !collapsed ? 150 : 0) + (episodeNoteOpen && !collapsed ? 104 : 0)}px` } as React.CSSProperties}
+      /* Jeden pasek narzędzi zamiast dwóch — dok jest niższy o ~30 px,
+         więc podgląd sceny rośnie. Wartości przeliczone: pasek 34 px
+         + linijka 22 px + ścieżka scen 78/48 px + ścieżka głosu 27/18 px. */
+      style={{ '--timeline-height': `${(collapsed ? 88 : (compactHeight ? 128 : 168) - (showVoice ? 0 : compactHeight ? 18 : 27)) + (showTemplates ? 48 : 0) + (notesOpen && !collapsed ? 150 : 0) + (episodeNoteOpen && !collapsed ? 104 : 0)}px` } as React.CSSProperties}
       className={`studio-timeline-dock hidden lg:flex flex-col shrink-0 border-t-2 border-[#262c3b] bg-[#0e1117] select-none ${collapsed ? 'studio-timeline-is-collapsed' : ''}`}
     >
-      {/* Timeline Toolbar */}
-      <div className="studio-timeline-toolbar flex items-center justify-between gap-2 border-b border-[#1f2533] bg-[#131720] px-3 py-1.5">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-300">
-            <Film className="h-3.5 w-3.5 text-[#ffe600]" />
-            Oś czasu
+      {/* Pasek narzędzi osi czasu — SAME IKONY (zasada 5 z AGENT.md:
+          więcej ikon, mniej tekstu). Podpis żyje w `title` (tooltip) i
+          `aria-label` (czytnik ekranu), a liczby (scen, nagrań, notatek)
+          zostały, bo niosą informację, nie nazwę. Wcześniej były tu dwa
+          paski z napisami: „Oś czasu / Scena / Szablony / Narracja /
+          Notatki (12) / Odcinek” i drugi „Głos / Śledź / Zwiń timeline”. */}
+      <div className="studio-timeline-toolbar flex items-center justify-between gap-2 border-b border-[#1f2533] bg-[#131720] px-2 py-1">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-[#1d2230] text-[#ffe600]"
+            title="Oś czasu"
+            aria-hidden="true"
+          >
+            <Film className="h-3.5 w-3.5" />
           </span>
-          <span className="rounded-md bg-[#1d2230] px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-300">
-            {episode.scenes.length} scen • {fmtShortTime(totalSec)}
+          <span
+            className="rounded-md bg-[#1d2230] px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-300"
+            title={`${episode.scenes.length} scen • ${fmtShortTime(totalSec)}`}
+          >
+            {episode.scenes.length} • {fmtShortTime(totalSec)}
           </span>
           {/* Licznik nagrań. Bez niego zwinięty dok wyglądał, jakby głosów
               nie było — a one były, tylko schowane pod ścieżką. */}
@@ -447,8 +470,9 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
             type="button"
             onClick={() => setShowVoice(true)}
             disabled={showVoice && !collapsed}
+            aria-label={`Nagrane głosy: ${recordedCount} z ${episode.scenes.length}`}
             title={recordedCount > 0 ? `Nagrane głosy: ${recordedCount} z ${episode.scenes.length} scen` : 'Brak nagranych głosów'}
-            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[10px] font-bold transition ${
+            className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold transition ${
               recordedCount > 0
                 ? 'bg-emerald-500/15 text-emerald-300'
                 : 'bg-white/5 text-slate-500'
@@ -466,8 +490,9 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
               type="button"
               onClick={onUndo}
               disabled={!canUndo}
-              title="Cofnij (Ctrl+Z)"
-              className="rounded-md border border-[#282f40] bg-[#191e2a] p-1 text-slate-300 hover:border-[#ffe600]/60 hover:text-white disabled:opacity-30 cursor-pointer"
+              aria-label="Cofnij"
+              title={undoLabel ? `Cofnij: ${undoLabel} (Ctrl+Z)` : 'Cofnij (Ctrl+Z)'}
+              className="grid h-7 w-7 place-items-center rounded-md border border-[#282f40] bg-[#191e2a] text-slate-300 hover:border-[#ffe600]/60 hover:text-white disabled:opacity-30 cursor-pointer"
             >
               <Undo2 className="h-3.5 w-3.5" />
             </button>
@@ -475,8 +500,9 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
               type="button"
               onClick={onRedo}
               disabled={!canRedo}
+              aria-label="Ponów"
               title="Ponów (Ctrl+Shift+Z)"
-              className="rounded-md border border-[#282f40] bg-[#191e2a] p-1 text-slate-300 hover:border-[#ffe600]/60 hover:text-white disabled:opacity-30 cursor-pointer"
+              className="grid h-7 w-7 place-items-center rounded-md border border-[#282f40] bg-[#191e2a] text-slate-300 hover:border-[#ffe600]/60 hover:text-white disabled:opacity-30 cursor-pointer"
             >
               <Redo2 className="h-3.5 w-3.5" />
             </button>
@@ -484,41 +510,60 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
 
           <div className="h-4 w-px bg-[#262c3b]" />
 
-          {/* Add Scene / Narrator */}
+          {/* Nowa scena / szablony / plansza narracji — same ikony */}
           <button
             type="button"
             onClick={onAddScene}
-            title="Dodaj nową scenę po aktywnej (klawisz N)"
-            className="inline-flex items-center gap-1 rounded-lg bg-[#232838] px-2.5 py-1 text-[11px] font-bold text-[#ffe600] hover:bg-[#2f364c] transition cursor-pointer"
+            aria-label="Dodaj scenę"
+            title="Dodaj scenę po aktywnej (N)"
+            className="grid h-7 w-7 place-items-center rounded-lg bg-[#232838] text-[#ffe600] transition hover:bg-[#2f364c] cursor-pointer"
           >
-            <Plus className="h-3.5 w-3.5" />
-            Scena
+            <Plus className="h-4 w-4" />
           </button>
-          <button type="button" onClick={() => setShowTemplates((v) => !v)} aria-expanded={showTemplates} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-400 hover:bg-white/5 hover:text-white">Szablony</button>
-          {!collapsed && <button
+          <button
             type="button"
-            onClick={onAddNarratorCard}
-            title="Dodaj jednokolorową planszę narracji do widzów"
-            className="inline-flex items-center gap-1 rounded-lg border border-[#00d8ff]/35 bg-[#00d8ff]/10 px-2 py-1 text-[10.5px] font-bold text-[#00d8ff] hover:bg-[#00d8ff]/20 transition cursor-pointer"
+            onClick={() => setShowTemplates((v) => !v)}
+            aria-expanded={showTemplates}
+            aria-label="Szablony scen"
+            title="Szablony scen (rozmowa / dwie osoby / reakcja)"
+            className={`grid h-7 w-7 place-items-center rounded-lg transition cursor-pointer ${
+              showTemplates ? 'bg-[#ffe600] text-[#0e1014]' : 'text-slate-400 hover:bg-white/5 hover:text-white'
+            }`}
           >
-            <Plus className="h-3 w-3" />
-            Narracja
-          </button>}
+            <LayoutTemplate className="h-3.5 w-3.5" />
+          </button>
+          {!collapsed && (
+            <button
+              type="button"
+              onClick={onAddNarratorCard}
+              aria-label="Dodaj planszę narracji"
+              title="Dodaj planszę narracji (tekst na jednolitym tle)"
+              className="grid h-7 w-7 place-items-center rounded-lg border border-[#00d8ff]/35 bg-[#00d8ff]/10 text-[#00d8ff] transition hover:bg-[#00d8ff]/20 cursor-pointer"
+            >
+              <Type className="h-3.5 w-3.5" />
+            </button>
+          )}
 
+          {/* Notatki do scen — ikona z licznikiem w rogu */}
           {!collapsed && (
             <button
               type="button"
               onClick={() => setNotesOpen((v) => !v)}
               aria-expanded={notesOpen}
-              title="Pokaż wszystkie notatki do scen w jednym miejscu"
-              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10.5px] font-bold transition cursor-pointer ${
+              aria-label={`Notatki do scen: ${notesScenes.length}`}
+              title={`Notatki do scen (${notesScenes.length}) — wszystkie w jednym miejscu`}
+              className={`relative grid h-7 w-7 place-items-center rounded-lg border transition cursor-pointer ${
                 notesOpen
                   ? 'border-violet-400/70 bg-violet-500/30 text-white'
                   : 'border-violet-400/40 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25'
               }`}
             >
-              <MessageSquareText className="h-3 w-3" />
-              Notatki ({notesScenes.length})
+              <MessageSquareText className="h-3.5 w-3.5" />
+              {notesScenes.length > 0 && (
+                <span className="absolute -right-1 -top-1 grid h-3.5 min-w-[14px] place-items-center rounded-full bg-violet-400 px-0.5 font-mono text-[8px] font-black leading-none text-[#0e1014]">
+                  {notesScenes.length}
+                </span>
+              )}
             </button>
           )}
 
@@ -530,8 +575,9 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
               type="button"
               onClick={() => setEpisodeNoteOpen((v) => !v)}
               aria-expanded={episodeNoteOpen}
-              title="Notatka do całego odcinka (nie do jednej sceny)"
-              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10.5px] font-bold transition cursor-pointer ${
+              aria-label="Notatka do odcinka"
+              title={episodeNotes?.trim() ? 'Notatka do odcinka (jest wpisana)' : 'Notatka do całego odcinka'}
+              className={`relative grid h-7 w-7 place-items-center rounded-lg border transition cursor-pointer ${
                 episodeNoteOpen
                   ? 'border-[#ffe600] bg-[#ffe600]/25 text-white'
                   : episodeNotes?.trim()
@@ -539,13 +585,108 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
                     : 'border-[#2b3346] bg-[#191e2a] text-slate-400 hover:text-slate-200'
               }`}
             >
-              <StickyNote className="h-3 w-3" />
-              Odcinek
-              {episodeNotes?.trim() ? <span className="h-1.5 w-1.5 rounded-full bg-[#ffe600]" /> : null}
+              <StickyNote className="h-3.5 w-3.5" />
+              {episodeNotes?.trim() ? <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[#ffe600]" /> : null}
             </button>
           )}
         </div>
 
+        {/* Prawa strona: głos, śledzenie, zoom, gęstość, zwinięcie — ikony */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {!collapsed && (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowVoice((v) => !v)}
+                aria-pressed={showVoice}
+                aria-label={showVoice ? 'Ukryj ścieżkę głosu' : 'Pokaż ścieżkę głosu'}
+                title={showVoice ? 'Ukryj ścieżkę głosu' : 'Pokaż ścieżkę głosu'}
+                className={`grid h-7 w-7 place-items-center rounded-md border transition cursor-pointer ${
+                  showVoice
+                    ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                    : 'border-[#252b38] bg-[#181c25] text-slate-500 hover:text-slate-300'
+                }`}
+              >
+                <Mic className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setAutoFollow((v) => !v)}
+                aria-pressed={autoFollow}
+                aria-label="Śledź odtwarzanie"
+                title={autoFollow ? 'Śledzenie odtwarzania włączone' : 'Śledź odtwarzanie'}
+                className={`grid h-7 w-7 place-items-center rounded-md border transition cursor-pointer ${
+                  autoFollow
+                    ? 'border-[#ffe600]/60 bg-[#ffe600]/15 text-[#ffe600]'
+                    : 'border-[#252b38] bg-[#181c25] text-slate-400 hover:text-white'
+                }`}
+              >
+                <Crosshair className="h-3.5 w-3.5" />
+              </button>
+            </>
+          )}
+
+          {!collapsed && (
+            <>
+          <div className="flex items-center gap-1 rounded-lg border border-[#262c3b] bg-[#181c25] px-1 py-0.5">
+            <button
+              type="button"
+              onClick={() => setPxPerSec((p) => Math.max(26, p - 10))}
+              className="p-0.5 text-slate-400 hover:text-white cursor-pointer"
+              aria-label="Oddal oś czasu"
+              title="Oddal oś czasu"
+            >
+              <ZoomOut className="h-3.5 w-3.5" />
+            </button>
+            <input
+              type="range"
+              min={26}
+              max={92}
+              step={2}
+              value={pxPerSec}
+              onChange={(e) => setPxPerSec(Number(e.target.value))}
+              className="w-14 accent-[#ffe600]"
+              aria-label="Zoom osi czasu"
+              title={`Zoom osi czasu: ${pxPerSec} px/s`}
+            />
+            <button
+              type="button"
+              onClick={() => setPxPerSec((p) => Math.min(92, p + 10))}
+              className="p-0.5 text-slate-400 hover:text-white cursor-pointer"
+              aria-label="Przybliż oś czasu"
+              title="Przybliż oś czasu"
+            >
+              <ZoomIn className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setCompactHeight((v) => !v)}
+            title={compactHeight ? 'Rozwiń wysokość ścieżek' : 'Zagęść ścieżki'}
+            aria-label={compactHeight ? 'Rozwiń ścieżki' : 'Zagęść ścieżki'}
+            className="grid h-7 w-7 place-items-center rounded-md border border-[#262c3b] bg-[#181c25] text-slate-400 hover:text-white cursor-pointer"
+          >
+            {compactHeight ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+          </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => setCollapsed((v) => !v)}
+            title={collapsed ? 'Pokaż pełny timeline' : 'Zwiń timeline, aby powiększyć podgląd'}
+            aria-label={collapsed ? 'Pokaż pełny timeline' : 'Zwiń timeline'}
+            aria-expanded={!collapsed}
+            aria-controls="studio-full-tracks"
+            className={`grid h-7 w-7 place-items-center rounded-md border transition cursor-pointer ${
+              collapsed
+                ? 'border-white/10 bg-white/[.04] text-slate-300 hover:text-white'
+                : 'border-[#262c3b] bg-[#181c25] text-slate-300 hover:text-white'
+            }`}
+          >
+            {collapsed ? <ChevronsUp className="h-3.5 w-3.5" /> : <ChevronsDown className="h-3.5 w-3.5" />}
+          </button>
+        </div>
       </div>
 
       {/* Notatka odcinka — edytor. Osobny pasek, nie modal: przy montażu
@@ -655,79 +796,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
         </div>
       )}
 
-      <div className="studio-timeline-toolbar flex items-center justify-between gap-2 border-b border-[#1f2533] bg-[#131720] px-3 py-1.5">
-        {/* Right: Auto-follow + Zoom + Height */}
-        <div className="flex items-center gap-2 shrink-0">
-          {!collapsed && <><button type="button" onClick={() => setShowVoice((v) => !v)} aria-pressed={showVoice} title="Pokaż lub ukryj ścieżkę głosu" className={`rounded-md border px-2 py-1 text-[10px] font-bold ${showVoice ? 'border-emerald-500/40 text-emerald-300' : 'border-[#252b38] text-slate-500'}`}><Mic className="inline h-3 w-3" /> Głos</button>
-
-          <label className="inline-flex items-center gap-1 rounded-md border border-[#252b38] bg-[#181c25] px-2 py-0.5 text-[10px] font-semibold text-slate-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={autoFollow}
-              onChange={(e) => setAutoFollow(e.target.checked)}
-              className="accent-[#ffe600]"
-            />
-            Śledź
-          </label>
-
-          <div className="flex items-center gap-1 rounded-lg border border-[#262c3b] bg-[#181c25] px-1.5 py-0.5">
-            <button
-              type="button"
-              onClick={() => setPxPerSec((p) => Math.max(26, p - 10))}
-              className="p-0.5 text-slate-400 hover:text-white cursor-pointer"
-              title="Oddal oś czasu"
-            >
-              <ZoomOut className="h-3.5 w-3.5" />
-            </button>
-            <input
-              type="range"
-              min={26}
-              max={92}
-              step={2}
-              value={pxPerSec}
-              onChange={(e) => setPxPerSec(Number(e.target.value))}
-              className="w-16"
-              aria-label="Zoom osi czasu"
-            />
-            <button
-              type="button"
-              onClick={() => setPxPerSec((p) => Math.min(92, p + 10))}
-              className="p-0.5 text-slate-400 hover:text-white cursor-pointer"
-              title="Przybliż oś czasu"
-            >
-              <ZoomIn className="h-3.5 w-3.5" />
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setCompactHeight((v) => !v)}
-            title={compactHeight ? 'Rozwiń wysokość ścieżek' : 'Zagęść ścieżki'}
-            aria-label={compactHeight ? 'Rozwiń ścieżki' : 'Zagęść ścieżki'}
-            className="min-h-8 min-w-8 rounded-md border border-[#262c3b] bg-[#181c25] p-1 text-slate-400 hover:text-white cursor-pointer"
-          >
-            {compactHeight ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-          </button>
-          </>}
-          <button
-            type="button"
-            onClick={() => setCollapsed((v) => !v)}
-            title={collapsed ? 'Pokaż pełny timeline' : 'Zwiń timeline, aby powiększyć podgląd'}
-            aria-label={collapsed ? 'Pokaż pełny timeline' : 'Zwiń timeline'}
-            aria-expanded={!collapsed}
-            aria-controls="studio-full-tracks"
-            className={`min-h-8 rounded-md border px-2 text-[10px] font-bold cursor-pointer transition ${
-              collapsed
-                ? 'border-white/10 bg-white/[.04] text-slate-300 hover:text-white'
-                : 'border-[#262c3b] bg-[#181c25] text-slate-300 hover:text-white'
-            }`}
-          >
-            {collapsed ? 'Pokaż ścieżki' : 'Zwiń timeline'}
-          </button>
-        </div>
-      </div>
-
-      <div className={`studio-template-drawer ${showTemplates ? 'is-open' : ''}`} aria-hidden={!showTemplates} inert={!showTemplates}><div><div className="flex flex-wrap items-center gap-2 border-b border-[#252a34] px-3 py-2 text-xs text-slate-400"><span>Nowa scena:</span>{([['talk', '💬 Rozmowa'], ['dialogue', '🎭 Dwie osoby'], ['reaction', '😲 Reakcja']] as const).map(([kind, label]) => <button type="button" key={kind} onClick={() => { onAddSceneTemplate(kind); setShowTemplates(false); }} className="rounded-lg bg-[#202632] px-3 py-1.5 text-slate-200 hover:bg-[#30394a]">{label}</button>)}</div></div></div>
+      <div className={`studio-template-drawer ${showTemplates ? 'is-open' : ''}`} aria-hidden={!showTemplates} inert={!showTemplates}><div><div className="flex flex-wrap items-center gap-2 border-b border-[#252a34] px-3 py-2 text-xs text-slate-400"><span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-500"><Plus className="h-3 w-3" />Nowa scena</span>{([['talk', 'Rozmowa', MessageSquareText], ['dialogue', 'Dwie osoby', Users], ['reaction', 'Reakcja', Zap]] as const).map(([kind, label, Icon]) => <button type="button" key={kind} onClick={() => { onAddSceneTemplate(kind); setShowTemplates(false); }} className="inline-flex items-center gap-1.5 rounded-lg bg-[#202632] px-3 py-1.5 text-slate-200 transition hover:bg-[#30394a] cursor-pointer"><Icon className="h-3.5 w-3.5 text-[#ffe600]" />{label}</button>)}</div></div></div>
       <div className="studio-timeline-views">
       <div className={`studio-timeline-view ${collapsed ? 'is-visible' : ''}`} aria-hidden={!collapsed} inert={!collapsed}>
         <div className="studio-timeline-collapsed-strip flex min-h-0 items-stretch gap-1 overflow-x-auto px-2 py-1.5">
@@ -763,17 +832,19 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
       <div id="studio-full-tracks" className={`studio-timeline-view studio-timeline-tracks ${!collapsed ? 'is-visible' : ''}`} aria-hidden={collapsed} inert={collapsed}>
       <div className="flex min-h-0 h-full overflow-hidden">
         {/* Sticky left track label column */}
-        <div className={`${compactHeight ? 'w-[58px]' : 'w-[74px]'} shrink-0 border-r border-[#222838] bg-[#11151d] flex flex-col text-[9.5px] font-bold uppercase tracking-wider text-slate-400`}>
-          <div className="h-[22px] border-b border-[#1d2331] flex items-center justify-center text-[9px] font-mono text-slate-500">
-            CZAS
+        {/* Kolumna opisów ścieżek — tylko ikony; nazwy w tooltipach.
+            Wcześniej stały tu trzy podpisy („CZAS / Sceny / Głos”), które
+            zabierały 74 px szerokości i powtarzały to, co widać po kolorze
+            i kształcie pasa. Teraz 48 px i miejsce dla scen. */}
+        <div className={`${compactHeight ? 'w-[40px]' : 'w-[48px]'} shrink-0 border-r border-[#222838] bg-[#11151d] flex flex-col text-[9.5px] font-bold uppercase tracking-wider text-slate-400`}>
+          <div className="h-[22px] border-b border-[#1d2331] flex items-center justify-center text-slate-500" title="Czas" aria-hidden="true">
+            <Clock className="h-3 w-3" />
           </div>
-          <div className={`${sceneTrackH} border-b border-[#1d2331] flex flex-col items-center justify-center gap-0.5 px-1`}>
+          <div className={`${sceneTrackH} border-b border-[#1d2331] flex items-center justify-center px-1`} title="Sceny" aria-hidden="true">
             <Film className="h-3.5 w-3.5 text-[#ffe600]" />
-            <span>Sceny</span>
           </div>
-          <div className={`studio-voice-drawer ${showVoice ? 'is-open' : ''}`} aria-hidden={!showVoice} inert={!showVoice}><div><div className={`${voiceTrackH} border-b border-[#1d2331] flex items-center justify-center gap-1 px-1`}>
+          <div className={`studio-voice-drawer ${showVoice ? 'is-open' : ''}`} aria-hidden={!showVoice} inert={!showVoice}><div><div className={`${voiceTrackH} border-b border-[#1d2331] flex items-center justify-center px-1`} title="Głos" aria-hidden="true">
             <Mic className="h-3 w-3 text-emerald-400" />
-            <span>Głos</span>
           </div></div></div>
 
         </div>
