@@ -4,6 +4,7 @@ import {
   evaluateStorySubmission,
   hasRealContent,
   isLowDiversity,
+  isSamePatternSpam,
   isSyllableLoop,
   isRepeatedCopy,
   looksRepetitive,
@@ -75,6 +76,14 @@ const cipa = evaluateStorySubmission({ ...base, title: 'cipa', content: 'cipacip
 assert.equal(cipa.action, 'reject');
 assert.equal(cipa.reason, 'syllable-loop');
 assert.ok(cipa.message.length > 10);
+
+// Wariant z krótkim tytułem „cipa” (dokładnie to, co przeszło w ataku 11:37).
+for (const shortTitle of ['cipa', 'cipacipa', 'cipacipacipa']) {
+  const v = evaluateStorySubmission({ ...base, title: shortTitle, content: 'cipacipacipacipacipacipacipacipa' });
+  assert.equal(v.action, 'reject', `tytuł "${shortTitle}" musi być odrzucony`);
+}
+assert.equal(isSamePatternSpam('cipa', 'cipacipacipacipacipacipacipacipa'), true);
+assert.equal(isSamePatternSpam('gra z kolegą', 'kolega mowi: ga garm z tomekim 1 v 1'), false);
 
 // ── Powódź: 8+ w godzinie / 12+ w dobie to twarda blokada ──────────────────
 const eightInHour = Array.from({ length: 8 }, (_, i) => ({ title: `t${i}`, content: `zupełnie inna treść numer ${i}`, createdAt: NOW - i * 60_000, status: 'new' }));

@@ -215,13 +215,15 @@ function reviewReasons({ title, content, formOpenedAt, now, recent }) {
  */
 export function isSyllableLoop(text) {
   const s = normalizeForCompare(text);
-  if (s.length < 10) return false;
+  if (s.length < 8) return false;
   // Najkrótszy okres, który pokrywa cały napis.
   const period = shortestPeriod(s);
   if (!period || period > 6) return false;
-  // „cipa” ×8 → okres 4. „konikonia” → też by wpadło, ale wymagamy >= 8 powtórzeń.
-  const repeats = s.length / period;
-  return repeats >= 6;
+  // „cipacipa” → okres 4, 2 powtórzenia. Wymagamy 4+ powtórzeń (16+ znaków),
+  // bo przy 2 powtórzeniach zwykłe słowa też by wpadały („mamamama”).
+  // Dodatkowo tekst musi być W CAŁOŚCI z tego wzorca — czyli nie ma w nim
+  // ani jednego innego słowa. To wyklucza normalne zdania.
+  return s.length / period >= 4;
 }
 
 /** Długość najkrótszego okresu pokrywającego cały napis (KMP). */
@@ -235,6 +237,28 @@ function shortestPeriod(s) {
   }
   const period = n - fail[n - 1];
   return n % period === 0 ? period : 0;
+}
+
+/**
+ * Ten sam krótki wzorzec w tytule i treści. Przypadek z ataku:
+ * tytuł „cipa”, treść „cipacipacipacipa” — każdy element osobno jest za krótki
+ * dla innych reguł, ale razem to oczywisty szum.
+ */
+export function isSamePatternSpam(title, content) {
+  const t = normalizeForCompare(title);
+  const c = normalizeForCompare(content);
+  if (t.length < 3 || c.length < 8) return false;
+  // Krótki tytuł (≤ 8 znaków) powtórzony w treści 3+ razy — to szum.
+  // „cipa” w „cipacipacipacipa”, „cipacipa” w „cipacipacipacipa”.
+  if (t.length > 8) return false;
+  let count = 0;
+  let idx = c.indexOf(t);
+  while (idx !== -1) {
+    count += 1;
+    if (count >= 3) return true;
+    idx = c.indexOf(t, idx + 1);
+  }
+  return false;
 }
 
 /**
@@ -378,7 +402,7 @@ export function evaluateStorySubmission(input) {
   }
 
   // Pasmo jednej sylaby: „cipacipacipacipa” — nie historia, tylko szum.
-  if (isSyllableLoop(title) || isSyllableLoop(content)) {
+  if (isSyllableLoop(title) || isSyllableLoop(content) || isSamePatternSpam(title, content)) {
     return {
       action: 'reject',
       reason: 'syllable-loop',
