@@ -177,6 +177,20 @@ function localFfmpegPlugin(): Plugin {
       if (req.url?.startsWith('/api/stories') || req.url?.startsWith('/api/admin/stories')) {
         const mod = await import('node:crypto');
         const store: any[] = ((globalThis as any).__odlotekDevStories ??= []);
+        // Podgląd lokalny startuje z tymi samymi historiami, które są w bazie,
+        // żeby tabela „Wysłane historie" wyglądała jak na produkcji.
+        if (store.length === 0 && !(globalThis as any).__odlotekDevStoriesSeeded) {
+          (globalThis as any).__odlotekDevStoriesSeeded = true;
+          store.push(
+            { id: 'dev-1', created_at: '2026-12-09T10:00:00Z', story_type: 'real', is_anonymous: true, author_name: null, category: 'codziennosc', title: 'MMA żuli w autobusie', content: 'Przykładowa treść historii (podgląd lokalny).', status: 'planned', admin_note: null, public_title: 'MMA żuli w autobusie', video_url: null },
+            { id: 'dev-2', created_at: '2026-12-09T09:00:00Z', story_type: 'real', is_anonymous: true, author_name: null, category: 'codziennosc', title: 'Najdroższa wypłata w życiu', content: 'Przykładowa treść historii (podgląd lokalny).', status: 'planned', admin_note: null, public_title: 'Najdroższa wypłata w życiu', video_url: null },
+            { id: 'dev-3', created_at: '2026-12-09T08:00:00Z', story_type: 'real', is_anonymous: true, author_name: null, category: 'codziennosc', title: 'Gówno w InPoście (dosłownie)', content: 'Przykładowa treść historii (podgląd lokalny).', status: 'planned', admin_note: null, public_title: 'Gówno w InPoście (dosłownie)', video_url: null },
+            { id: 'dev-4', created_at: '2026-12-09T07:00:00Z', story_type: 'real', is_anonymous: true, author_name: null, category: 'codziennosc', title: 'Jak powstało Monte Cassino', content: 'Przykładowa treść historii (podgląd lokalny).', status: 'new', admin_note: null, public_title: 'Jak powstało Monte Cassino', video_url: null },
+            { id: 'dev-5', created_at: '2026-12-09T06:00:00Z', story_type: 'real', is_anonymous: true, author_name: null, category: 'codziennosc', title: 'Co jest najszybsze/Jak zdobyłem swoją pierwsza pracę', content: 'Przykładowa treść historii (podgląd lokalny).', status: 'new', admin_note: null, public_title: 'Co jest najszybsze/Jak zdobyłem swoją pierwsza pracę', video_url: null },
+            { id: 'dev-6', created_at: '2026-12-09T05:00:00Z', story_type: 'real', is_anonymous: true, author_name: null, category: 'codziennosc', title: 'Pojebałem paluszka kierowcy autobusu', content: 'Przykładowa treść historii (podgląd lokalny).', status: 'new', admin_note: null, public_title: 'Pojebałem paluszka kierowcy autobusu', video_url: null },
+            { id: 'dev-7', created_at: '2026-12-09T04:00:00Z', story_type: 'real', is_anonymous: true, author_name: null, category: 'codziennosc', title: 'Przynęta ale nie na te ryby', content: 'Przykładowa treść historii (podgląd lokalny).', status: 'new', admin_note: null, public_title: 'Przynęta ale nie na te ryby', video_url: null },
+          );
+        }
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         if (req.url.startsWith('/api/stories') && req.method === 'GET') {
           const rows = store.filter((s) => s.status !== 'rejected');
