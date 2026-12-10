@@ -362,6 +362,37 @@ Przed powiedzeniem „gotowe" sprawdź **wszystkie** punkty:
 
 ## 5. STAN PRACY (aktualizuj na końcu każdej sesji)
 
+### Sesja 2026-12-10 (c.d.) — oś czasu i transport na ikony (zgłoszenie: „dalej oś czasu jest taka sama”)
+
+**Powód zgłoszenia:** poprzednia sesja upraszczała pasek projektu i panel sceny,
+ale **`DesktopTimeline.tsx` został nietknięty** — cały dół studia nadal mówił
+tekstem („Oś czasu”, „+ Scena”, „Szablony”, „+ Narracja”, „Notatki (12)”,
+„Odcinek”, „Głos”, „Śledź”, „Zwiń timeline”, nagłówki „CZAS / Sceny / Głos”).
+
+**Co zmienione (tylko `DesktopTimeline.tsx` + dwie rzeczy w `StudioTab.tsx`):**
+- **dwa paski narzędzi → jeden** (34 px zamiast ~68): lewa strona to ikony
+  `Plus` (scena), `LayoutTemplate` (szablony), `Type` (plansza narracji),
+  `MessageSquareText` z licznikiem w rogu, `StickyNote` z kropką (notatka odcinka);
+  prawa to `Mic` (ścieżka głosu), `Crosshair` (śledzenie), zoom, gęstość, `ChevronsDown`.
+  Każdy przycisk ma `aria-label` + `title`; liczby zostały, bo niosą informację.
+- **wysokość doku przeliczona**: pełny 193→168, kompakt 150→128, zwinięty 104→88,
+  szablony 48. Wynika z realnych wysokości (pasek 37 + linijka 22 + sceny 78/48 +
+  głos 27/18); zapas 3–4 px, żeby `overflow:hidden` nie ucinał ścieżki głosu.
+- **kolumna opisów ścieżek 74→48 px**, zamiast słów ikony `Clock` / `Film` / `Mic`.
+- **szablony**: emoji (💬 🎭 😲) zastąpione ikonami lucide (zasada 5).
+- **transport pod podglądem**: „Graj / Wznów” i „Ta scena” to teraz 40 px ikony
+  (`Play`/`Pause` + `Clapperboard`), spinner zamiast „Ładuję…”.
+- „Pokaż wydane” w bibliotece odcinków: ikona + licznik, bez napisu (dwa miejsca:
+  panel desktop i szuflada mobilna).
+
+**Czego NIE ruszać:** `--timeline-height` musi zostać spójne z wysokościami
+ścieżek w tym samym pliku (`sceneTrackH`, `voiceTrackH`) — zmiana jednego bez
+drugiego kończy się uciętym pasem głosu.
+
+**Pozostałe branche:** na zdalnym jest tylko `main` (gałęzie PR-ów znikają po
+merge’u), więc nie było czego scalać ani kasować.
+
+
 ### Sesja 2026-12-10 (c.d.) — PRODUKCJA WDROŻONA (`81a0106`), reżyseria wpisana też do bazy
 
 **✅ Deploy przeszedł.** Limit Vercela zwolnił się sam między 18:40 a 19:08 UTC,

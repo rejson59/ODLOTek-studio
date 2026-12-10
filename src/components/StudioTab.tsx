@@ -10,6 +10,7 @@ import {
   ArrowUp,
   Camera,
   ChevronDown,
+  Clapperboard,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -2119,7 +2120,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             <span className="studio-motion-test-track" aria-hidden="true"><span key={motionDemo} className={motionDemo && studioMotion ? 'studio-motion-test-dot is-playing' : 'studio-motion-test-dot'} /></span>
             <button type="button" role="switch" aria-checked={studioMotion} onClick={toggleStudioMotion} aria-label="Animacje interfejsu" title="Animacje interfejsu" className={`grid h-9 w-9 place-items-center rounded-lg ${studioMotion ? 'bg-[#ffe600] text-[#101319]' : 'bg-[#252b38] text-slate-300'}`}><Sparkles className="h-4 w-4" /></button>
           </div>
-          <button type="button" onClick={() => setShowPublishedEpisodes(v => !v)} aria-pressed={showPublishedEpisodes} className="lg:hidden flex min-h-10 w-full items-center gap-2 rounded-lg bg-white/5 px-3 text-left text-xs text-slate-200"><Archive className="h-4 w-4" />{showPublishedEpisodes ? 'Ukryj wydane odcinki' : 'Pokaż wydane odcinki'}</button>
+          <button type="button" onClick={() => setShowPublishedEpisodes(v => !v)} aria-pressed={showPublishedEpisodes} aria-label={showPublishedEpisodes ? 'Ukryj wydane odcinki' : 'Pokaż wydane odcinki'} title={showPublishedEpisodes ? 'Ukryj wydane odcinki' : 'Pokaż wydane odcinki'} className="lg:hidden flex min-h-10 w-full items-center gap-2 rounded-lg bg-white/5 px-3 text-left text-xs text-slate-200"><Archive className="h-4 w-4" /><span className="ml-auto font-mono text-[10px] text-slate-500">{episodes.filter((ep) => ep.published).length}</span></button>
           <div className="flex items-center gap-2 pb-1"><span className="text-xs font-bold text-white">Format filmu</span>{(['16:9', '9:16'] as const).map((ar) => <button key={ar} type="button" onClick={() => patchEpisode({ aspectRatio: ar, subtitleStyle: ar === '9:16' && episode.subtitleStyle === 'classic' ? 'shorts-pop' : episode.subtitleStyle })} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${episode.aspectRatio === ar ? 'bg-[#ffe600] text-[#111]' : 'bg-[#252b38] text-slate-300'}`}>{ar}</button>)}</div>
           <div className="grid grid-cols-2 gap-2">
             <div>
@@ -2251,7 +2252,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           </div>
           <div className="border-t border-[#252a34] p-3">
             {episode.published && !showPublishedEpisodes && <p className="mb-2 text-[10px] text-slate-500">Otwarty odcinek jest oznaczony jako wydany.</p>}
-            <button type="button" onClick={() => setShowPublishedEpisodes((v) => !v)} aria-pressed={showPublishedEpisodes} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs text-slate-400 hover:bg-white/5 hover:text-white"><Archive className="h-4 w-4" /> {showPublishedEpisodes ? 'Ukryj wydane' : 'Pokaż wydane'} <span className="ml-auto text-slate-500">{episodes.filter((ep) => ep.published).length}</span></button>
+            <button type="button" onClick={() => setShowPublishedEpisodes((v) => !v)} aria-pressed={showPublishedEpisodes} aria-label={showPublishedEpisodes ? 'Ukryj wydane odcinki' : 'Pokaż wydane odcinki'} title={showPublishedEpisodes ? 'Ukryj wydane odcinki' : 'Pokaż wydane odcinki'} className={`flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs transition ${showPublishedEpisodes ? 'bg-[#ffe600]/10 text-[#ffe600]' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}><Archive className="h-4 w-4" /><span className="ml-auto font-mono text-[10px] text-slate-500">{episodes.filter((ep) => ep.published).length}</span></button>
           </div>
         </aside>
         {!isFullscreen && <MobileStoryboard episode={episode} characters={characters} selectedId={selectedSceneId} expanded={mobileStoryboardOpen} templatesOpen={sceneTemplatesOpen} onToggle={() => setMobileStoryboardOpen(v => !v)} onSelect={(id) => { selectSceneAndSnap(id); if (isPlaying) startPlayback('episode', id); }} onOptions={(scene, x, y) => setSceneMenu({ sceneId: scene.id, x, y })} onAdd={() => addSceneAfter()} onTemplates={() => setSceneTemplatesOpen(v => !v)} onTemplate={(kind) => { addSceneTemplate(kind); setMobilePanelOpen(true); setMobileMoreOpen(false); }} onNarrator={() => { addNarratorCardAfter(); setSceneTemplatesOpen(false); }} />}
@@ -2657,36 +2658,33 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 disabled={loadingAudio}
                 onClick={() => (isPlaying && playMode === 'episode' ? stopPlayback(false) : resumeOrPlayEpisode())}
                 title="Spacja: Graj / Pauza dokładnie w tym miejscu"
-                className={`flex items-center gap-1.5 rounded-xl px-3 lg:px-3.5 py-1.5 lg:py-2 text-xs font-extrabold transition active:scale-95 cursor-pointer ${
+                aria-label={isPlaying && playMode === 'episode' ? 'Pauza' : 'Graj'}
+                className={`grid h-10 w-10 place-items-center rounded-xl transition active:scale-95 cursor-pointer ${
                   isPlaying && playMode === 'episode'
                     ? 'bg-[#ff3d1f] text-white'
                     : 'bg-[#ffe600] text-[#0e1014] hover:bg-[#ffed4a]'
                 }`}
               >
                 {isPlaying && playMode === 'episode' ? (
-                  <>
-                    <Pause className="h-3.5 w-3.5 fill-current" /> Pauza
-                  </>
+                  <Pause className="h-4 w-4 fill-current" />
+                ) : loadingAudio ? (
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#0e1014] border-t-transparent" />
                 ) : (
-                  <>
-                    <Play className="h-3.5 w-3.5 fill-current" />
-                    <span className="hidden sm:inline">{loadingAudio ? 'Ładuję...' : 'Graj / Wznów'}</span>
-                    <span className="sm:hidden">{loadingAudio ? '...' : 'Graj'}</span>
-                  </>
+                  <Play className="h-4 w-4 fill-current" />
                 )}
               </button>
               <button
                 disabled={loadingAudio || !selectedScene}
                 onClick={() => (isPlaying && playMode === 'scene' ? stopPlayback(false) : startPlayback('scene'))}
-                className={`hidden sm:flex items-center gap-1 rounded-xl border px-2.5 lg:px-3 py-1.5 lg:py-2 text-xs font-bold transition active:scale-95 cursor-pointer ${
+                title="Odtwórz tylko tę scenę"
+                aria-label="Odtwórz tylko tę scenę"
+                className={`hidden sm:grid h-10 w-10 place-items-center rounded-xl border transition active:scale-95 cursor-pointer ${
                   isPlaying && playMode === 'scene'
                     ? 'border-[#00d8ff] bg-[#00d8ff] text-[#0e1014]'
                     : 'border-[#2d3446] bg-[#1b1f29] text-slate-200 hover:border-[#00d8ff]'
                 }`}
               >
-                <Play className="h-3 w-3 fill-current" />
-                <span className="hidden sm:inline">Ta scena</span>
-                <span className="sm:hidden">Scena</span>
+                <Clapperboard className="h-4 w-4" />
               </button>
               <button
                 onClick={goNextScene}
