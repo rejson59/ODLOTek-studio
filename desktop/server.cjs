@@ -12,7 +12,10 @@ const path = require('node:path');
 
 // Można podmienić backend bez przebudowy: ODLOTEK_API_PROXY=http://127.0.0.1:3000
 const API_TARGET = (process.env.ODLOTEK_API_PROXY || 'https://odlotek.vercel.app').replace(/\/+$/, '');
-const DIST_DIR = path.resolve(process.env.ODLOTEK_DIST_DIR || path.join(__dirname, 'dist'));
+/** Katalog z wbudowaną kopią studia (czytany przy każdym żądaniu — testy mogą go podmienić). */
+function distDir() {
+  return path.resolve(process.env.ODLOTEK_DIST_DIR || path.join(__dirname, 'dist'));
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -77,8 +80,9 @@ function serveStatic(req, res) {
   let pathname = decodeURIComponent(url.pathname);
   if (pathname === '/') pathname = '/index.html';
 
-  let filePath = path.join(DIST_DIR, path.normalize(pathname).replace(/^(\.\.[/\\])+/, ''));
-  if (!filePath.startsWith(DIST_DIR)) {
+  const dir = distDir();
+  let filePath = path.join(dir, path.normalize(pathname).replace(/^(\.\.[/\\])+/, ''));
+  if (!filePath.startsWith(dir)) {
     res.writeHead(403);
     res.end('Forbidden');
     return;
@@ -95,7 +99,7 @@ function serveStatic(req, res) {
         return;
       }
       // SPA: /studio, /panel, /privacy… wszystkie obsługuje index.html
-      filePath = path.join(DIST_DIR, 'index.html');
+      filePath = path.join(dir, 'index.html');
     }
     fs.readFile(filePath, (readErr, data) => {
       if (readErr) {
@@ -122,11 +126,14 @@ function startServer() {
     });
     server.on('error', reject);
     // Port efemeryczny na loopbacku — nie koliduje z niczym innym na laptopie.
-    server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }));
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      resolve({ server, port: typeof addr === 'object' && addr ? addr.port : 0 });
+    });
   });
 }
 
-module.exports = { startServer, proxyToApi, serveStatic, API_TARGET, DIST_DIR };
+module.exports = { startServer, proxyToApi, serveStatic, API_TARGET, distDir };
 
 // Uruchomienie „na sucho” bez Electrona — do testów i podglądu:
 //   ODLOTEK_DIST_DIR=./dist node desktop/server.cjs 5199

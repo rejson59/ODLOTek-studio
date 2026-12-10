@@ -16,6 +16,20 @@ własne okno i pasek zadań.
   (wersja z dnia pobrania aplikacji) — można nagrywać dalej. `F9` wraca do online.
 - Dane, nagrania i sesja logowania są te same co w przeglądarce (Supabase).
 
+## Dopracowane szczegóły
+
+- **Splash** — po kliknięciu ikony od razu widać logo i „Ładowanie studia…”, a nie puste okno.
+- **Mikrofon** — uprawnienia `media`/`audioCapture` przyznane tylko zaufanym adresom studia,
+  więc nagrywanie głosu działa od razu (bez pytania za każdym razem).
+- **Pobierane pliki** (np. wyeksportowane nagranie) lądują w `Pobrane` z powiadomieniem;
+  duplikaty dostają ` (1)`, ` (2)` zamiast nadpisywać.
+- **Ekran nie gaśnie** przy nagrywaniu (`Widok → Nie wygaszaj ekranu`, domyślnie włączone).
+- **Timery nie zwalniają w tle** (`backgroundThrottling: false`) — animacje i odtwarzanie
+  trzymają tempo, nawet gdy okno straci focus.
+- **Odzyskiwanie po crashu** renderera — okno samo wraca do studia zamiast wisieć martwe.
+- **Menu (Alt)** po polsku: Plik / Widok / Pomoc, z „O aplikacji…” (wersja, źródło, produkcja).
+- **Zoom i pozycja okna** są pamiętane między uruchomieniami.
+
 ## Skróty
 
 | Skrót | Działanie |
