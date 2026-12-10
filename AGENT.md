@@ -406,10 +406,17 @@ bez klikania osi czasu.
   `DEFAULT_CHARACTERS`.
 
 **4. Migracja `CURRENT_POLISH_REV = 29`.**
-`applyRev29NajszybszeDirection()` opakowuje `applyRev27NoSoundEffects`, podmienia
-odcinek **tylko gdy nie ma żadnego nagrania** (`audioId`), zachowuje `published`
-i notatki, domyka brakujące postacie z `DEFAULT_CHARACTERS`. Podpięta w obu
-miejscach: start z localStorage/chmury i synchronizacja z Supabase.
+`applyRev29NajszybszeDirection()` opakowuje `applyRev27NoSoundEffects`:
+- **bez nagrań** → podmienia odcinek w całości (zachowuje `published` i notatki),
+- **z nagraniami** → `mergeDirectedSceneKeepingAudio()` bierze z produkcji tylko
+  WYGLĄD (kamera, tło, nakładki, rekwizyt, banner, skala, emocja, poza, extras,
+  BGM/muteBgm), a zostawia słowa, mówcę, `audioId` + przycięcia + waveform,
+  `voiceEffects`, tempo i pauzy oraz `collabNote`; sceny dodane ręcznie lądują
+  na końcu, więc nic nie ginie.
+Powód: właściciel nagrywał na produkcji, zanim deploy rev 29 był możliwy (402),
+i nie może stracić nagrań ani czekać z pracą.
+Domknięcie postaci z `DEFAULT_CHARACTERS` i podpięcie w obu miejscach
+(start z localStorage/chmury, synchronizacja z Supabase) — bez zmian.
 
 **5. Test publicznych historii (przy okazji).**
 `test-public-stories` był czerwony od dodania ręcznej kolejności: `publicStory()`
