@@ -8,8 +8,10 @@ własne okno i pasek zadań.
 
 - `ODLOTek-Studio-win64.zip` → rozpakuj i uruchom **ODLOTek Studio.exe** (bez instalatora,
   bez uprawnień administratora, bez Node.js na komputerze).
-- Okno ładuje studio z produkcji (`https://odlotek.vercel.app`) — czyli **zawsze
-  najnowszą wersję**: każda zmiana, którą wdrożymy, jest u Ciebie po odświeżeniu (F5).
+- Okno **porównuje wersje** przy każdym starcie: wbudowaną (z dnia pobrania) i tę
+  na produkcji, po czym otwiera **nowszą**. Nie musisz więc pobierać nowego `.exe`,
+  żeby zobaczyć nowe studio — a jeśli deploy się nie uda, aplikacja i tak pokaże
+  najnowszy kod, zamiast starego interfejsu.
 - Gdy nie ma internetu, aplikacja przełącza się na **wbudowaną kopię** studia
   (wersja z dnia pobrania aplikacji) — można nagrywać dalej. `F9` wraca do online.
 - Dane, nagrania i sesja logowania są te same co w przeglądarce (Supabase).

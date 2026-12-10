@@ -457,8 +457,25 @@ function buildLiveProxy(target: string) {
   };
 }
 
+/**
+ * Pieczątka buildu w `index.html` (`<meta name="odlotek-build" content="...">`).
+ * Aplikacja desktopowa porównuje ją z wersją na produkcji i otwiera NOWSZĄ —
+ * dzięki temu pobrany raz .exe nigdy nie pokaże starszego interfejsu niż ten,
+ * który mamy w kodzie, a gdy produkcja dogoni/ucieknie, przełączy się sam.
+ */
+function buildStampPlugin(): Plugin {
+  const stamp = (process.env.ODLOTEK_BUILD_STAMP || String(Date.now())).replace(/[^0-9]/g, '') || '1';
+  return {
+    name: 'odlotek-build-stamp',
+    transformIndexHtml(html) {
+      const tag = `<meta name="odlotek-build" content="${stamp}" />`;
+      return html.includes('</head>') ? html.replace('</head>', `    ${tag}\n  </head>`) : `${tag}\n${html}`;
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), localFfmpegPlugin()],
+  plugins: [react(), tailwindcss(), localFfmpegPlugin(), buildStampPlugin()],
   server: {
     host: '0.0.0.0',
     port: 5173,
