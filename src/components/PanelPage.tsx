@@ -530,6 +530,61 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
     }
   };
 
+  // ── TikTok / Instagram bez logowania ─────────────────────────────────────
+  // Publiczne strony profili dają liczby obserwujących/polubień bez OAuth.
+  // Pojedyncze filmy można dopisać ręką — to działa zawsze.
+  const [publicSyncBusy, setPublicSyncBusy] = useState(false);
+  const [publicNote, setPublicNote] = useState<string | null>(null);
+  const [manualSocial, setManualSocial] = useState({ platform: 'tiktok' as 'tiktok' | 'instagram', url: '', title: '' });
+
+  const refreshPublicSocials = async () => {
+    setPublicSyncBusy(true);
+    setPublicNote(null);
+    try {
+      const res = await fetch('/api/social-public?action=refresh', { method: 'POST', credentials: 'include' });
+      const json = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        onLogout?.();
+        return;
+      }
+      if (!res.ok) throw new Error(json?.error || 'Nie udało się odświeżyć.');
+      const r = json?.results || {};
+      setPublicNote(
+        `TikTok: ${r.tiktok === 'ok' ? 'odczytane' : 'blokada logowania'} • Instagram: ${r.instagram === 'ok' ? 'odczytane' : 'blokada logowania'}.`
+      );
+      const fresh = await fetch('/api/admin/panel', { credentials: 'include' }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+      if (fresh) setData(fresh as PanelPayload);
+    } catch (err: any) {
+      setPublicNote(err?.message || 'Błąd odświeżania.');
+    } finally {
+      setPublicSyncBusy(false);
+    }
+  };
+
+  const addManualSocialVideo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualSocial.url.trim()) return;
+    setSavingModal(true);
+    try {
+      const res = await fetch('/api/social-public?action=add-video', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ platform: manualSocial.platform, url: manualSocial.url.trim(), title: manualSocial.title.trim() || 'Film' }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json?.error || 'Nie udało się dodać filmu.');
+      setManualSocial((m) => ({ ...m, url: '', title: '' }));
+      setPublicNote('Film dodany ręcznie — widać go już na liście filmów.');
+      const fresh = await fetch('/api/admin/panel', { credentials: 'include' }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+      if (fresh) setData(fresh as PanelPayload);
+    } catch (err: any) {
+      setPublicNote(err?.message || 'Błąd dodawania filmu.');
+    } finally {
+      setSavingModal(false);
+    }
+  };
+
   const handleLinkVideoEpisode = async (videoId: string, episodeKey: string) => {
     try {
       const json = await postPanel({
@@ -883,6 +938,56 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
               Konfiguracja API
             </button>
           </div>
+        </div>
+
+        {/* TikTok i Instagram bez logowania — publiczne dane + ręczne wklejenie */}
+        <div className="rounded-2xl border border-[#2a3040] bg-[#14171e] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-black text-white">TikTok i Instagram bez logowania</h2>
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                Obserwujący i polubienia prosto z publicznych stron. Filmy, których nie da się odczytać, wklej ręcznie.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={refreshPublicSocials}
+              disabled={publicSyncBusy}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#2d3446] bg-[#1b1f29] px-3.5 py-2 text-xs font-bold text-slate-200 hover:border-[#ffe600] hover:text-white transition cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${publicSyncBusy ? 'animate-spin' : ''}`} />
+              Odśwież bez logowania
+            </button>
+          </div>
+          {publicNote && <p className="mt-2 rounded-lg bg-[#0f1218] px-3 py-2 text-[11px] text-slate-300">{publicNote}</p>}
+          <form onSubmit={addManualSocialVideo} className="mt-3 grid gap-2 sm:grid-cols-[auto_1fr_1fr_auto]">
+            <select
+              value={manualSocial.platform}
+              onChange={(e) => setManualSocial((m) => ({ ...m, platform: e.target.value as 'tiktok' | 'instagram' }))}
+              className="rounded-lg border border-[#2d3446] bg-[#0f1218] px-2.5 py-2 text-xs font-bold text-white"
+              aria-label="Platforma"
+            >
+              <option value="tiktok">TikTok</option>
+              <option value="instagram">Instagram</option>
+            </select>
+            <input
+              value={manualSocial.url}
+              onChange={(e) => setManualSocial((m) => ({ ...m, url: e.target.value }))}
+              placeholder="Link do filmu (https://…)"
+              className="rounded-lg border border-[#2d3446] bg-[#0f1218] px-2.5 py-2 text-xs text-white placeholder:text-slate-500"
+              aria-label="Link do filmu"
+            />
+            <input
+              value={manualSocial.title}
+              onChange={(e) => setManualSocial((m) => ({ ...m, title: e.target.value }))}
+              placeholder="Tytuł (opcjonalnie)"
+              className="rounded-lg border border-[#2d3446] bg-[#0f1218] px-2.5 py-2 text-xs text-white placeholder:text-slate-500"
+              aria-label="Tytuł filmu"
+            />
+            <button type="submit" disabled={savingModal} className="rounded-lg bg-[#ffe600] px-3 py-2 text-xs font-black text-[#0e1014] disabled:opacity-60">
+              Dodaj film
+            </button>
+          </form>
         </div>
 
         {/* Section switcher: Statystyki | Kolejka i wrzutki | Opisy i szablony */}

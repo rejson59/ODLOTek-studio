@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
@@ -79,6 +79,17 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
   onUnauthorized,
 }) => {
   const [stories, setStories] = useState<SubmittedStory[]>([]);
+  /**
+   * Rodzic (`App`) podaje `onUnauthorized` i `onNewCountChange` jako NOWE funkcje
+   * przy każdym swoim renderze. Gdyby były zależnościami `loadStories`, każdy
+   * render = nowa funkcja = ponowne `useEffect` = wieczne odpytywanie
+   * `/api/admin/stories` (lista migała i nie dało się nic kliknąć).
+   * Ref trzyma aktualne wersje, a `loadStories` nie zmienia tożsamości.
+   */
+  const callbacksRef = useRef({ onUnauthorized, onNewCountChange });
+  useEffect(() => {
+    callbacksRef.current = { onUnauthorized, onNewCountChange };
+  }, [onUnauthorized, onNewCountChange]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | SubmittedStory['status']>('all');
@@ -89,13 +100,14 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
   const [editError, setEditError] = useState<string | null>(null);
   const { confirm, dialog: confirmDialog } = useConfirm();
 
-  const loadStories = useCallback(async () => {
-    setLoading(true);
+  const loadStories = useCallback(async (opts: { silent?: boolean } = {}) => {
+    // Odświeżenie po zapisie ma być ciche — bez migającej listy i bez spinnera.
+    if (!opts.silent) setLoading(true);
     setError(null);
     try {
       const res = await fetch('/api/admin/stories', { credentials: 'include' });
       if (res.status === 401) {
-        onUnauthorized?.();
+        callbacksRef.current.onUnauthorized?.();
         return;
       }
       const data = await res.json().catch(() => ({}));
@@ -106,14 +118,15 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
       const list: SubmittedStory[] = Array.isArray(data?.stories) ? data.stories : [];
       setStories(list);
       setLocalDev(Boolean(data?.localDev));
-      onNewCountChange?.(list.filter((s) => s.status === 'new').length);
+      callbacksRef.current.onNewCountChange?.(list.filter((s) => s.status === 'new').length);
     } catch {
       setError('Błąd połączenia z serwerem.');
     } finally {
-      setLoading(false);
+      if (!opts.silent) setLoading(false);
     }
-  }, [onNewCountChange, onUnauthorized]);
+  }, []);
 
+  // Pobieramy listę RAZ przy wejściu w zakładkę. Kolejne odświeżenia są ręczne.
   useEffect(() => {
     loadStories();
   }, [loadStories]);
@@ -139,14 +152,14 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
         body: JSON.stringify({ id, status }),
       });
       if (res.status === 401) {
-        onUnauthorized?.();
+        callbacksRef.current.onUnauthorized?.();
         return;
       }
       if (!res.ok) { const data = await res.json().catch(() => ({})); setError(data.error || 'Nie udało się zmienić statusu.'); return; }
       setError(null);
       setStories((prev) => {
         const next = prev.map((s) => (s.id === id ? { ...s, status } : s));
-        onNewCountChange?.(next.filter((s) => s.status === 'new').length);
+        callbacksRef.current.onNewCountChange?.(next.filter((s) => s.status === 'new').length);
         return next;
       });
     } catch { setError('Błąd połączenia podczas zmiany statusu.'); } finally {
@@ -158,7 +171,7 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
     setBusyId(id); setError(null);
     try {
       const res = await fetch('/api/admin/stories', { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, videoUrl }) });
-      if (res.status === 401) { onUnauthorized?.(); return; }
+      if (res.status === 401) { callbacksRef.current.onUnauthorized?.(); return; }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setError(data.error || 'Nie udało się zapisać linku.'); return; }
       setStories(prev => prev.map(s => s.id === id ? { ...s, video_url: data.story.video_url } : s));
@@ -180,13 +193,13 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
         credentials: 'include',
       });
       if (res.status === 401) {
-        onUnauthorized?.();
+        callbacksRef.current.onUnauthorized?.();
         return;
       }
       if (!res.ok) return;
       setStories((prev) => {
         const next = prev.filter((s) => s.id !== id);
-        onNewCountChange?.(next.filter((s) => s.status === 'new').length);
+        callbacksRef.current.onNewCountChange?.(next.filter((s) => s.status === 'new').length);
         return next;
       });
     } finally {
@@ -228,7 +241,7 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
         body: JSON.stringify({ id, title, content }),
       });
       if (res.status === 401) {
-        onUnauthorized?.();
+        callbacksRef.current.onUnauthorized?.();
         return;
       }
       const data = await res.json().catch(() => ({}));
@@ -313,7 +326,7 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
         </div>
         <button
           type="button"
-          onClick={loadStories}
+          onClick={() => loadStories()}
           disabled={loading}
           className="inline-flex items-center gap-1.5 rounded-xl border border-[#2d3446] bg-[#1b1f29] px-3.5 py-2 text-xs font-bold text-slate-200 hover:border-[#ffe600] hover:text-white transition cursor-pointer disabled:opacity-60"
         >

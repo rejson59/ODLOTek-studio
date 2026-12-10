@@ -147,6 +147,13 @@ function localFfmpegPlugin(): Plugin {
         }
       }
 
+      // Podgląd lokalny: social-public bez bazy zwraca pustkę (jak produkcja bez Supabase).
+      if (req.url?.startsWith('/api/social-public')) {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ configured: false, accounts: [] }));
+        return;
+      }
+
       // Podgląd lokalny: pokaż sekcję „Zobacz odcinki" z tego samego kształtu
       // danych, co production (api/youtube-videos.js czyta Supabase/YouTube).
       if (req.url?.startsWith('/api/youtube-videos')) {
