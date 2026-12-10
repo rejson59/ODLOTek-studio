@@ -335,6 +335,33 @@ wymagał `VERCEL_DEPLOY_HOOK`, którego właściciel nie chce; auto-deploy
 Vercela z `main` działa sam. `VERCEL_DEPLOY_HOOK` **nie jest już potrzebny
 do niczego** — nie wracać z tym tematem.
 
+### Tablet w poziomie (2026-12-09, `560d490`)
+
+Zrzut właściciela z 1280×800 pokazał, że **tryb tabletowy w ogóle się nie
+włączał**: panel „Narzędzia" stał na stałe 30% szerokości, bez przycisku
+zamykającego, a kadr tracił 380 px.
+
+**Przyczyna:** warunek `(pointer: coarse)` bywa fałszywy na tabletach, które
+zgłaszają pióro albo precyzyjny wskaźnik jako główny (`pointer: fine`), a dotyk
+jako dodatkowy. **Rozwiązanie: `(any-pointer: coarse)`** — prawda, gdy
+urządzenie ma JAKIKOLWIEK gruby wskaźnik.
+
+**Pułapka do zapamiętania:** `(pointer: coarse), (hover: none)` w jednym
+zapytaniu **nie jest tym, co wygląda** — przecinek ma niższy priorytet niż
+`and`, więc taki zapis obowiązuje na każdym ekranie dotykowym bez względu na
+szerokość (włącznie z telefonami, psując układ). Dlatego `any-pointer: coarse`
+zamiast listy.
+
+Zmiany w `src/index.css` (blok 1024–1365 px, wys. ≤ 900, dotyk):
+- Panel edycji = nakładka 420 px (`absolute`, `width: min(420px, 40vw)`),
+  zjeżdża z prawej; podgląd dostaje całą szerokość (~715 → ~1095 px).
+- `studio-timeline-dock` 132 → **172 px** (3–4 wiersze ścieżek), zwinięty
+  76 → 84 px; usunięty stary `max-height: 168px`, który by się kłócił.
+- Logo w nagłówku 40 → 32 px, linki w nagłówku mają `min-height: 40px`
+  (wcześniej ~30 px — poniżej progu palca).
+- `tablet-inspector-toggle` („Edytuj scenę") jest **żółty** jak akcja główna
+  studia, zamiast niebieskiego.
+
 ### Do zrobienia (kolejne sesje)
 
 - [x] **DECYZJA 2026-12-09: `SOCIAL_TOKEN_SECRET` i `STORY_IP_SALT` NIE są
