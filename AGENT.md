@@ -362,6 +362,39 @@ Przed powiedzeniem „gotowe" sprawdź **wszystkie** punkty:
 
 ## 5. STAN PRACY (aktualizuj na końcu każdej sesji)
 
+### Sesja 2026-12-10 (c.d.) — PRODUKCJA WDROŻONA (`81a0106`), reżyseria wpisana też do bazy
+
+**✅ Deploy przeszedł.** Limit Vercela zwolnił się sam między 18:40 a 19:08 UTC,
+więc `create_deployment` (git `main`) przyjął się bez 402:
+- `dpl_ip6oanBSTJLPQJSg4U3N1L9xQs3t`, `READY`, `readySubstate: PROMOTED`,
+  `gitSource.sha = 81a010694f7d876b5ae22396f85e2ab29561de22` (= `main`),
+  alias `odlotek.vercel.app` przypisany (`aliasAssigned: true`).
+- W tym deployu: ikonowy pasek studia, Shift+N, nowa reżyseria „Co jest
+  najszybsze?”, `applyRev29NajszybszeDirection` z zachowaniem nagrań,
+  `npm run dev:live`, poprawiony `test-public-stories`.
+- **Wniosek:** 402 nie trwa dokładnie doby — przed ogłoszeniem „nie da się”
+  warto spróbować `create_deployment` jeszcze raz, gdy minie ~30 min.
+
+**Migawka + reżyseria wpisana wprost do Supabase (żeby nagrywać od razu).**
+Ponieważ klient na produkcji miał stary bundle (`CURRENT_POLISH_REV = 28`),
+nowa oprawa nie mogła wejść przez migrację. Dlatego jednym SQL-em
+(`WITH patch(...) AS (VALUES ...)`) podmieniono w `odlotek_workspace`:
+- `camera`, `background`, `overlay`, `bannerText`, `speakerScale`, `emotion`,
+  `armPose`, `muteBgm` per scena (22 wiersze mapy `id → wygląd`),
+- `prop: kebab` (`anchor: hand`) w `praca-11` i `praca-insert-11-kebab`,
+- na odcinku: `bgmId: elevator`, `bgmVolume 0.12`, `bgmDucking`, `subtitleStyle:
+  shorts-pop`, `boilEnabled`.
+- **Przed zapisem** utworzono migawkę w `odlotek_workspace_snapshots`
+  (label „Przed reżyserią rev29 (agent)”, payload = cały wiersz), więc jest
+  jeden klik do cofnięcia. `revision` 686 → 687 (klient zauważy zmianę).
+- Sprawdzone: 5 odcinków bez zmian, `ep-co-jest-najszybsze` 22 sceny, `bgm: elevator`.
+
+**Co z tego wynika na przyszłość:** przy pierwszym wejściu do studia po deployu
+klient widzi `polish_rev 28 < 29` i i tak uruchomi migrację — bez nagrań
+podmieni odcinek na wersję z pliku (ta sama oprawa + `extras`/`voiceNote`),
+z nagraniami podmieni tylko wygląd. Efekt się zbiega, nic nie ginie.
+
+
 ### Sesja 2026-12-10 (c.d.) — praca bez deployu: `npm run dev:live`
 
 **Problem właściciela:** „Studio jest niewygodne, bo nie jest zaktualizowane.”
