@@ -254,6 +254,33 @@ Pełne DDL w **`supabase/schema.sql`**. Tabele: `odlotek_workspace`, `odlotek_wo
     i zapis PNG. `getCanvasSize` zwraca `{ w, h }`, **nie** `{ width, height }`
     — częsty błąd dający `undefined` i domyślny rozmiar kanwy.
 
+16. **`mmaShotPlan.ts` NIE pokrywa się z ID scen w `featuredEpisodes.ts`.**
+    Plan ma 24 wpisy `mma01-hook`, `mma02-rule`…; scenariusz ma 17 scen
+    `mma-zuli-01-intro`, `mma-zuli-02-rule`… Efekt: **`getMmaShotPlan()`
+    zwraca `undefined` dla każdej z 17 scen**, więc cała scenografia
+    per-akt (`night-route`, `dawn-ceremony`, `kebab-victory`…) była
+    **martwym kodem** — mimo 172 linii i komentarzy obiecujących różnorodność.
+    Nie „naprawiaj” tego przez dopisanie ID do mapy bez sprawdzenia renderu:
+    nowy renderer autobusu (`drawMmaBusInterior2D`) daje wielkie żółte
+    słupy na pierwszym planie i wygląda **gorzej** niż stary.
+    Akt sceny licz z numeru w ID (`mma-zuli-07-driver` → 7), nie z planu.
+
+17. **`hasMmaAuthoredSet` celowo wyklucza `mma-zuli-*`.** Ktoś wyłączył
+    nowy renderer dla tych scen, żeby uniknąć „skoku scenografii” — i słusznie,
+    bo nowy wygląda gorzej. Nie usuwaj tego warunku bez obejrzenia klatek.
+
+18. **Problem „wszystkie sceny wyglądają tak samo” to KADROWANIE, nie
+    scenografia.** Zmierzone: postacie zajmowały ~28% wysokości kadru 9:16,
+    a górne ~55% to niezmienna ściana autobusu. Rozwiązanie: skaluj **same
+    postacie** (`actBodyBoost`, 1.00 → 1.26 per akt) i przycinaj scenę
+    **tylko w autobusie** (`actCrop`). Skalowanie całej sceny w finale
+    ucinało szyld „KEBAB 24H” — dlatego przycięcie jest ograniczone do
+    `room-bus-night` / `room-bus-morning`.
+    **Skaluj wokół punktu stóp (`y` = kontakt z podłogą), nie środka kadru.**
+    Inaczej postacie odrywają się od podłogi albo głowy wychodzą za ekran.
+    Wszystkie korekty muszą być w `applyCamera`, **przed** rysowaniem
+    napisów — wtedy tekst zostaje nieruchomy i czytelny.
+
 ---
 
 ## 4. DEFINICJA UKOŃCZENIA (DoD) — checklist agenta

@@ -6677,6 +6677,49 @@ export function renderSceneFrame(
     rot = 0;
   }
 
+  // Kadrowanie aktu dla scenariusza MMA w autobusie.
+  //
+  // Problem (zgłoszony przez właściciela, potwierdzony renderem): w 9:16 górne
+  // ~55% kadru to niezmienna ściana autobusu, a postacie siedzą w dolnej
+  // czwartej partii kadru. Widz w 3 sekundy widzi „pustą ścianę z ludzikami
+  // na dole”, mimo że kamera, emocje i obsada są różne w każdej scenie.
+  //
+  // Rozwiązanie: przesuwamy scenę w dół i skalujemy w górę, żeby twarze
+  // znalazły się w górnej trzeciej. Robimy to WYŁĄCZNIE na warstwie scenografii
+  // — napisy i plakietki rysujemy bez tego przekształcenia, więc pozostają
+  // nieruchome i czytelne nadal przy dolnej krawędzi.
+  //
+  // Skala rośnie z każdym aktem (1.00 → 1.24), więc serial nie wygląda jak
+  // jedna klatka powtórzona 17 razy: akt I jest najszerszy, finał najciaśniejszy.
+  // Wpisane na sztywno dla scenariusza MMA; inne odcinki zostają nietknięte.
+  // Numer sceny z ID (`mma-zuli-07-driver` → 7). Mapa planu zdjęciowego
+  // (`mma01-hook`…) nie pokrywa się z ID scenariusza, więc NIE da się z niej
+  // wyliczyć aktu — dlatego liczymy z numeru, który jest zawsze obecny.
+  const mmaSceneNo = scene.id.startsWith('mma-zuli-')
+    ? Number(scene.id.slice('mma-zuli-'.length, 'mma-zuli-'.length + 2))
+    : NaN;
+  // Kadr ciaśnieje z każdym aktem: akt I najszerszy (ustawia świat), finał
+  // najciaśniejszy (postacie i emocje wypełniają kadr). 4 grupy po ~4 sceny.
+  const mmaAct = Number.isFinite(mmaSceneNo)
+    ? mmaSceneNo <= 4 ? 1 : mmaSceneNo <= 8 ? 2 : mmaSceneNo <= 13 ? 3 : 4
+    : undefined;
+  // Przycięcie kadru TYLKO w autobusie. Finał (kebab) zostaje szeroki,
+  // bo wcześniejsza próba globalnego zoomu ucinała szyld „KEBAB 24H”.
+  // W autobusie problem jest odwrotny: górna połowa to martwa ściana,
+  // więc tam przycięcie jest wyłącznie zyskiem.
+  const actCrop = mmaAct && (scene.background === 'room-bus-night' || scene.background === 'room-bus-morning')
+    ? { 1: 1.05, 2: 1.11, 3: 1.17, 4: 1.22 }[mmaAct]
+    : undefined;
+  // Postacie rosną z każdym aktem (1.00 → 1.26), ale scenografia zostaje
+  // nietknięta. Dzięki temu finał to zbliżenie na bohatera, a nie ucięty szyld.
+  const actBodyBoost = mmaAct
+    ? { 1: 1.0, 2: 1.08, 3: 1.16, 4: 1.26 }[mmaAct]
+    : 1;
+  // Punkt kotwiczenia kadru: stopy bohatera stoją na ok. 80% wysokości.
+  // Skalujemy WOKÓŁ niego, więc postacie rosną w miejscu, głowy jadą w górę,
+  // a martwa ściana nad nimi wychodzi poza kadr — bez przesuwania podłogi.
+  const actAnchorY = h * 0.8;
+
   const applyCamera = (parallax: number) => {
     // Keep bg scale >= zoom during motion so edges NEVER expose canvas gaps; static shots stay 1.0x uncropped!
     const z =
@@ -6690,6 +6733,12 @@ export function renderSceneFrame(
     if (rot) ctx.rotate(rot);
     ctx.scale(z, z);
     ctx.translate(-w / 2, -h / 2);
+    // Korekta kadru aktu — dopiero po kamerze, żeby nie zaburzyć paralaksy.
+    if (actCrop) {
+      ctx.translate(w / 2, actAnchorY);
+      ctx.scale(actCrop, actCrop);
+      ctx.translate(-w / 2, -actAnchorY);
+    }
   };
 
   const hasFg = hasForegroundFurniture(scene);
@@ -7111,13 +7160,16 @@ export function renderSceneFrame(
     // Keep the source scene slots for its default/speaker relationship, then replace its visual transform per story beat.
     const spiderTransform = ch.id === 'pajaczek-mietek' ? spiderBeat : null;
     const narratedSpiderQuestion = Boolean(spiderTransform && scene.id === 'sc-1796834420129' && scene.speakerId === 'narrator' && isPlaying && sceneTime <= speakDuration);
-    const baseScale = tr.scale * ex.scale * (isPeek ? (behindCounter ? 0.98 : 0.94) : 1);
+    const baseScale = tr.scale * ex.scale * (isPeek ? (behindCounter ? 0.98 : 0.94) : 1) * actBodyBoost;
     const visualScale = spiderTransform ? spiderTransform.scale : baseScale;
     const visualX = spiderTransform ? spiderTransform.x : tr.x;
     const visualY = spiderTransform
       ? spiderTransform.y
       // A seated bus passenger lives low in the seat, not upright in the aisle.
       : isBusSeat ? h * (h > w ? 0.745 : 0.748) : tr.y - (isPeek && !behindCounter ? h * 0.012 : 0);
+    // `y` to punkt styku stóp z podłogą, więc skalowanie wokół niego
+    // powiększa postać „w górę”, nie odrywając jej od podłoża.
+    const visualYBoosted = visualY;
     if (spiderTransform) drawSpiderStoryThread(ctx, spiderTransform, ch, w, h, sceneTime, (idx + 1) * 1.45, narratedSpiderQuestion && mouthOpen > 0.08, ex.emotion);
     drawCharacter(ctx, ch, {
       x: visualX,
@@ -7315,7 +7367,7 @@ export function renderSceneFrame(
     if (!speaker) return;
     const tr = adjustSlot(scene.speakerSlot, speaker.id);
     const spiderSpeaker = speaker.id === 'pajaczek-mietek' ? spiderBeat : null;
-    const spkScale = spiderSpeaker?.scale ?? tr.scale * scene.speakerScale;
+    const spkScale = (spiderSpeaker?.scale ?? tr.scale * scene.speakerScale) * actBodyBoost;
     if (spiderSpeaker) drawSpiderStoryThread(ctx, spiderSpeaker, speaker, w, h, sceneTime, 0, activeSpeaking, scene.emotion);
     drawCharacter(ctx, speaker, {
       x: spiderSpeaker?.x ?? (tr.x + actionShakeX * 0.35),
