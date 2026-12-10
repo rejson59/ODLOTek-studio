@@ -362,6 +362,32 @@ Przed powiedzeniem „gotowe" sprawdź **wszystkie** punkty:
 
 ## 5. STAN PRACY (aktualizuj na końcu każdej sesji)
 
+### Sesja 2026-12-10 (c.d.) — praca bez deployu: `npm run dev:live`
+
+**Problem właściciela:** „Studio jest niewygodne, bo nie jest zaktualizowane.”
+Deploy blokuje 402 (limit 100 deployów/dobę), a on pracuje wyłącznie na Vercelu.
+
+**Rozwiązanie: tryb live dev-servera.** `npm run dev:live` uruchamia Vite
+z proxy `/api` → `https://odlotek.vercel.app`:
+- `vite.config.ts`: `LIVE_API_TARGET` z `ODLOTEK_API_PROXY`; mocki (auth,
+  workspace, audio, stories, youtube) są **pomijane**, `/api/capabilities`
+  i `/api/render-mp4` zostają lokalne (ffmpeg z maszyny),
+- `buildLiveProxy()` zdejmuje z `set-cookie` tylko `Secure` i `Domain` —
+  bez tego przeglądarka na `http://localhost` odrzuca produkcyjne ciasteczko
+  sesji i logowanie „nie działa”,
+- sprawdzone na atrapie API na porcie 4000: `/api/auth` → proxy (ciasteczko bez
+  `Secure`), `/api/capabilities` → lokalnie, `/api/admin/workspace` → proxy;
+  bez `ODLOTEK_API_PROXY` mocki działają jak wcześniej (`localDev: true`).
+
+**Kolejność dla właściciela:** (1) czekaj na reset limitu 00:00 UTC i wtedy
+push = deploy, (2) albo `npm ci && npm run dev:live` i nagrywaj od razu na
+prawdziwych danych. Sandbox Arena **nie może** robić tego proxy za niego —
+ruch wychodzi tylko do GitHub/npm/PyPI, więc `odlotek.vercel.app` jest
+nieosiągalny z dev-servera w chmurze.
+
+**Rev 29 przy nagraniach** (poprzednia sesja): migracja nie gubi już audio —
+patrz punkt 4 niżej.
+
 ### Sesja 2026-12-10 (c.d.) — studio ikonami, szybsze nagrywanie, nowa reżyseria „Co jest najszybsze?”
 
 **⚠️ PRODUKCJA ZALEGA: limit Vercela `api-deployments-free-per-day` (402, >100/dobę).**
