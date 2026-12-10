@@ -316,6 +316,24 @@ Pełne DDL w **`supabase/schema.sql`**. Tabele: `odlotek_workspace`, `odlotek_wo
     (`git_source: {type: github, ref: main, repoId: "1486291021"}`,
     `target: "production"`). Nie zakładaj, że push = wdrożenie.
 
+21. **`fetch_page` na NIEISTNIEJĄCY asset zwraca HTML strony, nie 404.**
+    Sprawdzone 2026-12-10: `https://odlotek.vercel.app/assets/App-C1P1Oudk.js`
+    zwrócił pełny landing (rewrite `/(.*)` → `/index.html` z `vercel.json`),
+    **z `status: success`**. Wygląda to identycznie jak „deploy nie dotarł”
+    i raz już doprowadziło do błędnego wniosku, że produkcja jest stara.
+    Ten sam URL po chwili **z parametrem `?v=<sha>`** zwrócił prawdziwy JS.
+    **Reguła weryfikacji (w tej kolejności):**
+    a) `grep -o 'assets/[^"]*\.js' dist/index.html` → weź **entry**,
+    b) `fetch_page` na `https://odlotek.vercel.app/<entry>` i sprawdź, czy
+       treść to kod (`const`, `import`, `__vite__mapDeps`) — jeśli to tekst
+       strony z nagłówkiem „Animowane historie”, to **cache/fallback**,
+       nie brak pliku,
+    c) w mapie `__vite__mapDeps` szukaj `App-*.js` z lokalnego builda —
+       **to jest dowód wdrożenia**, bo entry zawsze importuje App chunk,
+    d) dopiero potem pojedynczy chunk `App-*.js?v=<sha>` (duże pliki idą
+       w kilkudziesięciu kawałkach — `hasMore: true` to normalne).
+    **Nigdy nie ogłaszaj „nie wdrożone” na podstawie jednego fetcha.**
+
 ---
 
 ## 4. DEFINICJA UKOŃCZENIA (DoD) — checklist agenta
@@ -336,6 +354,42 @@ Przed powiedzeniem „gotowe" sprawdź **wszystkie** punkty:
 ---
 
 ## 5. STAN PRACY (aktualizuj na końcu każdej sesji)
+
+### Sesja 2026-12-10 (c.d.) — RESET LIMITU: produkcja nadrobiona
+
+Po ~24 h limit Vercela się zresetował i **`create_deployment` przeszło**.
+Wdrożone na produkcję: `3791b23` (panel odcinków) i `37cde6c` (duplikat).
+
+**Weryfikacja bez zaufania statusowi HTTP** (pułapka #21 niżej):
+- `get_deployment` → `READY`, `readySubstate: PROMOTED`,
+  `gitSource.sha == HEAD`, alias `odlotek.vercel.app` przypisany.
+- `fetch_page` na `https://odlotek.vercel.app/assets/index-*.js` (entry
+  z `dist/index.html`) zwrócił **prawdziwy JS w 8 chunkach**, a w środku
+  mapę `__vite__mapDeps` z `assets/App-*.js` — to dowód, że bundle jest
+  serwowany z CDN, a nie z pamięci podręcznej przeglądarki.
+- `fetch_page` App chunka z parametrem `?v=<sha>` zwrócił JS **w 59 chunkach**
+  (importuje `drawScene-*.js`, `audioStore-*.js`) — czyli plik realnie
+  istnieje. **Bez parametru ten sam URL zwrócił HTML** (patrz #21).
+
+### Sesja 2026-12-10 (c.d.) — duplikat odcinka (domknięcie obietnicy)
+
+W poprzednim commicie przy akcjach wiersza odcinka stał komentarz
+„shorts, notatki, **duplikat**, archiwum”, a `CopyPlus` był zaimportowany
+(i nieużywany) — przycisku nie było. TypeScript tego nie zgłasza
+(nieużywany import to nie błąd), więc obietnica przeszła przez build.
+
+`duplicateEpisode` w `StudioTab.tsx`:
+- **nowe ID scen** (`sc-${Date.now()}-${random}`, wzorzec z `handleAddScene`),
+  bo render/zaznaczenie/undo trzymają sceny jako klucze,
+- **`audioId` współdzielone** — `handleAudioDeleted` w `App.tsx` liczy
+  referencje po wszystkich odcinkach i kasuje blob dopiero przy ostatniej;
+  komentarz w tym miejscu mówi wprost „protects shared audio in cloned
+  Shorts”, więc mechanizm był przewidziany zanim duplikat powstał,
+- kopia idzie na początek listy i otwiera się (`onCreateEpisode` w `App.tsx`
+  robi `[newEp, ...prev]` + `setActiveEpisodeId`),
+- `published: false` (kopia jest „w pracy”), `notes` kopiowane,
+- `structuredClone` na odcinku i na każdej scenie — głęboko, bo propsy
+  i tła mają zagnieżdżone obiekty współdzielone między scenami.
 
 ### Sesja 2026-12-10 (c.d.) — panel odcinków: shorts, notatki, ikony
 
