@@ -377,10 +377,10 @@ html {
   }
 
   /* Tablet landscape: timeline NIE ma stałej wysokości — liczy ją JS
-     (--timeline-height, zależna od trybu zwartego i widoczności ścieżek).
-     Wcześniej ten blok przybijał 132 px i ucinał 3. wiersz ścieżek.
-     172 px zabierało całego kadru, więc idziemy w drugą stronę:
-     timeline na tablecie jest w trybie zwartym (48 px scen + 18 px głosu). */
+     (--timeline-height w DesktopTimeline.tsx). Wcześniej ten blok przybijał
+     132 px i ucinał 3. wiersz ścieżek; próba 172 px zabierała całego kadru,
+     bo pionu jest tylko ~800 px. Rozwiązanie: timeline startuje zwinięty
+     (44 px pasa), a po rozwinięciu pokazuje pełne wiersze. */
   .studio-timeline-collapsed-strip {
     min-height: 48px;
     height: 48px;
