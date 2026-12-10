@@ -245,6 +245,79 @@ function fmtDelta(val: number): string {
   return '0';
 }
 
+/* ─────────────────────────────────────────────────────────────────────────────
+   Wspólne klocki wyglądu. Panel miał wcześniej kilkanaście prawie identycznych
+   „kart” z ręcznie wpisywanymi klasami — stąd niespójne odcienie i zaokrąglenia.
+   Teraz każda karta i każdy nagłówek sekcji biorą wygląd z jednego miejsca.
+   ──────────────────────────────────────────────────────────────────────────── */
+
+const CARD = 'rounded-3xl border border-white/[0.07] bg-[#13161d] shadow-[0_1px_0_rgba(255,255,255,0.04)_inset]';
+
+function Card({ className = '', children }: { className?: string; children: React.ReactNode }) {
+  return <div className={`${CARD} ${className}`}>{children}</div>;
+}
+
+/** Nagłówek sekcji: ikona + tytuł + opcjonalny opis po prawej. */
+function SectionHead({
+  icon,
+  title,
+  hint,
+  right,
+}: {
+  icon?: React.ReactNode;
+  title: string;
+  hint?: string;
+  right?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex min-w-0 items-center gap-2">
+        {icon && <span className="text-[#ffe600]">{icon}</span>}
+        <h2 className="truncate text-[13px] font-black uppercase tracking-[0.08em] text-slate-200">{title}</h2>
+        {hint && <span className="hidden truncate text-[11px] font-medium text-slate-500 sm:inline">{hint}</span>}
+      </div>
+      {right}
+    </div>
+  );
+}
+
+/** Duża liczba KPI z podpisem i opcjonalną zmianą. */
+function Kpi({
+  label,
+  value,
+  sub,
+  delta,
+  icon,
+  accent,
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+  delta?: string;
+  icon: React.ReactNode;
+  accent: string;
+}) {
+  return (
+    <Card className="flex flex-col justify-between gap-3 p-4">
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-slate-500">{label}</span>
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl" style={{ backgroundColor: `${accent}1f`, color: accent }}>
+          {icon}
+        </span>
+      </div>
+      <div>
+        <div className="flex flex-wrap items-baseline gap-2">
+          <span className="font-mono text-[26px] font-black leading-none text-white sm:text-[30px]">{value}</span>
+          {delta && (
+            <span className="rounded-md bg-[#1d2230] px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">{delta}</span>
+          )}
+        </div>
+        {sub && <p className="mt-1 text-[11px] text-slate-500">{sub}</p>}
+      </div>
+    </Card>
+  );
+}
+
 export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
   const [data, setData] = useState<PanelPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -305,8 +378,6 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
   const [liveMode, setLiveMode] = useState(true);
   /** „⋯” na kartach platform: klucze API, ręczny wpis, odłączenie. */
   const [showAdvanced, setShowAdvanced] = useState(false);
-  /** Ręczne wklejanie filmów TT/IG — schowane, bo zwykle robi to automat. */
-  const [showSocialManual, setShowSocialManual] = useState(false);
   /** Sekundy do następnego automatycznego odświeżenia (widoczne w nagłówku). */
   const [autoIn, setAutoIn] = useState(60);
   const [panelTab, setPanelTab] = useState<'stats' | 'queue' | 'templates'>(() => {
@@ -974,134 +1045,342 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
       />
 
       <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-3 sm:px-6 py-5 sm:py-7">
-        {/* Pasek „na żywo” — pierwsza rzecz, jaką widać. Pokazuje, że dane
-            odświeżają się same, kiedy ostatnio przyszły i ile zostało do następnego. */}
-        <div className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl border px-4 py-2.5 text-xs font-bold ${
-          liveMode
-            ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
-            : 'border-[#2a3040] bg-[#14171e] text-slate-400'
-        }`}>
-          <span className="inline-flex items-center gap-2">
-            <span className="relative flex h-2.5 w-2.5">
-              {liveMode && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />}
-              <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${liveMode ? 'bg-emerald-400' : 'bg-slate-500'}`} />
+        {/* Pasek „na żywo”. Wcześniej pełnoetatowy zielony alert krzyczał z góry
+            ekranu. Teraz to jeden cichy pasek: kropka, czas, odliczanie i dwa
+            małe przyciski. Zielony kolor tylko wtedy, gdy automat pracuje. */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-white/[0.07] bg-[#13161d] px-3.5 py-2 text-[11.5px]">
+          <span className="inline-flex items-center gap-2 font-bold">
+            <span className="relative flex h-2 w-2">
+              {liveMode && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />}
+              <span className={`relative inline-flex h-2 w-2 rounded-full ${liveMode ? 'bg-emerald-400' : 'bg-slate-600'}`} />
             </span>
-            {liveMode ? 'Dane aktualizują się same' : 'Automat wstrzymany'}
+            <span className={liveMode ? 'text-emerald-300' : 'text-slate-400'}>
+              {liveMode ? 'Aktualizuje się samo' : 'Automat wstrzymany'}
+            </span>
           </span>
-          <span className="text-slate-300/70">•</span>
-          <span>
-            Ostatnia aktualizacja:{' '}
-            <strong className="font-mono text-white">
-              {lastLoadedAt ? new Date(lastLoadedAt).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—'}
-            </strong>
+          <span className="text-slate-600">·</span>
+          <span className="text-slate-500">
+            {lastLoadedAt
+              ? `ostatnio ${new Date(lastLoadedAt).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}`
+              : 'wczytuję…'}
           </span>
           {liveMode && (
             <>
-              <span className="text-slate-300/70">•</span>
-              <span>Następna za <strong className="font-mono text-white">{autoIn}s</strong></span>
+              <span className="text-slate-600">·</span>
+              <span className="text-slate-500">
+                następne za <span className="font-mono text-slate-300">{autoIn}s</span>
+              </span>
             </>
           )}
-          <button
-            type="button"
-            onClick={() => setLiveMode((v) => !v)}
-            className="ml-auto rounded-lg border border-current/30 px-2.5 py-1 text-[11px] font-extrabold hover:bg-white/10 transition cursor-pointer"
-          >
-            {liveMode ? 'Wstrzymaj' : 'Wznów'}
-          </button>
-          <button
-            type="button"
-            onClick={() => fetchPanel({ silent: true })}
-            className="rounded-lg border border-current/30 px-2.5 py-1 text-[11px] font-extrabold hover:bg-white/10 transition cursor-pointer"
-          >
-            Odśwież teraz
-          </button>
-        </div>
-
-        {/* Title Row */}
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1
-              className="text-2xl sm:text-3xl font-black text-white tracking-tight"
-              style={{ fontFamily: 'var(--font-display)' }}
-            >
-              Łączne statystyki ODLOTek
-            </h1>
-            <p className="mt-1 text-xs sm:text-sm text-slate-400">
-              <span className="font-mono text-slate-300">{socials.youtube.handle}</span> •{' '}
-              <span className="font-mono text-slate-300">{socials.tiktok.handle}</span> •{' '}
-              <span className="font-mono text-slate-300">{socials.instagram.handle}</span>
-              <span className="text-slate-500"> — dane uzupełniają się same.</span>
-            </p>
-          </div>
-          <div className="flex items-center gap-2 text-[11px] font-bold">
-            <span className="rounded-full border border-[#2a3040] bg-[#151923] px-3 py-1 text-slate-300">
-              Automat: <strong className="text-emerald-300">{connectedCount}/3</strong>
-            </span>
-          </div>
-        </div>
-
-        {/* TikTok i Instagram bez logowania — publiczne dane + ręczne wklejenie */}
-        <div className="rounded-2xl border border-[#2a3040] bg-[#14171e] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-black text-white">TikTok i Instagram bez logowania</h2>
-              <p className="mt-0.5 text-[11px] text-slate-400">
-                Obserwujący i polubienia prosto z publicznych stron. Filmy, których nie da się odczytać, wklej ręcznie.
-              </p>
-            </div>
+          <div className="ml-auto flex items-center gap-1.5">
             <button
               type="button"
-              onClick={refreshPublicSocials}
-              disabled={publicSyncBusy}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#2d3446] bg-[#1b1f29] px-3.5 py-2 text-xs font-bold text-slate-200 hover:border-[#ffe600] hover:text-white transition cursor-pointer disabled:opacity-60"
+              onClick={() => setLiveMode((v) => !v)}
+              className="rounded-lg px-2 py-1 font-bold text-slate-400 transition hover:bg-white/[0.06] hover:text-white cursor-pointer"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${publicSyncBusy ? 'animate-spin' : ''}`} />
-              Odśwież bez logowania
+              {liveMode ? 'Wstrzymaj' : 'Wznów'}
+            </button>
+            <button
+              type="button"
+              onClick={() => fetchPanel({ silent: true })}
+              className="rounded-lg px-2 py-1 font-bold text-slate-300 transition hover:bg-white/[0.06] hover:text-white cursor-pointer"
+            >
+              Odśwież
             </button>
           </div>
-          {publicNote && <p className="mt-2 rounded-lg bg-[#0f1218] px-3 py-2 text-[11px] text-slate-300">{publicNote}</p>}
-          {(data?.accounts || []).some((a) => (a.platform === 'tiktok' || a.platform === 'instagram') && a.lastSyncSource === 'public') && (
-            <p className="mt-2 text-[11px] text-emerald-300">✓ TikTok i Instagram czytane bez logowania — liczby są aktualne.</p>
-          )}
-          <button
-            type="button"
-            onClick={() => setShowSocialManual((v) => !v)}
-            aria-expanded={showSocialManual}
-            className="mt-2 text-[11px] font-bold text-slate-400 underline decoration-dotted hover:text-white cursor-pointer"
-          >
-            {showSocialManual ? 'Ukryj ręczne wklejanie' : 'Wklej film ręcznie (gdy scraper nie ma dostępu)'}
-          </button>
-          {showSocialManual && (
-          <form onSubmit={addManualSocialVideo} className="mt-2 grid gap-2 sm:grid-cols-[auto_1fr_1fr_auto]">
-            <select
-              value={manualSocial.platform}
-              onChange={(e) => setManualSocial((m) => ({ ...m, platform: e.target.value as 'tiktok' | 'instagram' }))}
-              className="rounded-lg border border-[#2d3446] bg-[#0f1218] px-2.5 py-2 text-xs font-bold text-white"
-              aria-label="Platforma"
-            >
-              <option value="tiktok">TikTok</option>
-              <option value="instagram">Instagram</option>
-            </select>
-            <input
-              value={manualSocial.url}
-              onChange={(e) => setManualSocial((m) => ({ ...m, url: e.target.value }))}
-              placeholder="Link do filmu (https://…)"
-              className="rounded-lg border border-[#2d3446] bg-[#0f1218] px-2.5 py-2 text-xs text-white placeholder:text-slate-500"
-              aria-label="Link do filmu"
-            />
-            <input
-              value={manualSocial.title}
-              onChange={(e) => setManualSocial((m) => ({ ...m, title: e.target.value }))}
-              placeholder="Tytuł (opcjonalnie)"
-              className="rounded-lg border border-[#2d3446] bg-[#0f1218] px-2.5 py-2 text-xs text-white placeholder:text-slate-500"
-              aria-label="Tytuł filmu"
-            />
-            <button type="submit" disabled={savingModal} className="rounded-lg bg-[#ffe600] px-3 py-2 text-xs font-black text-[#0e1014] disabled:opacity-60">
-              Dodaj film
-            </button>
-          </form>
-          )}
         </div>
+
+        {/* Nagłówek: jedna linia tytułu, bez technicznego żargonu. */}
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h1
+              className="text-2xl font-black tracking-tight text-white sm:text-[28px]"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
+              Twoje media
+            </h1>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {connectedCount === 3
+                ? 'Wszystkie trzy kanały podłączone. Dane uzupełniają się same.'
+                : `${connectedCount} z 3 kanałów uzupełnia się automatycznie — reszta czeka na jedno kliknięcie.`}
+            </p>
+          </div>
+          <a
+            href="/studio"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#ffe600] px-3.5 py-2 text-xs font-black text-[#0e1014] transition hover:bg-[#ffed4a]"
+          >
+            <Clapperboard className="h-3.5 w-3.5" />
+            Wróć do studia
+          </a>
+        </div>
+
+        {/* ── CO DZIAŁA SAMO, A CO CZEKA NA JEDNO KLIKNIĘCIE ────────────────
+            Wcześniej trzeba było wiedzieć, gdzie kliknąć „Połącz konto”, gdzie
+            wpisać klucz, a gdzie zsynchronizować. Teraz panel sam sprawdza stan
+            i pokazuje listę: zielone = działa bez Ciebie, żółte = jedno kliknięcie. */}
+        <Card className="p-3.5">
+          <SectionHead
+            icon={<CheckCircle2 className="h-4 w-4" />}
+            title="Co działa samo"
+            hint="resztę załatwisz jednym kliknięciem"
+          />
+          <ul className="mt-2.5 grid gap-1.5 sm:grid-cols-2">
+            {(data?.accounts || []).map((acc) => {
+              const meta = PLATFORM_META[acc.platform];
+              const auto = acc.status === 'connected' && Boolean(acc.lastSyncAt);
+              const dbReady = acc.platform === 'youtube'
+                ? data?.oauthReady.youtube || data?.oauthReady.youtubeApiKey
+                : acc.platform === 'tiktok'
+                ? data?.oauthReady.tiktok
+                : data?.oauthReady.instagram;
+              return (
+                <li key={acc.platform} className="flex items-center gap-2.5 rounded-xl bg-white/[0.03] px-2.5 py-2">
+                  <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full ${auto ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>
+                    {auto ? <Check className="h-3.5 w-3.5" /> : <AlertCircle className="h-3.5 w-3.5" />}
+                  </span>
+                  <span className="min-w-0 flex-1 text-[11.5px]">
+                    <strong className="text-white">{meta.name}</strong>{' '}
+                    <span className="text-slate-400">
+                      {auto
+                        ? '— dane same się odświeżają'
+                        : dbReady
+                        ? '— brakuje jednego kliknięcia „Połącz”'
+                        : '— najpierw wklej klucze (raz, zostają w bazie)'}
+                    </span>
+                  </span>
+                  {!auto && (
+                    <button
+                      type="button"
+                      onClick={() => (dbReady ? handleConnectClick(acc.platform) : setSetupPlatform(acc.platform))}
+                      className="shrink-0 rounded-lg bg-[#ffe600] px-2.5 py-1 text-[10.5px] font-black text-[#0e1014] hover:bg-[#ffed4a] cursor-pointer"
+                    >
+                      {dbReady ? 'Połącz' : 'Wklej klucze'}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-2 text-[10.5px] leading-relaxed text-slate-500">
+            Klucze wklejasz <strong className="text-slate-300">raz</strong> i zostają w bazie — nie trzeba nic ustawiać w Vercelu ani wracać do tego ekranu.
+          </p>
+        </Card>
+
+        {/* ── TWOJE MEDIA: trzy karty-kanały zamiast technicznych paneli ──────
+            Każda karta pokazuje to, co ważne (obserwujący, wyświetlenia),
+            miniaturki ostatnich filmów i JEDEN przycisk. Klucze API, ręczne
+            wpisywanie i odłączanie siedzą pod „⋯”, bo używa się ich raz. */}
+        <section className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          {(data?.accounts || []).map((acc) => {
+            const meta = PLATFORM_META[acc.platform];
+            const platformVideos = (data?.videos || [])
+              .filter((v) => v.platform === acc.platform)
+              .sort((a, b) => (Date.parse(b.publishedAt || '') || 0) - (Date.parse(a.publishedAt || '') || 0))
+              .slice(0, 3);
+            const isConnected = acc.status === 'connected';
+            const live = isConnected && Boolean(acc.lastSyncAt);
+            return (
+              <Card key={acc.platform} className="flex flex-col gap-3 p-3.5">
+                {/* Górna linia: kanał + status */}
+                <div className="flex items-center gap-2.5">
+                  {acc.avatarUrl ? (
+                    <img src={acc.avatarUrl} alt="" className="h-9 w-9 shrink-0 rounded-full border border-white/10 object-cover" />
+                  ) : (
+                    <span
+                      className="grid h-9 w-9 shrink-0 place-items-center rounded-full"
+                      style={{ backgroundColor: `${meta.color}22`, color: meta.color }}
+                    >
+                      {meta.icon('h-4 w-4')}
+                    </span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1">
+                      <h3 className="truncate text-[13px] font-black text-white">{meta.name}</h3>
+                      <span
+                        className="ml-0.5 h-1.5 w-1.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: live ? '#34d399' : acc.status === 'error' ? '#f87171' : '#64748b' }}
+                      />
+                    </div>
+                    <p className="truncate font-mono text-[10.5px] text-slate-500">{acc.handle}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAdvanced((v) => !v)}
+                    aria-label="Ustawienia kanału"
+                    className="rounded-lg p-1.5 text-slate-500 transition hover:bg-white/[0.06] hover:text-white cursor-pointer"
+                  >
+                    <MoreVertical className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {/* Dwie najważniejsze liczby — duże, bez ramek */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <div className="font-mono text-xl font-black leading-none text-white">{fmtCompact(acc.followers)}</div>
+                    <div className="mt-0.5 text-[10.5px] text-slate-500">{meta.followerLabel.toLowerCase()}</div>
+                  </div>
+                  <div>
+                    <div className="font-mono text-xl font-black leading-none text-white">{fmtCompact(acc.totalViews)}</div>
+                    <div className="mt-0.5 text-[10.5px] text-slate-500">wyświetleń</div>
+                  </div>
+                </div>
+
+                {/* Miniaturki ostatnich filmów */}
+                {platformVideos.length > 0 ? (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {platformVideos.map((v) =>
+                      v.thumbnailUrl ? (
+                        <a
+                          key={v.id}
+                          href={v.url || meta.profileUrl(acc.handle)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={v.title}
+                          className="group relative aspect-video overflow-hidden rounded-lg border border-white/[0.06] bg-black"
+                        >
+                          <img src={v.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" />
+                          <span className="absolute bottom-0.5 right-0.5 rounded bg-black/70 px-1 font-mono text-[9px] font-bold text-white">
+                            {fmtCompact(v.views)}
+                          </span>
+                        </a>
+                      ) : (
+                        <a
+                          key={v.id}
+                          href={v.url || meta.profileUrl(acc.handle)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={v.title}
+                          className="grid aspect-video place-items-center overflow-hidden rounded-lg border border-white/[0.06] bg-[#0d1017] text-slate-600"
+                        >
+                          <Film className="h-4 w-4" />
+                        </a>
+                      )
+                    )}
+                  </div>
+                ) : (
+                  <div className="grid h-[54px] place-items-center rounded-lg border border-dashed border-white/[0.08] text-[10.5px] text-slate-600">
+                    {isConnected ? 'Filmy pojawią się po pierwszej publikacji' : 'Brak odczytu — patrz „Podłącz”'}
+                  </div>
+                )}
+
+                {/* Jedno działanie + ukryte szczegóły */}
+                <div className="mt-auto flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={syncing !== null}
+                    onClick={() => handleSync(acc.platform)}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-white/[0.06] px-3 py-1.5 text-[11.5px] font-bold text-white transition hover:bg-white/[0.1] disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${syncing === acc.platform ? 'animate-spin' : ''}`} />
+                    Odśwież
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSetupPlatform(acc.platform)}
+                    className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11.5px] font-bold text-slate-400 transition hover:bg-white/[0.06] hover:text-white cursor-pointer"
+                  >
+                    {isConnected ? 'Zmień' : 'Podłącz'}
+                  </button>
+                </div>
+
+                {showAdvanced && (
+                  <div className="space-y-1.5 rounded-xl border border-white/[0.07] bg-[#0f1219] p-2">
+                    <p className="px-1 text-[10px] text-slate-500">
+                      Ostatnia aktualizacja: {fmtRelTime(acc.lastSyncAt)}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleConnectClick(acc.platform)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] px-2 py-1 text-[10.5px] font-bold text-slate-300 hover:text-white cursor-pointer"
+                      >
+                        <Link2 className="h-3 w-3" /> {acc.hasOAuthToken ? 'Podłącz ponownie' : 'Połącz konto'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setManualAcc({
+                            platform: acc.platform,
+                            handle: acc.handle,
+                            followers: String(acc.followers),
+                            totalViews: String(acc.totalViews),
+                            totalLikes: String(acc.totalLikes),
+                            totalComments: String(acc.totalComments),
+                            videoCount: String(acc.videoCount),
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] px-2 py-1 text-[10.5px] font-bold text-slate-300 hover:text-white cursor-pointer"
+                      >
+                        <Edit3 className="h-3 w-3" /> Wpisz ręcznie
+                      </button>
+                      {acc.hasOAuthToken && (
+                        <button
+                          type="button"
+                          onClick={() => handleDisconnect(acc.platform)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] px-2 py-1 text-[10.5px] font-bold text-slate-400 hover:border-red-500/40 hover:text-red-300 cursor-pointer"
+                        >
+                          <Unlink className="h-3 w-3" /> Odłącz
+                        </button>
+                      )}
+                    </div>
+                    {acc.lastError && <p className="px-1 text-[10px] leading-snug text-red-300">{acc.lastError}</p>}
+                  </div>
+                )}
+              </Card>
+            );
+          })}
+        </section>
+
+        {/* Jednorazowa akcja ratunkowa: dociągnij to, co publiczne (TT/IG bez logowania)
+            i pozwól wkleić film, gdy serwis blokuje odczyt. Schowane — sięga się
+            tu tylko wtedy, gdy któraś karta pokaże „Podłącz”. */}
+        <details className="rounded-2xl border border-white/[0.07] bg-[#13161d] px-3.5 py-2.5 text-[11.5px]">
+          <summary className="cursor-pointer list-none font-bold text-slate-400 hover:text-white">
+            Kanał blokuje odczyt? Dociągnij publiczne dane albo wklej film ręcznie
+          </summary>
+          <div className="mt-2.5 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={refreshPublicSocials}
+                disabled={publicSyncBusy}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:text-white disabled:opacity-60 cursor-pointer"
+              >
+                <RefreshCw className={`h-3 w-3 ${publicSyncBusy ? 'animate-spin' : ''}`} />
+                Dociągnij publiczne dane
+              </button>
+              {publicNote && <span className="text-[11px] text-slate-400">{publicNote}</span>}
+            </div>
+            <form onSubmit={addManualSocialVideo} className="grid gap-1.5 sm:grid-cols-[auto_1fr_1fr_auto]">
+              <select
+                value={manualSocial.platform}
+                onChange={(e) => setManualSocial((m) => ({ ...m, platform: e.target.value as 'tiktok' | 'instagram' }))}
+                className="rounded-lg border border-white/[0.08] bg-[#0f1219] px-2 py-1.5 text-[11px] font-bold text-white"
+                aria-label="Platforma"
+              >
+                <option value="tiktok">TikTok</option>
+                <option value="instagram">Instagram</option>
+              </select>
+              <input
+                value={manualSocial.url}
+                onChange={(e) => setManualSocial((m) => ({ ...m, url: e.target.value }))}
+                placeholder="Link do filmu (https://…)"
+                className="rounded-lg border border-white/[0.08] bg-[#0f1219] px-2 py-1.5 text-[11px] text-white placeholder:text-slate-600"
+                aria-label="Link do filmu"
+              />
+              <input
+                value={manualSocial.title}
+                onChange={(e) => setManualSocial((m) => ({ ...m, title: e.target.value }))}
+                placeholder="Tytuł (opcjonalnie)"
+                className="rounded-lg border border-white/[0.08] bg-[#0f1219] px-2 py-1.5 text-[11px] text-white placeholder:text-slate-600"
+                aria-label="Tytuł filmu"
+              />
+              <button type="submit" disabled={savingModal} className="rounded-lg bg-[#ffe600] px-3 py-1.5 text-[11px] font-black text-[#0e1014] disabled:opacity-60">
+                Dodaj
+              </button>
+            </form>
+          </div>
+        </details>
 
         {/* Section switcher: Statystyki | Kolejka i wrzutki | Opisy i szablony */}
         <div className="grid w-full grid-cols-3 sm:inline-flex sm:w-auto rounded-xl border border-[#2a3040] bg-[#14171e] p-1 gap-1">
@@ -1213,343 +1492,46 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
           </div>
         ) : (
           <>
-            {/* ================= 4 COMBINED KPI HERO CARDS ================= */}
-            <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
-              {/* Total Views */}
-              <div className="rounded-2xl border border-[#262c3b] bg-[#141821] p-3 sm:p-4 flex flex-col justify-between gap-2.5 sm:gap-3">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Wyświetlenia
-                  </span>
-                  <span className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-xl bg-[#ffe600]/15 text-[#ffe600]">
-                    <Eye className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                  </span>
-                </div>
-                <div>
-                  <div className="flex flex-wrap items-baseline gap-1.5 sm:gap-2">
-                    <span className="text-2xl sm:text-3xl font-black text-white font-mono" title={fmtNum(totals.views)}>
-                      {fmtCompact(totals.views)}
-                    </span>
-                    {data?.deltas && (
-                      <span
-                        className={`rounded-md px-1.5 py-0.5 text-[10px] font-mono font-bold ${
-                          data.deltas.views > 0
-                            ? 'bg-emerald-500/15 text-emerald-300'
-                            : 'bg-[#202635] text-slate-400'
-                        }`}
-                        title={`Zmiana względem ${data.deltas.vsDate}`}
-                      >
-                        {fmtDelta(data.deltas.views)}
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-0.5 text-[10px] sm:text-[11px] text-slate-500">YT + TikTok + IG</p>
-                </div>
-                <PlatformRatioBar
-                  accounts={data?.accounts || []}
-                  valueOf={(a) => a.totalViews}
-                />
-              </div>
-
-              {/* Total Followers */}
-              <div className="rounded-2xl border border-[#262c3b] bg-[#141821] p-3 sm:p-4 flex flex-col justify-between gap-2.5 sm:gap-3">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Społeczność
-                  </span>
-                  <span className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-xl bg-[#00d8ff]/15 text-[#00d8ff]">
-                    <Users className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                  </span>
-                </div>
-                <div>
-                  <div className="flex flex-wrap items-baseline gap-1.5 sm:gap-2">
-                    <span className="text-2xl sm:text-3xl font-black text-white font-mono" title={fmtNum(totals.followers)}>
-                      {fmtCompact(totals.followers)}
-                    </span>
-                    {data?.deltas && (
-                      <span
-                        className={`rounded-md px-1.5 py-0.5 text-[10px] font-mono font-bold ${
-                          data.deltas.followers > 0
-                            ? 'bg-emerald-500/15 text-emerald-300'
-                            : 'bg-[#202635] text-slate-400'
-                        }`}
-                        title={`Zmiana względem ${data.deltas.vsDate}`}
-                      >
-                        {fmtDelta(data.deltas.followers)}
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-0.5 text-[10px] sm:text-[11px] text-slate-500">Suby + obserwujący</p>
-                </div>
-                <PlatformRatioBar
-                  accounts={data?.accounts || []}
-                  valueOf={(a) => a.followers}
-                />
-              </div>
-
-              {/* Likes & Engagement */}
-              <div className="rounded-2xl border border-[#262c3b] bg-[#141821] p-3 sm:p-4 flex flex-col justify-between gap-2.5 sm:gap-3">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Polubienia
-                  </span>
-                  <span className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-xl bg-[#ff3d1f]/15 text-[#ff6b52]">
-                    <Heart className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                  </span>
-                </div>
-                <div>
-                  <div className="flex flex-wrap items-baseline gap-1.5 sm:gap-2">
-                    <span className="text-2xl sm:text-3xl font-black text-white font-mono" title={fmtNum(totals.likes)}>
-                      {fmtCompact(totals.likes)}
-                    </span>
-                    <span className="rounded-md bg-[#202635] px-1.5 py-0.5 text-[10px] font-mono font-bold text-[#ffe600]">
-                      ER {engagementRate}%
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-[10px] sm:text-[11px] text-slate-500 inline-flex items-center gap-1">
-                    <MessageCircle className="h-3 w-3 shrink-0" />
-                    {fmtNum(totals.comments)} kom.
-                  </p>
-                </div>
-                <PlatformRatioBar
-                  accounts={data?.accounts || []}
-                  valueOf={(a) => a.totalLikes}
-                />
-              </div>
-
-              {/* Published + Studio Production */}
-              <div className="rounded-2xl border border-[#262c3b] bg-[#141821] p-3 sm:p-4 flex flex-col justify-between gap-2.5 sm:gap-3">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Filmy i studio
-                  </span>
-                  <span className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
-                    <Film className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                  </span>
-                </div>
-                <div>
-                  <div className="flex flex-wrap items-baseline gap-1.5 sm:gap-2">
-                    <span className="text-2xl sm:text-3xl font-black text-white font-mono">
-                      {fmtNum(totals.videoCount)}
-                    </span>
-                    <span className="text-[10px] sm:text-xs font-semibold text-slate-400">filmów</span>
-                  </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10px] sm:text-[11px] text-slate-400">
-                    <span>
-                      🎙️ <strong className="text-slate-200">{data?.studioStats.recordedScenes ?? 0}</strong>/
-                      {data?.studioStats.totalScenes ?? 0}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Inbox className="h-3 w-3 text-[#00d8ff]" />
-                      <strong className="text-slate-200">{data?.studioStats.newStoriesCount ?? 0}</strong> nowych
-                    </span>
-                  </div>
-                </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#1f2533]">
-                  <div
-                    className="h-full rounded-full bg-emerald-400 transition-all"
-                    style={{
-                      width: `${
-                        data?.studioStats.totalScenes
-                          ? Math.min(100, Math.round((data.studioStats.recordedScenes / data.studioStats.totalScenes) * 100))
-                          : 0
-                      }%`,
-                    }}
-                  />
-                </div>
-              </div>
-            </section>
-
-            {/* ================= 3 PLATFORM CONNECTION CARDS ================= */}
-            <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              {(data?.accounts || []).map((acc) => {
-                const meta = PLATFORM_META[acc.platform];
-                const canAutoSync =
-                  acc.hasOAuthToken || (acc.platform === 'youtube' && Boolean(data?.oauthReady.youtubeApiKey));
-                const oauthConfigured =
-                  acc.platform === 'youtube'
-                    ? Boolean(data?.oauthReady.youtube || data?.oauthReady.youtubeApiKey)
-                    : acc.platform === 'tiktok'
-                    ? Boolean(data?.oauthReady.tiktok)
-                    : Boolean(data?.oauthReady.instagram);
-
-                const statusPill =
-                  acc.status === 'connected'
-                    ? { label: acc.lastSyncSource === 'public_api' ? 'API Key (live)' : 'Połączono (OAuth)', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' }
-                    : acc.status === 'manual'
-                    ? { label: 'Wpis ręczny', cls: 'bg-amber-500/15 text-amber-200 border-amber-500/35' }
-                    : acc.status === 'error'
-                    ? { label: 'Błąd sync', cls: 'bg-red-500/15 text-red-300 border-red-500/35' }
-                    : { label: 'Niepołączono', cls: 'bg-[#1f2431] text-slate-400 border-[#2e364a]' };
-
-                return (
-                  <div
-                    key={acc.platform}
-                    className="rounded-2xl border border-[#262c3b] bg-[#141821] p-4 flex flex-col justify-between gap-4"
-                  >
-                    <div className="space-y-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          {acc.avatarUrl ? (
-                            <img
-                              src={acc.avatarUrl}
-                              alt={meta.name}
-                              className="h-10 w-10 rounded-xl border border-[#2d3548] object-cover shrink-0"
-                            />
-                          ) : (
-                            <div
-                              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-black/30"
-                              style={{ backgroundColor: `${meta.color}20`, color: meta.color }}
-                            >
-                              {meta.icon('h-5 w-5')}
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <h2 className="text-sm font-black text-white">{meta.name}</h2>
-                              <a
-                                href={meta.profileUrl(acc.handle)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-slate-400 hover:text-white transition"
-                                title="Otwórz profil"
-                              >
-                                <ExternalLink className="h-3 w-3" />
-                              </a>
-                            </div>
-                            <p className="truncate font-mono text-[11px] text-slate-400">{acc.handle}</p>
-                          </div>
-                        </div>
-                        <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${statusPill.cls}`}>
-                          {statusPill.label}
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="rounded-xl bg-[#0f1219] border border-[#1f2533] px-3 py-2">
-                          <div className="text-[10px] font-semibold text-slate-500">Wyświetlenia</div>
-                          <div className="mt-0.5 font-mono text-base font-black text-white" title={fmtNum(acc.totalViews)}>
-                            {fmtCompact(acc.totalViews)}
-                          </div>
-                        </div>
-                        <div className="rounded-xl bg-[#0f1219] border border-[#1f2533] px-3 py-2">
-                          <div className="text-[10px] font-semibold text-slate-500">{meta.followerLabel}</div>
-                          <div className="mt-0.5 font-mono text-base font-black text-white" title={fmtNum(acc.followers)}>
-                            {fmtCompact(acc.followers)}
-                          </div>
-                        </div>
-                        <div className="rounded-xl bg-[#0f1219] border border-[#1f2533] px-3 py-2">
-                          <div className="text-[10px] font-semibold text-slate-500">Polubienia</div>
-                          <div className="mt-0.5 font-mono text-sm font-bold text-slate-200">
-                            {fmtCompact(acc.totalLikes)}
-                          </div>
-                        </div>
-                        <div className="rounded-xl bg-[#0f1219] border border-[#1f2533] px-3 py-2">
-                          <div className="text-[10px] font-semibold text-slate-500">Filmy</div>
-                          <div className="mt-0.5 font-mono text-sm font-bold text-slate-200">
-                            {fmtNum(acc.videoCount)}
-                          </div>
-                        </div>
-                      </div>
-
-                      {acc.lastError && (
-                        <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-[10.5px] text-red-200">
-                          {acc.lastError}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="space-y-2 border-t border-[#202635] pt-3">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {/* Jedno główne działanie. Reszta (klucze, wpis ręczny) jest schowana. */}
-                        <button
-                          type="button"
-                          disabled={syncing !== null}
-                          onClick={() => handleSync(acc.platform)}
-                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#ffe600] px-3 py-1.5 text-xs font-extrabold text-[#0e1014] hover:bg-[#ffed4a] disabled:opacity-50 transition cursor-pointer"
-                        >
-                          <RefreshCw className={`h-3.5 w-3.5 ${syncing === acc.platform ? 'animate-spin' : ''}`} />
-                          Odśwież
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setShowAdvanced((v) => !v)}
-                          aria-expanded={showAdvanced}
-                          className="rounded-xl border border-[#2d3548] bg-[#1a1f2b] px-2.5 py-1.5 text-xs font-bold text-slate-300 hover:border-[#ffe600]/60 hover:text-white transition cursor-pointer"
-                          title="Klucze API, połączenie konta, wpis ręczny"
-                        >
-                          ⋯
-                        </button>
-                      </div>
-                      {showAdvanced && (
-                      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#252b38] bg-[#101319] p-2">
-                        {!canAutoSync && (
-                          <button
-                            type="button"
-                            onClick={() => handleConnectClick(acc.platform)}
-                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11px] font-extrabold transition cursor-pointer"
-                            style={{
-                              borderColor: `${meta.color}66`,
-                              backgroundColor: `${meta.color}1c`,
-                              color: '#ffffff',
-                            }}
-                          >
-                            <Link2 className="h-3 w-3" style={{ color: meta.color }} />
-                            {oauthConfigured ? 'Połącz konto' : 'Podepnij API'}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setManualAcc({
-                              platform: acc.platform,
-                              handle: acc.handle,
-                              followers: String(acc.followers),
-                              totalViews: String(acc.totalViews),
-                              totalLikes: String(acc.totalLikes),
-                              totalComments: String(acc.totalComments),
-                              videoCount: String(acc.videoCount),
-                            })
-                          }
-                          className="inline-flex items-center gap-1 rounded-xl border border-[#2d3548] bg-[#1a1f2b] px-2.5 py-1.5 text-xs font-bold text-slate-200 hover:border-[#ffe600]/60 transition cursor-pointer"
-                          title="Wpisz aktualne liczby ręcznie i zapisz punkt na wykresie"
-                        >
-                          <Edit3 className="h-3.5 w-3.5" />
-                          Wpisz
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setSetupPlatform(acc.platform)}
-                          className="rounded-xl border border-[#2d3548] bg-[#1a1f2b] p-1.5 text-slate-400 hover:text-[#00d8ff] transition cursor-pointer"
-                          title="Instrukcja konfiguracji API / OAuth"
-                        >
-                          <HelpCircle className="h-3.5 w-3.5" />
-                        </button>
-                        {acc.hasOAuthToken && (
-                          <button
-                            type="button"
-                            onClick={() => handleDisconnect(acc.platform)}
-                            className="rounded-xl border border-[#2d3548] bg-[#1a1f2b] p-1.5 text-slate-400 hover:border-red-500/50 hover:text-red-300 transition cursor-pointer"
-                            title="Odłącz konto OAuth"
-                          >
-                            <Unlink className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                      </div>
-                      )}
-                      <p className="text-[10px] text-slate-500">
-                        Ostatnia aktualizacja: <span className="text-slate-400">{fmtRelTime(acc.lastSyncAt)}</span>
-                      </p>
-                    </div>
-                  </div>
-                );
-              })}
+            {/* ── CZTERY LICZBY, KTÓRE LICZĄ SIĘ NAJBARDZIEJ ─────────────────
+                Wcześniej cztery karty z paskami proporcji, ikonami w kółkach
+                i podpisami. Teraz: duża liczba, krótki podpis, jeden akcent. */}
+            <section className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+              <Kpi
+                label="Wyświetlenia"
+                value={fmtCompact(totals.views)}
+                sub="YT + TikTok + Instagram"
+                delta={data?.deltas ? fmtDelta(data.deltas.views) : undefined}
+                icon={<Eye className="h-4 w-4" />}
+                accent="#ffe600"
+              />
+              <Kpi
+                label="Społeczność"
+                value={fmtCompact(totals.followers)}
+                sub="obserwujący i subskrybenci"
+                delta={data?.deltas ? fmtDelta(data.deltas.followers) : undefined}
+                icon={<Users className="h-4 w-4" />}
+                accent="#00d8ff"
+              />
+              <Kpi
+                label="Polubienia"
+                value={fmtCompact(totals.likes)}
+                sub={`ER ${engagementRate}% · ${fmtNum(totals.comments)} komentarzy`}
+                icon={<Heart className="h-4 w-4" />}
+                accent="#ff3d1f"
+              />
+              <Kpi
+                label="Filmy"
+                value={fmtNum(totals.videoCount)}
+                sub={`${data?.studioStats.recordedScenes ?? 0}/${data?.studioStats.totalScenes ?? 0} scen z głosem · ${data?.studioStats.newStoriesCount ?? 0} nowych historii`}
+                icon={<Film className="h-4 w-4" />}
+                accent="#34d399"
+              />
             </section>
 
             {/* ================= CHART + GOALS GRID ================= */}
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               {/* Multi-platform SVG Trend Chart */}
-              <div className="lg:col-span-8 rounded-2xl border border-[#262c3b] bg-[#141821] p-4 sm:p-5 space-y-4">
+              <div className="lg:col-span-8 rounded-3xl border border-white/[0.07] bg-[#13161d] p-4 sm:p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <TrendingUp className="h-4 w-4 text-[#ffe600]" />
@@ -1751,7 +1733,7 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
               {/* Right column: Platform share + Milestone goals */}
               <div className="lg:col-span-4 space-y-4">
                 {/* Share breakdown */}
-                <div className="rounded-2xl border border-[#262c3b] bg-[#141821] p-4 space-y-3">
+                <div className="rounded-3xl border border-white/[0.07] bg-[#13161d] p-4 space-y-3">
                   <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">
                     Udział w wyświetleniach
                   </h3>
@@ -1783,7 +1765,7 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
                 </div>
 
                 {/* Milestone Goals */}
-                <div className="rounded-2xl border border-[#262c3b] bg-[#141821] p-4 space-y-3">
+                <div className="rounded-3xl border border-white/[0.07] bg-[#13161d] p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-slate-300">
                       <Target className="h-3.5 w-3.5 text-[#ffe600]" />
@@ -1863,7 +1845,7 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
             </section>
 
             {/* ================= VIDEOS & CROSS-PLATFORM EPISODE ROLLUP ================= */}
-            <section className="rounded-2xl border border-[#262c3b] bg-[#141821] p-4 sm:p-5 space-y-4">
+            <section className="rounded-3xl border border-white/[0.07] bg-[#13161d] p-4 sm:p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="flex rounded-xl border border-[#2a3040] bg-[#0f1219] p-0.5 text-xs font-extrabold">
@@ -2496,31 +2478,6 @@ export const PanelPage: React.FC<PanelPageProps> = ({ onLogout, localDev }) => {
       />
     </div>
     </>
-  );
-};
-
-const PlatformRatioBar: React.FC<{
-  accounts: PanelAccount[];
-  valueOf: (a: PanelAccount) => number;
-}> = ({ accounts, valueOf }) => {
-  const sum = accounts.reduce((acc, a) => acc + Math.max(0, valueOf(a)), 0);
-  if (sum <= 0) {
-    return <div className="h-1.5 w-full rounded-full bg-[#1f2533]" />;
-  }
-  return (
-    <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[#1f2533]">
-      {accounts.map((a) => {
-        const pct = (Math.max(0, valueOf(a)) / sum) * 100;
-        if (pct <= 0) return null;
-        return (
-          <div
-            key={a.platform}
-            style={{ width: `${pct}%`, backgroundColor: PLATFORM_META[a.platform].color }}
-            title={`${PLATFORM_META[a.platform].name}: ${fmtNum(valueOf(a))} (${Math.round(pct)}%)`}
-          />
-        );
-      })}
-    </div>
   );
 };
 

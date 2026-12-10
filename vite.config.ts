@@ -147,6 +147,50 @@ function localFfmpegPlugin(): Plugin {
         }
       }
 
+      // Podgląd lokalny: /api/admin/panel nie istnieje w Vite (to funkcja Vercela),
+      // więc panel pokazywał tylko komunikat o błędzie i nie dało się obejrzeć
+      // nowego wyglądu. Tu zwracamy realistyczne dane przykładowe — TE SAME
+      // kształty pól co produkcja. Na Vercelu ten kod w ogóle się nie wykonuje.
+      if (req.url?.startsWith('/api/admin/panel') && req.method === 'GET') {
+        const nowIso = new Date().toISOString();
+        const dayAgo = (d: number) => new Date(Date.now() - d * 86400_000).toISOString().slice(0, 10);
+        const acc = (platform: string, handle: string, followers: number, views: number, likes: number, comments: number, videos: number) => ({
+          platform, status: 'connected', handle, displayName: 'ODLOTek', avatarUrl: null, externalId: null,
+          hasOAuthToken: platform === 'youtube', followers, totalViews: views, totalLikes: likes, totalComments: comments,
+          videoCount: videos, lastSyncAt: nowIso, lastSyncSource: platform === 'youtube' ? 'oauth' : 'public', lastError: null,
+        });
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({
+          accounts: [
+            acc('youtube', '@odlotek-yt', 20, 18432, 612, 48, 2),
+            acc('tiktok', '@rejson059', 450, 9200, 380, 21, 1),
+            { ...acc('instagram', '@odlotek_yt', 0, 0, 0, 0, 0), status: 'disconnected', lastSyncAt: null, lastSyncSource: null },
+          ],
+          totals: { views: 27632, followers: 470, likes: 992, comments: 69, videoCount: 3 },
+          deltas: { vsDate: dayAgo(1), views: 1240, followers: 12, likes: 84 },
+          snapshots: [0, 1, 2, 3, 4, 5].map((i) => ({
+            platform: i % 2 === 0 ? 'youtube' : 'tiktok', date: dayAgo(i), followers: 400 + i * 12,
+            totalViews: 20000 + i * 1200, totalLikes: 700 + i * 40, totalComments: 50, videoCount: 3, source: 'manual',
+          })),
+          videos: [
+            { id: 'youtube:ojMfphPxojA', platform: 'youtube', externalId: 'ojMfphPxojA', episodeKey: 'ep-pajaczek-lopata', title: '„A masz łopatę?”', url: 'https://www.youtube.com/watch?v=ojMfphPxojA', thumbnailUrl: 'https://i.ytimg.com/vi/ojMfphPxojA/hqdefault.jpg', publishedAt: '2026-12-09T17:45:31Z', views: 1006, likes: 84, comments: 9, shares: 0, durationSec: 42, source: 'oauth', updatedAt: nowIso },
+            { id: 'youtube:J1Iu6C_vsuk', platform: 'youtube', externalId: 'J1Iu6C_vsuk', episodeKey: 'ep-sushi-main', title: 'ŚLISKIE WYJŚCIE NA SUSHI', url: 'https://www.youtube.com/watch?v=J1Iu6C_vsuk', thumbnailUrl: 'https://i.ytimg.com/vi/J1Iu6C_vsuk/hqdefault.jpg', publishedAt: '2026-12-08T07:00:10Z', views: 66, likes: 12, comments: 2, shares: 0, durationSec: 61, source: 'oauth', updatedAt: nowIso },
+            { id: 'tiktok:7300', platform: 'tiktok', externalId: '7300', episodeKey: null, title: 'A masz łopatę? (TikTok)', url: 'https://www.tiktok.com/@rejson059/video/7300', thumbnailUrl: null, publishedAt: '2026-12-09T18:00:00Z', views: 9200, likes: 380, comments: 21, shares: 33, durationSec: 42, source: 'public', updatedAt: nowIso },
+          ],
+          branding: {},
+          studioStats: { episodeCount: 3, totalScenes: 46, recordedScenes: 28, newStoriesCount: 4, episodes: [
+            { id: 'ep-sushi-main', title: 'Śliskie wyjście na sushi', aspectRatio: '16:9', sceneCount: 21, recordedCount: 14 },
+            { id: 'ep-pajaczek-lopata', title: 'A masz łopatę?', aspectRatio: '9:16', sceneCount: 14, recordedCount: 14 },
+            { id: 'ep-najdrozsza-wyplata', title: 'Najdroższa wypłata w życiu', aspectRatio: '9:16', sceneCount: 11, recordedCount: 0 },
+          ] },
+          oauthReady: { youtube: true, youtubeApiKey: false, tiktok: false, instagram: false },
+          oauthMasked: {},
+          callbacks: { youtube: 'https://odlotek.vercel.app/api/callback/youtube', tiktok: 'https://odlotek.vercel.app/api/tiktok/callback', instagram: 'https://odlotek.vercel.app/api/callback/instagram' },
+          localDev: true,
+        }));
+        return;
+      }
+
       // Podgląd lokalny: social-public bez bazy zwraca pustkę (jak produkcja bez Supabase).
       if (req.url?.startsWith('/api/social-public')) {
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
