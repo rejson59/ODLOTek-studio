@@ -511,6 +511,41 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     setHistoryCounts({ undo: undoStackRef.current.length, redo: 0 });
   }, [episode]);
 
+  /**
+   * Duplikat odcinka — robocza kopia „na próbę”, nie backup.
+   *
+   * Decyzje:
+   * - sceny dostają **nowe ID**, bo render, zaznaczenie i undo trzymają je
+   *   jako klucze; dwa odcinki z tymi samymi ID nadpisywałyby sobie stan,
+   * - `audioId` zostaje **współdzielone** (nie kopiujemy megabajtów nagrań).
+   *   Jest bezpieczne, bo usuwanie audio w `App.tsx` liczy referencje po
+   *   wszystkich odcinkach i kasuje blob dopiero przy ostatniej,
+   * - kopia trafia na początek listy i od razu się otwiera, żeby było
+   *   widać, co się stało; `published` czyścimy — duplikat jest w pracy,
+   * - `notes` kopiujemy: to najczęściej lista rzeczy do zrobienia, którą
+   *   przy wariancie odcinka chce się mieć pod ręką.
+   */
+  const duplicateEpisode = useCallback(
+    (source: Episode) => {
+      if (!onCreateEpisode) return;
+      const stamp = Date.now();
+      const copy: Episode = {
+        ...structuredClone(source),
+        id: `ep-${stamp}`,
+        title: `${source.title} (kopia)`,
+        published: false,
+        updatedAt: stamp,
+        scenes: source.scenes.map((scene) => ({
+          ...structuredClone(scene),
+          id: `sc-${stamp}-${Math.random().toString(36).slice(2, 8)}`,
+        })),
+      };
+      onCreateEpisode(copy);
+      showUndoToast('Zrobiono kopię odcinka');
+    },
+    [onCreateEpisode, showUndoToast]
+  );
+
   const handleUndo = useCallback(() => {
     const prev = undoStackRef.current.pop();
     if (!prev) return;
@@ -2113,9 +2148,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                   <span className="min-w-0"><span className="block truncate text-xs font-semibold text-slate-100">{ep.title}</span><span className="mt-1 flex items-center gap-1 text-[10px] text-slate-500">{ep.aspectRatio} · {ep.published ? 'Wydany' : `${ep.scenes.length} scen`}{ep.notes?.trim() ? <StickyNote className="h-2.5 w-2.5 text-[#ffe600]" aria-label="Ma notatki" /> : null}</span></span>
                 </button>
                 {/* Akcje odcinka — same ikony, pojawiają się po najechaniu
-                    (na dotyku zawsze widoczne). Wcześniej był jeden przycisk
-                    archiwum; teraz jest komplet: shorts 9:16, notatki,
-                    duplikat, archiwum. Podpisy tylko w title/aria-label. */}
+                    (na dotyku zawsze widoczne). Komplet: shorts 9:16,
+                    notatki, duplikat, archiwum. Podpisy tylko w title/aria-label. */}
                 <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100 max-lg:opacity-100">
                   <button
                     type="button"
@@ -2135,6 +2169,15 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                   >
                     <StickyNote className="h-4 w-4" />
                     {ep.notes?.trim() ? <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[#ffe600]" /> : null}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => duplicateEpisode(ep)}
+                    title="Duplikuj odcinek (sceny + notatki, nagrania współdzielone)"
+                    aria-label={`Duplikuj odcinek: ${ep.title}`}
+                    className="rounded-lg p-2 text-slate-500 hover:bg-white/10 hover:text-white cursor-pointer"
+                  >
+                    <CopyPlus className="h-4 w-4" />
                   </button>
                   <button
                     type="button"
