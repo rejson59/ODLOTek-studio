@@ -1,18 +1,13 @@
 // ODLOTek Studio — powłoka desktopowa (Electron).
 //
 // ZASADA: pobierasz aplikację RAZ, a studio w środku aktualizuje się samo.
-// Dlatego okno domyślnie ładuje studio z produkcji (https://odlotek.vercel.app),
-// czyli dokładnie tę wersję, która jest aktualnie wdrożona — bez pobierania
-// nowego .exe przy każdej zmianie.
+// Przy każdym starcie porównujemy wersję wbudowaną z tą na produkcji
+// i otwieramy nowszą (patrz `version.cjs`).
 //
-// Gdy nie ma internetu (albo produkcja nie odpowiada), aplikacja przełącza się
-// na wbudowaną kopię studia z momentu instalacji — da się wtedy spokojnie
-// nagrywać dalej, a dane (Supabase) dograją się, gdy wróci sieć.
-//
-// Skróty: F8 = wymuś wersję offline, F9 = wróć do wersji online,
-//         F5/Ctrl+R = odśwież, F11 = pełny ekran, F12 = narzędzia.
+// Skróty: F5/Ctrl+R odśwież, F8 wersja offline, F9 wersja online,
+//         Ctrl +/-/0 zoom, F11 pełny ekran, F12 narzędzia.
 
-const { app, BrowserWindow, Menu, shell } = require('electron');
+const { app, BrowserWindow, Menu, Notification, dialog, powerSaveBlocker, session, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startServer } = require('./server.cjs');
@@ -21,42 +16,62 @@ const { readLocalStamp, fetchStamp } = require('./version.cjs');
 const REMOTE_URL = process.env.ODLOTEK_REMOTE_URL || 'https://odlotek.vercel.app/studio';
 const REMOTE_ORIGIN = new URL(REMOTE_URL).origin;
 const ICON = path.join(__dirname, 'icon.ico');
-const WINDOW_STATE = path.join(app.getPath('userData'), 'window-state.json');
+const SPLASH = path.join(__dirname, 'splash.html');
+
+// Windows: własny AppUserModelID → powiadomienia i grupowanie na pasku zadań
+// działają pod nazwą studia, a nie „electron.app.Electron”.
+app.setAppUserModelId('pl.odlotek.studio');
 
 let mainWindow = null;
-let localStamp = 0;
 let offlineUrl = null;
-let mode = 'online';
+let localStamp = 0;
+let mode = 'splash';
+let powerSaveId = null;
 
-function readWindowState() {
+const stateFile = () => path.join(app.getPath('userData'), 'ui-state.json');
+
+function readState() {
   try {
-    return JSON.parse(fs.readFileSync(WINDOW_STATE, 'utf8'));
+    return JSON.parse(fs.readFileSync(stateFile(), 'utf8'));
   } catch {
-    return { width: 1500, height: 950 };
+    return {};
+  }
+}
+
+function patchState(patch) {
+  try {
+    const next = { ...readState(), ...patch };
+    fs.mkdirSync(path.dirname(stateFile()), { recursive: true });
+    fs.writeFileSync(stateFile(), JSON.stringify(next));
+  } catch {
+    /* zapis ustawień to dodatek — nie może wywalić aplikacji */
   }
 }
 
 function saveWindowState(win) {
-  try {
-    if (!win || win.isDestroyed() || win.isFullScreen()) return;
-    fs.mkdirSync(path.dirname(WINDOW_STATE), { recursive: true });
-    fs.writeFileSync(WINDOW_STATE, JSON.stringify(win.getBounds()));
-  } catch {
-    /* zapis pozycji okna to dodatek — nie może wywalić aplikacji */
-  }
+  if (!win || win.isDestroyed()) return;
+  const patch = { zoom: win.webContents.getZoomFactor() };
+  if (!win.isFullScreen()) patch.window = win.getBounds();
+  patchState(patch);
 }
 
 function setMode(next) {
   mode = next;
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  mainWindow.setTitle(next === 'online' ? 'ODLOTek Studio' : 'ODLOTek Studio — wersja offline');
+  const label = next === 'online' ? 'ODLOTek Studio' : next === 'offline' ? 'ODLOTek Studio — wersja offline' : 'ODLOTek Studio';
+  mainWindow.setTitle(label);
+}
+
+/** Pieczątka wbudowanej wersji studia (0 = brak). */
+function freshLocalStamp() {
+  localStamp = readLocalStamp(path.join(__dirname, 'dist'));
+  return localStamp;
 }
 
 /**
  * Wybiera nowszą wersję studia.
- * - produkcja nowsza lub równa → ładujemy produkcję (najświeższy kod),
- * - produkcja starsza (np. deploy się nie udał) → wbudowana kopia, żeby nigdy
- *   nie pokazać starszego interfejsu niż ten, który mamy w projekcie,
+ * - produkcja nowsza lub równa → produkcja (najświeższy kod),
+ * - produkcja starsza (np. deploy się nie udał) → wbudowana kopia,
  * - brak sieci → wbudowana kopia.
  */
 async function pickSource() {
@@ -65,7 +80,6 @@ async function pickSource() {
   return 'offline';
 }
 
-/** Produkcja albo wbudowana kopia — zależnie od tego, która jest nowsza. */
 async function loadStudio(prefer = 'auto') {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const source = prefer === 'auto' ? await pickSource() : prefer;
@@ -87,8 +101,161 @@ async function loadStudio(prefer = 'auto') {
   }
 }
 
+/** Mikrofon, powiadomienia i schowek tylko dla zaufanych adresów studia. */
+function isTrustedOrigin(url) {
+  if (!url) return false;
+  return url.startsWith(REMOTE_ORIGIN) || url.startsWith('http://127.0.0.1') || url.startsWith('file://');
+}
+
+function setupPermissions() {
+  const ses = session.defaultSession;
+
+  // Bez tego nagrywanie głosu w aplikacji mogłoby zostać po cichu odrzucone.
+  ses.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    const url = (details && details.requestingUrl) || (webContents && webContents.getURL()) || '';
+    const allowed = ['media', 'audioCapture', 'videoCapture', 'notifications', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen'];
+    callback(allowed.includes(permission) && isTrustedOrigin(url));
+  });
+
+  ses.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
+    const allowed = ['media', 'audioCapture', 'videoCapture', 'notifications', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen'];
+    return allowed.includes(permission) && isTrustedOrigin(requestingOrigin || (webContents && webContents.getURL()));
+  });
+
+  // Pobierane pliki (np. wyeksportowane nagranie) lądują w „Pobrane” z wyraźnym
+  // powiadomieniem — wcześniej Electron potrafił zapytać o każdy plik z osobna.
+  ses.on('will-download', (_event, item) => {
+    const dir = app.getPath('downloads');
+    const name = uniqueName(dir, item.getFilename());
+    item.setSavePath(path.join(dir, name));
+    item.once('done', (_e, state) => {
+      if (state !== 'completed') return;
+      if (Notification.isSupported()) {
+        new Notification({ title: 'Zapisano plik', body: name, icon: fs.existsSync(ICON) ? ICON : undefined }).show();
+      }
+    });
+  });
+}
+
+function uniqueName(dir, filename) {
+  const ext = path.extname(filename);
+  const base = path.basename(filename, ext);
+  let candidate = filename;
+  let i = 1;
+  while (fs.existsSync(path.join(dir, candidate))) {
+    candidate = `${base} (${i})${ext}`;
+    i += 1;
+  }
+  return candidate;
+}
+
+/** Ekran nie gaśnie w trakcie nagrywania (można wyłączyć w menu Widok). */
+function setKeepAwake(on) {
+  if (on && powerSaveId === null) {
+    powerSaveId = powerSaveBlocker.start('prevent-display-sleep');
+  } else if (!on && powerSaveId !== null) {
+    powerSaveBlocker.stop(powerSaveId);
+    powerSaveId = null;
+  }
+  patchState({ keepAwake: on });
+  refreshMenu();
+}
+
+function applyZoom(factor) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const clamped = Math.min(2, Math.max(0.6, Number(factor.toFixed(2))));
+  mainWindow.webContents.setZoomFactor(clamped);
+  patchState({ zoom: clamped });
+}
+
+function buildMenu() {
+  const keepAwake = readState().keepAwake !== false;
+
+  return Menu.buildFromTemplate([
+    {
+      label: 'Plik',
+      submenu: [
+        { label: 'Odśwież studio', accelerator: 'F5', click: () => mainWindow?.webContents.reload() },
+        { label: 'Wersja offline (bez internetu)', accelerator: 'F8', click: () => loadStudio('offline') },
+        { label: 'Wersja online (najnowsza)', accelerator: 'F9', click: () => loadStudio('online') },
+        { type: 'separator' },
+        { label: 'Zamknij', role: 'close' },
+        { label: 'Zakończ', role: 'quit' },
+      ],
+    },
+    {
+      label: 'Widok',
+      submenu: [
+        { label: 'Większe', role: 'zoomIn', accelerator: 'CmdOrCtrl+Plus' },
+        { label: 'Mniejsze', role: 'zoomOut', accelerator: 'CmdOrCtrl+-' },
+        { label: 'Domyślny rozmiar', role: 'resetZoom', accelerator: 'CmdOrCtrl+0' },
+        { type: 'separator' },
+        { label: 'Pełny ekran', role: 'togglefullscreen', accelerator: 'F11' },
+        { label: 'Narzędzia deweloperskie', role: 'toggleDevTools', accelerator: 'F12' },
+        { type: 'separator' },
+        {
+          label: 'Nie wygaszaj ekranu przy nagrywaniu',
+          type: 'checkbox',
+          checked: keepAwake,
+          click: (item) => setKeepAwake(item.checked),
+        },
+      ],
+    },
+    {
+      label: 'Pomoc',
+      submenu: [
+        { label: 'Skróty klawiszowe…', click: showShortcuts },
+        { label: 'Otwórz stronę ODLOTek', click: () => shell.openExternal('https://odlotek.vercel.app') },
+        { type: 'separator' },
+        { label: 'O aplikacji…', click: showAbout },
+      ],
+    },
+  ]);
+}
+
+function refreshMenu() {
+  Menu.setApplicationMenu(buildMenu());
+}
+
+function showShortcuts() {
+  const rows = [
+    ['F5 / Ctrl+R', 'odśwież studio (pobierz najnowszą wersję)'],
+    ['F8', 'wersja offline (bez internetu)'],
+    ['F9', 'wersja online (najnowsza)'],
+    ['Ctrl + / Ctrl - / Ctrl 0', 'rozmiar interfejsu'],
+    ['F11', 'pełny ekran'],
+    ['F12', 'narzędzia deweloperskie'],
+  ];
+  dialog.showMessageBox(mainWindow, {
+    type: 'info',
+    title: 'Skróty klawiszowe',
+    message: 'Skróty w ODLOTek Studio',
+    detail: rows.map(([k, d]) => `${k}  —  ${d}`).join('\n'),
+    buttons: ['OK'],
+  });
+}
+
+function showAbout() {
+  const where = mode === 'online' ? 'produkcja (online)' : 'wbudowana kopia (offline)';
+  dialog.showMessageBox(mainWindow, {
+    type: 'info',
+    title: 'O aplikacji',
+    message: `ODLOTek Studio ${app.getVersion()}`,
+    detail: [
+      `Wersja studia: ${new Date(localStamp || Date.now()).toLocaleString('pl-PL')}`,
+      `Źródło: ${where}`,
+      `Produkcja: ${REMOTE_URL}`,
+      '',
+      'Aplikacja pobiera się raz — studio aktualizuje się samo.',
+    ].join('\n'),
+    buttons: ['OK'],
+  });
+}
+
 async function createWindow() {
-  const bounds = readWindowState();
+  const saved = readState();
+  const bounds = saved.window || {};
+
   mainWindow = new BrowserWindow({
     width: bounds.width || 1500,
     height: bounds.height || 950,
@@ -105,11 +272,26 @@ async function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       spellcheck: false,
+      // Nagrywanie z podglądem: timery animacji nie mogą zwalniać w tle.
+      backgroundThrottling: false,
     },
   });
 
-  Menu.setApplicationMenu(null);
+  refreshMenu();
+
+  // Splash od razu, żeby po kliknięciu ikony nie było „martwej” ciszy,
+  // zanim pobierze się zdalne studio.
+  if (fs.existsSync(SPLASH)) {
+    await mainWindow.loadFile(SPLASH);
+  }
   mainWindow.once('ready-to-show', () => mainWindow.show());
+
+  // Zoom jest pamiętany per adres, więc nakładamy go po każdym wczytaniu studia
+  // (splash → produkcja/offline to dwie różne strony).
+  mainWindow.webContents.on('did-finish-load', () => {
+    const zoom = readState().zoom;
+    if (zoom && mode !== 'splash') mainWindow.webContents.setZoomFactor(zoom);
+  });
   mainWindow.on('close', () => saveWindowState(mainWindow));
 
   mainWindow.webContents.on('before-input-event', (event, input) => {
@@ -133,25 +315,35 @@ async function createWindow() {
     }
   });
 
+  // Renderer padł (np. brak pamięci przy długim nagraniu) → jedno automatyczne
+  // wskrzeszenie, zamiast martwego okna.
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    if (details.reason === 'clean-exit') return;
+    console.warn('[ODLOTek Studio] proces renderowania padł:', details.reason);
+    setTimeout(() => loadStudio('online'), 500);
+  });
+
   // Linki zewnętrzne (YouTube, TikTok) w przeglądarce, nie w oknie studia.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    const allowed = url.startsWith(REMOTE_ORIGIN) || (offlineUrl && url.startsWith(offlineUrl.split('/').slice(0, 3).join('/')));
+    const localOrigin = offlineUrl ? new URL(offlineUrl).origin : null;
+    const allowed = url.startsWith(REMOTE_ORIGIN) || (localOrigin && url.startsWith(localOrigin));
     if (!allowed) {
       event.preventDefault();
       if (/^https?:/i.test(url)) shell.openExternal(url);
     }
   });
 
-  localStamp = readLocalStamp(path.join(__dirname, 'dist'));
+  freshLocalStamp();
 
   // Serwer z wbudowaną kopią studia — używany, gdy produkcja jest starsza lub offline.
   const { port } = await startServer();
   offlineUrl = `http://127.0.0.1:${port}/studio`;
 
+  setKeepAwake(readState().keepAwake !== false);
   await loadStudio('auto');
 }
 
@@ -167,8 +359,10 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(() => {
+    setupPermissions();
     createWindow().catch((err) => {
       console.error('[ODLOTek Studio] nie udało się otworzyć okna:', err);
+      dialog.showErrorBox('ODLOTek Studio', `Nie udało się uruchomić aplikacji:\n${err && err.message ? err.message : err}`);
       app.exit(1);
     });
     app.on('activate', () => {

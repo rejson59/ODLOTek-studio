@@ -1042,6 +1042,25 @@ Uwaga: samo ustawienie `SOCIAL_TOKEN_SECRET` **nie unieważnia** sesji studia �
 `SOCIAL_TOKEN_SECRET`, ale i tak dochodzi do `sessionVersion` + migracji, więc
 wylogowania nie ma.
 
+## 5b. APLIKACJA DESKTOPOWA (Electron) — stan
+- Cel: studio jako normalny program na Windowsie (`ODLOTek Studio.exe`), nie dev-server.
+  Pobierana **raz**; kolejne zmiany studia przychodzą same.
+- Kod: `desktop/main.cjs` (okno, menu PL, splash, uprawnienia mikrofonu, pobierania,
+  powerSaveBlocker, odzyskiwanie po crashu), `desktop/server.cjs` (wbudowana kopia
+  studia + proxy `/api/*` do produkcji, zdejmuje `Secure` z ciasteczka sesji),
+  `desktop/version.cjs` (pieczątka buildu, porównanie online/offline),
+  `desktop/splash.html`, `desktop/icon.ico`.
+- **Zasada wyboru wersji:** przy starcie porównujemy `<meta name="odlotek-build">`
+  z produkcji i z kopii wbudowanej — otwieramy **nowszą**. Dzięki temu .exe nigdy
+  nie pokaże starszego interfejsu, nawet gdy deploy jest zablokowany (402).
+  Pieczątkę wstrzykuje `buildStampPlugin()` w `vite.config.ts`.
+- Build: `npm run desktop:build` (Windows) — lub GitHub Actions
+  `.github/workflows/desktop.yml`, który publikuje ZIP w Release `desktop-latest`.
+  Workflow odpala się tagiem `desktop-v*` (dispatch z API bywa zablokowany: 403).
+- `desktop/app/` i `desktop-release/` są w `.gitignore` (artefakty, nie kod).
+- Testy: `scripts/test-desktop-shell.mjs` (`node --test`, wchodzi w `npm test`).
+
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).

@@ -35,6 +35,9 @@ jobs:
       - name: Kontrola typów
         run: npm run typecheck
 
+      - name: Testy powłoki desktopowej
+        run: node --test scripts/test-desktop-shell.mjs
+
       - name: Ikona aplikacji
         run: npm run desktop:icon
 

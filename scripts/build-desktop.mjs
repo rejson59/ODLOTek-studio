@@ -23,6 +23,9 @@ const appDir = path.join(desktopDir, 'app');
 const releaseDir = path.join(root, 'desktop-release');
 
 const flags = new Set(process.argv.slice(2));
+// --prepare-only: składa katalog aplikacji bez pakowania Electrona
+// (do szybkiego sprawdzenia w środowisku bez binarek Electrona).
+const prepareOnly = flags.has('--prepare-only');
 const platform = flags.has('--linux') ? 'linux' : flags.has('--mac') ? 'darwin' : 'win32';
 const arch = flags.has('--mac') ? 'arm64' : 'x64';
 const platformLabel = platform === 'win32' ? 'Windows' : platform === 'darwin' ? 'macOS' : 'Linux';
@@ -42,6 +45,8 @@ cpSync(path.join(root, 'dist'), path.join(appDir, 'dist'), { recursive: true });
 cpSync(path.join(desktopDir, 'main.cjs'), path.join(appDir, 'main.cjs'));
 cpSync(path.join(desktopDir, 'server.cjs'), path.join(appDir, 'server.cjs'));
 cpSync(path.join(desktopDir, 'version.cjs'), path.join(appDir, 'version.cjs'));
+cpSync(path.join(desktopDir, 'splash.html'), path.join(appDir, 'splash.html'));
+cpSync(path.join(root, 'public', 'icon-512.png'), path.join(appDir, 'logo.png'));
 if (existsSync(path.join(desktopDir, 'icon.ico'))) {
   cpSync(path.join(desktopDir, 'icon.ico'), path.join(appDir, 'icon.ico'));
 }
@@ -64,6 +69,11 @@ writeFileSync(
   ),
   'utf8'
 );
+
+if (prepareOnly) {
+  console.log(`\n✅ Przygotowano ${path.relative(process.cwd(), appDir)} (bez pakowania)`);
+  process.exit(0);
+}
 
 console.log(`\n▸ 3/4  Pakowanie Electrona (${platformLabel} ${arch})`);
 const { packager } = await import('@electron/packager');
