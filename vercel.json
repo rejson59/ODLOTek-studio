@@ -75,7 +75,7 @@
   "crons": [
     {
       "path": "/api/cron/social-refresh",
-      "schedule": "0 */3 * * *"
+      "schedule": "0 5 * * *"
     }
   ]
 }

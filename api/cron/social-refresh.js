@@ -1,6 +1,9 @@
 // Cron: automatyczne odświeżanie mediów, także gdy nikt nie patrzy w panel.
 //
 // Vercel wywołuje ten plik według harmonogramu z `vercel.json` (`crons`).
+// Plan Hobby pozwala na cron raz na dobę — dlatego pełna świeżość w panelu
+// bierze się z automatycznego odświeżenia przy wejściu, a cron jest siatką
+// bezpieczeństwa dla dni bez wizyt.
 // Uwierzytelnianie: Vercel Cron wysyła `Authorization: Bearer $CRON_SECRET`
 // TYLKO jeśli zmienna jest ustawiona na projekt. Obsługujemy oba tryby:
 //  - z `CRON_SECRET`: wymagamy nagłówka (Vercel doda go sam),
