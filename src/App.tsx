@@ -1107,7 +1107,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
     { id: 'characters', label: 'Postacie', mobileLabel: 'Postacie', icon: Users },
     { id: 'thumbnail', label: 'Miniatury', mobileLabel: 'Miniatura', icon: ImageIcon },
     { id: 'branding', label: 'Branding', mobileLabel: 'Branding', icon: Palette },
-    { id: 'episodes', label: 'Odcinki & Pasty', mobileLabel: 'Pasty', icon: FileText },
+    { id: 'episodes', label: 'Scenariusze', mobileLabel: 'Scenariusze', icon: FileText },
     {
       id: 'stories',
       label: 'Historie',

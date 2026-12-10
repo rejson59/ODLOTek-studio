@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Clock3,
   Download,
+  FileText as FileScript,
   Film,
   LayoutList,
   Mic,
@@ -96,6 +97,21 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
       });
   }, [episodes, filter, query, sort, showPublished]);
 
+  /**
+   * Ile scen powstanie z wklejonego tekstu — liczone NA ŻYWO, bez klikania.
+   * Wcześniej liczba scen pojawiała się dopiero po utworzeniu projektu,
+   * więc nie było wiadomo, czy tekst się dobrze rozbił.
+   */
+  const parsedSceneCount = useMemo(() => {
+    const raw = rawScript.trim();
+    if (!raw) return 0;
+    try {
+      return parseScriptToScenes(raw, characters, newAspect === '9:16' ? 'solid-cyan' : 'solid-blue').length;
+    } catch {
+      return 0;
+    }
+  }, [rawScript, characters, newAspect]);
+
   const flash = (msg: string) => {
     setStatusMsg(msg);
     window.setTimeout(() => setStatusMsg(null), 3000);
@@ -115,8 +131,8 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
     const id = `ep-${Date.now()}`;
     const ep: Episode = {
       id,
-      title: newTitle.trim() || `Nowy odcinek (${newAspect})`,
-      description: 'Sceny z własnego tekstu twórcy',
+      title: newTitle.trim() || `Nowy scenariusz (${newAspect})`,
+      description: 'Scenariusz z własnego tekstu twórcy',
       aspectRatio: newAspect,
       subtitleStyle: newAspect === '9:16' ? 'shorts-pop' : 'classic',
       bgmId: 'none',
@@ -287,10 +303,10 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
         <div className="relative flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
           <div>
             <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-[#00d8ff]/30 bg-[#00d8ff]/10 px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#7ceeff]">
-              <LayoutList className="h-3.5 w-3.5" /> Biblioteka produkcji
+              <LayoutList className="h-3.5 w-3.5" /> Scenariusze historii
             </div>
-            <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">Odcinki gotowe do ogarnięcia</h1>
-            <p className="mt-1 max-w-xl text-sm text-slate-400">Wybierz projekt, sprawdź nagrania i wróć prosto do sceny.</p>
+            <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">Każda historia to scenariusz</h1>
+            <p className="mt-1 max-w-xl text-sm text-slate-400">Od zgłoszenia, przez tekst i głos, do gotowego filmu. Wszystko w jednym miejscu.</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button
@@ -312,10 +328,10 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
 
         <div className="relative mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
-            { label: 'Odcinki', value: episodes.length, icon: Film, color: 'text-[#ffe600]', bg: 'bg-[#ffe600]/10' },
-            { label: 'Sceny', value: totals.sceneCount, icon: Video, color: 'text-[#00d8ff]', bg: 'bg-[#00d8ff]/10' },
-            { label: 'Nagrane', value: `${totals.recorded}/${totals.sceneCount}`, icon: Mic, color: 'text-emerald-300', bg: 'bg-emerald-500/10' },
-            { label: 'Czas', value: shortRuntime(totals.totalDuration), icon: Clock3, color: 'text-violet-300', bg: 'bg-violet-500/10' },
+            { label: 'Scenariusze', value: episodes.length, icon: FileScript, color: 'text-[#ffe600]', bg: 'bg-[#ffe600]/10' },
+            { label: 'Sceny w tekście', value: totals.sceneCount, icon: Video, color: 'text-[#00d8ff]', bg: 'bg-[#00d8ff]/10' },
+            { label: 'Dograne', value: `${totals.recorded}/${totals.sceneCount}`, icon: Mic, color: 'text-emerald-300', bg: 'bg-emerald-500/10' },
+            { label: 'Długość', value: shortRuntime(totals.totalDuration), icon: Clock3, color: 'text-violet-300', bg: 'bg-violet-500/10' },
           ].map(({ label, value, icon: Icon, color, bg }) => (
             <div key={label} className="rounded-2xl border border-white/[.07] bg-[#0b0f17]/60 p-3 backdrop-blur-sm">
               <div className={`mb-2 flex h-7 w-7 items-center justify-center rounded-lg ${bg}`}><Icon className={`h-4 w-4 ${color}`} /></div>
@@ -331,8 +347,12 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
           <div className="border-b border-[#252c3d] p-4 sm:p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-base font-black text-white">Twoje odcinki</h2>
-                <p className="mt-0.5 text-xs text-slate-500">{totals.ready} gotowe do eksportu • {episodes.length - totals.ready} w trakcie</p>
+                <h2 className="text-base font-black text-white">Twoje scenariusze</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {totals.ready === episodes.length
+                    ? 'Wszystkie mają komplet głosu — można nagrywać'
+                    : `${totals.ready} z ${episodes.length} ma komplet głosu • ${episodes.length - totals.ready} czeka na dogranie`}
+                </p>
               </div>
               <div className="relative w-full sm:max-w-[240px]">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
@@ -399,22 +419,41 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
                       className="flex min-w-0 flex-1 items-start gap-3 text-left"
                       title={`Otwórz ${episode.title} w Studio`}
                     >
-                      <div className={`flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl border ${episode.aspectRatio === '9:16' ? 'border-[#00d8ff]/35 bg-[#00d8ff]/10' : 'border-[#ffe600]/35 bg-[#ffe600]/10'}`}>
-                        <span className={`font-mono text-[10px] font-black ${episode.aspectRatio === '9:16' ? 'text-[#00d8ff]' : 'text-[#ffe600]'}`}>#{index + 1}</span>
-                        <span className="text-[9px] font-extrabold text-slate-300">{episode.aspectRatio}</span>
+                      <div className={`flex h-14 w-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border ${episode.aspectRatio === '9:16' ? 'border-[#00d8ff]/35 bg-[#00d8ff]/10' : 'border-[#ffe600]/35 bg-[#ffe600]/10'}`}>
+                        <span className={`font-mono text-[13px] font-black ${episode.aspectRatio === '9:16' ? 'text-[#00d8ff]' : 'text-[#ffe600]'}`}>#{index + 1}</span>
+                        <span className="text-[8px] font-extrabold uppercase text-slate-400">{episode.aspectRatio}</span>
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           {episode.published && <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold text-slate-300">wydany</span>}
                           {active && <span className="rounded-full bg-[#ffe600] px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-[#101319]">otwarty</span>}
-                          {completed ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-300"><CheckCircle2 className="h-3 w-3" /> gotowy</span>
-                          ) : (
-                            <span className="text-[10px] font-bold text-amber-300">{progress}% głosu</span>
-                          )}
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9.5px] font-extrabold ${
+                              completed
+                                ? 'bg-emerald-500/15 text-emerald-300'
+                                : recorded > 0
+                                  ? 'bg-amber-500/15 text-amber-300'
+                                  : 'bg-slate-500/15 text-slate-300'
+                            }`}
+                          >
+                            {completed ? <CheckCircle2 className="h-3 w-3" /> : null}
+                            {completed
+                              ? 'gotowy do nagrania'
+                              : recorded > 0
+                                ? `nagrywanie głosu · ${progress}%`
+                                : 'do dogrania głosu'}
+                          </span>
                         </div>
                         <h3 className="mt-1 truncate text-sm font-black text-white">{episode.title}</h3>
-                        {episode.description && <p className="mt-0.5 truncate text-xs text-slate-500">{episode.description}</p>}
+                        {/* Podgląd tekstu — wcześniej karta pokazywała tylko opis
+                            techniczny, więc nie było wiadomo, O CZYM jest historia. */}
+                        {episode.scenes[0]?.text ? (
+                          <p className="mt-0.5 line-clamp-1 text-xs italic text-slate-500">
+                            „{episode.scenes[0].text}”
+                          </p>
+                        ) : episode.description ? (
+                          <p className="mt-0.5 truncate text-xs text-slate-500">{episode.description}</p>
+                        ) : null}
                         <div className="mt-2 flex items-center gap-3 text-[10px] font-semibold text-slate-400">
                           <span>{episode.scenes.length} scen</span>
                           <span>{shortRuntime(duration)}</span>
@@ -464,8 +503,8 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
             <div className="flex items-center gap-2">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#ffe600] text-[#121722]"><Sparkles className="h-4 w-4" /></span>
               <div>
-                <h2 className="text-base font-black text-white">Nowy odcinek z tekstu</h2>
-                <p className="text-xs text-slate-400">Studio układa technikę. Tekst zostaje Twój.</p>
+                <h2 className="text-base font-black text-white">Nowy scenariusz</h2>
+                <p className="text-xs text-slate-400">Wklej historię — Studio rozbije ją na sceny. Tekst zostaje Twój.</p>
               </div>
             </div>
           </div>
@@ -475,7 +514,7 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
               <input
                 value={newTitle}
                 onChange={(event) => setNewTitle(event.target.value)}
-                placeholder="Tytuł odcinka"
+                placeholder="Tytuł historii (np. MMA żuli w autobusie)"
                 className="min-w-0 rounded-xl border border-[#30394e] bg-[#0c1018] px-3 py-2.5 text-xs font-semibold text-white placeholder:text-slate-600 focus:border-[#ffe600] focus:outline-none"
               />
               <div className="flex rounded-xl border border-[#30394e] bg-[#0c1018] p-1">
@@ -496,27 +535,24 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
               value={rawScript}
               onChange={(event) => setRawScript(event.target.value)}
               className="w-full resize-y rounded-2xl border border-[#30394e] bg-[#0b0f17] p-3 font-mono text-xs leading-relaxed text-slate-100 placeholder:text-slate-600 focus:border-[#ffe600] focus:outline-none"
-              placeholder={'ODLOTEK [ironiczny]: Twoja kwestia...\nNARRATOR: Twój opis sceny...'}
+              placeholder={'Słuchajcie, Załoga. Pamiętacie tę zasadę…\nMój ziomek o niej zapomniał i przez przypadek…\n\nKażda linia = jedna scena. Możesz też poprzedzić ją postacją:\nODLOTEK [ironiczny]: Twoja kwestia...'}
             />
 
-            <div className="grid grid-cols-3 gap-2 text-center">
-              {[
-                ['1', 'Wklej tekst'],
-                ['2', 'Wybierz kadr'],
-                ['3', 'Dograj głos'],
-              ].map(([number, label]) => (
-                <div key={number} className="rounded-xl border border-[#2a3347] bg-[#0c1018] p-2">
-                  <span className="font-mono text-xs font-black text-[#ffe600]">{number}</span>
-                  <p className="mt-0.5 text-[10px] font-bold text-slate-400">{label}</p>
-                </div>
-              ))}
+            {/* Licznik scen na żywo. Wcześniej były tu trzy statyczne kafelki
+                „1 Wklej / 2 Wybierz / 3 Dograj” — zawsze takie same, nic nie
+                mówiły o tym, co się stanie po kliknięciu. */}
+            <div className="flex items-center justify-between rounded-xl border border-[#2a3347] bg-[#0c1018] px-3 py-2">
+              <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Z tekstu powstanie</span>
+              <span className="font-mono text-[11px] font-black text-[#ffe600]">
+                {parsedSceneCount} {parsedSceneCount === 1 ? 'scena' : parsedSceneCount < 5 ? 'sceny' : 'scen'}
+              </span>
             </div>
 
             <button
               onClick={createFromScript}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#ffe600] py-3 text-sm font-black text-[#101319] transition hover:bg-[#ffed4a] active:scale-[.99]"
             >
-              <Plus className="h-4 w-4" /> Utwórz sceny i otwórz Studio
+              <Plus className="h-4 w-4" /> Utwórz scenariusz i otwórz Studio
             </button>
           </div>
         </section>

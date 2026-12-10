@@ -4681,9 +4681,14 @@ function drawOverlay(ctx: CanvasRenderingContext2D, overlay: Scene['overlay'], w
     ctx.fillStyle = rg;
     ctx.fillRect(0, 0, w, h);
   } else if (overlay === 'spotlight') {
-    const g = ctx.createRadialGradient(w / 2, h * 0.45, Math.min(w, h) * 0.12, w / 2, h * 0.45, Math.min(w, h) * 0.52);
-    g.addColorStop(0, 'rgba(255,255,220,0.08)');
-    g.addColorStop(1, 'rgba(0,0,0,0.78)');
+    // Reflektor ma WYRÓŻNIĆ postać, a nie zgasić scenę. Poprzednie 78% czerni
+    // na krawędzi robiło z kadru niemal czarny prostokąt — w podglądzie na
+    // telefonie (mały ekran, przygaszony brightness) nie było widać tła.
+    // 42% nadal daje wyraźny punkt centralny.
+    const g = ctx.createRadialGradient(w / 2, h * 0.45, Math.min(w, h) * 0.16, w / 2, h * 0.45, Math.min(w, h) * 0.58);
+    g.addColorStop(0, 'rgba(255,255,220,0.10)');
+    g.addColorStop(0.55, 'rgba(0,0,0,0.14)');
+    g.addColorStop(1, 'rgba(0,0,0,0.42)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
   } else if (overlay === 'fight-dust') {
@@ -7126,7 +7131,10 @@ export function renderSceneFrame(
       eyesClosed: Boolean(ex.eyesClosed),
       brandedCardboardCrown: (scene.id.startsWith('mma-zuli-') || scene.id === 'sc-1796836953106') && ch.id === 'mma-spioch-korona',
       bruisedEye: scene.id === 'sc-1796836905161' && ch.id === 'mma-kierowca-nocny' && sceneTime > .35,
-      flipX: spiderTransform ? false : isCrowd ? idx >= 2 : ex.flipX,
+      // Tłum NIE odbija się lustrzanie. Wcześniej prawa połowa była flipX,
+      // przez co napis „TYSKIE” na kartonowej koronie czytał się jako „EKSIYT”.
+      // Różnorodność robimy kolorem ubrania i pozycją, nie odbiciem.
+      flipX: spiderTransform ? false : isCrowd ? false : ex.flipX,
       isSpeaking: narratedSpiderQuestion && mouthOpen > 0.08,
       time: sceneTime,
       boilEnabled,

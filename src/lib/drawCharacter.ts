@@ -2507,11 +2507,21 @@ function drawCardboardCrownAdornment(
   });
   if (branded) {
     ctx.fillStyle = '#eee0bd'; ctx.fillRect(-hw * .48, topY + 18, hw * .96, 24);
+    // Napis rysujemy LOKALNIE bez odbicia. Cała postać może być flipX (np. druga
+    // połowa tłumu), ale wtedy „TYSKIE” czytało się jako „EKSIYT” — a to
+    // najczęściej rozpoznawalny element żartu z monarchą. Zdejmujemy lustro
+    // tylko na czas tekstu, żeby literały zawsze były czytelne.
+    ctx.save();
+    ctx.scale(-1, 1);
     ctx.fillStyle = '#a32128'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = 'bold 12px sans-serif'; ctx.fillText('TYSKIE', -hw * .08, topY + 30, hw * .65);
+    ctx.font = 'bold 12px sans-serif';
+    // Po odwróceniu osi X współrzędna musi być zanegowana, inaczej napis
+    // uciekłby poza koronę.
+    ctx.fillText('TYSKIE', hw * .08, topY + 30, hw * .65);
     ctx.fillStyle = '#e4e3dc'; ctx.strokeStyle = '#7c3031'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.roundRect(hw * .27, topY + 21, 11, 17, 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#b12528'; ctx.fillRect(hw * .27, topY + 27, 11, 5);
+    ctx.beginPath(); ctx.roundRect(-hw * .27, topY + 21, 11, 17, 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#b12528'; ctx.fillRect(-hw * .27, topY + 27, 11, 5);
+    ctx.restore();
   }
   ctx.restore();
 }

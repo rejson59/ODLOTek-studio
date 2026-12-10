@@ -447,7 +447,7 @@ export const TikTokPartsPanel: React.FC<TikTokPartsPanelProps> = ({
     if (!onCreateShortEpisode || isBusy) return;
     const accepted = await confirm({
       title: `Dodać ${partsPlan.length} odcinków?`,
-      description: `Gotowe party (${forceVertical ? '9:16' : episode.aspectRatio}) trafią do „Odcinki & Pasty”. Nagrania głosu zostaną podpięte automatycznie, bez duplikowania plików audio.`,
+      description: `Gotowe party (${forceVertical ? '9:16' : episode.aspectRatio}) trafią do „Scenariusze”. Nagrania głosu zostaną podpięte automatycznie, bez duplikowania plików audio.`,
       confirmLabel: `Dodaj ${partsPlan.length}`,
       tone: 'default',
     });
@@ -460,7 +460,7 @@ export const TikTokPartsPanel: React.FC<TikTokPartsPanelProps> = ({
       onCreateShortEpisode(epCopy);
     }
     setSavedEpisodesMsg(
-      `Zapisano ${partsPlan.length} partów w zakładce „Odcinki & Pasty” (oryginał bez zmian!).`
+      `Zapisano ${partsPlan.length} partów w zakładce „Scenariusze” (oryginał bez zmian!).`
     );
   };
 
@@ -738,7 +738,7 @@ export const TikTokPartsPanel: React.FC<TikTokPartsPanelProps> = ({
               disabled={isBusy}
               onClick={handleSaveAsEpisodes}
               className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#2f374c] bg-[#121620] px-3 py-2.5 text-[11px] font-bold text-slate-200 hover:border-[#00d8ff] hover:text-[#7cecff] transition cursor-pointer disabled:opacity-40"
-              title="Zapisuje każdy part jako osobny odcinek w zakładce Odcinki & Pasty, żeby móc go jeszcze ręcznie przerobić"
+              title="Zapisuje każdy part jako osobny scenariusz w zakładce Scenariusze, żeby móc go jeszcze ręcznie przerobić"
             >
               <FolderPlus className="h-3.5 w-3.5" />
               Zapisz jako odcinki
