@@ -13,6 +13,7 @@
     "test:scene": "node scripts/test-scene-edit.mjs",
     "test:public-stories": "node scripts/test-public-stories.mjs",
     "test:public-social": "node scripts/test-public-social.mjs",
+    "test:spam": "node scripts/test-spam-guard.mjs",
     "audit:mma": "node scripts/mma-motion-audit.mjs",
     "audit:spider": "node scripts/mma-motion-audit.mjs --episode=spider",
     "audit:salary": "node scripts/mma-motion-audit.mjs --episode=salary",

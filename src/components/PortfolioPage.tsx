@@ -420,6 +420,15 @@ export const PortfolioPage: React.FC = () => {
   /** Czy szkic formularza został odtworzony z poprzedniej wizyty. */
   const [draftRestored, setDraftRestored] = useState(false);
   const [website, setWebsite] = useState(''); // invisible honeypot
+  /**
+   * Kiedy użytkownik pierwszy raz dotknął formularza. Wysyłane do serwera,
+   * żeby odróżnić człowieka (kilka–kilkanaście sekund) od bota (1 sekunda).
+   * Brak wartości nie blokuje wysyłki — to tylko jedna z warstw antyspamu.
+   */
+  const formOpenedAtRef = useRef<number>(0);
+  const markFormOpened = () => {
+    if (!formOpenedAtRef.current) formOpenedAtRef.current = Date.now();
+  };
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submittedOk, setSubmittedOk] = useState(false);
@@ -544,6 +553,7 @@ export const PortfolioPage: React.FC = () => {
           content: content.trim(),
           consentYoutube,
           website,
+          formOpenedAt: formOpenedAtRef.current || undefined,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -563,6 +573,7 @@ export const PortfolioPage: React.FC = () => {
       setContent('');
       setAuthorName('');
       setConsentYoutube(false);
+      formOpenedAtRef.current = Date.now();
     } catch {
       setSubmitError('Nie da się połączyć z serwerem. Sprawdź neta i kliknij jeszcze raz.');
     } finally {
@@ -1174,6 +1185,8 @@ export const PortfolioPage: React.FC = () => {
                     </button>
                   </div>
                 )}
+                {/* Znacznik czasu: pierwszy ruch w formularzu = człowiek. */}
+                <div onPointerDown={markFormOpened} onKeyDown={markFormOpened} onFocusCapture={markFormOpened}>
                 {/* Invisible anti-spam honeypot */}
                 <div className="hidden" aria-hidden="true">
                   <label htmlFor="story-website">Strona www</label>
@@ -1402,6 +1415,7 @@ export const PortfolioPage: React.FC = () => {
                     <Send className="h-4 w-4" />
                     {submitting ? 'Wysyłam...' : 'Wyślij'}
                   </button>
+                </div>
                 </div>
               </form>
             )}

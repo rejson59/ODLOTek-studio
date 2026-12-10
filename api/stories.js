@@ -1,6 +1,13 @@
 import { publicStory, sortByStatusPriority } from './_lib/publicStories.js';
 import { getClientIp, hashIp, readJsonBody, sendJson } from './_lib/auth.js';
 import { isSupabaseConfigured, parseTotalFromRange, supabaseRest } from './_lib/supabase.js';
+import {
+  BLOCK_MS,
+  MAX_PER_DAY,
+  MIN_GAP_MS,
+  STRIKES_FOR_BLOCK,
+  evaluateStorySubmission,
+} from './_lib/spamGuard.js';
 
 const ALLOWED_TYPES = new Set(['real', 'fiction']);
 const ALLOWED_CATEGORIES = new Set([
@@ -88,11 +95,6 @@ export default async function handler(req, res) {
       return sendJson(res, 400, { error: 'Nieprawidłowy format danych.' });
     }
 
-    // Silent honeypot for spam bots
-    if (typeof body?.website === 'string' && body.website.trim().length > 0) {
-      return sendJson(res, 201, { ok: true, id: 'accepted' });
-    }
-
     const storyType = ALLOWED_TYPES.has(body?.storyType) ? body.storyType : null;
     if (!storyType) {
       return sendJson(res, 400, { error: 'Wybierz, czy historia jest z życia wzięta, czy wymyślona.' });
@@ -121,16 +123,61 @@ export default async function handler(req, res) {
 
     const ipHash = hashIp(getClientIp(req));
     try {
-      // Rate limit: max 5 stories per IP hash per hour
-      const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-      const { contentRange } = await supabaseRest(
-        `odlotek_stories?select=id&ip_hash=eq.${encodeURIComponent(ipHash)}&created_at=gte.${encodeURIComponent(oneHourAgo)}&limit=1`,
-        { prefer: 'count=exact' }
-      );
-      if (parseTotalFromRange(contentRange) >= 5) {
-        return sendJson(res, 429, {
-          error: 'Wysłałeś już kilka historii w ostatniej godzinie. Odpocznij chwilę i wróć później!',
-        });
+      // ── Antyspam ────────────────────────────────────────────────────────
+      // Do tej pory był tylko limit 5 na godzinę — a bot wysłał 5 zgłoszeń
+      // w 32 sekundy, bo tyle właśnie mieściło się w limicie. Teraz decyduje
+      // zestaw reguł z api/_lib/spamGuard.js (odstęp, limity, duplikaty,
+      // powtórzenia, honeypot, czas wypełnienia). Dodatkowo zdarzenia trafiają
+      // do `odlotek_spam_events`, więc po kilku próbach jest krótka blokada.
+      const nowMs = Date.now();
+      const dayAgo = new Date(nowMs - 24 * 60 * 60 * 1000).toISOString();
+      const [recentRes, strikesRes] = await Promise.all([
+        supabaseRest(
+          `odlotek_stories?select=title,content,created_at&ip_hash=eq.${encodeURIComponent(ipHash)}&created_at=gte.${encodeURIComponent(dayAgo)}&order=created_at.desc&limit=20`
+        ),
+        supabaseRest(
+          `odlotek_spam_events?select=reason,created_at&ip_hash=eq.${encodeURIComponent(ipHash)}&created_at=gte.${encodeURIComponent(dayAgo)}&order=created_at.desc&limit=20`
+        ).catch(() => ({ data: [] })),
+      ]);
+
+      const recent = (Array.isArray(recentRes.data) ? recentRes.data : []).map((r) => ({
+        title: r.title,
+        content: r.content,
+        createdAt: Date.parse(r.created_at) || 0,
+        status: r.status,
+      }));
+      const scoreable = new Set(['repetitive', 'duplicate-title', 'duplicate-content', 'too-fast-form', 'no-content']);
+      const strikeRows = (Array.isArray(strikesRes?.data) ? strikesRes.data : []).filter((e) => scoreable.has(e.reason));
+      const strikes = strikeRows.length;
+      const lastStrikeMs = strikeRows[0] ? Date.parse(strikeRows[0].created_at) || 0 : 0;
+      const blockedUntil = strikes >= STRIKES_FOR_BLOCK ? lastStrikeMs + BLOCK_MS : 0;
+
+      const verdict = evaluateStorySubmission({
+        formOpenedAt: Number(body?.formOpenedAt) || 0,
+        title,
+        content,
+        honeypot: typeof body?.website === 'string' ? body.website : '',
+        recent,
+        now: nowMs,
+        strikes,
+        blockedUntil,
+      });
+
+      const noteSpam = (reason) =>
+        supabaseRest('odlotek_spam_events', {
+          method: 'POST',
+          body: { ip_hash: ipHash, reason },
+          prefer: 'return=minimal',
+        }).catch(() => {});
+
+      if (verdict.action === 'silent-accept') {
+        // Bot nie może się dowiedzieć, że wpadł — udajemy zapis, nic nie zapisujemy.
+        void noteSpam(verdict.reason);
+        return sendJson(res, 201, { ok: true, id: 'accepted' });
+      }
+      if (verdict.action === 'reject') {
+        void noteSpam(verdict.reason);
+        return sendJson(res, 429, { error: verdict.message || 'Nie udało się przyjąć historii. Spróbuj później.' });
       }
 
       const { data } = await supabaseRest('odlotek_stories?select=id,created_at', {

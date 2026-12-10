@@ -17,8 +17,15 @@ process.env.SUPABASE_URL = 'https://example.invalid';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
 /** @type {any} */
 let inserted;
+let spamEvents = [];
 globalThis.fetch = async (url, options = {}) => {
   if (url.includes('odlotek_workspace')) return new Response('[]');
+  // Antyspam czyta ostatnie zgłoszenia i zdarzenia spamowe tego IP.
+  if (url.includes('odlotek_spam_events')) {
+    if (options.method === 'POST') { spamEvents.push(JSON.parse(options.body)); return new Response('[]'); }
+    return new Response('[]');
+  }
+  if (url.includes('ip_hash=') && options.method !== 'POST' && url.includes('select=title,content,created_at')) return new Response('[]');
   if (options.method === 'POST') { inserted = JSON.parse(options.body); return new Response(JSON.stringify([{ id: privateRow.id, created_at: '2026-01-01' }])); }
   if (url.includes('ip_hash')) return new Response('[]', { headers: { 'content-range': '*/0' } });
   return new Response(JSON.stringify([{ ...privateRow, public_title: 'Tytuł' }]), { headers: { 'content-range': '0-0/1' } });
@@ -36,7 +43,36 @@ const base = { storyType: 'real', isAnonymous: true, title: 'Prywatny tytuł', c
 assert.equal((await run('POST', base)).statusCode, 201);
 // Każdy tytuł jest publiczny — bez pytania o zgodę.
 assert.equal(inserted?.public_title, base.title);
-console.log('Public story projection, link validation, always-public title: OK');
+// ── Antyspam w praktyce ────────────────────────────────────────────────────
+// Honeypot: bot wypełnia ukryte pole → dostaje 201, ale NIC nie trafia do bazy.
+inserted = undefined;
+assert.equal((await run('POST', { ...base, website: 'http://spam.example' })).statusCode, 201);
+assert.equal(inserted, undefined);
+assert.ok(spamEvents.some((e) => e.reason === 'honeypot'));
+
+// Formularz wysłany w 1 sekundę → ciche przyjęcie, bez zapisu.
+inserted = undefined;
+assert.equal((await run('POST', { ...base, formOpenedAt: Date.now() - 1000 })).statusCode, 201);
+assert.equal(inserted, undefined);
+
+// Prawdziwa historia (człowiek pisze 30 s) nadal przechodzi.
+inserted = undefined;
+assert.equal((await run('POST', { ...base, formOpenedAt: Date.now() - 30_000 })).statusCode, 201);
+assert.equal(inserted?.title, base.title);
+
+// Wklejone w kółko → odrzucone z komunikatem, bez zapisu.
+inserted = undefined;
+const spam = await run('POST', {
+  ...base,
+  title: 'kiedy waliem koniakiedy waliem konia',
+  content: 'kiedy waliem konia kiedy waliem konia kiedy waliem konia kiedy waliem konia',
+  formOpenedAt: Date.now() - 30_000,
+});
+assert.equal(spam.statusCode, 429);
+assert.ok(spam.body?.error?.length > 10);
+assert.equal(inserted, undefined);
+
+console.log('Public story projection, link validation, always-public title, antyspam: OK');
 
 // Kolejność na stronie głównej: robiące się → w planach → nowe.
 {

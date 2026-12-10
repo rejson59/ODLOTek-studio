@@ -264,6 +264,33 @@ function localFfmpegPlugin(): Plugin {
             res.end(JSON.stringify({ error: 'Uzupełnij tytuł (min. 3 znaki), treść (min. 30 znaków) i zgodę.' }));
             return;
           }
+          // Ta sama ochrona co na produkcji — inaczej podgląd „puszczałby” spam,
+          // który na Vercelu zostałby odrzucony. Sprawdzenie jest tanie i lokalne.
+          {
+            const guard = await import('./api/_lib/spamGuard.js');
+            const verdict = guard.evaluateStorySubmission({
+              formOpenedAt: Number(body?.formOpenedAt) || 0,
+              title: String(body.title || ''),
+              content: String(body.content || ''),
+              honeypot: typeof body?.website === 'string' ? body.website : '',
+              recent: store.map((s) => ({
+                title: s.title,
+                content: s.content,
+                createdAt: Date.parse(s.created_at) || 0,
+                status: s.status,
+              })),
+            });
+            if (verdict.action === 'silent-accept') {
+              res.statusCode = 201;
+              res.end(JSON.stringify({ ok: true, id: 'accepted' }));
+              return;
+            }
+            if (verdict.action === 'reject') {
+              res.statusCode = 429;
+              res.end(JSON.stringify({ error: verdict.message }));
+              return;
+            }
+          }
           const item = {
             id: mod.randomUUID(),
             created_at: new Date().toISOString(),
