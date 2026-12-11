@@ -307,6 +307,11 @@ export interface Scene {
   transitionIn?: 'none' | 'fade' | 'dissolve';
   /** Przejście na końcu sceny (przenikanie do czerni). */
   transitionOut?: 'none' | 'fade';
+  /** Okno obecności rekwizytu i napisu (udział w długości sceny 0..1). */
+  propEnterAt?: number;
+  propExitAt?: number;
+  textEnterAt?: number;
+  textExitAt?: number;
   emotion: Emotion;
   armPose: ArmPose;
   speakerSlot: StageSlot;

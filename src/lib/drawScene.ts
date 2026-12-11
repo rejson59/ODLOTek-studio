@@ -5230,6 +5230,8 @@ function drawSubtitlesCached(
   const text = scene.text.trim();
   if (!text || style === 'none') return;
   if (!speaker && scene.bannerText && text.length < 34) return;
+  // Napis ma własne okno obecności — może wejść po starcie i zniknąć przed końcem.
+  if (!isCastPresent(scene.textEnterAt, scene.textExitAt, sceneTime, speakDuration)) return;
   if (!useCache) {
     drawSubtitles(ctx, scene, speaker, style, w, h, aspect, sceneTime, speakDuration);
     return;
@@ -5347,6 +5349,7 @@ function drawSubtitles(
   if (!text || style === 'none') return;
   // Don't duplicate short narrator intertitle cards (e.g. "5 MINUT PÓŹNIEJ..." shown huge in center!)
   if (!speaker && scene.bannerText && text.length < 34) return;
+  if (!isCastPresent(scene.textEnterAt, scene.textExitAt, sceneTime, speakDuration)) return;
   const isVert = aspect === '9:16';
 
   ctx.save();
@@ -7334,7 +7337,7 @@ export function renderSceneFrame(
   // These MMA props belong to story characters or the floor rather than to narrator ODLOTek's generic prop lane.
   // They are rendered below via exact cast/floor anchors, preserving the creator's original scene record untouched.
   const hasDirectedMmaProp = ['mma06-zegarek', 'mma17-bilet-po-kontroli', 'mma22-rollo', 'mma23-szacunek'].includes(scene.id);
-  const activeProp = scene.prop && scene.prop.id !== 'none' && !hasDirectedMmaProp ? scene.prop : null;
+  const activeProp = scene.prop && scene.prop.id !== 'none' && !hasDirectedMmaProp && isCastPresent(scene.propEnterAt, scene.propExitAt, sceneTime, speakDuration) ? scene.prop : null;
   const propAnchor: PropAnchor = activeProp?.anchor ?? 'free';
   const hasCenterFloatingProp =
     aspect === '16:9' &&
@@ -7685,7 +7688,7 @@ export function renderSceneFrame(
       addRect('prop', x - size / 2, y - size / 2, size, size);
     }
     // Text is drawn in screen space, after the camera transform.
-    if (scene.text.trim() && subtitleStyle !== 'none') {
+    if (scene.text.trim() && subtitleStyle !== 'none' && isCastPresent(scene.textEnterAt, scene.textExitAt, sceneTime, speakDuration)) {
       const tx = scene.textX ?? 0;
       const ty = scene.textY ?? 0;
       const tw = Math.max(0.1, 0.9 * Math.max(0.4, Math.min(2.2, scene.textScale ?? 1)));

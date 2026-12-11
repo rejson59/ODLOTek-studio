@@ -41,6 +41,7 @@ import {
   RotateCcw,
   Scissors,
   Settings2,
+  ShieldCheck,
   StickyNote,
   SkipBack,
   SkipForward,
@@ -146,6 +147,7 @@ import { useConfirm } from './ConfirmDialog';
 import { GeneralRecordingsModal } from './GeneralRecordingsModal';
 import { SceneNoteModal } from './SceneNoteModal';
 import { applySceneTemplate, SCENE_TEMPLATES } from '../lib/sceneTemplates';
+import { auditEpisode } from '../lib/episodeQa';
 import { snapStagePoint } from '../lib/stageSnapping';
 import {
   addStagingPreset,
@@ -667,6 +669,40 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   // Własne presety ustawienia: trzymane lokalnie, wspólne dla wszystkich odcinków.
   const [stagingPresets, setStagingPresets] = useState<StagingPreset[]>(() => loadStagingPresets());
   const [presetNameDraft, setPresetNameDraft] = useState('');
+  const [qaOpen, setQaOpen] = useState(false);
+  /** Schowek ustawienia: kopiuj w jednej scenie, wklej w drugiej. */
+  const stagingClipboardRef = useRef<StagingPreset | null>(null);
+  const [hasStagingClipboard, setHasStagingClipboard] = useState(false);
+
+  const copyStagingToClipboard = useCallback(() => {
+    if (!selectedScene) return;
+    stagingClipboardRef.current = captureStaging(selectedScene, 'Schowek');
+    setHasStagingClipboard(true);
+    showUndoToast('📋 Ustawienie skopiowane (Ctrl+Shift+V wkleja)');
+  }, [selectedScene, showUndoToast]);
+
+  const pasteStagingClipboard = useCallback(() => {
+    if (!selectedScene) return;
+    const preset = stagingClipboardRef.current;
+    if (!preset) {
+      showUndoToast('Schowek pusty — najpierw skopiuj ustawienie');
+      return;
+    }
+    updateScene(selectedScene.id, applyStagingPreset(preset, selectedScene));
+    showUndoToast('📋 Ustawienie wklejone');
+  }, [selectedScene, showUndoToast, updateScene]);
+
+  /** Jedno kliknięcie: weź ustawienie poprzedniej sceny i nałóż na tę. */
+  const copyStagingFromPreviousScene = useCallback(() => {
+    if (!selectedScene) return;
+    const prev = episode.scenes[selectedSceneIndex - 1];
+    if (!prev) {
+      showUndoToast('To pierwsza scena — nie ma z czego kopiować');
+      return;
+    }
+    updateScene(selectedScene.id, applyStagingPreset(captureStaging(prev, 'Poprzednia scena'), selectedScene));
+    showUndoToast('⤴️ Ustawienie z poprzedniej sceny');
+  }, [episode.scenes, selectedScene, selectedSceneIndex, showUndoToast, updateScene]);
 
   const saveCurrentStagingAsPreset = useCallback(() => {
     if (!selectedScene) return;
@@ -696,6 +732,9 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     },
     [showUndoToast, stagingPresets]
   );
+
+  // Raport kontroli jakości liczony tylko wtedy, gdy panel jest otwarty.
+  const qaReport = useMemo(() => (qaOpen ? auditEpisode(episode, estTimeline.total) : null), [qaOpen, episode, estTimeline.total]);
 
   /** Czas wewnątrz zaznaczonej sceny (0..dur) — na nim stawiamy klucze ruchu. */
   const sceneLocalTime = useCallback(() => {
@@ -1574,12 +1613,16 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     deleteSelected: () => void;
     toggleRec: () => void;
     nextUnrecorded: () => void;
+    copyStaging: () => void;
+    pasteStaging: () => void;
   }>({
     addScene: () => {},
     duplicateSelected: () => {},
     deleteSelected: () => {},
     toggleRec: () => {},
     nextUnrecorded: () => {},
+    copyStaging: () => {},
+    pasteStaging: () => {},
   });
 
   // PC Keyboard shortcuts: Ctrl+Z/Y (Undo/Redo), Space (play/pause), Arrows (prev/next scene),
@@ -1601,6 +1644,17 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       if (mod && e.key.toLowerCase() === 'y' && !inField) {
         e.preventDefault();
         handleRedo();
+        return;
+      }
+      // Ctrl+Shift+C / Ctrl+Shift+V: schowek ustawienia sceny (nie tekstu).
+      if (mod && e.shiftKey && e.code === 'KeyC' && selectedScene) {
+        e.preventDefault();
+        shortcutActionsRef.current.copyStaging();
+        return;
+      }
+      if (mod && e.shiftKey && e.code === 'KeyV' && selectedScene) {
+        e.preventDefault();
+        shortcutActionsRef.current.pasteStaging();
         return;
       }
 
@@ -2215,6 +2269,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     deleteSelected: () => { if (selectedScene) deleteScene(selectedScene); },
     toggleRec: () => { handleToggleRecord(); },
     nextUnrecorded: () => goNextUnrecorded(),
+    copyStaging: copyStagingToClipboard,
+    pasteStaging: pasteStagingClipboard,
   };
 
   const handleUploadCustomBg = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2486,6 +2542,16 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           title="Przełącz 16:9 / 9:16"
         >
           {episode.aspectRatio}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => { stopPlayback(); setQaOpen(true); }}
+          aria-label="Kontrola jakości"
+          title="Kontrola jakości przed eksportem"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#232838] text-[#00d8ff] active:scale-95 transition cursor-pointer"
+        >
+          <ShieldCheck className="h-4 w-4" />
         </button>
 
         <button
@@ -3420,6 +3486,23 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                           </select>
                         </label>
                       </div>
+                      {/* Napis też ma swój czas na ekranie. */}
+                      <div className="rounded-lg bg-[#12151c] p-1.5 text-[10px] text-slate-400">
+                        <div className="mb-1 flex items-center justify-between">
+                          <span>Na ekranie: {((selectedScene.textEnterAt ?? 0) * (estTimeline.segments[selectedSceneIndex]?.dur ?? 1)).toFixed(1)}s – {((selectedScene.textExitAt ?? 1) * (estTimeline.segments[selectedSceneIndex]?.dur ?? 1)).toFixed(1)}s</span>
+                          {(selectedScene.textEnterAt !== undefined || selectedScene.textExitAt !== undefined) && (
+                            <button type="button" onClick={() => updateScene(selectedScene.id, { textEnterAt: undefined, textExitAt: undefined })} className="rounded border border-[#3a4152] px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:text-white cursor-pointer">Cała scena</button>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <label>Wchodzi
+                            <input type="range" min="0" max="1" step="0.01" value={selectedScene.textEnterAt ?? 0} onChange={(e) => { const v = Number(e.target.value); updateScene(selectedScene.id, { textEnterAt: v, textExitAt: selectedScene.textExitAt === undefined ? undefined : Math.max(v + 0.01, selectedScene.textExitAt) }, `sc:${selectedScene.id}:textTiming`); }} className="w-full" />
+                          </label>
+                          <label>Znika
+                            <input type="range" min="0" max="1" step="0.01" value={selectedScene.textExitAt ?? 1} onChange={(e) => { const v = Number(e.target.value); updateScene(selectedScene.id, { textExitAt: v, textEnterAt: selectedScene.textEnterAt === undefined ? undefined : Math.min(selectedScene.textEnterAt, v - 0.01) }, `sc:${selectedScene.id}:textTiming`); }} className="w-full" />
+                          </label>
+                        </div>
+                      </div>
                     </div>
                   </div>
 
@@ -3969,6 +4052,11 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                             Zapisz
                           </button>
                         </div>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          <button type="button" onClick={copyStagingToClipboard} className="rounded border border-[#333b4d] bg-[#1b2029] px-1.5 py-0.5 text-[9.5px] font-semibold text-slate-200 hover:border-[#ffe600] hover:text-[#ffe600] cursor-pointer">Kopiuj</button>
+                          <button type="button" onClick={pasteStagingClipboard} disabled={!hasStagingClipboard} className={`rounded border px-1.5 py-0.5 text-[9.5px] font-semibold cursor-pointer ${hasStagingClipboard ? 'border-[#333b4d] bg-[#1b2029] text-slate-200 hover:border-[#ffe600] hover:text-[#ffe600]' : 'border-[#2a3040] bg-[#151922] text-slate-600 cursor-not-allowed'}`}>Wklej</button>
+                          <button type="button" onClick={copyStagingFromPreviousScene} title="Nałóż ustawienie z poprzedniej sceny" className="rounded border border-[#333b4d] bg-[#1b2029] px-1.5 py-0.5 text-[9.5px] font-semibold text-slate-200 hover:border-[#ffe600] hover:text-[#ffe600] cursor-pointer">Z poprzedniej sceny</button>
+                        </div>
                         {stagingPresets.length === 0 ? (
                           <p className="mt-1 text-[9.5px] leading-tight text-slate-500">Ustaw obsadę raz i zapisz — potem jedno kliknięcie w każdej scenie.</p>
                         ) : (
@@ -4477,6 +4565,25 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                               />
                             </div>
                           </div>
+                          {/* Rekwizyt też ma swój czas na scenie. */}
+                          <div className="mt-2 rounded-lg bg-[#101319] p-2 text-[10px] text-slate-400">
+                            <div className="mb-1 flex items-center justify-between">
+                              <span>
+                                Na scenie: {((selectedScene.propEnterAt ?? 0) * (estTimeline.segments[selectedSceneIndex]?.dur ?? 1)).toFixed(1)}s – {((selectedScene.propExitAt ?? 1) * (estTimeline.segments[selectedSceneIndex]?.dur ?? 1)).toFixed(1)}s
+                              </span>
+                              {(selectedScene.propEnterAt !== undefined || selectedScene.propExitAt !== undefined) && (
+                                <button type="button" onClick={() => updateScene(selectedScene.id, { propEnterAt: undefined, propExitAt: undefined })} className="rounded border border-[#3a4152] px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:text-white cursor-pointer">Cała scena</button>
+                              )}
+                            </div>
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <label>Wchodzi
+                                <input type="range" min="0" max="1" step="0.01" value={selectedScene.propEnterAt ?? 0} onChange={(e) => { const v = Number(e.target.value); updateScene(selectedScene.id, { propEnterAt: v, propExitAt: selectedScene.propExitAt === undefined ? undefined : Math.max(v + 0.01, selectedScene.propExitAt) }, `sc:${selectedScene.id}:propTiming`); }} className="w-full" />
+                              </label>
+                              <label>Znika
+                                <input type="range" min="0" max="1" step="0.01" value={selectedScene.propExitAt ?? 1} onChange={(e) => { const v = Number(e.target.value); updateScene(selectedScene.id, { propExitAt: v, propEnterAt: selectedScene.propEnterAt === undefined ? undefined : Math.min(selectedScene.propEnterAt, v - 0.01) }, `sc:${selectedScene.id}:propTiming`); }} className="w-full" />
+                              </label>
+                            </div>
+                          </div>
                         </div>
                       );
                     })()}
@@ -4775,6 +4882,79 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       )}
 
       {/* PC Keyboard Shortcuts Modal */}
+      {/* KONTROLA JAKOŚCI — raport przed eksportem, klik przenosi do sceny. */}
+      {qaOpen && qaReport && (
+        <div
+          onClick={() => setQaOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-[#2b3244] bg-[#141822] p-4 shadow-2xl"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-[#00d8ff]" />
+                <h3 className="text-sm font-bold text-white">Kontrola jakości</h3>
+              </div>
+              <button onClick={() => setQaOpen(false)} className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="mb-3 flex flex-wrap gap-2 text-[11px] font-bold">
+              <span className={`rounded-full px-2 py-0.5 ${qaReport.errors ? 'bg-red-500/20 text-red-300' : 'bg-emerald-500/15 text-emerald-300'}`}>
+                {qaReport.errors} błędów
+              </span>
+              <span className={`rounded-full px-2 py-0.5 ${qaReport.warnings ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/15 text-emerald-300'}`}>
+                {qaReport.warnings} ostrzeżeń
+              </span>
+              <span className="rounded-full bg-slate-500/20 px-2 py-0.5 text-slate-300">{qaReport.infos} uwag</span>
+              <span className="ml-auto rounded-full bg-[#1d2433] px-2 py-0.5 text-slate-400">
+                {episode.scenes.length} scen · {Math.round(estTimeline.total)}s
+              </span>
+            </div>
+            {qaReport.issues.length === 0 ? (
+              <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">
+                Nic nie znalazłem — odcinek wygląda gotowo do eksportu.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {qaReport.issues.map((issue) => (
+                  <button
+                    key={issue.id}
+                    type="button"
+                    onClick={() => {
+                      if (issue.sceneId) {
+                        setQaOpen(false);
+                        selectSceneAndSnap(issue.sceneId);
+                      }
+                    }}
+                    className={`w-full rounded-xl border p-2 text-left cursor-pointer ${
+                      issue.severity === 'error'
+                        ? 'border-red-500/40 bg-red-500/10 hover:bg-red-500/15'
+                        : issue.severity === 'warn'
+                          ? 'border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/15'
+                          : 'border-[#2b3244] bg-[#10131b] hover:bg-[#191e29]'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2">
+                      <span className="mt-0.5 shrink-0 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                        {issue.severity === 'error' ? 'BŁĄD' : issue.severity === 'warn' ? 'UWAGA' : 'INFO'}
+                      </span>
+                      <div>
+                        <p className="text-xs font-bold text-white">{issue.title}</p>
+                        <p className="text-[11px] leading-tight text-slate-400">{issue.detail}</p>
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+            <p className="mt-3 text-[10px] text-slate-500">Klik w pozycję ze sceną przenosi do niej na osi czasu. Panel nie blokuje eksportu — to podpowiedzi, nie wyroki.</p>
+          </div>
+        </div>
+      )}
+
       {shortcutsOpen && (
         <div
           onClick={() => setShortcutsOpen(false)}
@@ -4802,6 +4982,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 ['Spacja', 'Odtwórz / Pauza od bieżącej sceny'],
                 ['← / →', 'Poprzednia / następna scena'],
                 ['Shift + ← / → / ↑ / ↓', 'Przesuń zaznaczony element o 1% (Alt = 0.2%)'],
+                ['Ctrl + Shift + C', 'Kopiuj ustawienie obsady z tej sceny'],
+                ['Ctrl + Shift + V', 'Wklej ustawienie obsady do tej sceny'],
                 ['Ctrl + Z', 'Cofnij ostatnią zmianę (do 45 kroków)'],
                 ['Ctrl + Shift + Z', 'Ponów cofniętą zmianę'],
                 ['T', 'Otwórz tryb Telepromptera (szybkie nagrywanie)'],
