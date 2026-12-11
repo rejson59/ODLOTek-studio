@@ -1,4 +1,5 @@
 import { computeSpeakSeconds } from './sceneTiming';
+import { normalizeLoudnessInPlace } from './loudness';
 import type { CharacterConfig, Episode, Scene, VoiceEffectSettings } from '../types/studio';
 import { loadAudioBlob } from './audioStore';
 
@@ -1168,6 +1169,8 @@ export async function mixFullEpisodeAudio(
   mixOpts?: {
     cliffhangerOutro?: boolean;
     rewindInsert?: { afterIndex: number; durationSec: number };
+    /** Cel głośności całego mixu (LUFS). `null` wyłącza wyrównywanie. */
+    targetLufs?: number | null;
   }
 ): Promise<AudioBuffer> {
   const scenesDur = resolvedScenes.reduce((acc, s) => acc + s.totalDurationSec, 0);
@@ -1201,6 +1204,14 @@ export async function mixFullEpisodeAudio(
         ch[i] = Math.tanh(v);
       }
     }
+  }
+
+  // Jedno miejsce dla całego odcinka: wyrównanie głośności do −14 LUFS (#10).
+  // Podgląd i eksport wołają tę samą funkcję, więc wynik jest identyczny.
+  // Przy nietypowych sampleRate (testy) pomijamy — K-weighting nie ma sensu.
+  const targetLufs = mixOpts?.targetLufs === undefined ? -14 : mixOpts.targetLufs;
+  if (targetLufs !== null && sampleRate >= 8000) {
+    normalizeLoudnessInPlace(dstChannels, sampleRate, targetLufs);
   }
 
   return outBuf;

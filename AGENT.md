@@ -1508,6 +1508,30 @@ Z listy 30: **#23 generator tytułów**, **#15 historia wersji**.
 
 Weryfikacja: `scripts/test-title-lab.mjs`, `scripts/test-version-history.mjs` → 41/41.
 
+### 2026-12-11 (20) — głośność −14 LUFS i tryb offline (PWA)
+
+Z listy 30: **#10 głośność LUFS −14**, **#27 PWA offline**.
+
+- **`src/lib/loudness.ts`**: uproszczone ITU-R BS.1770 — K-weighting (HPF 38 Hz +
+  półka +4 dB @ 1,5 kHz), bloki 400 ms z krokiem 100 ms, bramkowanie −70 LUFS
+  i −10 LU względne, `measureIntegratedLufs`, `gainForTarget` (clamp 0.5–4),
+  `normalizeLoudnessInPlace` (korekta + sufit 0,97, bez ruszania mieszania
+  w tolerancji 0,3 LU), `describeLoudness`.
+  - Wpięte **w jedno miejsce**: `mixFullEpisodeAudio` (`mixOpts.targetLufs`,
+    domyślnie −14, `null` wyłącza, sampleRate < 8000 pomijany). Tę funkcję woła
+    i podgląd (`StudioTab`), i eksport (`videoExporter`), więc wynik jest ten sam.
+  - Weryfikacja pomiaru: 10× amplitudy = ~20 dB (test), po korekcie ≈ −14 LUFS.
+  - UI: w nagłówku eksportu „Głośność wyrównana do −14 LUFS (norma YouTube)”.
+- **`public/sw.js` + `src/main.tsx`**: service worker cache’uje app shell
+  (`/`, `/index.html`, manifest, ikony) przy instalacji, nawigacja network-first
+  z fallbackiem do cache, `/assets/` cache-first (hash w nazwie), `/api/` **nigdy**
+  z cache (offline → 503 JSON). Wersjonowany cache, `skipWaiting`/`clients.claim`,
+  stara wersja kasowana w `activate`. Rejestracja tylko w `PROD`, po `load`,
+  z wyciszonym błędem. `vercel.json`: `/sw.js` bez cache + `Service-Worker-Allowed: /`.
+  `src/vite-env.d.ts` dodaje typy `vite/client` dla `import.meta.env`.
+
+Weryfikacja: `scripts/test-loudness.mjs`, `scripts/test-pwa-offline.mjs` → 43/43.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).

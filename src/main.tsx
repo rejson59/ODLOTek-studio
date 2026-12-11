@@ -100,6 +100,23 @@ function RootRouter() {
   );
 }
 
+/**
+ * PWA offline (#27): service worker cache'uje app shell, żeby studio otwierało się
+ * bez internetu. Rejestrujemy tylko w buildzie produkcyjnym — w `vite dev` cache
+ * przeszkadzałby w hot reloadzie. Błąd rejestracji nigdy nie blokuje aplikacji.
+ */
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  if (!import.meta.env.PROD) return;
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      /* brak SW (np. http, tryb prywatny) nie jest błędem aplikacji */
+    });
+  });
+}
+
+registerServiceWorker();
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {/* Ostatnia linia obrony: nawet awaria routera nie może dać białego ekranu. */}
