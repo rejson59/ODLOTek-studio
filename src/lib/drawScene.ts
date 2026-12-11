@@ -7604,11 +7604,16 @@ export function renderSceneFrame(
   }
 
   // Extra characters (listeners — draw peek-* behind left/right with subtle DOF blur & slight dim!)
-  const orderedExtras = scene.extras.filter(ex => !(spiderBeat && scene.speakerId === 'pajaczek-mietek' && ex.characterId === 'pajaczek-mietek')).sort((a, b) => {
-    const aPeek = a.slot.startsWith('peek-') ? 0 : 1;
-    const bPeek = b.slot.startsWith('peek-') ? 0 : 1;
-    return aPeek - bPeek;
-  });
+  // Warstwy: `z` ustawione przez twórcę ma pierwszeństwo; domyślnie wychylające
+  // się postacie (peek-*) lądują z tyłu, reszta zachowuje kolejność z listy.
+  const castLayer = (ex: Scene['extras'][number], i: number) => (
+    typeof ex.z === 'number' ? ex.z : (ex.slot.startsWith('peek-') ? -1000 + i : 0 + i)
+  );
+  const orderedExtras = scene.extras
+    .map((ex, i) => ({ ex, i, layer: castLayer(ex, i) }))
+    .filter(({ ex }) => !(spiderBeat && scene.speakerId === 'pajaczek-mietek' && ex.characterId === 'pajaczek-mietek'))
+    .sort((a, b) => a.layer - b.layer || a.i - b.i)
+    .map(({ ex }) => ex);
 
   const speaker = characters.find((c) => c.id === scene.speakerId);
   const popP = isPlaying ? Math.min(1, sceneTime / 0.2) : 1;
@@ -8253,7 +8258,10 @@ export function renderSceneFrame(
       drawGroundedSurfaceProp();
     }
   } else {
-    // Standard stage layering (all extras -> speaker -> speaker's hand prop -> floor prop)
+    // Standard stage layering (all extras -> speaker -> speaker's hand prop -> floor prop).
+    // Twórca może przestawić mówiącego POD obsadę (wtedy ktoś zasłania go z przodu).
+    const speakerBehindExtras = Boolean(speaker && scene.speakerBehindExtras);
+    if (speakerBehindExtras) drawSpeakerBody(false);
     orderedExtras.forEach((ex, idx) => {
       if (!(spiderBeat && ex.characterId === 'pajaczek-mietek')) drawOneExtra(ex, idx, false);
     });
@@ -8266,7 +8274,7 @@ export function renderSceneFrame(
       drawExtraHandProp('spider-mezczyzna', scene.prop!, -0.018);
     }
     if (speaker) {
-      drawSpeakerBody(false);
+      if (!speakerBehindExtras) drawSpeakerBody(false);
       // MMA uses the same precise physical-anchor principle as Sushi hand props, but keeps its creator scene data read-only.
       if (scene.id === 'sc-1796836536746') {
         drawExtraHandProp('mma-spioch', { id: 'zegarek', x: 0, y: 0, scale: 0.72, rotation: 0, stickerOutline: false, anchor: 'free' });

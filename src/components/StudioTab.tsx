@@ -625,6 +625,31 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     [episode, onUpdateEpisode, pushUndoSnapshot]
   );
 
+  /** Warstwy obsady: przesuwa postać o jedną warstwę w tył (−1) lub w przód (+1). */
+  const moveCastLayer = useCallback(
+    (index: number, dir: -1 | 1) => {
+      const scene = selectedScene;
+      if (!scene) return;
+      const listed = scene.extras.map((ex, i) => ({
+        ex,
+        i,
+        layer: typeof ex.z === 'number' ? ex.z : ex.slot.startsWith('peek-') ? -1000 + i : i,
+      }));
+      const sorted = [...listed].sort((a, b) => a.layer - b.layer || a.i - b.i);
+      const pos = sorted.findIndex((it) => it.i === index);
+      const target = pos + dir;
+      if (pos < 0 || target < 0 || target >= sorted.length) return;
+      [sorted[pos], sorted[target]] = [sorted[target], sorted[pos]];
+      const next = [...scene.extras];
+      sorted.forEach((it, rank) => {
+        next[it.i] = { ...it.ex, z: rank };
+      });
+      updateScene(scene.id, { extras: next });
+      showUndoToast(dir > 0 ? '⬆️ Postać bliżej widza' : '⬇️ Postać dalej od widza');
+    },
+    [selectedScene, showUndoToast, updateScene]
+  );
+
   const applyContinuousNarrationTake = useCallback(
     (patches: Array<{ sceneId: string; patch: Partial<Scene> }>) => {
       const bySceneId = new Map(patches.map((entry) => [entry.sceneId, entry.patch]));
@@ -3482,6 +3507,24 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                         <span className="block text-[10px] font-bold uppercase tracking-wider text-[#00d8ff]">
                           Pozycja i ręce
                         </span>
+                        {!selectedScene.speakerPosition && (
+                          <button
+                            type="button"
+                            onClick={() => updateScene(selectedScene.id, { speakerPosition: { x: 0.5, y: 0.86 } })}
+                            className="w-full rounded-lg border border-[#2d3446] bg-[#101319] px-2 py-1.5 text-[10px] font-semibold text-[#ffe600] hover:border-[#ffe600] cursor-pointer"
+                          >
+                            Ustaw pozycję mówiącego ręcznie (suwaki X/Y)
+                          </button>
+                        )}
+                        <label className="flex items-center gap-1.5 cursor-pointer text-[10px] text-slate-300">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(selectedScene.speakerBehindExtras)}
+                            onChange={(e) => updateScene(selectedScene.id, { speakerBehindExtras: e.target.checked })}
+                            className="accent-[#ffe600]"
+                          />
+                          Mówiący z tyłu (obsada zasłania go z przodu)
+                        </label>
                         {selectedScene.speakerPosition && <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#101319] p-2">
                           {(['x', 'y'] as const).map((axis) => <label key={axis} className="text-[10px] text-slate-300">{axis === 'x' ? 'Pozycja pozioma' : 'Pozycja pionowa'}
                             <input type="range" min={0} max={1} step={0.01} value={selectedScene.speakerPosition![axis]} onChange={(e) => updateScene(selectedScene.id, { speakerPosition: { ...selectedScene.speakerPosition!, [axis]: Number(e.target.value) } })} className="mt-1 w-full" />
@@ -3693,6 +3736,12 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                             {CAST_MOTIONS.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
                           </select>
                         </label>
+                        {/* Warstwa: kto zasłania kogo, gdy postacie na siebie zachodzą. */}
+                        <div className="flex items-center gap-1 text-[10px] text-slate-400">
+                          <span className="mr-auto">Warstwa</span>
+                          <button type="button" title="Cofnij za inne postacie" onClick={() => moveCastLayer(i, -1)} className="flex items-center gap-0.5 rounded border border-[#3a4152] px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:text-white cursor-pointer"><ArrowDown className="h-3 w-3" /> W tył</button>
+                          <button type="button" title="Wysuń przed inne postacie" onClick={() => moveCastLayer(i, 1)} className="flex items-center gap-0.5 rounded border border-[#3a4152] px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:text-white cursor-pointer"><ArrowUp className="h-3 w-3" /> W przód</button>
+                        </div>
                       </div>
                     ))}
                   </div>}
