@@ -4,6 +4,10 @@ import {
   ArchiveRestore,
   CheckCircle2,
   ChevronRight,
+  Copy,
+  MoreHorizontal,
+  Pencil,
+  Play,
   Clock3,
   Download,
   FileText as FileScript,
@@ -19,6 +23,7 @@ import {
   Video,
 } from 'lucide-react';
 import { useConfirm } from './ConfirmDialog';
+import { StudioContextMenu } from './StudioContextMenu';
 import { blobToDataUrl, dataUrlToBlob, loadAudioBlob, saveAudioBlob } from '../lib/audioStore';
 import { parseScriptToScenes } from '../lib/scriptParser';
 import { removeRetiredDemoEpisodes } from '../lib/episodePolicy';
@@ -62,6 +67,8 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const { confirm, dialog: confirmDialog } = useConfirm();
+  const [episodeMenu, setEpisodeMenu] = useState<{ episodeId: string; x: number; y: number } | null>(null);
+  const [renameTarget, setRenameTarget] = useState<{ episodeId: string; value: string } | null>(null);
   const [filter, setFilter] = useState<EpisodeFilter>('all');
   const [showPublished, setShowPublished] = useState(false);
   const [sort, setSort] = useState<EpisodeSort>('recent');
@@ -87,7 +94,7 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
           filter === 'all' ||
           (filter === 'ready' && ep.scenes.length > 0 && recorded === ep.scenes.length) ||
           (filter === 'recording' && recorded < ep.scenes.length);
-        return matchesQuery && matchesFilter && (showPublished || !ep.published);
+        return matchesQuery && matchesFilter && !ep.published;
       })
       .slice()
       .sort((a, b) => {
@@ -95,7 +102,25 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
         if (sort === 'duration') return episodeDuration(b) - episodeDuration(a);
         return b.updatedAt - a.updatedAt;
       });
-  }, [episodes, filter, query, sort, showPublished]);
+  }, [episodes, filter, query, sort]);
+
+  /** Wydane odcinki — osobna sekcja, domyślnie zwinięta. */
+  const publishedEpisodes = useMemo(() => {
+    const normalizedQuery = query.trim().toLocaleLowerCase('pl-PL');
+    return episodes
+      .filter((ep) => {
+        if (!ep.published) return false;
+        const recorded = ep.scenes.filter((scene) => Boolean(scene.audioId)).length;
+        const matchesQuery = !normalizedQuery || `${ep.title} ${ep.description || ''}`.toLocaleLowerCase('pl-PL').includes(normalizedQuery);
+        const matchesFilter =
+          filter === 'all' ||
+          (filter === 'ready' && ep.scenes.length > 0 && recorded === ep.scenes.length) ||
+          (filter === 'recording' && recorded < ep.scenes.length);
+        return matchesQuery && matchesFilter;
+      })
+      .slice()
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  }, [episodes, filter, query]);
 
   /**
    * Ile scen powstanie z wklejonego tekstu — liczone NA ŻYWO, bez klikania.
@@ -151,6 +176,39 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
     setNewTitle('');
     setRawScript('');
     onOpenStudio();
+  };
+
+  /**
+   * Duplikat odcinka: nowe id scen, ten sam tekst, kadry i tła; nagrania
+   * (audioId) zostają współdzielone, bo pliki już leżą w chmurze.
+   * Kopia zawsze ląduje w odcinkach w pracy — nie w wydanych.
+   */
+  const duplicateEpisode = (id: string) => {
+    const source = episodes.find((item) => item.id === id);
+    if (!source) return;
+    const stamp = Date.now().toString(36);
+    const copy: Episode = {
+      ...source,
+      id: `${source.id}-kopia-${stamp}`,
+      title: `${source.title} (kopia)`,
+      published: false,
+      updatedAt: Date.now(),
+      scenes: source.scenes.map((scene, index) => ({ ...scene, id: `${scene.id}-kopia-${stamp}-${index}` })),
+    };
+    onChangeEpisodes([copy, ...episodes]);
+    onSelectEpisode(copy.id);
+    setEpisodeMenu(null);
+  };
+
+  const applyRename = () => {
+    if (!renameTarget) return;
+    const title = renameTarget.value.trim();
+    if (title) {
+      onChangeEpisodes(
+        episodes.map((item) => (item.id === renameTarget.episodeId ? { ...item, title, updatedAt: Date.now() } : item))
+      );
+    }
+    setRenameTarget(null);
   };
 
   const deleteEpisode = async (id: string) => {
@@ -289,8 +347,160 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
     event.target.value = '';
   };
 
+  /** Karta odcinka — wspólna dla listy roboczej i sekcji „Wydane”.
+   *  Wydzielona, żeby wydane odcinki miały własną sekcję, a nie mieszały się
+   *  z tymi w pracy (wcześniej przełącznik „Pokaż wydane” wrzucał wszystko do jednej listy). */
+  const renderEpisodeCard = (episode: Episode, index: number) => {
+              const active = episode.id === activeEpisodeId;
+              const recorded = episode.scenes.filter((scene) => Boolean(scene.audioId)).length;
+              const duration = episodeDuration(episode);
+              const completed = episode.scenes.length > 0 && recorded === episode.scenes.length;
+              const progress = episode.scenes.length ? Math.round((recorded / episode.scenes.length) * 100) : 0;
+              const accent = episode.aspectRatio === '9:16' ? '#00d8ff' : '#ffe600';
+              return (
+                <article
+                  key={episode.id}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    setEpisodeMenu({ episodeId: episode.id, x: event.clientX, y: event.clientY });
+                  }}
+                  className={`group relative overflow-hidden rounded-2xl border transition ${
+                    active ? 'border-[#ffe600]/80 bg-[#1d2331] shadow-[0_8px_30px_rgba(255,230,0,.06)]' : 'border-[#293145] bg-[#151a24] hover:border-[#4b5874]'
+                  }`}
+                >
+                  <div className="absolute inset-y-0 left-0 w-1" style={{ backgroundColor: active ? '#ffe600' : accent }} />
+                  <div className="flex gap-3 p-3 pl-4 sm:p-4 sm:pl-5">
+                    <button
+                      onClick={() => openEpisode(episode.id)}
+                      className="flex min-w-0 flex-1 items-start gap-3 text-left"
+                      title={`Otwórz ${episode.title} w Studio`}
+                    >
+                      <div className={`flex h-14 w-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border ${episode.aspectRatio === '9:16' ? 'border-[#00d8ff]/35 bg-[#00d8ff]/10' : 'border-[#ffe600]/35 bg-[#ffe600]/10'}`}>
+                        <span className={`font-mono text-[13px] font-black ${episode.aspectRatio === '9:16' ? 'text-[#00d8ff]' : 'text-[#ffe600]'}`}>#{index + 1}</span>
+                        <span className="text-[8px] font-extrabold uppercase text-slate-400">{episode.aspectRatio}</span>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {episode.published && <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold text-slate-300">wydany</span>}
+                          {active && <span className="rounded-full bg-[#ffe600] px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-[#101319]">otwarty</span>}
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9.5px] font-extrabold ${
+                              completed
+                                ? 'bg-emerald-500/15 text-emerald-300'
+                                : recorded > 0
+                                  ? 'bg-amber-500/15 text-amber-300'
+                                  : 'bg-slate-500/15 text-slate-300'
+                            }`}
+                          >
+                            {completed ? <CheckCircle2 className="h-3 w-3" /> : null}
+                            {completed
+                              ? 'gotowy do nagrania'
+                              : recorded > 0
+                                ? `nagrywanie głosu · ${progress}%`
+                                : 'do dogrania głosu'}
+                          </span>
+                        </div>
+                        <h3 className="mt-1 truncate text-sm font-black text-white">{episode.title}</h3>
+                        {/* Podgląd tekstu — wcześniej karta pokazywała tylko opis
+                            techniczny, więc nie było wiadomo, O CZYM jest historia. */}
+                        {episode.scenes[0]?.text ? (
+                          <p className="mt-0.5 line-clamp-1 text-xs italic text-slate-500">
+                            „{episode.scenes[0].text}”
+                          </p>
+                        ) : episode.description ? (
+                          <p className="mt-0.5 truncate text-xs text-slate-500">{episode.description}</p>
+                        ) : null}
+                        <div className="mt-2 flex items-center gap-3 text-[10px] font-semibold text-slate-400">
+                          <span>{episode.scenes.length} scen</span>
+                          <span>{shortRuntime(duration)}</span>
+                          <span className={recorded ? 'text-emerald-300' : 'text-slate-500'}>🎙 {recorded}/{episode.scenes.length}</span>
+                        </div>
+                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#0c1018]">
+                          <div className="h-full rounded-full transition-all" style={{ width: `${progress}%`, backgroundColor: completed ? '#34d399' : accent }} />
+                        </div>
+                      </div>
+                    </button>
+                    <div className="flex shrink-0 flex-col items-end justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          const rect = event.currentTarget.getBoundingClientRect();
+                          setEpisodeMenu({ episodeId: episode.id, x: rect.left, y: rect.bottom });
+                        }}
+                        aria-label={`Więcej opcji: ${episode.title}`}
+                        title="Więcej opcji"
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+                      >
+                        <MoreHorizontal className="h-4 w-4" />
+                      </button>
+                      <button type="button" onClick={() => onChangeEpisodes(episodes.map((item) => item.id === episode.id ? { ...item, published: !item.published, updatedAt: Date.now() } : item))} title={episode.published ? 'Przywróć do odcinków w pracy' : 'Oznacz jako wydany i ukryj'} aria-label={`${episode.published ? 'Przywróć' : 'Oznacz jako wydany'}: ${episode.title}`} className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white">{episode.published ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}</button>
+                      {episodes.length > 1 && (
+                        <button
+                          onClick={() => deleteEpisode(episode.id)}
+                          className="rounded-lg p-1.5 text-slate-600 transition hover:bg-red-500/15 hover:text-red-400"
+                          title="Usuń odcinek"
+                          aria-label={`Usuń ${episode.title}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                      <button
+                        onClick={() => openEpisode(episode.id)}
+                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-extrabold transition ${active ? 'bg-[#ffe600] text-[#101319]' : 'bg-[#262e40] text-slate-200 group-hover:bg-[#00d8ff] group-hover:text-[#101319]'}`}
+                      >
+                        Studio <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+  };
+
   return (
     <main className="mx-auto max-w-[1540px] space-y-4 p-3 sm:p-5 lg:p-7">
+      {episodeMenu && (() => {
+        const target = episodes.find((item) => item.id === episodeMenu.episodeId);
+        if (!target) return null;
+        const close = () => setEpisodeMenu(null);
+        return (
+          <StudioContextMenu
+            x={episodeMenu.x}
+            y={episodeMenu.y}
+            title={target.title}
+            onClose={close}
+            items={[
+              { label: 'Otwórz w studiu', icon: <Play />, action: () => { openEpisode(target.id); close(); } },
+              { label: 'Zmień tytuł…', icon: <Pencil />, action: () => { setRenameTarget({ episodeId: target.id, value: target.title }); close(); } },
+              { label: 'Duplikuj odcinek', icon: <Copy />, action: () => duplicateEpisode(target.id), hint: 'z nagraniami' },
+              { label: target.published ? 'Przywróć do pracy' : 'Oznacz jako wydany', icon: target.published ? <ArchiveRestore /> : <Archive />, action: () => { onChangeEpisodes(episodes.map((item) => item.id === target.id ? { ...item, published: !item.published, updatedAt: Date.now() } : item)); close(); } },
+              { label: 'Usuń odcinek', icon: <Trash2 />, danger: true, disabled: episodes.length <= 1, hint: 'nieodwracalne', action: () => { close(); void deleteEpisode(target.id); } },
+            ]}
+          />
+        );
+      })()}
+
+      {renameTarget && (
+        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/65 p-5 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Zmień tytuł odcinka">
+          <div className="w-full max-w-sm rounded-2xl border border-[#2a3345] bg-[#10141c] p-4 shadow-2xl">
+            <h2 className="text-sm font-black text-white">Zmień tytuł odcinka</h2>
+            <input
+              autoFocus
+              value={renameTarget.value}
+              onChange={(event) => setRenameTarget({ ...renameTarget, value: event.target.value })}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') applyRename();
+                if (event.key === 'Escape') setRenameTarget(null);
+              }}
+              className="mt-3 w-full rounded-xl border border-[#2f394d] bg-[#0d1119] px-3 py-2 text-sm text-white focus:border-[#ffe600] focus:outline-none"
+            />
+            <div className="mt-3 flex justify-end gap-2">
+              <button type="button" onClick={() => setRenameTarget(null)} className="min-h-10 rounded-xl px-3 text-xs font-bold text-slate-300 hover:bg-white/10">Anuluj</button>
+              <button type="button" onClick={applyRename} className="min-h-10 rounded-xl bg-[#ffe600] px-4 text-xs font-extrabold text-[#101319] active:scale-95">Zapisz</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {confirmDialog}
       {statusMsg && (
         <div role="status" className="rounded-2xl border border-[#ffe600]/40 bg-[#ffe600]/10 px-4 py-3 text-xs font-bold text-[#ffe600] shadow-lg shadow-[#ffe600]/5">
@@ -381,7 +591,6 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
                   </button>
                 ))}
               </div>
-              <button type="button" onClick={() => setShowPublished((v) => !v)} aria-pressed={showPublished} className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold ${showPublished ? 'border-[#ffe600]/40 text-[#ffe600]' : 'border-[#30394e] text-slate-400 hover:text-white'}`}><Archive className="h-3.5 w-3.5" /> {showPublished ? 'Ukryj wydane' : 'Pokaż wydane'} ({episodes.filter((ep) => ep.published).length})</button>
               <div className="ml-auto flex items-center gap-1.5 text-[10px] text-slate-500">
                 <SlidersHorizontal className="h-3.5 w-3.5" />
                 <select
@@ -398,101 +607,39 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
           </div>
 
           <div className="space-y-2 p-3 sm:p-4">
-            {visibleEpisodes.map((episode, index) => {
-              const active = episode.id === activeEpisodeId;
-              const recorded = episode.scenes.filter((scene) => Boolean(scene.audioId)).length;
-              const duration = episodeDuration(episode);
-              const completed = episode.scenes.length > 0 && recorded === episode.scenes.length;
-              const progress = episode.scenes.length ? Math.round((recorded / episode.scenes.length) * 100) : 0;
-              const accent = episode.aspectRatio === '9:16' ? '#00d8ff' : '#ffe600';
-              return (
-                <article
-                  key={episode.id}
-                  className={`group relative overflow-hidden rounded-2xl border transition ${
-                    active ? 'border-[#ffe600]/80 bg-[#1d2331] shadow-[0_8px_30px_rgba(255,230,0,.06)]' : 'border-[#293145] bg-[#151a24] hover:border-[#4b5874]'
-                  }`}
-                >
-                  <div className="absolute inset-y-0 left-0 w-1" style={{ backgroundColor: active ? '#ffe600' : accent }} />
-                  <div className="flex gap-3 p-3 pl-4 sm:p-4 sm:pl-5">
-                    <button
-                      onClick={() => openEpisode(episode.id)}
-                      className="flex min-w-0 flex-1 items-start gap-3 text-left"
-                      title={`Otwórz ${episode.title} w Studio`}
-                    >
-                      <div className={`flex h-14 w-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border ${episode.aspectRatio === '9:16' ? 'border-[#00d8ff]/35 bg-[#00d8ff]/10' : 'border-[#ffe600]/35 bg-[#ffe600]/10'}`}>
-                        <span className={`font-mono text-[13px] font-black ${episode.aspectRatio === '9:16' ? 'text-[#00d8ff]' : 'text-[#ffe600]'}`}>#{index + 1}</span>
-                        <span className="text-[8px] font-extrabold uppercase text-slate-400">{episode.aspectRatio}</span>
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {episode.published && <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold text-slate-300">wydany</span>}
-                          {active && <span className="rounded-full bg-[#ffe600] px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-[#101319]">otwarty</span>}
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9.5px] font-extrabold ${
-                              completed
-                                ? 'bg-emerald-500/15 text-emerald-300'
-                                : recorded > 0
-                                  ? 'bg-amber-500/15 text-amber-300'
-                                  : 'bg-slate-500/15 text-slate-300'
-                            }`}
-                          >
-                            {completed ? <CheckCircle2 className="h-3 w-3" /> : null}
-                            {completed
-                              ? 'gotowy do nagrania'
-                              : recorded > 0
-                                ? `nagrywanie głosu · ${progress}%`
-                                : 'do dogrania głosu'}
-                          </span>
-                        </div>
-                        <h3 className="mt-1 truncate text-sm font-black text-white">{episode.title}</h3>
-                        {/* Podgląd tekstu — wcześniej karta pokazywała tylko opis
-                            techniczny, więc nie było wiadomo, O CZYM jest historia. */}
-                        {episode.scenes[0]?.text ? (
-                          <p className="mt-0.5 line-clamp-1 text-xs italic text-slate-500">
-                            „{episode.scenes[0].text}”
-                          </p>
-                        ) : episode.description ? (
-                          <p className="mt-0.5 truncate text-xs text-slate-500">{episode.description}</p>
-                        ) : null}
-                        <div className="mt-2 flex items-center gap-3 text-[10px] font-semibold text-slate-400">
-                          <span>{episode.scenes.length} scen</span>
-                          <span>{shortRuntime(duration)}</span>
-                          <span className={recorded ? 'text-emerald-300' : 'text-slate-500'}>🎙 {recorded}/{episode.scenes.length}</span>
-                        </div>
-                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#0c1018]">
-                          <div className="h-full rounded-full transition-all" style={{ width: `${progress}%`, backgroundColor: completed ? '#34d399' : accent }} />
-                        </div>
-                      </div>
-                    </button>
-                    <div className="flex shrink-0 flex-col items-end justify-between gap-2">
-                      <button type="button" onClick={() => onChangeEpisodes(episodes.map((item) => item.id === episode.id ? { ...item, published: !item.published, updatedAt: Date.now() } : item))} title={episode.published ? 'Przywróć do odcinków w pracy' : 'Oznacz jako wydany i ukryj'} aria-label={`${episode.published ? 'Przywróć' : 'Oznacz jako wydany'}: ${episode.title}`} className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white">{episode.published ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}</button>
-                      {episodes.length > 1 && (
-                        <button
-                          onClick={() => deleteEpisode(episode.id)}
-                          className="rounded-lg p-1.5 text-slate-600 transition hover:bg-red-500/15 hover:text-red-400"
-                          title="Usuń odcinek"
-                          aria-label={`Usuń ${episode.title}`}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
-                      <button
-                        onClick={() => openEpisode(episode.id)}
-                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-extrabold transition ${active ? 'bg-[#ffe600] text-[#101319]' : 'bg-[#262e40] text-slate-200 group-hover:bg-[#00d8ff] group-hover:text-[#101319]'}`}
-                      >
-                        Studio <ChevronRight className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
+            {visibleEpisodes.map((episode, index) => renderEpisodeCard(episode, index))}
 
-            {visibleEpisodes.length === 0 && (
+            {episodes.some((ep) => ep.published) && (
+              <section className="mt-4 border-t border-[#242b3a] pt-3" aria-label="Wydane odcinki">
+                <button
+                  type="button"
+                  onClick={() => setShowPublished((value) => !value)}
+                  aria-expanded={showPublished}
+                  className="flex w-full items-center gap-2 rounded-xl px-1 py-2 text-left"
+                >
+                  <Archive className="h-4 w-4 text-slate-400" />
+                  <span className="text-xs font-black uppercase tracking-wide text-slate-300">Wydane odcinki</span>
+                  <span className="rounded-full bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">{publishedEpisodes.length}</span>
+                  <span className="ml-auto text-[11px] font-bold text-slate-500">{showPublished ? 'Zwiń' : 'Rozwiń'}</span>
+                  <ChevronRight className={`h-4 w-4 text-slate-500 transition-transform ${showPublished ? 'rotate-90' : ''}`} />
+                </button>
+                {showPublished && (
+                  <div className="mt-1 space-y-2">
+                    {publishedEpisodes.length === 0 ? (
+                      <p className="px-1 py-3 text-xs text-slate-500">Żaden wydany odcinek nie pasuje do wyszukiwania.</p>
+                    ) : (
+                      publishedEpisodes.map((episode, index) => renderEpisodeCard(episode, index))
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {visibleEpisodes.length === 0 && publishedEpisodes.length === 0 && (
               <div className="rounded-2xl border border-dashed border-[#35405a] bg-[#0d1119] px-5 py-10 text-center">
                 <Search className="mx-auto h-6 w-6 text-slate-600" />
                 <p className="mt-2 text-sm font-bold text-slate-300">Nie ma takiego odcinka</p>
-                <button onClick={() => { setQuery(''); setFilter('all'); setShowPublished(true); }} className="mt-2 text-xs font-bold text-[#00d8ff] hover:text-white">Pokaż wszystkie odcinki</button>
+                <button onClick={() => { setQuery(''); setFilter('all'); }} className="mt-2 text-xs font-bold text-[#00d8ff] hover:text-white">Pokaż wszystkie odcinki</button>
               </div>
             )}
           </div>
