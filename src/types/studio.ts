@@ -219,6 +219,19 @@ export type BgmId = 'none' | 'elevator' | 'lofi' | 'detective' | 'chaos' | 'dram
 
 export type StageSlot = 'left' | 'center' | 'right' | 'closeup-left' | 'closeup-right' | 'closeup-center' | 'peek-left' | 'peek-right';
 
+/** Gotowe ruchy elementu w scenie — odpowiednik „animacji” z CapCuta,
+ *  ale dobieranych jednym klikiem, bez kluczy. Wartości czyta renderer. */
+export type CastMotionPreset =
+  | 'none'
+  | 'pop'
+  | 'slide-left'
+  | 'slide-right'
+  | 'float'
+  | 'bob'
+  | 'shake'
+  | 'pulse'
+  | 'spin-in';
+
 export interface SceneCastMember {
   characterId: string;
   slot: StageSlot;
@@ -229,6 +242,13 @@ export interface SceneCastMember {
   /** Visual-only staging options for non-speaking cast. */
   eyesClosed?: boolean;
   seated?: boolean;
+  /** Swobodna pozycja stóp na kadrze (0..1). Gdy brak — używany jest slot. */
+  x?: number;
+  y?: number;
+  /** Obrót w stopniach (np. -15..15). */
+  rotation?: number;
+  /** Gotowy ruch: pop, wjazd z boku, kołysanie, drżenie… */
+  motion?: CastMotionPreset;
 }
 
 export type PropAnchor = 'surface' | 'hand' | 'badge' | 'free';
