@@ -4435,6 +4435,315 @@ function drawMmaShotSetDressing(ctx: CanvasRenderingContext2D, scene: Scene, w: 
  * The submitted MMA treatment is staged with visual beats, not new dialogue.
  * These layers are intentionally tied to the creator's original shot IDs.
  */
+/**
+ * „Życie” planu MMA w autobusie.
+ *
+ * Powód: audyt klatka-po-klatce (`scripts/mma-motion-audit.mjs`) pokazał sceny,
+ * w których przez 3–4 sekundy nie drgnął ani jeden piksel (np. `12-silence`
+ * miała 0 ruchomych klatek w pionie, `14-king` 4). Kamera w tych ujęciach stoi,
+ * a tło w podglądzie jest cache'owane, więc jedynym ruchem zostawało mruganie.
+ *
+ * Ta warstwa rysuje się POZA cache'em tła i zawsze zależy od `time`, więc kadr
+ * nigdy nie jest slajdem: przez okna jadą światła mijanych latarni, w powietrzu
+ * wisi kurz, a każde ujęcie z puentą ma własny, czytelny beat.
+ * Dotyczy wyłącznie `mma-zuli-*` — inne odcinki zostają nietknięte.
+ */
+function drawMmaZuliBusLife(
+  ctx: CanvasRenderingContext2D,
+  scene: Scene,
+  w: number,
+  h: number,
+  time: number,
+  layer: 'behind' | 'front'
+) {
+  if (!scene.id.startsWith('mma-zuli-')) return;
+  const id = scene.id;
+  const unit = Math.min(w, h) / 720;
+  const isVert = h > w;
+  const bus = scene.background === 'room-bus-night' || scene.background === 'room-bus-morning';
+  const night = scene.background === 'room-bus-night';
+
+  if (layer === 'behind') {
+    if (bus) {
+      // 1. Latarnie i światła mijanych aut jadą przez szyby. Klipujemy do każdego
+      //    okna osobno, żeby światła nie wyłaziły na słupki między szybami.
+      const winY = h * 0.18;
+      const winH = h * (isVert ? 0.27 : 0.31);
+      const count = isVert ? 2 : 4;
+      const gap = w * 0.034;
+      const winW = (w - gap * (count + 1)) / count;
+      ctx.save();
+      for (let i = 0; i < count; i++) {
+        const x0 = gap + i * (winW + gap);
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(x0, winY, winW, winH, Math.max(6, unit * 6));
+        ctx.clip();
+        for (let light = 0; light < 3; light++) {
+          const speed = 0.62 + light * 0.26;
+          const progress = (time * speed + i * 0.31 + light * 0.37) % 1;
+          const x = x0 + winW * (1.15 - progress * 1.32);
+          const y = winY + winH * (0.16 + ((i * 0.41 + light * 0.29) % 0.7));
+          const len = winW * (0.26 + light * 0.13);
+          const streak = ctx.createLinearGradient(x - len, 0, x, 0);
+          streak.addColorStop(0, night ? 'rgba(255,206,110,0)' : 'rgba(255,255,255,0)');
+          streak.addColorStop(1, night ? 'rgba(255,228,152,0.92)' : 'rgba(255,255,255,0.88)');
+          ctx.fillStyle = streak;
+          ctx.fillRect(x - len, y, len, Math.max(2.2, h * 0.0072));
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // 2. Kurz w powietrzu: osiem drobinek, każda w innym tempie. Tanie, a
+      //    kadr oddycha nawet wtedy, gdy postacie stoją idealnie nieruchomo.
+      ctx.save();
+      for (let i = 0; i < 8; i++) {
+        const drift = (time * (0.035 + (i % 3) * 0.012) + i * 0.121) % 1;
+        const x = w * (0.06 + ((i * 0.137 + 0.11) % 0.88)) + Math.sin(time * 0.9 + i) * w * 0.012;
+        const y = h * (0.16 + drift * 0.72);
+        ctx.fillStyle = night ? `rgba(198, 226, 248, ${0.30 + (i % 3) * 0.10})` : `rgba(255, 255, 255, ${0.34 + (i % 3) * 0.10})`;
+        ctx.beginPath();
+        ctx.arc(x, y, Math.max(1.1, (1.6 + (i % 3) * 0.7) * unit), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    if (id === 'mma-zuli-01-intro') {
+      // Błękitne tło haka dostaje pulsujące kręgi i przesuwający się pas światła.
+      ctx.save();
+      for (let ring = 0; ring < 3; ring++) {
+        const p = (time * 0.36 + ring / 3) % 1;
+        ctx.strokeStyle = `rgba(0, 216, 255, ${0.34 * (1 - p)})`;
+        ctx.lineWidth = Math.max(2, 6 * unit * (1 - p));
+        ctx.beginPath();
+        ctx.arc(w * 0.5, h * 0.46, (0.10 + p * 0.62) * Math.min(w, h), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      const sweep = ((time * 0.22) % 1) * (w * 1.7) - w * 0.35;
+      const bar = ctx.createLinearGradient(sweep - w * 0.18, 0, sweep + w * 0.18, 0);
+      bar.addColorStop(0, 'rgba(255,255,255,0)');
+      bar.addColorStop(0.5, 'rgba(255,255,255,0.11)');
+      bar.addColorStop(1, 'rgba(0,216,255,0)');
+      ctx.fillStyle = bar;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
+
+    if (id === 'mma-zuli-02-rule') {
+      // Zakaz spania na nocnym kursie — tabliczka kołysze się na poręczy.
+      const bw = Math.min(w * 0.155, h * 0.29);
+      const bh = bw * 0.64;
+      ctx.save();
+      ctx.translate(w * (isVert ? 0.70 : 0.74), h * 0.125);
+      ctx.rotate(Math.sin(time * 2.2) * 0.11);
+      ctx.strokeStyle = 'rgba(240,201,60,0.85)';
+      ctx.lineWidth = Math.max(1.4, 2.2 * unit);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, h * 0.028); ctx.stroke();
+      ctx.fillStyle = 'rgba(11,17,27,0.94)';
+      ctx.strokeStyle = '#f3c62a';
+      ctx.lineWidth = Math.max(2, 3 * unit);
+      ctx.beginPath(); ctx.roundRect(-bw / 2, h * 0.028, bw, bh, 9 * unit); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffe27a';
+      ctx.font = `900 ${Math.round(bh * 0.6)}px "Space Grotesk", sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('Z', 0, h * 0.028 + bh * 0.52);
+      ctx.strokeStyle = '#ff5b50';
+      ctx.lineWidth = Math.max(2.4, 4.2 * unit);
+      ctx.beginPath();
+      ctx.moveTo(-bw * 0.33, h * 0.028 + bh * 0.16);
+      ctx.lineTo(bw * 0.33, h * 0.028 + bh * 0.86);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (id === 'mma-zuli-04-sleep') {
+      // Zzz unoszące się nad śpiącym — dokładnie to, co robi zmęczony człowiek w autobusie.
+      ctx.save();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (let i = 0; i < 4; i++) {
+        const p = (time * 0.30 + i / 4) % 1;
+        const x = w * (isVert ? 0.78 : 0.80) + Math.sin(p * Math.PI * 2 + i) * w * 0.022;
+        const y = h * (isVert ? 0.50 : 0.48) - p * h * 0.17;
+        ctx.globalAlpha = Math.max(0, Math.sin(p * Math.PI)) * 0.95;
+        ctx.fillStyle = '#d9ecff';
+        ctx.font = `900 ${Math.round((15 + p * 13) * unit)}px "Space Grotesk", sans-serif`;
+        ctx.fillText(i % 2 ? 'z' : 'Z', x, y);
+      }
+      ctx.restore();
+    }
+
+    if (id === 'mma-zuli-12-silence') {
+      // Cisza ma być odczuwalna, nie martwa: tyka zegar zawieszony nad przejściem.
+      const cx = w * (isVert ? 0.79 : 0.86);
+      const cy = h * 0.17;
+      const r = Math.min(w, h) * 0.062;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(233, 245, 255, 0.85)';
+      ctx.lineWidth = Math.max(2, 3 * unit);
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(9, 16, 26, 0.72)';
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(233, 245, 255, 0.85)';
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#ffe600';
+      ctx.lineWidth = Math.max(1.8, 2.6 * unit);
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - r * 0.62); ctx.stroke();
+      const hand = time * 6;
+      ctx.strokeStyle = '#ff6b52';
+      ctx.lineWidth = Math.max(1.6, 2.2 * unit);
+      ctx.beginPath(); ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.sin(hand) * r * 0.82, cy - Math.cos(hand) * r * 0.82); ctx.stroke();
+      ctx.restore();
+    }
+
+    if (id === 'mma-zuli-03-monarch') {
+      // Zapowiedź monarchy: złote promienie obracają się za bohaterem, a w górę
+      // lecą drobinki „koronacyjnego” kurzu. Slow zoom-out sam nie wystarczał.
+      const cx = w * 0.5;
+      const cy = h * (isVert ? 0.52 : 0.5);
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(time * 0.22);
+      for (let ray = 0; ray < 12; ray++) {
+        const angle = (ray / 12) * Math.PI * 2;
+        const len = Math.min(w, h) * (0.34 + 0.05 * Math.sin(time * 1.6 + ray));
+        const grad = ctx.createLinearGradient(0, 0, Math.cos(angle) * len, Math.sin(angle) * len);
+        grad.addColorStop(0, 'rgba(255, 226, 122, 0.30)');
+        grad.addColorStop(1, 'rgba(255, 226, 122, 0)');
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = Math.max(3, 14 * unit);
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(angle) * len, Math.sin(angle) * len); ctx.stroke();
+      }
+      ctx.restore();
+      for (let mote = 0; mote < 7; mote++) {
+        const p = (time * (0.20 + (mote % 3) * 0.05) + mote * 0.143) % 1;
+        ctx.fillStyle = `rgba(255, 232, 150, ${0.5 * Math.sin(p * Math.PI)})`;
+        ctx.beginPath();
+        ctx.arc(w * (0.18 + ((mote * 0.211 + 0.05) % 0.64)) + Math.sin(time + mote) * w * 0.008,
+          h * 0.78 - p * h * 0.5, Math.max(1.4, 2.4 * unit), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    if (id === 'mma-zuli-04-sleep') {
+      // Miękka aureola snu pulsująca nad śpiącym — czyta się nawet w małym podglądzie.
+      const haloPulse = 0.5 + 0.5 * Math.sin(time * 1.5);
+      const hx = w * (isVert ? 0.74 : 0.76);
+      const hy = h * (isVert ? 0.44 : 0.42);
+      const halo = ctx.createRadialGradient(hx, hy, 0, hx, hy, Math.min(w, h) * (0.16 + haloPulse * 0.05));
+      halo.addColorStop(0, `rgba(160, 210, 255, ${0.16 + haloPulse * 0.12})`);
+      halo.addColorStop(1, 'rgba(160, 210, 255, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    if (id === 'mma-zuli-14-king') {
+      // Król: pulsujący krąg światła pod stopami i złote smugi za tronem.
+      const pulse = 0.5 + 0.5 * Math.sin(time * 2.2);
+      ctx.save();
+      const ring = ctx.createRadialGradient(w * 0.5, h * 0.52, 0, w * 0.5, h * 0.52, Math.min(w, h) * (0.24 + pulse * 0.04));
+      ring.addColorStop(0, `rgba(255, 230, 0, ${0.18 + pulse * 0.10})`);
+      ring.addColorStop(1, 'rgba(255, 230, 0, 0)');
+      ctx.fillStyle = ring;
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = `rgba(255, 230, 0, ${0.35 + pulse * 0.35})`;
+      ctx.lineWidth = Math.max(2, 5 * unit);
+      for (let arc = 0; arc < 3; arc++) {
+        const r = Math.min(w, h) * (0.10 + arc * 0.045 + pulse * 0.02);
+        ctx.beginPath();
+        ctx.arc(w * 0.5, h * 0.52, r, time * 0.7 + arc, time * 0.7 + arc + 1.1);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (id === 'mma-zuli-11-knockout') {
+      // Iskry nokautu: krótki, mocny błysk dokładnie w momencie, gdy kierowca leci.
+      const p = clamp01((time - 0.62 * Math.max(1, scene.durationSec)) / 0.45);
+      if (p > 0 && p < 1) {
+        const fade = 1 - p;
+        const cx = w * 0.58;
+        const cy = h * 0.45;
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 230, 0, ${0.85 * fade})`;
+        ctx.lineWidth = Math.max(2, 5 * unit * fade);
+        ctx.lineCap = 'round';
+        for (let ray = 0; ray < 10; ray++) {
+          const angle = (ray / 10) * Math.PI * 2;
+          const inner = Math.min(w, h) * (0.05 + p * 0.05);
+          const outer = Math.min(w, h) * (0.10 + p * 0.20);
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(angle) * inner, cy + Math.sin(angle) * inner);
+          ctx.lineTo(cx + Math.cos(angle) * outer, cy + Math.sin(angle) * outer);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+  }
+
+  if (layer === 'front') {
+    if (id === 'mma-zuli-13-crown' || id === 'mma-zuli-14-king') {
+      // Koronacja: iskry krążą wokół głowy, a przy „królu" leci konfetti.
+      const hx = w * 0.5;
+      const hy = h * (isVert ? 0.5 : 0.5);
+      const radius = Math.min(w, h) * 0.13;
+      ctx.save();
+      for (let spark = 0; spark < 9; spark++) {
+        const angle = time * 0.9 + (spark / 9) * Math.PI * 2;
+        const wobble = 1 + Math.sin(time * 2.4 + spark) * 0.16;
+        const x = hx + Math.cos(angle) * radius * wobble;
+        const y = hy + Math.sin(angle) * radius * 0.62 * wobble;
+        const size = (3 + (spark % 3) * 1.6) * unit;
+        ctx.fillStyle = spark % 2 ? 'rgba(255, 230, 0, 0.9)' : 'rgba(255, 255, 255, 0.85)';
+        ctx.beginPath();
+        ctx.moveTo(x, y - size * 2);
+        ctx.lineTo(x + size, y);
+        ctx.lineTo(x, y + size * 2);
+        ctx.lineTo(x - size, y);
+        ctx.closePath();
+        ctx.fill();
+      }
+      if (id === 'mma-zuli-14-king') {
+        const colors = ['#ffe600', '#ff5b50', '#00d8ff', '#ffffff'];
+        for (let bit = 0; bit < 14; bit++) {
+          const p = (time * (0.16 + (bit % 4) * 0.03) + bit * 0.071) % 1;
+          const x = w * (0.06 + ((bit * 0.193 + 0.07) % 0.88)) + Math.sin(time * 1.6 + bit) * w * 0.01;
+          const y = -h * 0.05 + p * h * 1.05;
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(time * 3 + bit);
+          ctx.fillStyle = colors[bit % colors.length];
+          ctx.fillRect(-Math.max(1.6, 3 * unit), -Math.max(1, 2 * unit), Math.max(3.2, 6 * unit), Math.max(2, 4 * unit));
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+    }
+
+    if (id === 'mma-zuli-09-ring') {
+      // Smugi ciągnące bohatera w ring — czytelne „wrzucili go w środek".
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 91, 80, 0.55)';
+      ctx.lineCap = 'round';
+      for (let line = 0; line < 4; line++) {
+        const p = (time * 0.85 + line / 4) % 1;
+        ctx.globalAlpha = Math.sin(p * Math.PI) * 0.8;
+        ctx.lineWidth = Math.max(2, 4 * unit);
+        const y = h * (0.40 + line * 0.045);
+        const from = w * (0.10 + line * 0.03);
+        const to = from + w * (0.14 + p * 0.12);
+        ctx.beginPath(); ctx.moveTo(from, y); ctx.lineTo(to, y); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(w - from, y); ctx.lineTo(w - to, y); ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+}
+
 function drawMmaDirectionLayer(
   ctx: CanvasRenderingContext2D,
   scene: Scene,
@@ -4483,6 +4792,7 @@ function drawMmaDirectionLayer(
   if (layer === 'behind') {
     ctx.save();
     drawMmaShotSetDressing(ctx, scene, w, h, time);
+    drawMmaZuliBusLife(ctx, scene, w, h, time, 'behind');
     if (id === 'mma04-impreza') {
       // Small warm sway lines make the return from the party read as tipsy and unsteady — no text, no purple marker dot.
       ctx.save();
@@ -4629,6 +4939,7 @@ function drawMmaDirectionLayer(
     ctx.restore();
   }
 
+  if (layer === 'front') drawMmaZuliBusLife(ctx, scene, w, h, time, 'front');
   if (layer === 'front' && ['mma22-rollo', 'mma23-szacunek'].includes(id)) {
     // Two foreground rollos establish an entourage plane; their deliberate outer framing keeps the characters' hand-held food readable.
     ctx.save();
@@ -6648,6 +6959,23 @@ export function renderSceneFrame(
       }
       break;
     }
+  }
+
+  // Autobus: każde ujęcie dostaje własny mikro-ruch kamery (oddech + powolny
+  // najazd + „ręka operatora”). Bez tego ujęcia z kamerą `static` i krótkim
+  // `punch-zoom` stały nieruchomo przez kilka sekund — audyt pokazał 0 ruchomych
+  // klatek w `12-silence`. Robimy to dla KAŻDEGO kadru w autobusie, także dla
+  // scen wstawionych ręcznie (`sc-…`), żeby nowe ujęcia nie odstawały od reszty.
+  const isMmaBus = scene.background === 'room-bus-night' || scene.background === 'room-bus-morning';
+  if (isMmaBus) {
+    zoom *= 1 + 0.032 * Math.sin(sceneTime * 0.8 + 0.6) + 0.022 * tNorm;
+    camX += (tNorm - 0.5) * w * (h > w ? 0.03 : 0.02);
+    camY += Math.sin(sceneTime * 0.62 + 1.1) * h * 0.006;
+    rot += Math.sin(sceneTime * 0.5) * 0.0026;
+    // Ręka operatora: dwie niesynchronizowane sinusoidy o różnych okresach.
+    // Czytelne w ruchu, niewidoczne jako „trzęsienie” — a kadr nigdy nie stoi.
+    camX += Math.sin(sceneTime * 1.9 + 0.7) * w * 0.0045;
+    camY += Math.sin(sceneTime * 2.7 + 2.1) * h * 0.0045;
   }
 
   // A zoom-out made the spider visibly shrink during each return despite a fixed body scale.
