@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   Archive,
   ArchiveRestore,
+  CalendarDays,
   CheckCircle2,
   ChevronRight,
   Copy,
@@ -28,6 +29,27 @@ import { StudioContextMenu } from './StudioContextMenu';
 import { blobToDataUrl, dataUrlToBlob, loadAudioBlob, saveAudioBlob } from '../lib/audioStore';
 import { parseScriptToScenes } from '../lib/scriptParser';
 import { removeRetiredDemoEpisodes } from '../lib/episodePolicy';
+import {
+  createSlot,
+  DEFAULT_PUBLISH_TIME,
+  dayStats,
+  formatSlotLine,
+  groupByDay,
+  loadSlots,
+  nextFreeDay,
+  overdueSlots,
+  persistSlots,
+  platformLabels,
+  PUBLISH_PLATFORMS,
+  removeSlot,
+  shiftSlot,
+  toDateString,
+  toggleSlotDone,
+  upsertSlot,
+  upcomingSlots,
+  type PublishPlatform,
+  type PublishSlot,
+} from '../lib/publishCalendar';
 import {
   autoDetectSteps,
   JOURNAL_STEPS,
@@ -102,6 +124,46 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
   const [ideaText, setIdeaText] = useState('');
   const [ideaTags, setIdeaTags] = useState('');
   const [ideaFilter, setIdeaFilter] = useState<IdeaStatus | 'all'>('all');
+  // Kalendarz publikacji (#20) — plan wypuszczania, trzymany lokalnie.
+  const [slots, setSlots] = useState<PublishSlot[]>(() => loadSlots());
+  const [slotEpisodeId, setSlotEpisodeId] = useState<string>('');
+  const [slotDate, setSlotDate] = useState<string>('');
+  const [slotTime, setSlotTime] = useState<string>(DEFAULT_PUBLISH_TIME);
+  const [slotPlatforms, setSlotPlatforms] = useState<PublishPlatform[]>(['shorts']);
+
+  const commitSlots = (next: PublishSlot[]) => {
+    setSlots(next);
+    persistSlots(next);
+  };
+  const plannedUpcoming = upcomingSlots(slots, Date.now(), 12);
+  const plannedOverdue = overdueSlots(slots, Date.now());
+  // Dni od dziś w przód plus zaległe (niewypuszczone z przeszłości) na górze.
+  const todayKey = toDateString(new Date());
+  const plannedDays = groupByDay(slots.filter((slot) => slot.date >= todayKey || !slot.done)).slice(0, 6);
+
+  const planSlot = () => {
+    const episodeId = slotEpisodeId || activeEpisodeId || episodes[0]?.id || '';
+    const episode = episodes.find((ep) => ep.id === episodeId);
+    if (!episode) {
+      setStatusMsg('Najpierw stwórz odcinek, potem go zaplanuj.');
+      return;
+    }
+    const date = slotDate || nextFreeDay(slots, toDateString(new Date())) || toDateString(new Date());
+    const slot = createSlot({
+      episodeId,
+      title: episode.title,
+      date,
+      time: slotTime,
+      platforms: slotPlatforms,
+    });
+    if (!slot) {
+      setStatusMsg('Nieprawidłowa data publikacji.');
+      return;
+    }
+    commitSlots(upsertSlot(slots, slot));
+    setSlotDate('');
+    setStatusMsg(`Zaplanowano „${episode.title}” na ${formatSlotLine(slot)}`);
+  };
 
   const commitJournal = (next: JournalState) => {
     setJournal(next);
@@ -786,6 +848,143 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
             </button>
           </div>
         </section>
+
+      {/* KALENDARZ PUBLIKACJI (#20) — kiedy co wychodzi i na jakich platformach. */}
+      <section className="overflow-hidden rounded-3xl border border-[#30384b] bg-[#11151e]">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#293145] p-4 sm:p-5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#ffe600]/15 text-[#ffe600]"><CalendarDays className="h-4 w-4" /></span>
+          <div className="min-w-0">
+            <h2 className="text-base font-black text-white">Kalendarz publikacji</h2>
+            <p className="text-xs text-slate-500">Kiedy co wychodzi — plan trzymany lokalnie, bez wysyłania do platform.</p>
+          </div>
+          <div className="ml-auto flex flex-wrap items-center gap-1 text-[10px] font-bold">
+            <span className="rounded-full bg-[#0d1119] px-2 py-0.5 text-slate-400">W planie: <span className="text-[#00d8ff]">{plannedUpcoming.length}</span></span>
+            {plannedOverdue.length > 0 && (
+              <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-300">Zaległe: {plannedOverdue.length}</span>
+            )}
+          </div>
+        </div>
+
+        <div className="space-y-3 p-4 sm:p-5">
+          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_140px_96px_auto]">
+            <select
+              value={slotEpisodeId || activeEpisodeId || episodes[0]?.id || ''}
+              onChange={(event) => setSlotEpisodeId(event.target.value)}
+              aria-label="Odcinek do zaplanowania"
+              className="min-w-0 rounded-xl border border-[#30394e] bg-[#0c1018] px-3 py-2 text-xs font-semibold text-white focus:border-[#00d8ff] focus:outline-none"
+            >
+              {episodes.length === 0 && <option value="">Brak odcinków</option>}
+              {episodes.map((ep) => (
+                <option key={ep.id} value={ep.id}>{ep.title}</option>
+              ))}
+            </select>
+            <input
+              type="date"
+              value={slotDate}
+              onChange={(event) => setSlotDate(event.target.value)}
+              aria-label="Data publikacji"
+              className="rounded-xl border border-[#30394e] bg-[#0c1018] px-2 py-2 text-xs font-semibold text-white focus:border-[#00d8ff] focus:outline-none"
+            />
+            <input
+              type="time"
+              value={slotTime}
+              onChange={(event) => setSlotTime(event.target.value)}
+              aria-label="Godzina publikacji"
+              className="rounded-xl border border-[#30394e] bg-[#0c1018] px-2 py-2 text-xs font-semibold text-white focus:border-[#00d8ff] focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={planSlot}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#ffe600] px-4 py-2 text-xs font-black text-[#101319] transition hover:bg-[#fff06b] active:scale-95"
+            >
+              <CalendarDays className="h-4 w-4" /> Zaplanuj
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="mr-1 text-[10px] font-bold uppercase tracking-wide text-slate-500">Platformy</span>
+            {PUBLISH_PLATFORMS.map((platform) => {
+              const on = slotPlatforms.includes(platform.id);
+              return (
+                <button
+                  key={platform.id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() =>
+                    setSlotPlatforms((prev) =>
+                      prev.includes(platform.id) ? prev.filter((id) => id !== platform.id) : [...prev, platform.id]
+                    )
+                  }
+                  className={`rounded-lg px-2.5 py-1 text-[10px] font-extrabold transition ${on ? 'text-[#101319]' : 'bg-[#0d1119] text-slate-400 hover:text-white'}`}
+                  style={on ? { backgroundColor: platform.color } : undefined}
+                >
+                  {platform.label}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setSlotDate(nextFreeDay(slots, toDateString(new Date())) || '')}
+              className="ml-auto rounded-lg bg-[#0d1119] px-2 py-1 text-[10px] font-bold text-[#00d8ff] hover:bg-[#161d2a]"
+            >
+              Pierwszy wolny dzień
+            </button>
+          </div>
+
+          {plannedDays.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-[#35405a] bg-[#0d1119] px-4 py-6 text-center text-xs text-slate-500">
+              Pusto. Zaplanuj pierwszy odcinek — data i godzina wystarczą.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {plannedDays.map((day) => {
+                const stats = dayStats(slots, day.date);
+                return (
+                  <div key={day.date} className="rounded-2xl border border-[#252c3d] bg-[#0d1119] p-3">
+                    <div className="mb-1.5 flex items-center gap-2 text-[11px] font-black text-white">
+                      <CalendarDays className="h-3.5 w-3.5 text-[#ffe600]" />
+                      {day.date}
+                      <span className="font-mono text-[10px] font-bold text-slate-500">{stats.done}/{stats.total} wypuszczone</span>
+                    </div>
+                    <div className="space-y-1">
+                      {day.slots.map((slot) => (
+                        <div key={slot.id} className="flex flex-wrap items-center gap-1.5 rounded-lg bg-[#121724] px-2 py-1.5">
+                          <span className={`font-mono text-[10px] font-black ${slot.done ? 'text-emerald-400' : 'text-[#00d8ff]'}`}>{slot.time}</span>
+                          <span className={`min-w-0 flex-1 truncate text-[11px] font-semibold ${slot.done ? 'text-slate-500 line-through' : 'text-slate-100'}`}>{slot.title}</span>
+                          <span className="text-[9.5px] font-bold uppercase tracking-wide text-slate-500">{platformLabels(slot)}</span>
+                          <button
+                            type="button"
+                            onClick={() => commitSlots(toggleSlotDone(slots, slot.id))}
+                            title={slot.done ? 'Cofnij oznaczenie' : 'Oznacz jako wypuszczone'}
+                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-black ${slot.done ? 'bg-emerald-500/20 text-emerald-300' : 'bg-[#1b2231] text-slate-400 hover:text-white'}`}
+                          >
+                            ✓
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => commitSlots(shiftSlot(slots, slot.id, 1))}
+                            title="Przesuń o dzień"
+                            className="rounded-md bg-[#1b2231] px-1.5 py-0.5 text-[10px] font-bold text-slate-400 hover:text-white"
+                          >
+                            +1d
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => commitSlots(removeSlot(slots, slot.id))}
+                            title="Usuń z kalendarza"
+                            className="rounded-md p-1 text-slate-600 hover:bg-red-500/15 hover:text-red-400"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
 
       {/* BANK POMYSŁÓW — zanim pomysł stanie się scenariuszem. */}
       <section className="overflow-hidden rounded-3xl border border-[#30384b] bg-[#11151e]">
