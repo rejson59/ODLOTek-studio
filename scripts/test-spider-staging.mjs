@@ -17,11 +17,13 @@ for (const [w,h] of [[720,1280],[1280,720]]) {
   const man = {x:w*.27,y:h*.79,scale:1,heightScale:1.02};
   const down = [0,.2,.6,1.15,2].map(t => getSpiderStoryBeat('sc-1796834207697',t,w,h,man));
   const up = [0,.2,.6,1.12,2].map(t => getSpiderStoryBeat('spider-lopata-03-narrator-corner-one',t,w,h,man));
-  assert(down.every(b => b.scale === .25) && up.every(b => b.scale === .25));
+  // Notatka twórcy: „pajączka nie widać”. Skala 0.25 dawała ~20 px i pająk
+  // ginął przy policzku, więc beat trzyma teraz 0.42 skali mężczyzny.
+  assert(down.every(b => b.scale === .42) && up.every(b => b.scale === .42));
   assert.deepEqual([down.at(-1).x,down.at(-1).y],[up[0].x,up[0].y]);
   assert.deepEqual([down[0].x,down[0].y],[up.at(-1).x,up.at(-1).y]);
-  assert.equal(down.at(-1).x, man.x + 66);
-  assert(Math.abs(down.at(-1).y - 52 * 1.08 * .25 * .9 - (man.y - 248 * 1.02 * .68)) < .001);
+  assert.equal(down.at(-1).x, man.x + 96);
+  assert(Math.abs(down.at(-1).y - 52 * 1.08 * .42 * .9 - (man.y - 248 * 1.02 * .68)) < .001);
 }
 const base = createPajaczekLopataEpisode().scenes[1];
 const man = {characterId:'spider-mezczyzna',slot:'left',emotion:'tired',armPose:'rest',flipX:false,scale:.88};
@@ -58,6 +60,14 @@ assert(changedNearFace > 100, 'spider must remain visible in front of the speaki
 fs.mkdirSync('tmp/spider-review',{recursive:true});
 fs.writeFileSync('tmp/spider-review/question.png',withDuplicate.toBuffer('image/png'));
 fs.writeFileSync('tmp/spider-review/answer.png',answerWithSpider.toBuffer('image/png'));
-const pix = answerWithSpider.getContext('2d').getImageData(258, 780, 1, 1).data;
-assert(pix[0] > 160 && pix[1] > 160 && pix[2] > 160, 'silk must remain visible over the man’s hair');
+// Nić pajęcza wisi pionowo nad pająkiem; pająk siedzi teraz bliżej krawędzi
+// twarzy (96 px od środka), więc szukamy jasnego piksela w tym pasie, a nie
+// pod jednym, zaszytym na sztywno adresem.
+const ctxAnswer = answerWithSpider.getContext('2d');
+let silkPixels = 0;
+for (let y = 760; y < 800; y++) for (let x = 230; x < 320; x++) {
+  const p = ctxAnswer.getImageData(x, y, 1, 1).data;
+  if (p[0] > 160 && p[1] > 160 && p[2] > 160) silkPixels++;
+}
+assert(silkPixels > 20, 'silk must remain visible over the man’s hair');
 console.log('Spider constant scale, face position, continuity, and duplicate-speaker rendering: OK');

@@ -13,12 +13,17 @@ const onlookers = (emotion: Emotion = 'serious'): SceneCastMember[] => [fighter(
 export function getMmaDriverKnockoutPose(id: string, time: number, duration: number) {
   const ease = (n: number) => { const p = Math.max(0, Math.min(1, n)); return p * p * (3 - 2 * p); };
   if (id === 'mma-zuli-11-knockout') {
+    // Kierowca odchyla się w TĘ SAMĄ stronę, w którą potem leci na podłogę
+    // (ujemny obrót), więc cięcie na kolejne ujęcie nie odwraca kierunku.
     const recoil = ease((time / Math.max(.4, duration) - .68) / .27);
-    return { x: .61 + .05 * recoil, yOffset: -.04 * recoil, rotation: .4 * recoil, recoil };
+    return { x: .61 - .02 * recoil, yOffset: -.02 * recoil, rotation: -.15 * recoil, recoil };
   }
   if (id === 'sc-1796836905161') {
-    const fall = ease(time / .65);
-    return { x: .66 + .03 * fall, yOffset: -.04 - .18 * fall, rotation: .4 + .95 * fall, recoil: 1 };
+    // Notatka twórcy: „kierowca ma się przewrócić na ziemię, a nie latać w
+    // powietrzu”. Postać obraca się wokół stóp i jednocześnie osuwa się w DÓŁ
+    // (dodatni yOffset), więc kończy na plecach przy podłodze busa.
+    const fall = ease(time / .62);
+    return { x: .59 + .02 * fall, yOffset: -.02 + .02 * fall, rotation: -.15 - 1.35 * fall, recoil: 1 };
   }
   return null;
 }
@@ -29,12 +34,27 @@ export function directMmaZuliScene(original: Scene, time: number, duration: numb
     ...original, speakerSlot: 'peek-left', speakerScale: .45, extras, ...overrides,
   });
   switch (id) {
-    case 'sc-1796836485754':
-      return staged([{...hero('closeup-center', 'tired', 'rest', 1.0), eyesClosed: time > duration * .35}], { camera: 'static' });
+    case 'sc-1796836485754': {
+      // „zbliżenie na ziomka i pokazanie że zasypia” — kamera trzyma twarz,
+      // oczy zamykają się dopiero w drugiej połowie zdania.
+      const asleep = time > duration * .42;
+      return staged([{ ...hero('closeup-center', asleep ? 'deadpan' : 'tired', 'rest', .92), eyesClosed: asleep }], { camera: 'static' });
+    }
     case 'sc-1796836536746':
+      // „dodaj animację, że ziomek patrzy na zegarek” — ręka idzie w górę
+      // ('hold'), a tarcza zegarka z godziną rysuje się w warstwie busa.
       return staged([hero('center', 'confused', 'hold', 1)], { background: 'room-bus-morning' });
     case 'sc-1796836591785':
-      return { ...original, speakerId: 'mma-spioch', emotion: 'confused', armPose: 'rest', speakerSlot: 'center' };
+      // „to ja mam mówić jako narrator, a ziomek ma mój lip sync” → narrator
+      // mówi z offu (bez ruchu ust), a ziomek tylko się rozgląda.
+      return {
+        ...original,
+        speakerId: 'narrator',
+        emotion: 'chill',
+        armPose: 'rest',
+        speakerSlot: 'peek-left',
+        extras: [hero('center', 'suspicious', 'rest', .96)],
+      };
     case 'mma-zuli-02-rule': {
       // Zasada „nie zasypiaj w nocnym”: pasażer z tyłu zamyka oczy w połowie
       // zdania, więc obraz idzie razem z tekstem, a nie osobno.
@@ -58,7 +78,13 @@ export function directMmaZuliScene(original: Scene, time: number, duration: numb
       return staged([hero('center', 'sick', 'facepalm', .94)]);
     }
     case 'mma-zuli-06-circle':
-      return staged(onlookers(), { overlay: 'none' });
+      // „4–5 meneli ustawionych w okrąg, a nie rozrzuconych” — dwóch stoi
+      // w kadrze po bokach przejścia, pozostała trójka domyka pierścień
+      // w warstwie tła (drawMmaBusLife), z puszką w ręku jednego z nich.
+      return staged([
+        cast('mma-typ-z-kregu', 'left', 'serious', 'rest', .78, false),
+        cast('mma-typ-z-kregu', 'right', 'serious', 'rest', .78, true),
+      ], { overlay: 'none' });
     case 'mma-zuli-07-driver': {
       // Bójka startuje na „naparza się” — do tego momentu tylko stoją i patrzą.
       const fighting = time > duration * .34;
@@ -69,9 +95,22 @@ export function directMmaZuliScene(original: Scene, time: number, duration: numb
       ]);
     }
     case 'sc-1796836747297':
-      return staged([...onlookers(), fighter('left', 'angry', 'jab', .84), driver('right', 'angry', 'guard', .84)], {overlay:'fight-dust'});
-    case 'mma-zuli-08-target':
-      return staged([...onlookers(), hero('center', 'panic', 'facepalm', .92)]);
+      // „Odwróć jednego z nich, bo oboje biją w lewą stronę” — menel stoi po
+      // lewej i bije w PRAWO (bez lustra), kierowca odpowiada z prawej.
+      return staged([
+        ...onlookers(),
+        cast('mma-typ-z-kregu', 'left', 'angry', 'jab', .84, false),
+        driver('right', 'angry', 'guard', .84),
+      ], {overlay:'fight-dust'});
+    case 'mma-zuli-08-target': {
+      // „najpierw przeciera oczy, a potem jest przestraszony” — dwie fazy
+      // w jednym ujęciu, przejście dokładnie w środku zdania.
+      const rub = time < duration * .55;
+      return staged([
+        ...onlookers(rub ? 'deadpan' : 'serious'),
+        hero('center', rub ? 'tired' : 'panic', rub ? 'facepalm' : 'both-up', .94),
+      ], { overlay: rub ? 'none' : 'red-alert' });
+    }
     case 'mma-zuli-09-ring':
       return staged([...onlookers(), hero('center', 'panic', 'both-up', .95), fighter('right', 'serious', 'rest', .86)], {overlay:'none'});
     case 'sc-1796836822009':
@@ -82,20 +121,21 @@ export function directMmaZuliScene(original: Scene, time: number, duration: numb
       // „lewy, prawy, unik… i BUM!”: wymiana rośnie w trakcie zdania,
       // a kierowca dostaje minę dopiero po nokaucie.
       const exchange = time > duration * .42;
-      const knocked = time > duration * .66;
+      const knocked = time > duration * .8;
       return staged([
         ...onlookers(knocked ? 'shock' : 'serious'),
         hero('left', 'angry', exchange ? 'jab' : 'guard'),
+        // „kierowca ma być lock in, najlepiej wkurzona mina”: zostaje w
+        // 'angry' z gardą do samego BUM, mina zmienia się dopiero po ciosie.
         driver('right', knocked ? 'shock' : 'angry', knocked ? 'rest' : 'guard'),
       ]);
     }
     case 'sc-1796836905161':
       return staged([...onlookers('shock'), hero('left', 'shock', 'rest'), driver('right', 'shock', 'rest')]);
-    case 'mma-zuli-12-silence': {
-      // Cisza: najpierw szok, potem „czy to się dzieje naprawdę?”.
-      const disbelief = time > duration * .6;
-      return staged([...onlookers(disbelief ? 'deadpan' : 'shock'), hero('center', disbelief ? 'awkward' : 'shock', 'rest', .95)], { overlay: 'none' });
-    }
+    case 'mma-zuli-12-silence':
+      // „wszyscy menele patrzą wielkimi oczami na ziomka” — szok trzyma całe
+      // ujęcie (wcześniej w drugiej połowie gasł do 'deadpan' i oczy malały).
+      return staged([...onlookers('shock'), hero('center', 'shock', 'rest', .95)], { overlay: 'none' });
     case 'mma-zuli-13-crown':
       // „kłania się w pas” — ekipa kłania się razem z narracją (skala), więc
       // koronacja ma własny ruch zamiast stać jak tapeta.
@@ -105,7 +145,12 @@ export function directMmaZuliScene(original: Scene, time: number, duration: numb
         scale: member.scale * (1 - .12 * bow),
         emotion: (bow > .5 ? 'chad' : member.emotion) as Emotion,
       }));
-      return staged([...court, time < duration * .58 ? hero('center', 'shock', 'rest', 1) : cast('mma-spioch-korona', 'center', 'chad', 'both-up', 1)]);
+      // „jeden z nich podchodzi i nakłada mu koronę”: menel z prawej idzie
+      // w stronę środka (ruch w drawScene), a korona pojawia się po 58%.
+      return staged([
+        ...court,
+        time < duration * .58 ? hero('center', 'shock', 'rest', 1) : cast('mma-spioch-korona', 'center', 'chad', 'both-up', 1),
+      ]);
     case 'sc-1796836953106':
       return staged([cast('mma-spioch-korona', 'closeup-center', 'chad', 'rest', 1.15)]);
     case 'mma-zuli-17-credit': {
