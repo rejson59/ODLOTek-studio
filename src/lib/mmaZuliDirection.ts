@@ -109,11 +109,14 @@ export function directMmaZuliScene(original: Scene, time: number, duration: numb
       // kilka RÓŻNYCH meneli, a nie klonuj jednego”. Cały krąg stoi teraz
       // w obsadzie sceny (5 różnych wariantów), a tło nie ma już dryfujących
       // sylwetek z warstwy busa.
+      // Kolejność ma znaczenie: [0] i [4] stoją dalej, [1] i [3] bliżej kadru,
+      // [2] domyka krąg w środku — rysowanie idzie w tej samej kolejności.
       return staged([
-        menel(0, 'peek-left', 'serious', 'rest', .34, false),
-        menel(1, 'left', 'deadpan', 'hold', .41, true),
-        menel(3, 'right', 'serious', 'rest', .41, true),
-        menel(2, 'peek-right', 'tired', 'rest', .34, false),
+        menel(0, 'peek-left', 'serious', 'rest', .30, false),
+        menel(1, 'left', 'deadpan', 'hold', .40, true),
+        menel(2, 'center', 'ironic', 'rest', .28, false),
+        menel(3, 'right', 'serious', 'rest', .40, true),
+        menel(1, 'peek-right', 'tired', 'rest', .30, false),
       ], { overlay: 'none' });
     case 'mma-zuli-07-driver': {
       // Notatka: „spójrz na tę scenę i ją ogólnie napraw, i jeszcze NIE pokazuj
@@ -124,7 +127,9 @@ export function directMmaZuliScene(original: Scene, time: number, duration: numb
       return staged([
         menel(0, 'peek-left', 'serious', 'rest', .30, false),
         menel(2, 'left', 'angry', 'rest', .40, false),
-        menel(1, 'center', 'serious', 'rest', .33, true),
+        // Kierowca stoi w środku tłumu — widać, że jest otoczony, ale nikt
+        // jeszcze nie wyprowadza ciosu.
+        driver('center', 'angry', 'guard', .30),
         menel(3, 'right', 'angry', 'hold', .40, true),
         menel(1, 'peek-right', 'deadpan', 'rest', .30, true),
       ], { overlay: 'none', camera: 'slow-zoom' });
