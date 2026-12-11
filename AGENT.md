@@ -1423,6 +1423,28 @@ Zrealizowane z listy: #2 (kopiuj/wklej ustawienie), #3 (z poprzedniej sceny),
 Weryfikacja: `scripts/test-episode-qa.mjs` (nowy) + rozszerzony
 `test-cast-presence.mjs` (rekwizyt i napis) → `npm test` 34/34, `typecheck`, `vite build`.
 
+### 2026-12-11 (16) — dziennik produkcji i bank pomysłów
+
+Z listy 30: **#16 dziennik produkcji**, **#19 bank pomysłów**.
+
+- **Dziennik** (`src/lib/productionJournal.ts`): 6 kroków
+  `script | voice | staging | thumbnail | description | published`, stan per odcinek,
+  klucz `odlotek.productionJournal.v1`. `autoDetectSteps` wykrywa tylko to, co da się
+  odczytać z danych (wszystkie sceny z tekstem → script, wszystkie z `audioId` → voice,
+  opis > 40 znaków → description, published), **nie** zgaduje staging/thumbnail.
+  `journalProgress` → `{done, total: 6, pct}`, `mostIncompleteEpisodeIds` do podpowiedzi.
+  UI: pasek pod kartą odcinka — klikalne kroki, procent i przycisk „Auto”.
+- **Bank pomysłów** (`src/lib/ideaBank.ts`): `Idea { id, text, tags, status, createdAt }`,
+  statusy `idea | script | recorded | published`, tagi normalizowane (lowercase, dedupe,
+  max 8 po 24 znaki), `MAX_IDEAS = 200`, `MAX_IDEA_TEXT = 400`, klucz
+  `odlotek.ideaBank.v1`. Pusty tekst → `null`; `updateIdea` nie kasuje pomysłu przy pustym
+  tekście i ignoruje nieznany status. UI: panel pod listą odcinków — dodawanie z tagami,
+  filtr po statusie, liczniki, „Do scenariusza” (wrzuca tekst do formularza nowego
+  scenariusza i przestawia status na `script`).
+
+Weryfikacja: `scripts/test-production-journal.mjs`, `scripts/test-idea-bank.mjs`
+→ `npm test` 36/36, `typecheck`, `vite build`.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
