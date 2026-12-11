@@ -1488,6 +1488,26 @@ Z listy 30: **#20 kalendarz publikacji** (`src/lib/publishCalendar.ts`, klucz
 
 Weryfikacja: `scripts/test-publish-calendar.mjs` → `npm test` 39/39, `typecheck`, `vite build`.
 
+### 2026-12-11 (19) — generator tytułów i historia wersji
+
+Z listy 30: **#23 generator tytułów**, **#15 historia wersji**.
+
+- **`src/lib/titleLab.ts`**: `extractKeywords` (bez stopwords, mocne słowa ODLOTka
+  ważą więcej), `firstHook`, `titleScore` (0..100: długość 28–62, liczba, mocne słowo,
+  brak krzyku i spamu), `generateTitles(ctx, seed)`/`generateTitlesForEpisode` —
+  8 propozycji w 6 stylach (pytanie, starcie, liczba, teza, kontrast, miniatura),
+  bez duplikatów, sortowane po ocenie, zawsze ≤100 znaków. UI: w oknie „Zmień tytuł
+  odcinka” lista propozycji z oceną i licznikiem znaków, klik wstawia tytuł,
+  „Losuj inne” zmienia ziarno.
+- **`src/lib/versionHistory.ts`**: `EpisodeSnapshot` z pełną kopią odcinka (audio
+  zostaje w IndexedDB pod `audioId`), limity 12 na odcinek / 60 łącznie, identyczna
+  treść nie dubluje migawki (aktualizuje tylko etykietę), `restoreSnapshot` daje klon
+  z nowym `updatedAt`, `diffEpisodes`/`describeDiff` liczą dodane, usunięte i zmienione
+  sceny, zmianę głosu i obsady. UI: przycisk zegara w toolbarze → modal „Historia
+  wersji” (zapisz z nazwą, przywróć — z wpisem w cofaniu, usuń).
+
+Weryfikacja: `scripts/test-title-lab.mjs`, `scripts/test-version-history.mjs` → 41/41.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
