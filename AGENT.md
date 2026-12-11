@@ -1835,6 +1835,49 @@ Weryfikacja: `scripts/test-desktop-shell.mjs` (8 testów: pieczątki, wybór źr
 przeładowanie, porównanie wersji, manifest) → **65/65**, typecheck czysto,
 `vite build` OK. Nadal **niepushowane** (limit deploymentów Vercel).
 
+### 2026-12-11 (31) — nowy odcinek: „2,50 zł, odrzutowiec i klasztor w Krakowie”
+
+Powód: właściciel zamówił pełny, 23-ujęciowy odcinek według własnego scenariusza
+(kasyno → LeBron ląduje na Rynku → klasztor Monte Cassino 1:1 → Andrzej zastępcą).
+Wymóg: **wszystko działa od razu**, bez łatania brakujących funkcji, w stylu „beczki”,
+a wszystko, co się rusza, jest rysowane proceduralnie (nie statyczne obrazki).
+
+- `src/data/krakowMonteCassinoEpisode.ts` — fabryka odcinka
+  `ep-krakow-monte-cassino`, 23 ujęcia `krakow-01…krakow-23` w kolejności scenariusza,
+  `voiceNote` po polsku w każdym ujęciu, `bannerText` tylko na kartach z mówiącym
+  (na kartach narratora wielki intertitle zasłaniał akcję — patrz pułapka niżej).
+- `src/data/krakowCast.ts` — **nowa obsada**: `krakow-andrzej`,
+  `krakow-andrzej-zastepca`, `krakow-lebron`, `krakow-lebron-habit`,
+  `krakow-hejnalista`, `krakow-budowlaniec`, `krakow-budowlaniec-szef`,
+  `krakow-gap`, `krakow-gap-drugi`. ODLOTek pozostaje **wyłącznie narratorem**
+  (nigdy nie stoi w tle jako postać akcji).
+- `src/lib/monteCassino.ts` — cała scenografia i animacja odcinka w jednym module:
+  6 nowych teł (`room-kasyno-street`, `room-kasyno`, `room-rynek`, `room-rynek-gruz`,
+  `room-hejnal-tower`, `room-montecassino`), 10 rekwizytów-wklejek (bułka z serem,
+  monety 2,50, 5 zł, puszka HARNAŚ, odrzutowiec, pergamin, papiery, zbroja, lampy LED,
+  trąbka) oraz **animacje liczone z czasu**: bębny i wajcha jednorękiego bandyty,
+  moneta wpadająca do szczeliny, kopnięta puszka, lądujący odrzutowiek, spadające
+  papiery, wjeżdżające busy, wyrastający klasztor z żurawiem, promienie słońca LED,
+  nuty hejnału, rzut pięciozłotówką, kołyszący się pałąk w autobusie.
+- `drawScene.ts` tylko deleguje: `drawBackground` → `drawKrakowBackground`,
+  `drawProp` → `drawKrakowPropArt`, a `renderSceneFrame` woła
+  `drawKrakowSetBack` (za obsadą) i `drawKrakowSetFront` (przed obsadą).
+- `App.tsx`: `CURRENT_POLISH_REV = 30` + `applyRev30KrakowEpisode` — odcinek i obsada
+  dokładają się **raz**, bez nadpisywania nagrań, tekstów i notatek twórcy.
+
+Weryfikacja: `npm run audit:krakow` (23 ujęcia × 2 formaty, każda klatka zapisana,
+zero martwych ujęć), `scripts/test-krakow-episode.mjs` (9 testów: kolejność scen,
+obsada, tła, rekwizyty, ruch bębnów/odrzutowca/monety/pałąka, brak czarnych klatek
+w 16:9 i 9:16), `npm test` → **81/81**, `npm run audit:mma` bez zmian, typecheck czysto.
+
+**Pułapka (nowa):** `bannerText` w ujęciu **bez mówiącego** renderuje się jako wielki
+intertitle na środku kadru (`drawScene.ts` ~8446) i zasłania scenografię. Na kartach
+narratora tego odcinka banery są celowo wyłączone — komunikaty siedzą w samej
+scenografii (ekran automatu, neon KASYNO) i w podpisach.
+
+**Pułapka (nowa):** `capLabel` (napis na czapce) nie skaluje się do szerokości daszka —
+„KIEROWNIK”/„KRAKÓW” wychodziły poza czapkę. W tej obsadzie nie używamy `capLabel`.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).

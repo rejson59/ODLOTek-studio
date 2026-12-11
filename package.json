@@ -22,6 +22,7 @@
     "audit:mma": "node scripts/mma-motion-audit.mjs",
     "audit:spider": "node scripts/mma-motion-audit.mjs --episode=spider",
     "audit:salary": "node scripts/mma-motion-audit.mjs --episode=salary",
+    "audit:krakow": "node scripts/mma-motion-audit.mjs --episode=krakow",
     "cli": "node scripts/odlotek-cli.mjs",
     "desktop:prepare": "node scripts/build-desktop.mjs --prepare-only"
   },

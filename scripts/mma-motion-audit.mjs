@@ -14,16 +14,20 @@ globalThis.document = { createElement: (tag) => {
 } };
 
 const requestedEpisode = process.argv.find((arg) => arg.startsWith('--episode='))?.slice('--episode='.length);
-const episodeKey = ['spider', 'salary'].includes(requestedEpisode) ? requestedEpisode : 'mma';
+const episodeKey = ['spider', 'salary', 'krakow'].includes(requestedEpisode) ? requestedEpisode : 'mma';
 const reviewTitle = episodeKey === 'spider'
   ? 'Tajemniczy pajączek'
-  : episodeKey === 'salary' ? 'Najdroższa wypłata w życiu' : 'MMA żuli w autobusie';
+  : episodeKey === 'salary'
+    ? 'Najdroższa wypłata w życiu'
+    : episodeKey === 'krakow' ? '2,50 zł, odrzutowiec i klasztor w Krakowie' : 'MMA żuli w autobusie';
 const bundleDir = path.resolve('tmp/mma-motion-bundle');
 await build({
   entryPoints: [
     'src/lib/drawScene.ts',
     'src/data/featuredEpisodes.ts',
     'src/data/najdrozszaWyplataEpisode.ts',
+    'src/data/krakowMonteCassinoEpisode.ts',
+    'src/data/krakowCast.ts',
     'src/data/presets.ts',
   ],
   bundle: true,
@@ -33,12 +37,15 @@ await build({
 const renderer = await import(path.join(bundleDir, 'lib/drawScene.js'));
 const featured = await import(path.join(bundleDir, 'data/featuredEpisodes.js'));
 const authored = await import(path.join(bundleDir, 'data/najdrozszaWyplataEpisode.js'));
+const krakow = await import(path.join(bundleDir, 'data/krakowMonteCassinoEpisode.js'));
 const presets = await import(path.join(bundleDir, 'data/presets.js'));
 const episode = episodeKey === 'spider'
   ? featured.createPajaczekLopataEpisode()
   : episodeKey === 'salary'
     ? authored.createNajdrozszaWyplataEpisode()
-    : featured.createMmaZuliAutobusEpisode();
+    : episodeKey === 'krakow'
+      ? krakow.createKrakowMonteCassinoEpisode()
+      : featured.createMmaZuliAutobusEpisode();
 
 // Sound effects were retired globally: both fresh productions and every built-in episode must stay free of legacy cue payloads.
 const soundEffectLeaks = presets.DEFAULT_EPISODES.flatMap((candidate) => candidate.scenes
@@ -121,6 +128,71 @@ const salaryStoryChecks = episodeKey === 'salary' ? (() => {
     directQuoteLipSync: ['seba', 'szef', 'baba'],
     atmPropContinuity: 'pass',
     heldMotherReveal: 'pass',
+  };
+})() : null;
+
+// Odcinek krakowski (Rev 30): 23 ujęcia, dokładnie w kolejności scenariusza,
+// nowa obsada (ODLOTek wyłącznie narratorem) i rekwizyty-wklejki w kluczowych beatach.
+const krakowStoryChecks = episodeKey === 'krakow' ? (() => {
+  const ids = episode.scenes.map((scene) => scene.id);
+  const expected = [...krakow.KRAKOW_MONTE_CASSINO_SCENE_IDS];
+  if (JSON.stringify(ids) !== JSON.stringify(expected)) {
+    throw new Error(`Kraków chronology drifted: expected ${expected.join(', ')}, got ${ids.join(', ')}`);
+  }
+  if (ids.length !== 23) throw new Error(`Kraków episode must stay at 23 authored shots; got ${ids.length}.`);
+  const sceneById = new Map(episode.scenes.map((scene) => [scene.id, scene]));
+  const newcomerIds = new Set(presets.DEFAULT_CHARACTERS.map((character) => character.id));
+  const referenced = new Set(episode.scenes.flatMap((scene) => [
+    ...(scene.speakerId === 'narrator' ? [] : [scene.speakerId]),
+    ...scene.extras.map((extra) => extra.characterId),
+  ]));
+  const missingCast = [...referenced].filter((id) => id !== 'odlotek' && !newcomerIds.has(id));
+  if (missingCast.length) throw new Error(`Kraków episode references unknown characters: ${missingCast.join(', ')}`);
+  // Narrator jest narratorem: ODLOTek nigdy nie jest „bohaterem akcji” w tle.
+  const odlotekAsExtra = episode.scenes.filter((scene) => scene.extras.some((extra) => extra.characterId === 'odlotek'));
+  if (odlotekAsExtra.length) throw new Error('ODLOTek must stay narrator-only (found as scene extra).');
+  const expectedBackgrounds = [
+    'room-kasyno-street', 'room-kasyno', 'room-rynek', 'room-rynek-gruz', 'room-hejnal-tower', 'room-montecassino',
+  ];
+  const usedBackgrounds = new Set(episode.scenes.map((scene) => scene.background));
+  const missingBackgrounds = expectedBackgrounds.filter((bg) => !usedBackgrounds.has(bg));
+  if (missingBackgrounds.length) throw new Error(`Kraków episode misses sets: ${missingBackgrounds.join(', ')}`);
+  for (const scene of episode.scenes) {
+    if (!scene.text.trim()) throw new Error(`${scene.id} has no spoken text.`);
+    if (!scene.voiceNote?.trim()) throw new Error(`${scene.id} has no voice direction note.`);
+    if (!(scene.durationSec > 0)) throw new Error(`${scene.id} has no duration.`);
+  }
+  for (const [sceneId, propId] of [
+    ['krakow-04-bulka', 'bulka-z-serem'],
+    ['krakow-12-papiery', 'papiery-trening'],
+  ]) {
+    if (sceneById.get(sceneId)?.prop?.id !== propId) {
+      throw new Error(`${sceneId} must keep the visible ${propId} prop.`);
+    }
+  }
+  // Monety w scenie 3 i pięciozłotówka w scenie 22 są RUCHOME: rysuje je warstwa
+  // animacji (`monteCassino.ts`), więc statyczny rekwizyt byłby duplikatem.
+  for (const sceneId of ['krakow-03-monety', 'krakow-22-zastepca']) {
+    const scene = sceneById.get(sceneId);
+    if (scene?.prop && scene.prop.id !== 'none') {
+      throw new Error(`${sceneId} must animate its coin instead of pinning a static prop.`);
+    }
+  }
+  // Puenta siedzi na EKRANIE automatu (rysowanym proceduralnie), nie w bannerze —
+  // banner zasłaniałby maszynę, na której ta puenta ma być widoczna.
+  const loserScreen = sceneById.get('krakow-06-lemony');
+  if (!loserScreen?.text?.includes('Spróbuj ponownie, frajerze')) {
+    throw new Error('krakow-06-lemony must keep the „SPRÓBUJ PONOWNIE, FRAJERZE” punchline.');
+  }
+  if (loserScreen?.prop) {
+    throw new Error('krakow-06-lemony must show the machine screen, not a pinned prop.');
+  }
+  return {
+    sceneCount: ids.length,
+    narratorOnly: 'pass',
+    newCast: [...referenced].filter((id) => id !== 'odlotek').sort(),
+    sets: expectedBackgrounds,
+    slotProps: 'pass',
   };
 })() : null;
 const fps = 30;
@@ -260,11 +332,22 @@ if (episodeKey === 'spider') {
   }
 }
 
+if (episodeKey === 'krakow') {
+  // W tym odcinku każdy kadr ma realny ruch: bębny, kurz, gołębie, lampy, rzut monetą.
+  const deadShots = allResults.flatMap((aspect) => aspect.scenes
+    .filter((scene) => scene.motionFrames < 6 || scene.maxConsecutiveNearStaticFrames > scene.renderedFrames * 0.72)
+    .map((scene) => `${aspect.aspect}/${scene.id}: ${scene.motionFrames} ruchomych / ${scene.maxConsecutiveNearStaticFrames} statycznych pod rząd`));
+  if (deadShots.length) {
+    throw new Error(`Kraków action audit found dead shots: ${deadShots.join('; ')}`);
+  }
+}
+
 const summary = {
   fps,
   audit: 'Every playback frame is retained as an ordered PNG sequence and can be played back at 30 FPS in review.html. Contact images remain temporal navigation aids, not substitutes for frame-by-frame review.',
   spiderStoryChecks,
   salaryStoryChecks,
+  krakowStoryChecks,
   aspects: allResults,
 };
 fs.writeFileSync(`${output}/summary.json`, JSON.stringify(summary, null, 2));

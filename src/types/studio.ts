@@ -163,6 +163,13 @@ export type BackgroundId =
   | 'room-sushi-bar'
   | 'room-sushi-table'
   | 'room-rice-chaos'
+  // --- Odcinek „Kraków / kasyno / LeBron” (Rev 30) ---
+  | 'room-kasyno-street'
+  | 'room-kasyno'
+  | 'room-rynek'
+  | 'room-rynek-gruz'
+  | 'room-hejnal-tower'
+  | 'room-montecassino'
   | 'custom';
 
 export type CameraMove =
@@ -213,7 +220,18 @@ export type BuiltinPropId =
   | 'mini-sushi'
   | 'soy-sauce'
   | 'giant-sushi'
-  | 'lopata';
+  | 'lopata'
+  // --- Rekwizyty-wklejki odcinka krakowskiego (Rev 30) ---
+  | 'bulka-z-serem'
+  | 'monety-2-50'
+  | 'puszka-harnas'
+  | 'odrzutowiec'
+  | 'pergamin-plan'
+  | 'zbroja'
+  | 'lampy-led'
+  | 'moneta-5zl'
+  | 'papiery-trening'
+  | 'trabka';
 
 export type BgmId = 'none' | 'custom' | 'elevator' | 'lofi' | 'detective' | 'chaos' | 'drama';
 

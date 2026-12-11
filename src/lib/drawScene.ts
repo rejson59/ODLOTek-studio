@@ -21,6 +21,14 @@ import { getSceneMotion } from './sceneMotion';
 import { directMmaZuliScene, getMmaDriverKnockoutPose } from './mmaZuliDirection';
 import { getMmaShotPlan, type MmaSetVariant } from '../data/mmaShotPlan';
 import { drawCharacter, getCharacterHandPosition, getCharacterMouthLocal } from './drawCharacter';
+import {
+  drawKrakowBackground,
+  drawKrakowPropArt,
+  drawKrakowSetBack,
+  drawKrakowSetFront,
+  isKrakowScene,
+  KRAKOW_PROP_METRICS,
+} from './monteCassino';
 
 export const INTRO_DURATION_SEC = 1.65;
 export const OUTRO_DURATION_SEC = 1.9;
@@ -252,6 +260,8 @@ function getBgTimeBucket(bg: BackgroundId, time: number, fastMode: boolean): num
   if (bg === 'room-rice-chaos' || bg === 'room-odlot') return Math.floor(time * (fastMode ? 4 : 10));
   if (bg === 'room-sushi-bar' || bg === 'room-zabka-rollers') return Math.floor(time * (fastMode ? 3 : 8));
   if (bg === 'room-sushi-street' || bg === 'room-street') return fastMode ? 0 : Math.floor(time * 4);
+  // Neon KASYNO mruga — 4 klatki na sekundę wystarczą i nadal jest tanio.
+  if (bg === 'room-kasyno-street') return fastMode ? 0 : Math.floor(time * 4);
   if (bg === 'room-studio' || bg === 'room-night' || bg === 'room-night-bench' || bg === 'room-bus-night' || bg === 'room-bus-morning') return fastMode ? 0 : Math.floor(time * 2);
   // Static/near-static rooms & solid-* flat backdrops: draw ONCE and reuse every frame!
   return 0;
@@ -628,6 +638,10 @@ export function drawBackground(
     }
     return;
   }
+
+  // Odcinek krakowski (Rev 30): kasyno, Rynek Główny, wieża Mariacka i klasztor
+  // Monte Cassino rysuje osobny moduł — `drawBackground` tylko deleguje.
+  if (drawKrakowBackground(ctx, bg, w, h, time)) return;
 
   const floorY = h * 0.78;
   const stroke = '#0e1014';
@@ -3072,6 +3086,8 @@ export const PROP_METRICS: Record<BuiltinPropId | 'custom', PropMetric> = {
   'soy-sauce': { bottomY: 48, shadowRx: 62, gripX: 0, gripY: 36, badgeR: 84 },
   'giant-sushi': { bottomY: 66, shadowRx: 60, gripX: -14, gripY: 34, badgeR: 84 },
   lopata: { bottomY: 70, shadowRx: 30, gripX: -4, gripY: 24, badgeR: 88 },
+  // Rekwizyty odcinka krakowskiego (Rev 30).
+  ...KRAKOW_PROP_METRICS,
   custom: { bottomY: 78, shadowRx: 60, gripX: 0, gripY: 42, badgeR: 94 },
 };
 
@@ -3260,6 +3276,10 @@ export function drawProp(
       ctx.lineWidth = lw;
       ctx.stroke();
     };
+
+    // Rekwizyty odcinka krakowskiego: bułka z serem, 2,50 zł, puszka HARNAŚ,
+    // odrzutowiec, pergamin z planami, zbroja, lampy LED, 5 zł i papiery.
+    if (drawKrakowPropArt(ctx, id, time, outline)) return;
 
     switch (id) {
       case 'mikrofon': {
@@ -7316,6 +7336,16 @@ export function renderSceneFrame(
   }
   ctx.restore();
 
+  // Scenografia odcinka krakowskiego ZA obsadą: jednoręki bandyta, odrzutowiec,
+  // wyrastający klasztor, klasztorne mury i słońce LED. Rysowane co klatkę,
+  // bo wszystko tu jest animowane (bębny, wajcha, schody, dźwigi).
+  if (isKrakowScene(scene)) {
+    ctx.save();
+    applyCamera(0.9);
+    drawKrakowSetBack(ctx, scene, w, h, sceneTime, dur);
+    ctx.restore();
+  }
+
   // Creator-approved treatment beats sit between the room and cast: crowd ring, sleep-window fog, pull lines and coronation court.
   ctx.save();
   applyCamera(0.9);
@@ -8885,6 +8915,15 @@ export function renderSceneFrame(
   }
 
   // Foreground treatment details such as the final entourage rollos.
+  // Warstwa PRZED obsadą: moneta wpadająca do automatu, kopnięta puszka,
+  // gołębie, kurz, spadające papiery, nuty hejnału, rzut pięciozłotówką.
+  if (isKrakowScene(scene)) {
+    ctx.save();
+    applyCamera(1.0);
+    drawKrakowSetFront(ctx, scene, w, h, sceneTime, dur);
+    ctx.restore();
+  }
+
   drawMmaDirectionLayer(ctx, scene, w, h, sceneTime, 'front', dur);
 
   // Flash invert overlay

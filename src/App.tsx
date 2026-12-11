@@ -28,6 +28,8 @@ import {
   PAJACZEK_LOPATA_EPISODE_ID,
 } from './data/featuredEpisodes';
 import { createNajdrozszaWyplataEpisode } from './data/najdrozszaWyplataEpisode';
+import { createKrakowMonteCassinoEpisode } from './data/krakowMonteCassinoEpisode';
+import { KRAKOW_CAST } from './data/krakowCast';
 import {
   createCoJestNajszybszeEpisode,
   CO_JEST_NAJSZYBSZE_EPISODE_ID,
@@ -65,7 +67,7 @@ const STORAGE_KEYS = {
   polishRev: 'odlotek_v1_polish_rev',
 };
 
-const CURRENT_POLISH_REV = 29;
+const CURRENT_POLISH_REV = 30;
 const RETIRED_MMA_CAST_IDS = new Set([
   'mma-ziomek', 'mma-ziomek-crowned', 'mma-kierowca', 'mma-menel-1',
   'mma-maks', 'mma-trenerka-nela', 'mma-dawid',
@@ -256,6 +258,42 @@ function applyRev29NajszybszeDirection(
   const nextCharacters = [...base.characters];
   const existing = new Set(nextCharacters.map((character) => character.id));
   DEFAULT_CHARACTERS
+    .filter((character) => referenced.has(character.id) && !existing.has(character.id))
+    .forEach((character) => {
+      nextCharacters.push(character);
+      changed = true;
+    });
+  return { episodes: nextEpisodes, characters: nextCharacters, changed };
+}
+
+/**
+ * Rev 30: odcinek „2,50 zł, odrzutowiec i klasztor w Krakowie” (23 ujęcia).
+ *
+ * Zasada jest ta sama, co przy poprzednich produkcjach: odcinek dodajemy TYLKO
+ * raz i tylko wtedy, gdy go nie ma. Nie nadpisujemy nagrań, tekstów, cięć ani
+ * notatek twórcy — jeśli zdążył go nagrać i poprawić, jego wersja zostaje.
+ * Dokładamy też nową obsadę odcinka (Andrzej, LeBron, hejnalista, budowlańcy,
+ * gapiowie), zachowując ewentualne edycje wyglądu zapisane przez właściciela.
+ */
+function applyRev30KrakowEpisode(
+  episodes: Episode[],
+  characters: CharacterConfig[],
+  mergedIds: Set<string> = new Set()
+) {
+  const base = applyRev29NajszybszeDirection(episodes, characters, mergedIds);
+  let changed = base.changed;
+  const directed = createKrakowMonteCassinoEpisode();
+  const alreadyThere = base.episodes.some((episode) => episode.id === directed.id);
+  let nextEpisodes = base.episodes;
+  if (!alreadyThere && !mergedIds.has(`ep:${directed.id}`)) {
+    // Nowy odcinek ląduje na początku listy, żeby był widoczny od razu po deployu.
+    nextEpisodes = [directed, ...base.episodes];
+    changed = true;
+  }
+  const referenced = episodeCharacterIds(nextEpisodes);
+  const nextCharacters = [...base.characters];
+  const existing = new Set(nextCharacters.map((character) => character.id));
+  KRAKOW_CAST
     .filter((character) => referenced.has(character.id) && !existing.has(character.id))
     .forEach((character) => {
       nextCharacters.push(character);
@@ -645,9 +683,10 @@ function loadMergedInitialState() {
   // Rev 28 adds a source-bound production for the planned "Najdroższa wypłata w życiu" story.
   // Rev 27 removes legacy sound-effect cues while retaining the source-bound Spider direction and speech split.
   // Rev 29 poprawia reżyserię „Co jest najszybsze?” (bez nadpisywania nagrań).
+  // Rev 30 dokłada 23-ujęciowy odcinek krakowski wraz z nową obsadą.
   // Later user deletions remain respected because this runs only while crossing the revision boundary.
   const rev27Library = prevPolishRev < CURRENT_POLISH_REV
-    ? applyRev29NajszybszeDirection(mergedEpisodes, baseCharacters, mergedSeen)
+    ? applyRev30KrakowEpisode(mergedEpisodes, baseCharacters, mergedSeen)
     : { episodes: mergedEpisodes, characters: baseCharacters };
   // Czas ujęcia z nagrania, nie z tekstu: `durationSec` wyliczone z liczby słów
   // rozjeżdżało się z realnym głosem twórcy (napisy i cięcia przyspieszały).
@@ -819,7 +858,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           // Rev 29 poprawia reżyserię „Co jest najszybsze?” (bez nadpisywania nagrań).
           // Existing unrelated episodes and recordings stay intact.
           const libraryRefresh = remotePolishRev < CURRENT_POLISH_REV
-            ? applyRev29NajszybszeDirection(remoteEpisodes, remoteCharacters)
+            ? applyRev30KrakowEpisode(remoteEpisodes, remoteCharacters)
             : { episodes: remoteEpisodes, characters: remoteCharacters, changed: false };
           remoteEpisodes = libraryRefresh.episodes;
           remoteCharacters = libraryRefresh.characters;
