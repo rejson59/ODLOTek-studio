@@ -1,6 +1,6 @@
-import { readJsonBody, sendJson, verifySessionAsync } from '../_lib/auth.js';
-import { RETIRED_DEMO_EPISODE_IDS as RETIRED_IDS } from '../_lib/retiredEpisodes.js';
-import { isSupabaseConfigured, supabaseRest } from '../_lib/supabase.js';
+import { readJsonBody, sendJson, verifySessionAsync } from '../auth.js';
+import { RETIRED_DEMO_EPISODE_IDS as RETIRED_IDS } from '../retiredEpisodes.js';
+import { isSupabaseConfigured, supabaseRest } from '../supabase.js';
 
 const WORKSPACE_ID = 'main';
 const MAX_SNAPSHOTS = 20;

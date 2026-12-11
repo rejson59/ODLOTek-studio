@@ -14,11 +14,11 @@ assert.ok(Object.isFrozen(RETIRED_DEMO_EPISODE_IDS), 'Lista wycofanych odcinków
 assert.equal(new Set(RETIRED_DEMO_EPISODE_IDS).size, RETIRED_DEMO_EPISODE_IDS.length, 'Duplikat na liście');
 
 // Backend musi filtrować dokładnie te same ID co frontend.
-const mod = await import('../api/admin/workspace.js');
+const mod = await import('../api/_lib/adminHandlers/workspace.js');
 const src = await import('node:fs').then((fs) =>
-  fs.readFileSync(new URL('../api/admin/workspace.js', import.meta.url), 'utf8')
+  fs.readFileSync(new URL('../api/_lib/adminHandlers/workspace.js', import.meta.url), 'utf8')
 );
-assert.ok(src.includes("from '../_lib/retiredEpisodes.js'"), 'workspace.js musi importować wspólną listę');
+assert.ok(src.includes("from '../retiredEpisodes.js'"), 'workspace.js musi importować wspólną listę');
 assert.equal(typeof mod.default, 'function', 'workspace.js musi eksportować handler');
 
 console.log('Wspólna lista wycofanych odcinków (src + api): OK');

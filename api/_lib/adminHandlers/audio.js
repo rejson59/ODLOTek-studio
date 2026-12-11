@@ -1,5 +1,5 @@
-import { sendJson, verifySessionAsync } from '../_lib/auth.js';
-import { getSupabaseConfig, isSupabaseConfigured } from '../_lib/supabase.js';
+import { sendJson, verifySessionAsync } from '../auth.js';
+import { getSupabaseConfig, isSupabaseConfigured } from '../supabase.js';
 
 const BUCKET = 'odlotek-audio';
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]{3,120}$/;
