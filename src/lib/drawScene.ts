@@ -4525,16 +4525,10 @@ function drawMmaZuliBusLife(
     }
 
     if (id === 'mma-zuli-01-intro') {
-      // Błękitne tło haka dostaje pulsujące kręgi i przesuwający się pas światła.
+      // Przesuwający się pas światła. Wcześniej były tu jeszcze trzy pulsujące
+      // kręgi na środku kadru — na 16:9 leżały na przejściu i czytały się jak
+      // przypadkowa obwódka (widać to było w podglądzie studia), więc zostały.
       ctx.save();
-      for (let ring = 0; ring < 3; ring++) {
-        const p = (time * 0.36 + ring / 3) % 1;
-        ctx.strokeStyle = `rgba(0, 216, 255, ${0.34 * (1 - p)})`;
-        ctx.lineWidth = Math.max(2, 6 * unit * (1 - p));
-        ctx.beginPath();
-        ctx.arc(w * 0.5, h * 0.46, (0.10 + p * 0.62) * Math.min(w, h), 0, Math.PI * 2);
-        ctx.stroke();
-      }
       const sweep = ((time * 0.22) % 1) * (w * 1.7) - w * 0.35;
       const bar = ctx.createLinearGradient(sweep - w * 0.18, 0, sweep + w * 0.18, 0);
       bar.addColorStop(0, 'rgba(255,255,255,0)');
@@ -4737,6 +4731,24 @@ function drawMmaZuliBusLife(
           ctx.fillRect(-Math.max(1.6, 3 * unit), -Math.max(1, 2 * unit), Math.max(3.2, 6 * unit), Math.max(2, 4 * unit));
           ctx.restore();
         }
+      }
+      ctx.restore();
+    }
+
+    if (id === 'mma-zuli-01-intro') {
+      // Narrator mówi z offu, więc „życie” w kadrze robi śpiący pasażer:
+      // kołysze się z autobusem, a nad głową uciekają klasyczne „Z z z”.
+      const hx = w * (isVert ? .72 : .69);
+      const hy = h * (isVert ? .79 : .79) - Math.min(w, h) * .34;
+      ctx.save();
+      for (let z = 0; z < 3; z++) {
+        const p = (time * 0.42 + z / 3) % 1;
+        ctx.globalAlpha = 0.85 * (1 - p);
+        ctx.fillStyle = '#dff2ff';
+        ctx.font = `900 ${Math.round((20 + z * 9) * unit)}px "Space Grotesk", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(z === 0 ? 'Z' : 'z', hx + Math.sin(time * 1.7 + z) * (w * .03) + p * w * .06, hy - p * h * .24);
       }
       ctx.restore();
     }
@@ -7321,6 +7333,22 @@ export function renderSceneFrame(
     if (scene.id === 'sc-1796836536746' && charId === 'mma-spioch') rotation = -.10 * easeInOut(zuliProgress / .4);
     // Notatka: „zbliżenie na ziomka i pokazanie, że zasypia” — głowa opada
     // dopiero wtedy, gdy reżyseria zamyka mu oczy (42% zdania).
+    // Scena 1 jest w trybie narratora (bez awatara prowadzącego), więc jedyny
+    // ruch w kadrze musi robić śpiący pasażer. Wcześniej w 9:16 ujęcie miało
+    // 6 ruchomych klatek na 69 — audyt zgłosił „martwe ujęcie”. Teraz kolebie
+    // się z autobusem i oddycha.
+    if (scene.id === 'mma-zuli-01-intro' && charId === 'mma-spioch') {
+      x += Math.sin(sceneTime * 1.6) * w * .012;
+      y += Math.sin(sceneTime * 2.2) * h * .005;
+      rotation = Math.sin(sceneTime * 1.25) * .05;
+    }
+    // 04-sleep to najdłuższe ujęcie w odcinku (5,9 s) i miało 56 statycznych
+    // klatek pod rząd. Dodajemy oddech: klatka nie stoi, a sen zostaje snem.
+    if (scene.id === 'mma-zuli-04-sleep' && charId === 'mma-spioch') {
+      x += Math.sin(sceneTime * 1.05) * w * .008;
+      y += Math.sin(sceneTime * 1.9) * h * .006;
+      rotation = Math.sin(sceneTime * 1.3) * .03;
+    }
     if (scene.id === 'sc-1796836485754' && charId === 'mma-spioch') {
       const nod = easeInOut((zuliProgress - .42) / .34);
       rotation = -.13 * nod;
@@ -8236,21 +8264,31 @@ export function renderSceneFrame(
       }
     } else if (scene.bannerText) {
       // Center bold narrator card text like SpongeBob/BEczKA intertitle (high-contrast even on yellow bg!)
-      const fs = Math.round(Math.min(w, h) * 0.095);
-      ctx.font = `800 ${fs}px "Shantell Sans", "Fredoka", sans-serif`;
+      let fs = Math.round(Math.min(w, h) * 0.095);
+      const isYellowBg = scene.background === 'solid-yellow';
+      const fitFont = () => { ctx.font = `800 ${fs}px "Shantell Sans", "Fredoka", sans-serif`; };
+      fitFont();
+      let lines = wrapLines(ctx, scene.bannerText, w * 0.8);
+      // Tytuł nie może wyjechać za kadr (długi wpis rozjeżdżał planszę na boki):
+      // jeżeli najdłuższa linia przekracza 82% szerokości, zmniejszamy stopień.
+      for (let guard = 0; guard < 12; guard++) {
+        const widest = Math.max(...lines.map((ln) => ctx.measureText(ln).width));
+        if (widest <= w * 0.82) break;
+        fs = Math.max(10, Math.round(fs * 0.9));
+        fitFont();
+        lines = wrapLines(ctx, scene.bannerText, w * 0.8);
+      }
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const isYellowBg = scene.background === 'solid-yellow';
-      const lines = wrapLines(ctx, scene.bannerText, w * 0.8);
       lines.forEach((ln, i) => {
         const ly = h * 0.45 + (i - (lines.length - 1) / 2) * fs * 1.25;
         ctx.fillStyle = 'rgba(0,0,0,0.28)';
-        ctx.fillText(ln, w / 2 + 6, ly + 8);
+        ctx.fillText(ln, w / 2 + 6, ly + 8, w * 0.86);
         ctx.strokeStyle = '#0e1014';
         ctx.lineWidth = fs * 0.24;
-        ctx.strokeText(ln, w / 2, ly);
+        ctx.strokeText(ln, w / 2, ly, w * 0.86);
         ctx.fillStyle = isYellowBg ? '#ffffff' : '#ffe600';
-        ctx.fillText(ln, w / 2, ly);
+        ctx.fillText(ln, w / 2, ly, w * 0.86);
       });
     }
 

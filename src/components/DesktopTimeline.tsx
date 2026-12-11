@@ -461,8 +461,8 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
       /* Jeden pasek narzędzi zamiast dwóch — dok jest niższy o ~30 px,
          więc podgląd sceny rośnie. Wartości przeliczone: pasek 34 px
          + linijka 22 px + ścieżka scen 78/48 px + ścieżka głosu 27/18 px. */
-      style={{ '--timeline-height': `${(collapsed ? 88 : (compactHeight ? 128 : 168) - (showVoice ? 0 : compactHeight ? 18 : 27)) + (notesTrackVisible ? (compactHeight ? 20 : 26) : 0) + (showTemplates ? 48 : 0) + (notesOpen && !collapsed ? 150 : 0) + (episodeNoteOpen && !collapsed ? 104 : 0)}px` } as React.CSSProperties}
-      className={`studio-timeline-dock hidden lg:flex flex-col shrink-0 border-t-2 border-[#262c3b] bg-[#0e1117] select-none ${collapsed ? 'studio-timeline-is-collapsed' : ''}`}
+      style={{ '--timeline-height': `${(collapsed ? 88 : (compactHeight ? 128 : 168) - (showVoice ? 0 : compactHeight ? 18 : 27)) + (notesTrackVisible ? (compactHeight ? 20 : 26) : 0) + (showTemplates ? 48 : 0)}px` } as React.CSSProperties}
+      className={`studio-timeline-dock relative hidden lg:flex flex-col shrink-0 border-t-2 border-[#262c3b] bg-[#0e1117] select-none ${collapsed ? 'studio-timeline-is-collapsed' : ''}`}
     >
       {/* Pasek narzędzi osi czasu — SAME IKONY (zasada 5 z AGENT.md:
           więcej ikon, mniej tekstu). Podpis żyje w `title` (tooltip) i
@@ -713,7 +713,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
       {/* Notatka odcinka — edytor. Osobny pasek, nie modal: przy montażu
           chce się widzieć sceny równocześnie z notatką. */}
       {episodeNoteOpen && !collapsed && onEpisodeNotesChange && (
-        <div className="border-b border-[#1f2533] bg-[#0b0e14] px-3 py-2">
+        <div className="absolute inset-x-1 top-[38px] z-40 rounded-xl border border-[#ffe600]/35 bg-[#0b0e14]/97 px-3 py-2 shadow-[0_20px_50px_rgba(0,0,0,.55)] backdrop-blur-sm">
           <textarea
             value={episodeNotes ?? ''}
             onChange={(e) => onEpisodeNotesChange(e.target.value)}
@@ -731,8 +731,8 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
           usuwa notatkę, „Przejdź” przeskakuje do sceny. Wpisanie notatki
           w scenie bez notatki dodaje ją od razu na listę. */}
       {notesOpen && !collapsed && (
-        <div className="border-b border-[#1f2533] bg-[#0b0e14] px-3 py-2">
-          <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="absolute inset-x-1 top-[38px] bottom-1 z-40 flex flex-col overflow-hidden rounded-xl border border-violet-500/35 bg-[#0b0e14]/97 shadow-[0_20px_50px_rgba(0,0,0,.55)] backdrop-blur-sm">
+          <div className="flex items-center justify-between gap-2 border-b border-[#1f2533] px-3 py-1.5">
             <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-violet-300">
               Notatki do scen
             </span>
@@ -760,13 +760,13 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
             </div>
           </div>
 
-          <div className="max-h-36 space-y-1 overflow-y-auto pr-1">
+          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-1.5">
             {notesScenes.map((sc) => {
               const idx = episode.scenes.findIndex((x) => x.id === sc.id);
               return (
                 <div
                   key={sc.id}
-                  className={`flex items-center gap-2 rounded-lg border px-2 py-1 ${
+                  className={`flex items-center gap-2 rounded-lg border px-2 py-0.5 ${
                     sc.id === selectedSceneId
                       ? 'border-violet-400/60 bg-violet-500/10'
                       : 'border-[#252b38] bg-[#12151f]'
@@ -790,8 +790,8 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
                   />
                   <button
                     type="button"
-                    onClick={() => onSelectScene(sc.id)}
-                    title="Przejdź do tej sceny"
+                    onClick={() => { onSelectScene(sc.id); setNotesOpen(false); }}
+                    title="Przejdź do tej sceny (zamyka listę)"
                     className="shrink-0 rounded-md px-1.5 py-0.5 text-[9.5px] font-bold text-[#00d8ff] hover:bg-[#00d8ff]/15 cursor-pointer"
                   >
                     Przejdź

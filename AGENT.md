@@ -1109,6 +1109,26 @@ tokenów nie może zależeć od `STUDIO_PASSWORD`.**
 - Testy: `scripts/test-desktop-shell.mjs` (`node --test`, wchodzi w `npm test`).
 
 
+### 2026-12-11 — notatki jako pływająca karta, nie pas w układzie
+
+- Panel „Notatki do scen” **nie jest już dzieckiem flex doku osi czasu**.
+  Jest kartą `absolute inset-x-1 top-[38px] bottom-1` wewnątrz
+  `.studio-timeline-dock` (dlatego dok dostał `relative`). Wcześniej otwarcie
+  panelu dodawało 150 px do `--timeline-height` i wypychało ścieżkę głosu pod
+  krawędź ekranu (zgłoszenie ze zrzutem: panel zajmował pół ekranu).
+- **Reguła:** nic, co otwiera się na życzenie (notatki, notatka odcinka),
+  nie może zmieniać `--timeline-height`. Panele otwierane z paska narzędzi są
+  nakładką nad ścieżkami i znikają po zamknięciu / po „Przejdź”.
+- Scena 1 (tryb narratora): usunięte trzy pulsujące kręgi na środku kadru —
+  czytały się jak przypadkowa obwódka. Ruch w kadrze robi teraz kołysanie
+  śpiącego pasażera + unoszące się „Z z z” (audyt: 0 martwych ujęć).
+- Plansza z `bannerText`: stopień pisma dopasowuje się do szerokości kadru
+  (pętla pomiaru do 82% `w`), a `fillText`/`strokeText` dostają `maxWidth`,
+  więc długi tytuł nie wyjeżdża za krawędź.
+- Notatki twórcy zrealizowane w kodzie **usuwamy z bazy** (rewizja 708:
+  17 MMA + 2 pajączka); zostaje tylko `spider-lopata-08-man-yes`, bo wymaga
+  nowej scenki i nagrania — decyzja właściciela.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
