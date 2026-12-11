@@ -126,8 +126,8 @@ const salaryStoryChecks = episodeKey === 'salary' ? (() => {
 const fps = 30;
 const output = process.argv.find((arg) => arg.startsWith('--out='))?.slice('--out='.length) || `tmp/${episodeKey}-motion-audit`;
 const audits = [
-  { id: 'horizontal', aspect: '16:9', frameW: 480, frameH: 270, contactW: 1280, contactH: 654, thumbW: 320, thumbH: 180 },
-  { id: 'vertical', aspect: '9:16', frameW: 270, frameH: 480, contactW: 1080, contactH: 1098, thumbW: 270, thumbH: 480 },
+  { id: 'horizontal', aspect: '16:9', frameW: 480, frameH: 270, contactW: 1280, contactH: 654, thumbW: 320, thumbH: 180, sigW: 64, sigH: 36 },
+  { id: 'vertical', aspect: '9:16', frameW: 270, frameH: 480, contactW: 1080, contactH: 1098, thumbW: 270, thumbH: 480, sigW: 36, sigH: 64 },
 ];
 fs.rmSync(output, { recursive: true, force: true });
 fs.mkdirSync(output, { recursive: true });
@@ -141,6 +141,14 @@ const signature = (ctx, w, h) => {
   return probes.flatMap(([rx, ry]) => [...ctx.getImageData(Math.round(w * rx), Math.round(h * ry), 1, 1).data]);
 };
 const signatureDelta = (a, b) => a.reduce((sum, value, index) => sum + Math.abs(value - b[index]), 0) / a.length;
+// Piętnaście sond łapie ruch tylko wtedy, gdy pixel pod sondą naprawdę się zmieni.
+// Miniatura 48 px liczy ruch CAŁEGO kadru (kurz, światła w oknach, iskry), więc
+// „martwe ujęcie" znaczy tu martwe naprawdę, a nie „ruch ominął sondy".
+const thumbData = (ctx, w, h, target) => {
+  target.ctx.clearRect(0, 0, target.canvas.width, target.canvas.height);
+  target.ctx.drawImage(ctx.canvas, 0, 0, target.canvas.width, target.canvas.height);
+  return [...target.ctx.getImageData(0, 0, target.canvas.width, target.canvas.height).data];
+};
 const allResults = [];
 
 for (const auditSpec of audits) {
@@ -158,7 +166,10 @@ for (const auditSpec of audits) {
     fs.mkdirSync(sceneFrameDir, { recursive: true });
     const frame = createCanvas(auditSpec.frameW, auditSpec.frameH);
     const ctx = frame.getContext('2d');
+    const small = createCanvas(auditSpec.sigW, auditSpec.sigH);
+    const smallTarget = { canvas: small, ctx: small.getContext('2d') };
     let previousSignature = null;
+    let previousSmall = null;
     let activeMotionFrames = 0;
     let stillRun = 0;
     let maxStillRun = 0;
@@ -174,9 +185,11 @@ for (const auditSpec of audits) {
       const currentSignature = signature(ctx, auditSpec.frameW, auditSpec.frameH);
       const averageLuma = currentSignature.filter((_, index) => index % 4 !== 3).reduce((sum, value) => sum + value, 0) / (currentSignature.length * 0.75);
       if (averageLuma < 4) lowLumaFrames++;
+      const currentSmall = thumbData(ctx, auditSpec.frameW, auditSpec.frameH, smallTarget);
+      const smallDelta = previousSmall ? signatureDelta(previousSmall, currentSmall) : 0;
       if (previousSignature) {
         const delta = signatureDelta(previousSignature, currentSignature);
-        if (delta > 0.42) {
+        if (delta > 0.42 || smallDelta > 0.9) {
           activeMotionFrames++;
           stillRun = 0;
         } else {
@@ -185,6 +198,7 @@ for (const auditSpec of audits) {
         }
       }
       previousSignature = currentSignature;
+      previousSmall = currentSmall;
       // Keep every real playback frame, not only a contact-sheet sample. The adjacent review player advances these exact PNGs at 30 FPS.
       fs.writeFileSync(`${sceneFrameDir}/${String(index).padStart(5, '0')}.png`, frame.toBuffer('image/png'));
       if (picks.has(index)) {
@@ -214,6 +228,7 @@ for (const auditSpec of audits) {
       nonBlankFrames: totalFrames - lowLumaFrames,
       motionFrames: activeMotionFrames,
       maxConsecutiveNearStaticFrames: maxStillRun,
+      motionRatio: Number((activeMotionFrames / Math.max(1, totalFrames)).toFixed(3)),
       contactChecks: selected.length,
       frameDirectory: `${auditSpec.id}/frames/${scene.id}`,
     });
@@ -226,6 +241,15 @@ for (const auditSpec of audits) {
     totalDurationSec: Number(sceneResults.reduce((sum, scene) => sum + scene.durationSec, 0).toFixed(2)),
     scenes: sceneResults,
   });
+}
+if (episodeKey === 'mma') {
+  // Odcinek MMA jest w produkcji: żadne ujęcie nie może stać jak slajd.
+  const deadShots = allResults.flatMap((aspect) => aspect.scenes
+    .filter((scene) => scene.motionFrames < 10 || scene.maxConsecutiveNearStaticFrames > scene.renderedFrames * 0.6)
+    .map((scene) => `${aspect.aspect}/${scene.id}: ${scene.motionFrames} ruchomych / ${scene.maxConsecutiveNearStaticFrames} statycznych pod rząd`));
+  if (deadShots.length) {
+    throw new Error(`MMA action audit found dead shots: ${deadShots.join('; ')}`);
+  }
 }
 if (episodeKey === 'spider') {
   const motionFailures = allResults.flatMap((aspect) => aspect.scenes

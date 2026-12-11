@@ -362,6 +362,54 @@ Przed powiedzeniem „gotowe" sprawdź **wszystkie** punkty:
 
 ## 5. STAN PRACY (aktualizuj na końcu każdej sesji)
 
+### Sesja 2026-12-11 — menu ⋮ nad paskami, „życie” w MMA, porządki w notatkach
+
+**1. Menu „⋮” na telefonie (zgłoszenie ze screenem: „te ikony zasłaniają 3 kropkowe menu”).**
+Przyczyna: panel menu żył `absolute` **wewnątrz** nagłówka, a nagłówek ma `z-30`.
+Dolny pasek narzędzi sceny ma `z-44`, więc rysował się NAD menu i ucinał jego koniec
+(„Przywróć domyślne”, „Wyloguj” były nieklikalne). Poprawka: menu to osobna warstwa
+`fixed z-[95]` **poza** `<header>` + własne tło; wysokość kończy się nad dolnymi
+paskami (`calc(100dvh - 52px - var(--mobile-bottom-h) - 20px)`). Sekcja „Przejdź do”
+skasowana — kategorie są na górnym pasku przez cały czas, więc była tylko duplikatem.
+Wiersze `min-h-11` (44 px) pod palec.
+
+**2. „Martwe” ujęcia w „MMA żuli w autobusie”.** Zmierzone, nie zgadywane:
+`node scripts/mma-motion-audit.mjs --episode=mma` liczy klatki 30 FPS dla obu formatów.
+Przed: `12-silence` **0** ruchomych klatek w pionie, `14-king` 4, `02-rule` 11,
+`13-crown` 36/79 statycznych pod rząd, `06-circle` 20/119, `04-sleep` 30/116,
+`01-intro` 20/41. Po zmianach każde ujęcie ma ruch.
+
+Skąd się brało: kamera `static`/krótki `punch-zoom` stoi, a **tło jest cache'owane
+w `drawBackgroundCached`** (bus odświeża się 2×/s, a w `fastMode` wcale), więc jedynym
+ruchem zostawało mruganie. Poprawka w `src/lib/drawScene.ts`:
+- `drawMmaZuliBusLife(...)` — warstwa **poza cache'em**, zależna od `time`, tylko dla
+  `mma-zuli-*`. W oknach (klip per szyba) jadą światła mijanych latarni, w powietrzu
+  wisi kurz (8 drobinek), a każda scena z puentą ma beat: `01` pulsujące kręgi + pas
+  światła, `02` kołysząca się tabliczka „Z” (zakaz spania), `04` unoszące się Zzz,
+  `12` tykający zegar, `11` iskry w momencie nokautu, `13`/`14` iskry wokół korony
+  i konfetti, `09` smugi wciągające bohatera w ring.
+- mikro-ruch kamery dla **każdego kadru w autobusie** (`room-bus-night/morning`,
+  także scen wstawionych ręcznie): oddech zooma + powolny dryf + „ręka operatora”
+  (dwie niesynchronizowane sinusoidy). Nie rusza tekstu, audio ani reżyserii scen.
+- `scripts/mma-motion-audit.mjs`: metryka dostała **miniaturę 64×36** (ruch całego
+  kadru, nie tylko 15 sond) oraz bramkę — przy `--episode=mma` audyt **rzuca błąd**,
+  gdy któreś ujęcie ma < 10 ruchomych klatek albo > 60% klatek statycznych pod rząd.
+  Czyli „martwe ujęcie” nie wróci po cichu. Wynik po zmianach: **0 ujęć martwych**,
+  najsłabsze `14-king` 24% klatek z ruchem (wcześniej 4 ruchome klatki na 87).
+
+**4. `scripts/test-mma-bus-continuity.mjs` naprawiony, bo nie działał.** Wymuszał
+`assert.deepEqual` na buforze RGBA 1280×720 — Node zjadał pamięć i proces był
+`Killed` (stąd „losowe” `not ok` w `npm test`). Dodatkowo identyczne piksele były
+nieprawdą od czasu kadrowania aktu (`actCrop`). Teraz test porównuje **paletę
+scenografii** w pasie siedzeń (noc vs poranek musi wypaść jako różne — samo-kontrola),
+a pełny `npm test` to **23/23**.
+
+**3. Porządki w notatkach.** Z `featuredEpisodes.ts` zniknęły próbne `collabNote`
+(„Sprawdzić, czy »Załoga« brzmi naturalnie…”) — notatki mają być robotą, nie szumem.
+W tym pliku: lista „Do zrobienia” skrócona do dwóch realnie otwartych punktów,
+usunięty powtórzony blok o fingerprintcie env i nieaktualna sekcja „Kolejność
+wdrożenia sekretów” (decyzja: tych sekretów nie ustawiamy).
+
 ### Sesja 2026-12-10 (c.d.) — oś czasu i transport na ikony (zgłoszenie: „dalej oś czasu jest taka sama”)
 
 **Powód zgłoszenia:** poprzednia sesja upraszczała pasek projektu i panel sceny,
@@ -918,41 +966,21 @@ Zmiany w `src/index.css` (blok 1024–1365 px, wys. ≤ 900, dotyk):
 - `tablet-inspector-toggle` („Edytuj scenę") jest **żółty** jak akcja główna
   studia, zamiast niebieskiego.
 
-### Do zrobienia (kolejne sesje)
+### Do zrobienia (realnie otwarte)
 
-- [x] **DECYZJA 2026-12-09: `SOCIAL_TOKEN_SECRET` i `STORY_IP_SALT` NIE są
-      ustawiane.** Właściciel nie chce zarządzać dodatkowymi kluczami i to jest
-      uzasadnione — aplikacja działa bez nich poprawnie. Klucze były chwilowo
-      ustawione, następnie **usunięte z Vercela**. Kod nie wymaga ich do niczego.
-      Zamiast tego: (a) szyfrowanie zostało jawnie udokumentowane jako
-      niezależne od hasła, (b) `scripts/test-crypto-env-independence.mjs`
-      pilnuje, żeby tak zostało, (c) awaria odszyfrowania daje komunikat
-      „połącz konto ponownie" zamiast cichego „konto niepołączone".
-- [x] **ZROBIONE 2026-12-09:** wszystkie sekrety w Vercelu przekonwertowane
-      z `encrypted` na `sensitive` — audyt nie pokazuje już `readable-secret`.
-- [x] **ZROBIONE 2026-12-09:** przycisk „Publikuj na stronie” i endpoint
-      `api/admin/deploy.js` **usunięte**. Auto-deploy Vercela z `main` działa
-      sam (potwierdzone trzema udanymi deployami), więc przycisk był zbędny,
-      a bez `VERCEL_DEPLOY_HOOK` zwracał 501. `VERCEL_DEPLOY_HOOK` nie jest
-      już potrzebny do niczego.
-- [ ] `main` zmergowany fast-forwardem 2026-12-09 (`main` = `816f113`,
-      zero commits behind). Ryzyko „deploy ze starego main” zamknięte.
-- [x] **NIEAKTUALNE — ZAMKNIĘTE 2026-12-10.** „`main` jest 43 commity z tyłu"
-      było prawdą 2026-12-09. Dziś każdy commit idzie na `arena/...` **i**
-      `main`, produkcja buduje się z `main` (`target: production` /
-      `PROMOTED`). Szczegóły i dowód w sekcji 2 «HISTORIA ZAMKNIĘTA».
-      **Nie traktuj tego punktu jako otwartego zadania.**
-- [ ] **Zaplanowana publikacja nie działa i dziś nie może działać sama.** Fakty:
-      w UI nie ma nawet pola na datę (`scheduledFor` jest tylko typowane, API je
-      przyjmie, ale formularz go nie wysyła); nie ma crona; a upload YouTube
-      wymaga przeglądarki (resumable `uploadUrl` + `PUT` z plikiem z klienta),
-      więc cron nie umie „opublikować" sam. Realny wariant: cron tylko
-      oznacza „gotowe do publikacji" i notyfikuje — kliknięcie zostaje ludzkie.
-- [x] **ZROBIONE 2026-12-09:** migawki przycięte 68 → 20 (usunięto 48
-      wierszy; wszystkie miały `workspace_id='main'`, czyli nasze, żadnej
-      obcej aplikacji).
-- [ ] Rozważyć ESLint/Prettier (na razie `tsc` pełni rolę lintu).
-- [ ] Fonty z `latin-ext` (polskie znaki w Shantell Sans bywają zastępowane).
+Czyszczenie 2026-12-11: skasowane wpisy były **zrobione albo nieaktualne** —
+sekrety (`SOCIAL_TOKEN_SECRET`/`STORY_IP_SALT` świadomie nieużywane), deploy hook
+i przycisk „Publikuj”, przycięcie migawek, „`main` 43 commity z tyłu” (nieprawda
+od 2026-12-10), fonty `latin-ext` (`subset=latin-ext` jest w `index.html` od dawna).
+
+- [ ] **Zaplanowana publikacja.** W UI nie ma pola na datę (`scheduledFor` jest
+      tylko typowane, API przyjmie, formularz go nie wysyła), nie ma crona, a upload
+      YouTube wymaga przeglądarki (resumable `uploadUrl` + `PUT` z pliku klienta).
+      Realny wariant: cron **tylko** oznacza „gotowe do publikacji” i notyfikuje —
+      kliknięcie publikacji zostaje ludzkie.
+- [ ] **Świadomie bez ESLint/Prettier.** Bramką jest `npm run typecheck`
+      (`tsc -b` + `tsconfig.api.json`) i `npm test` (23 testy). Linter bez reformatu
+      całego repo to koszt bez zysku — wracamy tylko, jeśli zaczną wpadać błędy typów.
 
 ### Jak sprawdzić, że zmiana env nie zepsuła logowania (bez klikania w UI)
 
@@ -986,61 +1014,6 @@ więc ewentualna jego wymiana wymaga ponownego połączenia kont (2 kliknięcia)
 Jeśli kiedyś ktoś będzie chciał je dodać — można, są opcjonalne. Zasada, którą
 pilnuje `scripts/test-crypto-env-independence.mjs`: **żadna wersja klucza
 tokenów nie może zależeć od `STUDIO_PASSWORD`.**
-
-### Jak sprawdzić, że zmiana env nie zepsuła logowania (bez klikania w UI)
-
-`studio_auth` w bazie trzyma `envFingerprint`. `fingerprintMatches` akceptuje
-**dwa** formaty — i to jest celowe (migracja):
-
-- nowy: `HMAC-SHA256(STUDIO_SESSION_SECRET || SOCIAL_TOKEN_SECRET, STUDIO_PASSWORD)`
-- stary:  `SHA256('odlotek-env-fp:' + STUDIO_PASSWORD)`
-
-W bazie (2026-12-09) leży **stary** format. To normalne, nie znaczy „zepsute".
-Test: policz oba warianty z wartości z Vercela i porównaj z `envFingerprint`;
-jeśli którykolwiek pasuje — hasło w env jest nietknięte. Użyte przy konwersji
-`encrypted → sensitive`, żeby potwierdzić, że `update_env_var` nie zjadł
-wartości.
-
-### Kolejność wdrożenia sekretów — WAŻNE, okno się zamyka
-
-`api/_lib/crypto.js` ma dwie wersje kopert:
-
-- `v1` — klucz z `STUDIO_SESSION_SECRET` (fallback `STUDIO_PASSWORD`), tylko odczyt.
-- `v2` — klucz z `SOCIAL_TOKEN_SECRET` (fallback `STUDIO_SESSION_SECRET`), zapis.
-
-**`v2` NIE ma fallbacku na stary klucz.** Jeśli zaszyfrujesz coś `v2` przy
-sekrecie A, a potem zmienisz sekret na B — ten blob jest nie do odzyskania
-(`decryptSecretJson` zwraca `null`, aplikacja widzi „konto niepołączone").
-
-Stan zmierzony 2026-12-09 (nie zgadywać, sprawdzać przed każdą zmianą):
-
-| miejsce | wersja koperty |
-|---|---|
-| `odlotek_social_accounts.token_enc` (YouTube) | `v1` |
-| `odlotek_admin_settings['social_oauth_apps'].value_json.enc` | `v1` |
-
-Czyli **na produkcji nie ma jeszcze ani jednego `v2`**. Zmierzone zachowanie:
-
-1. Dziś (brak `SOCIAL_TOKEN_SECRET`): `v1` czytelne. ✔
-2. Po ustawieniu `SOCIAL_TOKEN_SECRET`: `v1` **nadal** czytelne, nowe zapisy
-   idą jako `v2`. ✔
-3. Po **zmianie** `SOCIAL_TOKEN_SECRET` przy istniejących `v2`: stare `v2`
-   **przestają się czytać**. ✘
-
-Dlatego: **ustaw `SOCIAL_TOKEN_SECRET` RAZ i nigdy go nie zmieniaj.**
-Dopóki nie ma żadnego `v2`, jego wartość jest jeszcze swobodna (żadnej migracji
-nie trzeba). Po pierwszym zapisie `v2` — rotacja wymaga już przepisania tokenów.
-
-Pierwszy zapis `v2` następuje, gdy:
-- w `/panel` zapiszesz klucze aplikacji OAuth (`social_oauth_apps`), albo
-- sync YouTube odświeży access token (tylko po ręcznym kliknięciu „Synchronizuj”
-  w `/panel` — nie ma auto-syncu przy ładowaniu strony).
-
-Uwaga: samo ustawienie `SOCIAL_TOKEN_SECRET` **nie unieważnia** sesji studia —
-`signed cookie` używa wyłącznie `STUDIO_SESSION_SECRET`/`STUDIO_PASSWORD`.
-`getEnvPasswordFingerprint` używa `STUDIO_SESSION_SECRET` z pierwszeństwem nad
-`SOCIAL_TOKEN_SECRET`, ale i tak dochodzi do `sessionVersion` + migracji, więc
-wylogowania nie ma.
 
 ## 5b. APLIKACJA DESKTOPOWA (Electron) — stan
 - Cel: studio jako normalny program na Windowsie (`ODLOTek Studio.exe`), nie dev-server.
