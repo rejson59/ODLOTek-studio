@@ -595,10 +595,24 @@ html {
   .studio-edit-shell {
     /* --mobile-dock-h przychodzi z .studio-shell (44px na telefonie) */
 
-    --mobile-tool-h: 46px;   /* pasek narzędzi sceny, siedzi NAD działami */
-    --mobile-bottom-h: calc(var(--mobile-dock-h) + var(--mobile-tool-h) + env(safe-area-inset-bottom, 0px));
+    --mobile-tool-h: 46px;   /* pasek kategorii sceny — teraz NA GÓRZE */
+    /* Na dole został już tylko pasek działów, więc panele (inspektor, „Więcej”)
+       kończą się tuż nad nim, a nie 46 px wyżej „na zapas”. */
+    --mobile-bottom-h: calc(var(--mobile-dock-h) + env(safe-area-inset-bottom, 0px));
   }
-  .mobile-editor-dock { position: relative; z-index: 43; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; flex: 0 0 auto; height: var(--mobile-tool-h); padding: 0 5px; border-top: 1px solid #303747; background: #11151e; }
+  /* Kategorie sceny (Sceny / Tekst i głos / Postacie / Tło / Więcej) — jeden rząd
+     na górze, pod paskiem projektu, jak w studiu na komputerze. Aktywna kategoria
+     dostaje żółtą kreskę pod ikoną, a nie ciężkie żółte tło. */
+  .mobile-editor-dock {
+    position: relative; z-index: 44; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px; flex: 0 0 auto; height: var(--mobile-tool-h); padding: 0 6px;
+    border-bottom: 1px solid #262d3b; background: linear-gradient(180deg, #141a25, #10141b);
+  }
+  .mobile-editor-dock button { position: relative; border-radius: 10px; }
+  .mobile-editor-dock button[aria-pressed='true']::after {
+    content: ''; position: absolute; left: 50%; bottom: 4px; width: 18px; height: 2px;
+    border-radius: 999px; background: #ffe600; transform: translateX(-50%);
+  }
   /* Pasek działów (Studio / Postacie / Miniatury / Branding / Pasty / Historie) —
      na telefonie na samym dole, pod narzędziami sceny. Bez podpisów, jak dok:
      nazwy zostają w aria-label i title. */

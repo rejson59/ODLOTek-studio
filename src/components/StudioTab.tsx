@@ -124,6 +124,7 @@ import { ExportModal } from './ExportModal';
 import { DesktopTimeline, type TimelineLayout } from './DesktopTimeline';
 import { TeleprompterModal } from './TeleprompterModal';
 import { AppDock, type AppDockEntry } from './AppDock';
+import { useConfirm } from './ConfirmDialog';
 
 interface StudioTabProps {
   episodes: Episode[];
@@ -134,6 +135,8 @@ interface StudioTabProps {
   onSelectEpisode: (id: string) => void;
   onUpdateEpisode: (ep: Episode) => void;
   onCreateEpisode?: (ep: Episode) => void;
+  /** Usunięcie całego odcinka (razem z jego scenami i nagraniami). */
+  onDeleteEpisode?: (id: string) => void;
   /** Dolny pasek działów na telefonie (Studio, Postacie, Miniatury, …). */
   mobileNav?: AppDockEntry[];
   onNavigate?: (id: AppDockEntry['id']) => void;
@@ -248,6 +251,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   mobileNav,
   onNavigate,
   onCreateEpisode,
+  onDeleteEpisode,
   onAudioSaved,
   onAudioDeleted,
 }) => {
@@ -275,6 +279,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   // Zwinięty na start: rozwinięty pas scen zabierał ~48 px podglądu na każdym
   // ekranie telefonu. Otwiera się jednym dotknięciem z doku albo z nagłówka.
   const [mobileStoryboardOpen, setMobileStoryboardOpen] = useState(false);
+  const { confirm: confirmDeleteEpisode, dialog: deleteEpisodeDialog } = useConfirm();
   const [mobilePanelExpanded, setMobilePanelExpanded] = useState(false);
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
   const [storyboardOpen, setStoryboardOpen] = useState(true);
@@ -2025,8 +2030,33 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     }
   };
 
+  /**
+   * Usunięcie całego odcinka: potwierdzenie z liczbą nagrań, które znikną,
+   * i blokada, gdy to ostatni odcinek (studia nie da się zostawić pustego).
+   */
+  const handleDeleteEpisode = async () => {
+    if (!onDeleteEpisode || episodes.length <= 1) return;
+    const recordings = episode.scenes.filter((scene) => scene.audioId).length;
+    const accepted = await confirmDeleteEpisode({
+      title: `Usunąć odcinek „${episode.title}”?`,
+      description: (
+        <>
+          Zniknie {episode.scenes.length} scen
+          {recordings > 0 ? <> i <strong>{recordings}</strong> {recordings === 1 ? 'nagranie' : recordings < 5 ? 'nagrania' : 'nagrań'}</> : null}.
+          {' '}Tej operacji nie można cofnąć, więc jeśli chcesz mieć kopię — najpierw zrób backup projektu.
+        </>
+      ),
+      confirmLabel: 'Usuń odcinek',
+      tone: 'danger',
+    });
+    if (!accepted) return;
+    stopPlayback();
+    onDeleteEpisode(episode.id);
+  };
+
   return (
     <div className={`studio-workspace-enter ${studioMotion ? 'studio-motion-enabled' : 'studio-motion-disabled'} flex flex-1 min-h-0 flex-col overflow-hidden bg-[#0d0f13] pb-0`}>
+      {deleteEpisodeDialog}
       {/* MOBILE COMPACT 1-ROW TOOLBAR */}
       <div className="mobile-project-bar flex lg:hidden items-center gap-1.5 border-b border-[#242936] bg-[#13161d] px-2.5 py-1.5 shrink-0">
         <select
@@ -2108,6 +2138,12 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           ) : null}
         </button>
       </div>
+
+      {/* KATEGORIE NA GÓRZE — jak w wersji desktopowej. Wcześniej ten pasek
+          siedział nad dolną nawigacją i razem z nią tworzył dwa rzędy ikon. */}
+      {!isFullscreen && (
+<MobileEditorDock activeTab={mobileSheetTab} panelOpen={mobilePanelOpen} moreOpen={mobileMoreOpen} storyboardOpen={mobileStoryboardOpen} onScenes={() => { if (mobilePanelOpen || mobileMoreOpen) { setMobilePanelOpen(false); setMobileMoreOpen(false); setMobileStoryboardOpen(true); } else setMobileStoryboardOpen(v => !v); }} onTab={(id) => { setMobileMoreOpen(false); setFocusedElement(null); if (mobilePanelOpen && mobileSheetTab === id) setMobilePanelOpen(false); else { setInspectorTab(id); setMobileSheetTab(id); setMobilePanelOpen(true); setMobilePanelExpanded(false); } }} onMore={() => { setMobilePanelOpen(false); setMobileMoreOpen(v => !v); }} />
+      )}
 
       {/* MOBILE EXPANDABLE EPISODE SETTINGS DRAWER */}
       <div className={`studio-settings-drawer ${mobileSettingsOpen ? 'is-open' : ''}`} aria-hidden={!mobileSettingsOpen} inert={!mobileSettingsOpen}>
@@ -2772,9 +2808,19 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                   </button>
                 ))}
               </div>
+              {onDeleteEpisode && episodes.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => { setMobileMoreOpen(false); void handleDeleteEpisode(); }}
+                  className="mt-2 flex min-h-11 w-full items-center gap-2 rounded-xl bg-[#ff3d1f]/12 px-3 text-left text-xs font-bold text-[#ff8a75] active:bg-[#ff3d1f]/20"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Usuń cały odcinek
+                  <span className="ml-auto font-mono text-[10px] font-normal text-slate-500">{episode.scenes.length} scen</span>
+                </button>
+              )}
             </div>
           )}
-          <MobileEditorDock activeTab={mobileSheetTab} panelOpen={mobilePanelOpen} moreOpen={mobileMoreOpen} storyboardOpen={mobileStoryboardOpen} onScenes={() => { if (mobilePanelOpen || mobileMoreOpen) { setMobilePanelOpen(false); setMobileMoreOpen(false); setMobileStoryboardOpen(true); } else setMobileStoryboardOpen(v => !v); }} onTab={(id) => { setMobileMoreOpen(false); setFocusedElement(null); if (mobilePanelOpen && mobileSheetTab === id) setMobilePanelOpen(false); else { setInspectorTab(id); setMobileSheetTab(id); setMobilePanelOpen(true); setMobilePanelExpanded(false); } }} onMore={() => { setMobilePanelOpen(false); setMobileMoreOpen(v => !v); }} />
         </>}
 
         {/* RIGHT (Desktop) / TABS 'voice' | 'scene' | 'fx' (Mobile): Scene Inspector (hidden during fullscreen to save GPU/RAM!) */}
