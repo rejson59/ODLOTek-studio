@@ -1377,6 +1377,30 @@ Klatki: `tmp/fade-0.03|0.18|0.6.png`.
 
 Weryfikacja: `scripts/test-stage-snapping.mjs` (`npm test` → 32/32), `typecheck`, `vite build`.
 
+### 2026-12-11 (14) — cross-dissolve: poprzednia scena przechodzi w następną
+
+`Scene.transitionIn` ma trzecią wartość: `dissolve`. Renderer sam nie zna
+sąsiadów, więc poprzednią scenę podaje **wywołujący** przez
+`options.dissolveFrom = { scene, speakDuration }`:
+- podgląd odtwarzania (`startPlayback` → pętla po scenach) bierze `scenes[i-1]`
+  i `meta[i-1]`;
+- eksporter (`videoExporter`) bierze `episode.scenes[segId-1]` i `resolved[segId-1]`.
+
+Implementacja (`drawScene.ts`, koniec `renderSceneFrame`): poprzednia scena jest
+renderowana w swoim ostatnim kadrze (`speakDuration - 0.05`) do współdzielonego
+`dissolveScratch` i nakładana z `globalAlpha = 1 - p`, gdzie `p = sceneTime /
+min(0.5, max(0.2, speakDuration * 0.2))`. Wewnętrzne wywołanie idzie z
+`isPlaying: false` i bez `dissolveFrom`, więc nie ma rekurencji ani podwójnych przejść.
+
+Zasady:
+- w **pauzie** nic się nie nakłada (kadr czysty do ustawiania) — jak przy `fade`;
+- brak `dissolveFrom` (pierwsza scena, podgląd pojedynczej sceny) = zwykłe cięcie;
+- `fade` działa niezależnie i dalej zaciemnia z/do czerni.
+
+Weryfikacja: `scripts/test-cross-dissolve.mjs` (start ≈ poprzednia scena, środek
+pomiędzy, koniec = bieżąca, pauza bez zmian, brak sąsiada = cięcie, `fade` nietknięty)
+→ `npm test` 33/33. Klatki: `tmp/dissolve-0.02|0.15|0.35|0.8.png`.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).

@@ -183,6 +183,11 @@ export interface RenderFrameOptions {
   fastMode?: boolean;
   /** Skip expensive per-frame CPU ctx.filter blur on peeking background extras (keeps dim separation & full quality) */
   skipCharBlur?: boolean;
+  /**
+   * Poprzednia scena do cross-dissolve: jej ostatnia klatka przechodzi w tę scenę.
+   * Podawana przez podgląd i eksporter (renderer sam nie zna sąsiadów).
+   */
+  dissolveFrom?: { scene: Scene; speakDuration: number };
 }
 
 interface BgCacheEntry {
@@ -193,6 +198,7 @@ interface BgCacheEntry {
 const bgLayerCache = new Map<string, BgCacheEntry>();
 let bgCacheDims = '';
 let blurScratchCanvas: HTMLCanvasElement | null = null;
+let dissolveScratch: HTMLCanvasElement | null = null;
 let wmCacheCanvas: HTMLCanvasElement | null = null;
 let wmCacheKey = '';
 let wmCachePad = 0;
@@ -8446,9 +8452,44 @@ export function renderSceneFrame(
   }
   ctx.restore();
 
-  // Przejścia sceny: przenikanie z/do czerni. Rysowane na końcu, więc działa
-  // tak samo w podglądzie i w eksporcie; w pauzie nie zaciemniamy kadru,
-  // żeby dało się spokojnie ustawiać scenę.
+  // Przejścia sceny: przenikanie z/do czerni oraz cross-dissolve z poprzedniej
+  // sceny. Rysowane na końcu, więc działa tak samo w podglądzie i w eksporcie;
+  // w pauzie nie zaciemniamy kadru, żeby dało się spokojnie ustawiać scenę.
+  if (scene.transitionIn === 'dissolve' && isPlaying && options?.dissolveFrom) {
+    const dissolveDur = Math.min(0.5, Math.max(0.2, speakDuration * 0.2));
+    const p = Math.min(1, Math.max(0, sceneTime / dissolveDur));
+    if (p < 1) {
+      const prev = options.dissolveFrom;
+      if (!dissolveScratch || dissolveScratch.width !== w || dissolveScratch.height !== h) {
+        releaseCanvas(dissolveScratch);
+        dissolveScratch = makeOffscreen(w, h);
+      }
+      const sctx = dissolveScratch?.getContext('2d');
+      if (dissolveScratch && sctx) {
+        sctx.setTransform(1, 0, 0, 1, 0, 0);
+        sctx.clearRect(0, 0, w, h);
+        // Poprzednia scena w swoim ostatnim kadrze (bez własnych przejść).
+        renderSceneFrame(
+          sctx,
+          prev.scene,
+          characters,
+          aspect,
+          subtitleStyle,
+          boilEnabled,
+          Math.max(0, prev.speakDuration - 0.05),
+          Math.max(0.2, prev.speakDuration),
+          0,
+          false,
+          { fastMode: true, previewCache: false }
+        );
+        ctx.save();
+        ctx.globalAlpha = 1 - p;
+        ctx.drawImage(dissolveScratch, 0, 0, w, h);
+        ctx.restore();
+      }
+    }
+  }
+
   if (isPlaying && (scene.transitionIn === 'fade' || scene.transitionOut === 'fade')) {
     const fadeDur = Math.min(0.45, Math.max(0.15, speakDuration * 0.18));
     let fadeAlpha = 0;

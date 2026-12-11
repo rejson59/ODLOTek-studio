@@ -385,6 +385,9 @@ function drawAtSegment(
         mouthOpen = computeTextLipSync(scene.text, localT, res.speakDurationSec);
       }
     }
+    // Cross-dissolve: poprzednia scena w swoim ostatnim kadrze przechodzi w tę scenę.
+    const prevScene = segId > 0 ? episode.scenes[segId - 1] : undefined;
+    const prevRes = segId > 0 ? resolved[segId - 1] : undefined;
     // Full-res cached room backgrounds + cached subtitle strips + pre-baked watermark + zero per-frame CPU ctx.filter blur!
     renderSceneFrame(
       ctx,
@@ -401,6 +404,9 @@ function drawAtSegment(
         previewCache: true,
         fastMode: false,
         skipCharBlur: true,
+        ...(prevScene && prevRes
+          ? { dissolveFrom: { scene: prevScene, speakDuration: prevRes.speakDurationSec } }
+          : {}),
       }
     );
     if (partOverlay?.showBadge) {
