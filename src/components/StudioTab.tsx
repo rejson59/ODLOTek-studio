@@ -54,6 +54,19 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
+// Gotowe ruchy postaci — te same presety czyta renderer (drawScene).
+const CAST_MOTIONS = [
+  { id: 'none', label: 'Bez ruchu' },
+  { id: 'pop', label: 'Wskok (pop)' },
+  { id: 'slide-left', label: 'Wjazd z lewej' },
+  { id: 'slide-right', label: 'Wjazd z prawej' },
+  { id: 'float', label: 'Lekkie unoszenie' },
+  { id: 'bob', label: 'Podskoki' },
+  { id: 'shake', label: 'Drżenie' },
+  { id: 'pulse', label: 'Pulsowanie' },
+  { id: 'spin-in', label: 'Obrót przy wejściu' },
+] as const;
+
 import {
   ARM_POSES,
   AVAILABLE_VOICE_PRESETS,
@@ -299,7 +312,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const [sceneTemplatesOpen, setSceneTemplatesOpen] = useState(false);
   const [stageEdit, setStageEdit] = useState<'none' | 'speaker' | 'prop'>('none');
   const [dragGuide, setDragGuide] = useState<{ x: number; y: number } | null>(null);
-  const dragTargetRef = useRef<{ sceneId: string; mode: 'speaker' | 'prop'; pointerId: number } | null>(null);
+  const dragTargetRef = useRef<{ sceneId: string; mode: 'speaker' | 'prop' | 'extra'; extraIndex?: number; pointerId: number } | null>(null);
   const [tabletInspectorOpen, setTabletInspectorOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   // Na jakiej zakładce otworzyć Eksport. Lista odcinków potrzebuje tego, żeby
@@ -2500,7 +2513,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               {!isFullscreen && !isPlaying && <button type="button" onClick={() => setMobileStageTools(v => !v)} aria-label="Narzędzia podglądu" aria-pressed={mobileStageTools} className="absolute right-2 top-2 z-20 flex h-9 w-9 items-center justify-center rounded-lg bg-[#151b26]/90 text-white lg:hidden"><Sliders className="h-4 w-4" /></button>}
               {!isFullscreen && !isPlaying && selectedScene && (
                 <div className={`${mobileStageTools ? 'flex' : 'hidden lg:flex'} absolute left-3 top-3 z-10 max-w-[90%] flex-wrap gap-1 rounded-xl border border-white/10 bg-[#10151e]/95 p-1 shadow-lg`}>
-                  {([['none', 'Podgląd'], ['speaker', '↖ Postać'], ['prop', '↖ Rekwizyt']] as const).map(([mode, label]) => (
+                  {([['none', 'Podgląd'], ['speaker', '↖ Przeciągaj'], ['prop', '↖ Rekwizyt']] as const).map(([mode, label]) => (
                     <button key={mode} type="button" onClick={() => setStageEdit(mode)} disabled={mode === 'speaker' ? selectedScene.speakerId === 'narrator' : mode === 'prop' ? !selectedScene.prop || selectedScene.prop.id === 'none' : false} aria-pressed={stageEdit === mode} className={`rounded-lg px-2 py-1.5 text-[10px] font-bold disabled:opacity-35 ${stageEdit === mode ? 'bg-[#ffe600] text-[#101319]' : 'text-slate-300 hover:bg-white/10'}`}>{label}</button>
                   ))}
                   {stageEdit === 'speaker' && selectedScene.speakerPosition && <button type="button" onClick={() => updateScene(selectedScene.id, { speakerPosition: undefined })} className="rounded-lg px-2 text-[10px] text-slate-300 hover:text-white">Reset pozycji</button>}
@@ -2541,12 +2554,30 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                   }
                 }}
                 onPointerDown={(e) => {
-                  if (e.button !== 0 || isFullscreen || isPlaying || stageEdit === 'none' || !selectedScene || selectedScene.camera !== 'static') return;
-                  if (stageEdit === 'speaker' && selectedScene.speakerId === 'narrator') return;
+                  if (e.button !== 0 || isFullscreen || isPlaying || stageEdit === 'none' || !selectedScene) return;
+                  // Przy ruchomej kamerze współrzędne kadru nie pokrywają się ze sceną,
+                  // więc najpierw trzeba ustawić kamerę statyczną (jest do tego przycisk).
+                  if (selectedScene.camera !== 'static') return;
                   if (stageEdit === 'prop' && (!selectedScene.prop || selectedScene.prop.id === 'none' || (selectedScene.prop.anchor && selectedScene.prop.anchor !== 'free'))) return;
                   e.preventDefault();
                   e.currentTarget.setPointerCapture(e.pointerId);
-                  dragTargetRef.current = { sceneId: selectedScene.id, mode: stageEdit, pointerId: e.pointerId };
+                  if (stageEdit === 'speaker') {
+                    // Trafienie w konkretną postać (mówiącą albo z obsady) —
+                    // wcześniej dało się przeciągać tylko mówcę.
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const nx = (e.clientX - rect.left) / rect.width;
+                    const ny = (e.clientY - rect.top) / rect.height;
+                    const hit = [...hitRegionsRef.current].reverse().find(r => nx >= r.x && nx <= r.x + r.width && ny >= r.y && ny <= r.y + r.height);
+                    if (hit?.kind === 'extra') {
+                      dragTargetRef.current = { sceneId: selectedScene.id, mode: 'extra', extraIndex: hit.index ?? 0, pointerId: e.pointerId };
+                      setDragGuide({ x: e.clientX, y: e.clientY });
+                      return;
+                    }
+                    if (selectedScene.speakerId === 'narrator' || (hit && hit.kind !== 'speaker')) return;
+                    dragTargetRef.current = { sceneId: selectedScene.id, mode: 'speaker', pointerId: e.pointerId };
+                  } else {
+                    dragTargetRef.current = { sceneId: selectedScene.id, mode: 'prop', pointerId: e.pointerId };
+                  }
                   setDragGuide({ x: e.clientX, y: e.clientY });
                 }}
                 onPointerMove={(e) => { if (dragTargetRef.current?.pointerId === e.pointerId) setDragGuide({ x: e.clientX, y: e.clientY }); }}
@@ -2560,7 +2591,14 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                   const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
                   const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
                   lastUndoPushRef.current = { ts: 0, key: '' };
-                  if (drag.mode === 'speaker') updateScene(selectedScene.id, { speakerPosition: { x, y } });
+                  if (drag.mode === 'extra') {
+                    const next = [...selectedScene.extras];
+                    const index = drag.extraIndex ?? 0;
+                    if (next[index]) {
+                      next[index] = { ...next[index], x, y };
+                      updateScene(selectedScene.id, { extras: next });
+                    }
+                  } else if (drag.mode === 'speaker') updateScene(selectedScene.id, { speakerPosition: { x, y } });
                   else if (selectedScene.prop && (!selectedScene.prop.anchor || selectedScene.prop.anchor === 'free')) updateScene(selectedScene.id, { prop: { ...selectedScene.prop, x, y, anchor: 'free' } });
                 }}
                 onPointerCancel={() => { dragTargetRef.current = null; setDragGuide(null); }}
@@ -3505,9 +3543,9 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                   {focusedElement !== 'speaker' && <div className="space-y-2 rounded-xl border border-[#252a38] bg-[#161a24] p-3">
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                        Słuchacze w kadrze ({selectedScene.extras.length}/2)
+                        Postacie w scenie ({selectedScene.extras.length}/8)
                       </span>
-                      {!focusedElement && selectedScene.extras.length < 2 && (
+                      {!focusedElement && selectedScene.extras.length < 8 && (
                         <button
                           onClick={() => {
                             const fallback = characters.find((c) => c.id !== selectedScene.speakerId) ?? characters[0];
@@ -3602,6 +3640,29 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                             Lustro
                           </label>
                         </div>
+                        {/* Swobodne układanie: X/Y ustawiają stopy postaci w kadrze
+                            (0..1). Bez wpisanych wartości decyduje slot. */}
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <label className="text-[10px] text-slate-400">Pozycja X: {ex.x === undefined ? 'auto' : ex.x.toFixed(2)}
+                            <input type="range" min="0" max="1" step="0.01" value={ex.x ?? 0.5} onChange={e => { const next = [...selectedScene.extras]; next[i] = { ...ex, x: Number(e.target.value) }; updateScene(selectedScene.id, { extras: next }); }} className="w-full" />
+                          </label>
+                          <label className="text-[10px] text-slate-400">Stopy Y: {ex.y === undefined ? 'auto' : ex.y.toFixed(2)}
+                            <input type="range" min="0.35" max="1" step="0.01" value={ex.y ?? 0.8} onChange={e => { const next = [...selectedScene.extras]; next[i] = { ...ex, y: Number(e.target.value) }; updateScene(selectedScene.id, { extras: next }); }} className="w-full" />
+                          </label>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <label className="flex-1 text-[10px] text-slate-400">Obrót: {(ex.rotation ?? 0).toFixed(0)}°
+                            <input type="range" min="-30" max="30" step="1" value={ex.rotation ?? 0} onChange={e => { const next = [...selectedScene.extras]; next[i] = { ...ex, rotation: Number(e.target.value) }; updateScene(selectedScene.id, { extras: next }); }} className="w-full" />
+                          </label>
+                          {(ex.x !== undefined || ex.y !== undefined || ex.rotation) && (
+                            <button type="button" onClick={() => { const next = [...selectedScene.extras]; next[i] = { ...ex, x: undefined, y: undefined, rotation: undefined }; updateScene(selectedScene.id, { extras: next }); }} className="rounded border border-[#3a4152] px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:text-white cursor-pointer">Do slotu</button>
+                          )}
+                        </div>
+                        <label className="block text-[10px] text-slate-400">Ruch
+                          <select value={ex.motion ?? 'none'} onChange={e => { const next = [...selectedScene.extras]; next[i] = { ...ex, motion: e.target.value as Scene['extras'][number]['motion'] }; updateScene(selectedScene.id, { extras: next }); }} className="mt-1 w-full rounded bg-[#181c25] p-1.5 text-xs text-white">
+                            {CAST_MOTIONS.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+                          </select>
+                        </label>
                       </div>
                     ))}
                   </div>}

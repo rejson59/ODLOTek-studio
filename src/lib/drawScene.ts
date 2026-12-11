@@ -9,6 +9,7 @@ import type {
   Episode,
   PropAnchor,
   Scene,
+  SceneCastMember,
   SceneProp,
   StageSlot,
   SubtitleStyle,
@@ -56,6 +57,46 @@ export function getCanvasSize(aspectRatio: AspectRatio, resolution: CanvasResolu
   if (resolution === '480p') return { w: 854, h: 480 };
   if (resolution === '540p') return { w: 960, h: 540 };
   return resolution === '1080p' ? { w: 1920, h: 1080 } : { w: 1280, h: 720 };
+}
+
+/** Ruchy elementów sceny — wersja „bez kluczy”: kilka czytelnych presetów,
+ *  liczonych z czasu sceny. Zwraca przesunięcie w ułamkach kadru, mnożnik
+ *  skali i dodatkowy obrót (radiany). */
+function castMotionTransform(
+  preset: SceneCastMember['motion'],
+  time: number,
+  duration: number
+): { dx: number; dy: number; scale: number; rotation: number } {
+  const dur = Math.max(0.4, duration);
+  const t = Math.max(0, Math.min(dur, time));
+  const enter = Math.min(1, t / 0.42);
+  const ease = 1 - Math.pow(1 - enter, 3);
+  switch (preset) {
+    case 'pop':
+      return { dx: 0, dy: 0, scale: 0.55 + 0.45 * ease + Math.sin(enter * Math.PI) * 0.06, rotation: 0 };
+    case 'slide-left': {
+      const out = Math.max(0, Math.min(1, (t / dur - 0.82) / 0.18));
+      return { dx: (1 - ease) * -0.55 + out * -0.35, dy: 0, scale: 1, rotation: 0 };
+    }
+    case 'slide-right': {
+      const out = Math.max(0, Math.min(1, (t / dur - 0.82) / 0.18));
+      return { dx: (1 - ease) * 0.55 + out * 0.35, dy: 0, scale: 1, rotation: 0 };
+    }
+    case 'float':
+      return { dx: Math.sin(t * 1.1) * 0.006, dy: Math.sin(t * 1.6 + 0.4) * 0.006, scale: 1, rotation: Math.sin(t * 1.1) * 0.02 };
+    case 'bob':
+      return { dx: 0, dy: Math.abs(Math.sin(t * 3.4)) * -0.012, scale: 1, rotation: Math.sin(t * 3.4) * 0.03 };
+    case 'shake': {
+      const fade = Math.max(0, 1 - t / Math.max(0.6, dur * 0.55));
+      return { dx: Math.sin(t * 38) * 0.008 * fade, dy: Math.sin(t * 47 + 1) * 0.005 * fade, scale: 1, rotation: Math.sin(t * 33) * 0.02 * fade };
+    }
+    case 'pulse':
+      return { dx: 0, dy: 0, scale: 1 + Math.sin(t * 3.1) * 0.03, rotation: 0 };
+    case 'spin-in':
+      return { dx: 0, dy: 0, scale: 0.7 + 0.3 * ease, rotation: (1 - ease) * -Math.PI * 0.6 };
+    default:
+      return { dx: 0, dy: 0, scale: 1, rotation: 0 };
+  }
 }
 
 export type SceneHitRegion = { kind: 'speaker' | 'extra' | 'prop' | 'text'; index?: number; x: number; y: number; width: number; height: number };
@@ -7525,7 +7566,7 @@ export function renderSceneFrame(
       const top = Math.min(...points.map(p => p.y));
       regions.push({ kind, index, x: left / w, y: top / h, width: (Math.max(...points.map(p => p.x)) - left) / w, height: (Math.max(...points.map(p => p.y)) - top) / h });
     };
-    const addCharacter = (kind: 'speaker' | 'extra', id: string, slot: StageSlot, scale: number, index?: number) => {
+    const addCharacter = (kind: 'speaker' | 'extra', id: string, slot: StageSlot, scale: number, index?: number, free?: { x?: number; y?: number }) => {
       const character = characters.find(c => c.id === id);
       if (!character) return;
       const tr = adjustSlot(slot, id);
@@ -7537,10 +7578,12 @@ export function renderSceneFrame(
       const sc = tr.scale * scale;
       const width = 240 * character.widthScale * sc;
       const height = 290 * character.heightScale * sc;
-      addRect(kind, tr.x - width / 2, tr.y - height, width, height + 20 * sc, index);
+      const px = typeof free?.x === 'number' ? free.x * w : tr.x;
+      const py = typeof free?.y === 'number' ? free.y * h : tr.y;
+      addRect(kind, px - width / 2, py - height, width, height + 20 * sc, index);
     };
     scene.extras.forEach((ex, i) => {
-      if (!(spiderBeat && scene.speakerId === 'pajaczek-mietek' && ex.characterId === scene.speakerId)) addCharacter('extra', ex.characterId, ex.slot, ex.scale, i);
+      if (!(spiderBeat && scene.speakerId === 'pajaczek-mietek' && ex.characterId === scene.speakerId)) addCharacter('extra', ex.characterId, ex.slot, ex.scale, i, { x: ex.x, y: ex.y });
     });
     if (scene.speakerId !== 'narrator') addCharacter('speaker', scene.speakerId, scene.speakerSlot, scene.speakerScale);
     if (activeProp) {
@@ -7617,9 +7660,16 @@ export function renderSceneFrame(
     // Keep the source scene slots for its default/speaker relationship, then replace its visual transform per story beat.
     const spiderTransform = ch.id === 'pajaczek-mietek' ? spiderBeat : null;
     const narratedSpiderQuestion = Boolean(spiderTransform && scene.id === 'sc-1796834420129' && scene.speakerId === 'narrator' && isPlaying && sceneTime <= speakDuration);
-    const baseScale = tr.scale * ex.scale * (isPeek ? (behindCounter ? 0.98 : 0.94) : 1) * actBodyBoost;
+    // Swobodna pozycja: gdy twórca przeciągnął postać na kadrze (albo wpisał
+    // X/Y w panelu), slot przestaje decydować o miejscu.
+    if (!spiderTransform) {
+      if (typeof ex.x === 'number') tr = { ...tr, x: w * ex.x };
+      if (typeof ex.y === 'number') tr = { ...tr, y: h * ex.y };
+    }
+    const motion = castMotionTransform(ex.motion, sceneTime, speakDuration);
+    const baseScale = tr.scale * ex.scale * (isPeek ? (behindCounter ? 0.98 : 0.94) : 1) * actBodyBoost * motion.scale;
     const visualScale = spiderTransform ? spiderTransform.scale : baseScale;
-    const visualX = spiderTransform ? spiderTransform.x : tr.x;
+    const visualX = spiderTransform ? spiderTransform.x : tr.x + motion.dx * w;
     const visualY = spiderTransform
       ? spiderTransform.y
       // A seated bus passenger lives low in the seat, not upright in the aisle.
@@ -7632,7 +7682,7 @@ export function renderSceneFrame(
       x: visualX,
       y: visualY,
       scale: visualScale,
-      rotation: spiderTransform ? 0 : tr.rotation,
+      rotation: spiderTransform ? 0 : tr.rotation + motion.rotation + ((ex.rotation ?? 0) * Math.PI) / 180,
       emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
       armPose: isCrowd ? ex.armPose : getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose),
       mouthOpen: narratedSpiderQuestion ? mouthOpen : 0,

@@ -1223,6 +1223,27 @@ ani błąd aplikacji (`api/` i `src/` nie zawierają `jsonb_agg`).
 4. Weryfikacja: porównanie `string_agg(s->>'id' order by ord)` bieżącego
    stanu i snapshotu per odcinek — musi być `same_order = true`.
 
+### 2026-12-11 (7) — edytor: swobodna obsada, pozycje, obrót, presety ruchu
+
+Twórca przechodzi na ręczne robienie odcinków — studio ma dawać kontrolę jak
+w CapCucie, a nie tylko gotowe reżyserie w kodzie.
+
+Zrobione (etap 0–2 z planu):
+- **Limit obsady 2 → 8 postaci** w scenie (`Słuchacze` → `Postacie w scenie`).
+- **`SceneCastMember` rozszerzony**: `x`, `y` (0..1, stopy w kadrze), `rotation`
+  (stopnie), `motion` (`CastMotionPreset`). Gdy `x`/`y` są ustawione, slot
+  przestaje decydować o pozycji (renderer + strefy klikania).
+- **Przeciąganie po podglądzie**: tryb „↖ Przeciągaj” łapie trafioną postać
+  (mówiącą albo z obsady) przez `hitRegionsRef` i zapisuje `x`/`y`. Wymaga
+  kamery statycznej — jest przycisk „Ustaw statyczną”.
+- **Panel postaci**: suwaki Pozycja X / Stopy Y / Obrót + „Do slotu” (reset)
+  i lista **9 presetów ruchu**: pop, wjazd z lewej/prawej, unoszenie, podskoki,
+  drżenie, pulsowanie, obrót przy wejściu.
+- Presety czyta `castMotionTransform()` w `drawScene.ts` (bez kluczy, z czasu sceny).
+
+Następne etapy: klucze animacji, warstwy/przód-tył, zakres czasowy elementu,
+szablony scen, efekty tekstu i przejścia między scenami.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
