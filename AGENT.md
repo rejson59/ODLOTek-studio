@@ -1200,6 +1200,29 @@ tokenów nie może zależeć od `STUDIO_PASSWORD`.**
 - Tytuł odcinka przy mówcy rysuje się jako **żółta pigułka u góry** (jak
   „ODCINEK #1 • ŚLISKIE SUSHI”), a nie wielki napis przez środek kadru.
 
+### 2026-12-11 (6) — incydent: przestawione sceny (mój SQL) + zasada
+
+**Co się stało:** moje zapytanie przywracające notatki (rewizja 742) użyło
+`jsonb_agg(...)` po `jsonb_array_elements(e->'scenes')` **bez `ORDER BY`**
+(a dodatkowo z `LEFT JOIN`), więc PostgreSQL zwrócił sceny w losowej
+kolejności — we WSZYSTKICH pięciu odcinkach. To nie był inny użytkownik
+ani błąd aplikacji (`api/` i `src/` nie zawierają `jsonb_agg`).
+
+**Zasada obowiązująca od teraz (twarda):**
+- Każdy `jsonb_agg` po scenach MUSI mieć `order by`, a źródło kolejności
+  bierzemy z `jsonb_array_elements(...) with ordinality t(s, ord)`.
+- Nie łączyć agregacji scen z joinami po `id` bez `order by` — join może
+  zmienić kolejność wyjściową.
+
+**Przepis na naprawę kolejności (rewizja 745, sprawdzone):**
+1. Wziąć wzorcową kolejność z ostatniego snapshotu (`odlotek_workspace_snapshots`,
+   np. `revision = 738`): `ep, s->>'id' as sid, ord`.
+2. Bieżące sceny ponumerować `with ordinality` i posortować po `coalesce(snord, 10000 + curn)`
+   (sceny spoza snapshotu lądują na końcu).
+3. `jsonb_set(e2, '{scenes}', posortowana lista)` i złożyć odcinki `order by eord`.
+4. Weryfikacja: porównanie `string_agg(s->>'id' order by ord)` bieżącego
+   stanu i snapshotu per odcinek — musi być `same_order = true`.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
