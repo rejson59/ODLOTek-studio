@@ -23,6 +23,7 @@ import {
   Image,
   Package,
   Keyboard,
+  BookmarkPlus,
   LayoutTemplate,
   Library,
   ListVideo,
@@ -145,6 +146,16 @@ import { useConfirm } from './ConfirmDialog';
 import { GeneralRecordingsModal } from './GeneralRecordingsModal';
 import { SceneNoteModal } from './SceneNoteModal';
 import { applySceneTemplate, SCENE_TEMPLATES } from '../lib/sceneTemplates';
+import {
+  addStagingPreset,
+  applyStagingPreset,
+  captureStaging,
+  loadStagingPresets,
+  MAX_STAGING_NAME,
+  persistStagingPresets,
+  removeStagingPreset,
+  type StagingPreset,
+} from '../lib/stagingPresets';
 import { addGeneralRecording, type GeneralRecording } from '../lib/generalRecordings';
 
 interface StudioTabProps {
@@ -648,6 +659,39 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       showUndoToast(dir > 0 ? '⬆️ Postać bliżej widza' : '⬇️ Postać dalej od widza');
     },
     [selectedScene, showUndoToast, updateScene]
+  );
+
+  // Własne presety ustawienia: trzymane lokalnie, wspólne dla wszystkich odcinków.
+  const [stagingPresets, setStagingPresets] = useState<StagingPreset[]>(() => loadStagingPresets());
+  const [presetNameDraft, setPresetNameDraft] = useState('');
+
+  const saveCurrentStagingAsPreset = useCallback(() => {
+    if (!selectedScene) return;
+    const preset = captureStaging(selectedScene, presetNameDraft || `Ustawienie ${stagingPresets.length + 1}`);
+    const next = addStagingPreset(stagingPresets, preset);
+    setStagingPresets(next);
+    persistStagingPresets(next);
+    setPresetNameDraft('');
+    showUndoToast(`💾 Zapisano preset „${preset.name}”`);
+  }, [presetNameDraft, selectedScene, showUndoToast, stagingPresets]);
+
+  const loadPresetIntoScene = useCallback(
+    (preset: StagingPreset) => {
+      if (!selectedScene) return;
+      updateScene(selectedScene.id, applyStagingPreset(preset, selectedScene));
+      showUndoToast(`🎬 Preset „${preset.name}” nałożony`);
+    },
+    [selectedScene, showUndoToast, updateScene]
+  );
+
+  const deleteStagingPreset = useCallback(
+    (id: string) => {
+      const next = removeStagingPreset(stagingPresets, id);
+      setStagingPresets(next);
+      persistStagingPresets(next);
+      showUndoToast('🗑️ Preset usunięty');
+    },
+    [showUndoToast, stagingPresets]
   );
 
   /** Czas wewnątrz zaznaczonej sceny (0..dur) — na nim stawiamy klucze ruchu. */
@@ -3810,6 +3854,58 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                     {!focusedElement && (
                       <div className="rounded-lg border border-[#2a3040] bg-[#101319] p-2">
                         <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          <BookmarkPlus className="h-3 w-3" /> Moje presety
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <input
+                            value={presetNameDraft}
+                            onChange={(e) => setPresetNameDraft(e.target.value.slice(0, MAX_STAGING_NAME))}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') saveCurrentStagingAsPreset();
+                            }}
+                            placeholder={`Nazwa, np. „ławka z menelami”`}
+                            className="min-w-0 flex-1 rounded border border-[#333b4d] bg-[#181c25] px-1.5 py-1 text-[10px] text-white placeholder:text-slate-500 focus:border-[#ffe600] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={saveCurrentStagingAsPreset}
+                            title="Zapisz obecne ustawienie obsady jako preset"
+                            className="rounded bg-[#232838] px-2 py-1 text-[10px] font-bold text-[#ffe600] hover:bg-[#31384e] cursor-pointer"
+                          >
+                            Zapisz
+                          </button>
+                        </div>
+                        {stagingPresets.length === 0 ? (
+                          <p className="mt-1 text-[9.5px] leading-tight text-slate-500">Ustaw obsadę raz i zapisz — potem jedno kliknięcie w każdej scenie.</p>
+                        ) : (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {stagingPresets.map((p) => (
+                              <span key={p.id} className="flex items-center overflow-hidden rounded-lg border border-[#333b4d] bg-[#1b2029]">
+                                <button
+                                  type="button"
+                                  onClick={() => loadPresetIntoScene(p)}
+                                  title={`Nałóż preset na tę scenę (${p.cast.length} postaci)`}
+                                  className="px-2 py-1 text-[10px] font-semibold text-slate-200 hover:text-[#ffe600] cursor-pointer"
+                                >
+                                  {p.name}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => deleteStagingPreset(p.id)}
+                                  title="Usuń preset"
+                                  className="px-1 py-1 text-[10px] text-slate-500 hover:text-red-400 cursor-pointer"
+                                >
+                                  ×
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {!focusedElement && (
+                      <div className="rounded-lg border border-[#2a3040] bg-[#101319] p-2">
+                        <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                           <LayoutTemplate className="h-3 w-3" /> Szablony ustawienia
                         </div>
                         <div className="flex flex-wrap gap-1">
@@ -4071,6 +4167,35 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                         <option key={ov.id} value={ov.id}>Efekt: {ov.label}</option>
                       ))}
                     </select>
+                  </div>
+
+                  <div className="space-y-2 rounded-xl border border-[#252a38] bg-[#161a24] p-3">
+                    <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#00d8ff]">
+                      <Clapperboard className="h-3.5 w-3.5" /> Przejście sceny
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="text-[10px] text-slate-400">Wejście
+                        <select
+                          value={selectedScene.transitionIn ?? 'none'}
+                          onChange={(e) => updateScene(selectedScene.id, { transitionIn: e.target.value as Scene['transitionIn'] })}
+                          className="mt-1 w-full rounded-lg border border-[#2d3446] bg-[#101319] px-2 py-1.5 text-xs text-white"
+                        >
+                          <option value="none">Cięcie</option>
+                          <option value="fade">Przenikanie z czerni</option>
+                        </select>
+                      </label>
+                      <label className="text-[10px] text-slate-400">Wyjście
+                        <select
+                          value={selectedScene.transitionOut ?? 'none'}
+                          onChange={(e) => updateScene(selectedScene.id, { transitionOut: e.target.value as Scene['transitionOut'] })}
+                          className="mt-1 w-full rounded-lg border border-[#2d3446] bg-[#101319] px-2 py-1.5 text-xs text-white"
+                        >
+                          <option value="none">Cięcie</option>
+                          <option value="fade">Przenikanie do czerni</option>
+                        </select>
+                      </label>
+                    </div>
+                    <p className="text-[9.5px] leading-tight text-slate-500">Widać w podglądzie odtwarzania i w wyeksportowanym filmie; w pauzie kadr jest czysty do ustawiania.</p>
                   </div>
 
                 </>

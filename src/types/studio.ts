@@ -303,6 +303,10 @@ export interface Scene {
   textScale?: number;
   /** Wejście napisu: wskok, wjazd z dołu, płynne pojawienie. */
   textMotion?: 'none' | 'pop' | 'rise' | 'fade';
+  /** Przejście na początku sceny (przenikanie z czerni). */
+  transitionIn?: 'none' | 'fade';
+  /** Przejście na końcu sceny (przenikanie do czerni). */
+  transitionOut?: 'none' | 'fade';
   emotion: Emotion;
   armPose: ArmPose;
   speakerSlot: StageSlot;

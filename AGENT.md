@@ -1333,6 +1333,30 @@ Weryfikacja: `scripts/test-cast-presence.mjs` i `scripts/test-text-effects.mjs`
 (`npm test` → 29/29), `typecheck` czysty, `vite build` OK,
 klatki `tmp/text-default|scale14|up|right.png`.
 
+### 2026-12-11 (12) — własne presety ustawienia i przejścia sceny (etap 7)
+
+**Presety (`src/lib/stagingPresets.ts`)** — „Moje presety” w panelu obsady:
+- `captureStaging(scene, name)` zbiera **tylko ustawienie** (slot, emocja, poza,
+  skala, x/y, obrót, ruch, warstwa `z`, `enterAt`/`exitAt`, klucze) + ustawienie mówiącego.
+- `applyStagingPreset(preset, scene)` **nie podmienia obsady**: dopasowuje wpisy po
+  `characterId`, potem wypełnia kolejnymi wolnymi wpisami; postacie bez wpisu
+  zostają nietknięte. Klucze są kopiowane (edycja sceny nie zmienia presetu).
+- Pamięć: `localStorage` `odlotek.stagingPresets.v1`, limit 20, nazwa max 32 znaki,
+  ta sama nazwa nadpisuje stary wpis, śmieci w JSON-ie są odsiewane.
+- UI: pole nazwy + „Zapisz”, klik w chip = nałożenie na scenę, „×” = usuń.
+
+**Przejścia sceny:** `Scene.transitionIn` / `transitionOut` = `none|fade`
+(przenikanie z/do czerni, ~18% sceny, min 0.15 s, max 0.45 s).
+- Rysowane na samym końcu `renderSceneFrame` jako nakładka — działa identycznie
+  w podglądzie i w eksporcie wideo.
+- W pauzie **nie** zaciemniamy kadru, żeby dało się spokojnie ustawiać scenę.
+
+Weryfikacja: `scripts/test-staging-presets.mjs` (dopasowanie po characterId,
+niezmieniona obsada, kopiowanie kluczy, limity, pamięć, śmieci) oraz
+`scripts/test-scene-transitions.mjs` (jasność klatki: start ciemny, środek czysty,
+pauza bez zaciemnienia, cięcie bez zmian) → `npm test` 31/31.
+Klatki: `tmp/fade-0.03|0.18|0.6.png`.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
