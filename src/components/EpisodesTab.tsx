@@ -16,7 +16,9 @@ import {
   Film,
   LayoutList,
   Library,
+  LibraryBig,
   Lightbulb,
+  Link2,
   Mic,
   Plus,
   Search,
@@ -85,6 +87,20 @@ import {
   type PublishPlatform,
   type PublishSlot,
 } from '../lib/publishCalendar';
+import {
+  addLibraryItem,
+  createLibraryItem,
+  filterLibrary,
+  formatLibraryLine,
+  isEpisodePublished,
+  itemFromSlot,
+  libraryStats,
+  loadLibrary,
+  persistLibrary,
+  removeLibraryItem,
+  updateLibraryItem,
+  type LibraryItem,
+} from '../lib/publishLibrary';
 import {
   autoDetectSteps,
   JOURNAL_STEPS,
@@ -183,6 +199,18 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
   const [slotTime, setSlotTime] = useState<string>(DEFAULT_PUBLISH_TIME);
   const [slotPlatforms, setSlotPlatforms] = useState<PublishPlatform[]>(['shorts']);
 
+  // Biblioteka publikacji (#26) — co już wyszło i gdzie to leży.
+  const [library, setLibrary] = useState<LibraryItem[]>(() => loadLibrary());
+  const [libQuery, setLibQuery] = useState('');
+  const [libPlatform, setLibPlatform] = useState<PublishPlatform | 'all'>('all');
+  const [libYear, setLibYear] = useState<string>('all');
+  const [libSlotId, setLibSlotId] = useState('');
+  const [libUrl, setLibUrl] = useState('');
+  const commitLibrary = (next: LibraryItem[]) => {
+    setLibrary(next);
+    persistLibrary(next);
+  };
+
   // Kolejka eksportów (#24) — co jeszcze wyjechać z odcinków.
   const [queue, setQueue] = useState<ExportJob[]>(() => loadQueue());
   const commitQueue = (next: ExportJob[]) => {
@@ -210,6 +238,53 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
   // Dni od dziś w przód plus zaległe (niewypuszczone z przeszłości) na górze.
   const todayKey = toDateString(new Date());
   const plannedDays = groupByDay(slots.filter((slot) => slot.date >= todayKey || !slot.done)).slice(0, 6);
+
+  // Biblioteka publikacji: statystyki i widok po filtrach.
+  const libStats = libraryStats(library);
+  const libVisible = filterLibrary(library, { query: libQuery, platform: libPlatform, year: libYear });
+  const libSlotChoices = slots.filter((slot) => slot.done || isEpisodePublished(library, slot.episodeId));
+
+  const addSlotToLibrary = () => {
+    const slot = libSlotChoices.find((entry) => entry.id === libSlotId) ?? libSlotChoices[0];
+    if (!slot) {
+      setStatusMsg('Najpierw oznacz slot w kalendarzu jako wypuszczony.');
+      return;
+    }
+    const item = itemFromSlot(slot, libUrl);
+    if (!item) {
+      setStatusMsg('Nie udało się dodać wpisu — sprawdź datę slota.');
+      return;
+    }
+    const next = addLibraryItem(library, item);
+    if (next === library) {
+      setStatusMsg('Ten odcinek już jest w bibliotece z tym linkiem.');
+      return;
+    }
+    commitLibrary(next);
+    setLibUrl('');
+    setStatusMsg(`Dodano do biblioteki: ${item.title}`);
+  };
+
+  const addEpisodeToLibrary = (episodeId: string) => {
+    const episode = episodes.find((ep) => ep.id === episodeId);
+    if (!episode) return;
+    const slot = slots.find((entry) => entry.episodeId === episodeId && entry.done);
+    const item = createLibraryItem({
+      episodeId,
+      title: episode.title,
+      publishedAt: slot?.date ?? todayKey,
+      platforms: slot?.platforms ?? [],
+      url: libUrl || undefined,
+    });
+    if (!item) return;
+    const next = addLibraryItem(library, item);
+    if (next === library) {
+      setStatusMsg('Ten odcinek już jest w bibliotece.');
+      return;
+    }
+    commitLibrary(next);
+    setStatusMsg(`Dodano do biblioteki: ${episode.title}`);
+  };
 
   const planSlot = () => {
     const episodeId = slotEpisodeId || activeEpisodeId || episodes[0]?.id || '';
@@ -1363,6 +1438,195 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
                       ))}
                     </div>
                   </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* BIBLIOTEKA PUBLIKACJI (#26) — co już wyszło, gdzie leży i jak poszło. */}
+      <section className="overflow-hidden rounded-3xl border border-[#30384b] bg-[#11151e]">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#293145] p-4 sm:p-5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#a855f7]/15 text-[#c084fc]"><LibraryBig className="h-4 w-4" /></span>
+          <div className="min-w-0">
+            <h2 className="text-base font-black text-white">Biblioteka publikacji</h2>
+            <p className="text-xs text-slate-500">Linki do wypuszczonych odcinków i liczby — trzymane lokalnie, bez API platform.</p>
+          </div>
+          <div className="ml-auto flex flex-wrap items-center gap-1 text-[10px] font-bold">
+            <span className="rounded-full bg-[#0d1119] px-2 py-0.5 text-slate-400">Wpisy: <span className="text-white">{libStats.count}</span></span>
+            {libStats.views > 0 && (
+              <span className="rounded-full bg-[#0d1119] px-2 py-0.5 text-slate-400">
+                Wyśw.: <span className="text-[#00d8ff]">{libStats.views.toLocaleString('pl-PL')}</span>
+              </span>
+            )}
+            {libStats.averageViews > 0 && (
+              <span className="rounded-full bg-[#0d1119] px-2 py-0.5 text-slate-400">
+                Średnio: <span className="text-[#7cecff]">{libStats.averageViews.toLocaleString('pl-PL')}</span>
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="space-y-3 p-4 sm:p-5">
+          {libSlotChoices.length > 0 ? (
+            <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+              <select
+                value={libSlotId || libSlotChoices[0]?.id || ''}
+                onChange={(event) => setLibSlotId(event.target.value)}
+                aria-label="Slot z kalendarza"
+                className="min-w-0 rounded-xl border border-[#30394e] bg-[#0c1018] px-3 py-2 text-xs font-semibold text-white focus:border-[#00d8ff] focus:outline-none"
+              >
+                {libSlotChoices.map((slot) => (
+                  <option key={slot.id} value={slot.id}>
+                    {slot.date} · {slot.title}
+                  </option>
+                ))}
+              </select>
+              <input
+                value={libUrl}
+                onChange={(event) => setLibUrl(event.target.value)}
+                onKeyDown={(event) => { if (event.key === 'Enter') addSlotToLibrary(); }}
+                placeholder="link do publikacji (opcjonalnie)"
+                className="min-w-0 rounded-xl border border-[#30394e] bg-[#0c1018] px-3 py-2 text-xs font-semibold text-white placeholder:text-slate-600 focus:border-[#00d8ff] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={addSlotToLibrary}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#a855f7] px-4 py-2 text-xs font-black text-white transition hover:bg-[#b975ff] active:scale-95"
+              >
+                <Plus className="h-4 w-4" /> Dodaj z kalendarza
+              </button>
+            </div>
+          ) : (
+            <p className="rounded-2xl border border-dashed border-[#35405a] bg-[#0d1119] px-4 py-4 text-center text-[11px] text-slate-500">
+              Oznacz slot w kalendarzu jako wypuszczony (✓), żeby dodać go do biblioteki z linkiem.
+            </p>
+          )}
+
+          {library.length > 0 && (
+            <>
+              <div className="flex flex-wrap items-center gap-1">
+                <input
+                  value={libQuery}
+                  onChange={(event) => setLibQuery(event.target.value)}
+                  placeholder="Szukaj po tytule lub notatce…"
+                  className="min-w-0 flex-1 rounded-xl border border-[#30394e] bg-[#0c1018] px-3 py-1.5 text-[11px] font-semibold text-white placeholder:text-slate-600 focus:border-[#00d8ff] focus:outline-none"
+                />
+                {PUBLISH_PLATFORMS.map((platform) => (
+                  <button
+                    key={platform.id}
+                    type="button"
+                    aria-pressed={libPlatform === platform.id}
+                    onClick={() => setLibPlatform((prev) => (prev === platform.id ? 'all' : platform.id))}
+                    className={`rounded-lg px-2 py-1 text-[10px] font-extrabold transition ${libPlatform === platform.id ? 'text-[#101319]' : 'bg-[#0d1119] text-slate-400 hover:text-white'}`}
+                    style={libPlatform === platform.id ? { backgroundColor: platform.color } : undefined}
+                  >
+                    {platform.label}
+                  </button>
+                ))}
+                {libStats.years.length > 0 && (
+                  <select
+                    value={libYear}
+                    onChange={(event) => setLibYear(event.target.value)}
+                    aria-label="Rok publikacji"
+                    className="rounded-lg border border-[#30394e] bg-[#0c1018] px-2 py-1 text-[10px] font-bold text-white focus:border-[#00d8ff] focus:outline-none"
+                  >
+                    <option value="all">Wszystkie lata</option>
+                    {libStats.years.map((year) => (
+                      <option key={year} value={year}>{year}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {libVisible.length === 0 ? (
+                <p className="rounded-2xl border border-dashed border-[#35405a] bg-[#0d1119] px-4 py-4 text-center text-[11px] text-slate-500">
+                  Nic nie pasuje do filtrów.
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  {libVisible.map((item) => (
+                    <div key={item.id} className="rounded-xl border border-[#252c3d] bg-[#0d1119] px-2.5 py-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="min-w-0 flex-1 truncate text-[11.5px] font-bold text-white">{item.title}</span>
+                        {item.url && (
+                          <a
+                            href={item.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md bg-[#1b2231] px-1.5 py-0.5 text-[10px] font-bold text-[#00d8ff] hover:bg-[#252f42]"
+                          >
+                            <Link2 className="h-3 w-3" /> Otwórz
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => commitLibrary(removeLibraryItem(library, item.id))}
+                          title="Usuń z biblioteki"
+                          className="rounded-md p-1 text-slate-600 hover:bg-red-500/15 hover:text-red-400"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                      <p className="mt-0.5 text-[10px] font-semibold text-slate-500">{formatLibraryLine(item)}</p>
+                      {item.note && <p className="text-[10px] text-slate-600">{item.note}</p>}
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500">
+                        <label className="flex items-center gap-1">
+                          Wyśw.
+                          <input
+                            type="number"
+                            min={0}
+                            defaultValue={item.views ?? ''}
+                            onBlur={(event) => {
+                              const raw = event.target.value.trim();
+                              if (raw === '') return;
+                              commitLibrary(updateLibraryItem(library, item.id, { views: Number(raw) }));
+                            }}
+                            className="w-20 rounded-md border border-[#30394e] bg-[#0c1018] px-1.5 py-0.5 text-[10px] font-bold text-white focus:border-[#00d8ff] focus:outline-none"
+                          />
+                        </label>
+                        <label className="flex items-center gap-1">
+                          Polub.
+                          <input
+                            type="number"
+                            min={0}
+                            defaultValue={item.likes ?? ''}
+                            onBlur={(event) => {
+                              const raw = event.target.value.trim();
+                              if (raw === '') return;
+                              commitLibrary(updateLibraryItem(library, item.id, { likes: Number(raw) }));
+                            }}
+                            className="w-16 rounded-md border border-[#30394e] bg-[#0c1018] px-1.5 py-0.5 text-[10px] font-bold text-white focus:border-[#00d8ff] focus:outline-none"
+                          />
+                        </label>
+                        <span className="ml-auto text-slate-600">{item.episodeId}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          {episodes.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-[#252c3d] pt-2">
+              <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Dodaj odcinek ręcznie</span>
+              {episodes.slice(0, 6).map((ep) => {
+                const added = isEpisodePublished(library, ep.id);
+                return (
+                  <button
+                    key={ep.id}
+                    type="button"
+                    disabled={added}
+                    onClick={() => addEpisodeToLibrary(ep.id)}
+                    title={added ? 'Już w bibliotece' : `Dodaj „${ep.title}”`}
+                    className={`max-w-[180px] truncate rounded-lg px-2 py-1 text-[10px] font-bold transition ${
+                      added ? 'bg-emerald-500/10 text-emerald-400/70' : 'bg-[#1b2231] text-slate-300 hover:bg-[#252f42] hover:text-white'
+                    }`}
+                  >
+                    {added ? '✓ ' : '+ '}{ep.title}
+                  </button>
                 );
               })}
             </div>

@@ -117,6 +117,7 @@ import {
   Sparkles,
   Square,
   Trash2,
+  TrendingUp,
   Undo2,
   Upload,
   UserPlus,
@@ -215,6 +216,7 @@ import { GeneralRecordingsModal } from './GeneralRecordingsModal';
 import { SceneNoteModal } from './SceneNoteModal';
 import { applySceneTemplate, SCENE_TEMPLATES } from '../lib/sceneTemplates';
 import { auditEpisode } from '../lib/episodeQa';
+import { auditRetention, describeRetentionScore } from '../lib/retention';
 import { snapStagePoint } from '../lib/stageSnapping';
 import {
   addStagingPreset,
@@ -863,6 +865,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
   // Raport kontroli jakości liczony tylko wtedy, gdy panel jest otwarty.
   const qaReport = useMemo(() => (qaOpen ? auditEpisode(episode, estTimeline.total) : null), [qaOpen, episode, estTimeline.total]);
+  // Retencja (#21) — audyt tempa liczony razem z QA, bo to ta sama decyzja „wysyłać?".
+  const retentionReport = useMemo(() => (qaOpen ? auditRetention(episode) : null), [qaOpen, episode]);
 
   /** Czas wewnątrz zaznaczonej sceny (0..dur) — na nim stawiamy klucze ruchu. */
   const sceneLocalTime = useCallback(() => {
@@ -5664,6 +5668,68 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                     </div>
                   </button>
                 ))}
+              </div>
+            )}
+            {retentionReport && (
+              <div className="mt-4 rounded-xl border border-[#2b3244] bg-[#10131b] p-3">
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <TrendingUp className="h-3.5 w-3.5 text-[#ffe600]" />
+                  <p className="text-[11px] font-black text-white">Retencja — tempo odcinka</p>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
+                      retentionReport.score >= 85
+                        ? 'bg-emerald-500/15 text-emerald-300'
+                        : retentionReport.score >= 65
+                          ? 'bg-amber-500/15 text-amber-300'
+                          : 'bg-red-500/15 text-red-300'
+                    }`}
+                  >
+                    {retentionReport.score}/100
+                  </span>
+                  <span className="text-[10px] text-slate-400">{describeRetentionScore(retentionReport.score)}</span>
+                </div>
+                <p className="mb-2 text-[10px] text-slate-500">
+                  Hook {retentionReport.stats.hookSec.toFixed(1)} s · średnio{' '}
+                  {retentionReport.stats.averageSceneSec.toFixed(2)} s/scena · najdłuższa{' '}
+                  {retentionReport.stats.longestSceneSec.toFixed(1)} s · {retentionReport.stats.totalSec.toFixed(1)} s całości
+                </p>
+                {retentionReport.tips.length === 0 ? (
+                  <p className="text-[11px] text-emerald-300">Tempo bez zarzutu — nic bym nie ruszał.</p>
+                ) : (
+                  <div className="space-y-1">
+                    {retentionReport.tips.map((tip) => (
+                      <button
+                        key={tip.id}
+                        type="button"
+                        onClick={() => {
+                          if (tip.sceneId) {
+                            setQaOpen(false);
+                            selectSceneAndSnap(tip.sceneId);
+                          }
+                        }}
+                        className="w-full rounded-lg border border-[#232838] bg-[#0d1119] p-2 text-left cursor-pointer hover:bg-[#191e29]"
+                      >
+                        <div className="flex items-start gap-2">
+                          <span
+                            className={`mt-0.5 shrink-0 rounded px-1 text-[9px] font-extrabold uppercase ${
+                              tip.severity === 'high'
+                                ? 'bg-red-500/20 text-red-300'
+                                : tip.severity === 'medium'
+                                  ? 'bg-amber-500/20 text-amber-300'
+                                  : 'bg-slate-500/20 text-slate-300'
+                            }`}
+                          >
+                            {tip.severity === 'high' ? 'KRYTYCZNE' : tip.severity === 'medium' ? 'TEMPO' : 'DROBIAZG'}
+                          </span>
+                          <div>
+                            <p className="text-[11px] font-bold text-white">{tip.title}</p>
+                            <p className="text-[10px] leading-tight text-slate-400">{tip.detail}</p>
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
             <p className="mt-3 text-[10px] text-slate-500">Klik w pozycję ze sceną przenosi do niej na osi czasu. Panel nie blokuje eksportu — to podpowiedzi, nie wyroki.</p>
