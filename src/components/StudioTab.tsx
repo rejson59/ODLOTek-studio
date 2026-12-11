@@ -23,6 +23,7 @@ import {
   Image,
   Package,
   Keyboard,
+  LayoutTemplate,
   Library,
   ListVideo,
   Maximize2,
@@ -143,6 +144,7 @@ import { AppDock, type AppDockEntry } from './AppDock';
 import { useConfirm } from './ConfirmDialog';
 import { GeneralRecordingsModal } from './GeneralRecordingsModal';
 import { SceneNoteModal } from './SceneNoteModal';
+import { applySceneTemplate, SCENE_TEMPLATES } from '../lib/sceneTemplates';
 import { addGeneralRecording, type GeneralRecording } from '../lib/generalRecordings';
 
 interface StudioTabProps {
@@ -3569,6 +3571,34 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                         </button>
                       )}
                     </div>
+                    {!focusedElement && (
+                      <div className="rounded-lg border border-[#2a3040] bg-[#101319] p-2">
+                        <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          <LayoutTemplate className="h-3 w-3" /> Szablony ustawienia
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {SCENE_TEMPLATES.map((tpl) => (
+                            <button
+                              key={tpl.id}
+                              type="button"
+                              title={tpl.hint}
+                              onClick={() => {
+                                if (selectedScene.extras.length === 0) {
+                                  showUndoToast('Ten szablon potrzebuje obsady — dodaj postać i kliknij ponownie.');
+                                  return;
+                                }
+                                updateScene(selectedScene.id, applySceneTemplate(tpl, selectedScene));
+                                showUndoToast(`🎬 Szablon „${tpl.label}” ustawiony`);
+                              }}
+                              className="rounded-lg border border-[#333b4d] bg-[#1b2029] px-2 py-1 text-[10px] font-semibold text-slate-200 hover:border-[#ffe600] hover:text-[#ffe600] cursor-pointer"
+                            >
+                              {tpl.emoji} {tpl.label}
+                            </button>
+                          ))}
+                        </div>
+                        <p className="mt-1 text-[9.5px] leading-tight text-slate-500">Ustawia tylko miejsca i ruch — postacie, emocje i głos zostają.</p>
+                      </div>
+                    )}
                     {selectedScene.extras.map((ex, i) => (!focusedElement || focusedElement === `extra-${i}`) && (
                       <div key={i} className="space-y-1.5 rounded-lg border border-[#2a3040] bg-[#101319] p-2">
                         <div className="flex items-center gap-1.5">

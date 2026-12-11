@@ -1244,6 +1244,34 @@ Zrobione (etap 0–2 z planu):
 Następne etapy: klucze animacji, warstwy/przód-tył, zakres czasowy elementu,
 szablony scen, efekty tekstu i przejścia między scenami.
 
+### 2026-12-11 (8) — szablony ustawienia sceny (CapCut-style, etap 3)
+
+`src/lib/sceneTemplates.ts` — 6 gotowych ustawień obsady, jedno kliknięcie w
+panelu „Postacie w scenie” (zakładka sceny, gdy nic nie jest zaznaczone):
+
+| id | etykieta | co robi |
+|---|---|---|
+| `duel` | ⚔️ Naprzeciw siebie | mówiący z lewej, rozmówca z prawej |
+| `lineup` | 🧍 Szereg | wszyscy w jednej linii, równy plan (tryb `row`) |
+| `crowd` | 👥 Tłum w tle | bohater z przodu, reszta mniejsza i wyżej = dalej |
+| `hero` | ⭐ Bohater sam | duży plan mówiącego, reszta na skrajach |
+| `peek` | 👀 Ktoś się wychyla | postać wjeżdża z prawej krawędzi |
+| `wide` | 🎬 Szeroki plan | wszyscy mali, szeroko, dużo tła (tryb `row`) |
+
+Zasady (nie łamać przy dopisywaniu szablonów):
+- szablon **nie zmienia** kto jest w scenie (characterId, emocje, gesty, głos),
+  tylko `x`/`y`, `scale`, `rotation`, `motion`, `flipX` i ustawienie mówiącego;
+- `row` rozkłada **mówiącego razem z obsadą** równo od `minX` do `maxX`
+  (inaczej mówiący ze slotu wchodzi na postać z obsady — sprawdzone na PNG);
+- nadmiar postaci ponad listę `cast` idzie w `spread`, nigdy nie znika;
+- po nałożeniu `slot` jest liczony z `x` (`slotForX`), żeby fallback renderera
+  i strefy klikania zostały spójne;
+- szablon na pustej obsadzie nie robi nic i mówi o tym (`showUndoToast`).
+
+Weryfikacja: `node scripts/test-scene-templates.mjs` (nowy, w `npm test` → 25/25),
+`typecheck` czysto, `vite build` OK, render 6 klatek `tmp/tpl-<id>.png`
+(harness `tmp/templates-still.mjs`, niecommitowany).
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
