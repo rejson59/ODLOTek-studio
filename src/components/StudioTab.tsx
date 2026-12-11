@@ -1,4 +1,13 @@
 import {
+  bulkPatch,
+  describeSelection,
+  pruneSelection,
+  removeSelected,
+  selectAll,
+  selectionStats,
+  toggleSelected,
+} from '../lib/sceneSelection';
+import {
   buildStudioCommands,
   groupMatches,
   loadRecents,
@@ -80,6 +89,7 @@ import {
   BookmarkPlus,
   LayoutTemplate,
   Library,
+  ListChecks,
   ListVideo,
   Lock,
   LockOpen,
@@ -738,6 +748,19 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const [stagingPresets, setStagingPresets] = useState<StagingPreset[]>(() => loadStagingPresets());
   const [presetNameDraft, setPresetNameDraft] = useState('');
   const [qaOpen, setQaOpen] = useState(false);
+  // WIELOKROTNY WYBÓR SCEN (#1): tryb zaznaczania + akcje masowe.
+  const [multiMode, setMultiMode] = useState(false);
+  const [multiSelected, setMultiSelected] = useState<string[]>([]);
+  const multiStats = useMemo(() => selectionStats(episode.scenes, multiSelected), [episode.scenes, multiSelected]);
+  const applyBulk = (patch: Partial<Scene>, note: string) => {
+    const result = bulkPatch(episode.scenes, multiSelected, patch, { includeLocked: true });
+    if (result.changed === 0) {
+      showUndoToast('Nic nie wybrano');
+      return;
+    }
+    patchEpisode({ scenes: result.scenes });
+    showUndoToast(`${note} (${result.changed} scen)`);
+  };
   /** Historia wersji (#15): migawki odcinka trzymane lokalnie. */
   const [historyOpen, setHistoryOpen] = useState(false);
   const [history, setHistory] = useState<EpisodeSnapshot[]>(() => loadHistory());
@@ -2734,6 +2757,22 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           title="Przełącz 16:9 / 9:16"
         >
           {episode.aspectRatio}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setMultiMode((mode) => {
+              if (mode) setMultiSelected([]);
+              return !mode;
+            });
+          }}
+          aria-label="Wielokrotny wybór scen"
+          aria-pressed={multiMode}
+          title="Wielokrotny wybór scen (akcje na wielu scenach)"
+          className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg active:scale-95 transition cursor-pointer ${multiMode ? 'bg-[#00d8ff] text-[#101319]' : 'bg-[#232838] text-slate-300'}`}
+        >
+          <ListChecks className="h-4 w-4" />
         </button>
 
         <button
@@ -5050,6 +5089,10 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           onVoiceContextMenu={(id, x, y) => { setSceneMenu(null); setVoiceMenu({ sceneId: id, x, y }); }}
           onLayoutChange={handleTimelineLayoutChange}
           onSelectScene={(id) => {
+            if (multiMode) {
+              setMultiSelected((prev) => toggleSelected(prev, id));
+              return;
+            }
             selectSceneAndSnap(id);
             if (isPlaying) startPlayback('episode', id);
           }}
@@ -5116,6 +5159,69 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           { label: 'Usuń scenę', icon: <Trash2 />, danger: true, disabled: episode.scenes.length <= 1 || isSceneLocked(scene), action: () => deleteScene(scene), hint: isSceneLocked(scene) ? '🔒 zablokowana' : 'Ctrl+Z' },
         ]} />;
       })()}
+
+      {/* PASEK WYBORU WIELOKROTNEGO (#1) */}
+      {multiMode && (
+        <div className="fixed bottom-24 left-1/2 z-40 w-[min(96vw,720px)] -translate-x-1/2 rounded-2xl border border-[#2b3244] bg-[#12161f]/97 px-3 py-2 shadow-2xl backdrop-blur">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-black text-[#00d8ff]">{describeSelection(multiStats)}</span>
+            <button type="button" onClick={() => setMultiSelected(selectAll(episode.scenes.map((sc) => sc.id)))} className="rounded-lg bg-[#232838] px-2 py-1 text-[10px] font-bold text-slate-300 hover:bg-[#2c3345]">Wszystkie</button>
+            <button type="button" onClick={() => setMultiSelected([])} className="rounded-lg bg-[#232838] px-2 py-1 text-[10px] font-bold text-slate-300 hover:bg-[#2c3345]">Wyczyść</button>
+            <button
+              type="button"
+              onClick={() => applyBulk({ locked: true }, '🔒 Zablokowano')}
+              className="rounded-lg bg-[#232838] px-2 py-1 text-[10px] font-bold text-[#ffe600] hover:bg-[#2c3345]"
+            >Zablokuj</button>
+            <button
+              type="button"
+              onClick={() => applyBulk({ locked: undefined }, '🔓 Odblokowano')}
+              className="rounded-lg bg-[#232838] px-2 py-1 text-[10px] font-bold text-slate-300 hover:bg-[#2c3345]"
+            >Odblokuj</button>
+            <select
+              defaultValue=""
+              onChange={(e) => { if (e.target.value) applyBulk({ emotion: e.target.value as Scene['emotion'] }, `🎭 Mina → ${e.target.value}`); e.target.value = ''; }}
+              aria-label="Mina dla zaznaczonych scen"
+              className="rounded-lg border border-[#30394e] bg-[#0c1018] px-1.5 py-1 text-[10px] font-bold text-slate-200"
+            >
+              <option value="">Mina…</option>
+              {EMOTIONS.map((em) => <option key={em.id} value={em.id}>{em.label ?? em.id}</option>)}
+            </select>
+            <label className="flex items-center gap-1 text-[10px] font-bold text-slate-400">
+              Czas
+              <input
+                type="number"
+                min={0.5}
+                max={30}
+                step={0.5}
+                defaultValue={3}
+                onChange={(e) => {
+                  const value = Number(e.target.value);
+                  if (!Number.isFinite(value) || value <= 0) return;
+                  applyBulk({ durationSec: Math.min(30, Math.max(0.5, value)) }, '⏱️ Ustawiono czas');
+                }}
+                className="w-14 rounded border border-[#30394e] bg-[#0c1018] px-1 py-0.5 text-[10px] text-white"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                const result = removeSelected(episode.scenes, multiSelected);
+                if (result.blocked) { showUndoToast('Nie można usunąć wszystkich scen'); return; }
+                patchEpisode({ scenes: result.scenes });
+                setMultiSelected([]);
+                showUndoToast(`🗑️ Usunięto ${result.removed} scen (Ctrl+Z cofa)`);
+              }}
+              className="ml-auto rounded-lg bg-red-500/15 px-2 py-1 text-[10px] font-extrabold text-red-300 hover:bg-red-500/25"
+            >Usuń</button>
+            <button
+              type="button"
+              onClick={() => { setMultiMode(false); setMultiSelected([]); }}
+              className="rounded-lg bg-[#ffe600] px-2 py-1 text-[10px] font-black text-[#101319] hover:bg-[#fff06b]"
+            >Gotowe</button>
+          </div>
+          <p className="mt-1 text-[9.5px] text-slate-600">Klikaj sceny na osi czasu, żeby je zaznaczać. Akcje działają na wszystkich zaznaczonych.</p>
+        </div>
+      )}
 
       {/* Floating undo / reorder feedback toast */}
       {undoToast && (
