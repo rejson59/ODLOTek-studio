@@ -1470,6 +1470,24 @@ Z listy 30: **#6 kłódka sceny**, **#12 własne presety brzmienia głosu**.
 Weryfikacja: `scripts/test-scene-lock.mjs`, `scripts/test-voice-bank.mjs` (nowe)
 → `npm test` 38/38, `typecheck`, `vite build`.
 
+### 2026-12-11 (18) — kalendarz publikacji
+
+Z listy 30: **#20 kalendarz publikacji** (`src/lib/publishCalendar.ts`, klucz
+`odlotek.publishCalendar.v1`). Slot = odcinek + `YYYY-MM-DD` + `HH:MM` + platformy
+(`youtube | shorts | tiktok | reels`) + notatka + `done`.
+
+- Walidacja: `isValidDate` sprawdza realną datę (30 lutego odpada), `isValidTime`
+  wymaga `HH:MM`, zła godzina przy zapisie/odczycie spada do `18:00`.
+- `upsertSlot` trzyma listę posortowaną po czasie i nie dubluje id; `MAX_SLOTS = 400`.
+- `upcomingSlots` (od teraz, bez wypuszczonych), `overdueSlots` (zaplanowane w
+  przeszłości, niewypuszczone), `groupByDay`, `dayStats`, `nextFreeDay` (pierwszy wolny
+  dzień w horyzoncie), `shiftSlot` (+N dni bez zmiany godziny), `unscheduledEpisodes`.
+- UI w zakładce Odcinki: formularz (odcinek, data, godzina, platformy, „Pierwszy wolny
+  dzień”), lista dni z pozycjami — ✓ wypuszczone, +1d, usuń; na górze licznik planu
+  i zaległych.
+
+Weryfikacja: `scripts/test-publish-calendar.mjs` → `npm test` 39/39, `typecheck`, `vite build`.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
