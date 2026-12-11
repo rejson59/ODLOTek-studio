@@ -1527,12 +1527,21 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           onAudioSaved?.(audioId, blob);
           const bars = computeWaveformBars(decoded, 44);
           const bounds = doAutoTrim ? detectSpeechBounds(decoded) : { trimStart: 0, trimEnd: 0, savedSec: 0 };
+          // `durationSec` idzie za nagraniem, nie za liczbą słów: inaczej napisy
+          // i cięcia w osi czasu żyją własnym życiem („niezsynchronizowane nagrania”).
+          const trimmedSec = Math.max(
+            0.35,
+            (bounds.trimEnd > bounds.trimStart ? bounds.trimEnd : decoded.duration) - bounds.trimStart
+          );
+          const recordedScene = episode.scenes.find((sc) => sc.id === sceneId);
+          const speed = Math.max(0.65, Math.min(1.6, recordedScene?.voiceEffects?.speed || 1));
           updateScene(sceneId, {
             audioId,
             audioDurationSec: Number(decoded.duration.toFixed(2)),
             audioTrimStart: bounds.trimStart,
             audioTrimEnd: bounds.trimEnd,
             audioWaveform: bars,
+            durationSec: Number((trimmedSec / speed).toFixed(2)),
           });
           if (bounds.savedSec >= 0.14) {
             showUndoToast(`✂️ Auto-trim przyciął ${bounds.savedSec.toFixed(2)}s ciszy`);

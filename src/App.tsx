@@ -37,6 +37,7 @@ import { useConfirm } from './components/ConfirmDialog';
 import { TikTokRenameReminder } from './components/TikTokRenameReminder';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { AppDock } from './components/AppDock';
+import { fitSceneDurationsToRecordings } from './lib/sceneTiming';
 import { removeAudioBlob } from './lib/audioStore';
 import { getSafeActiveEpisodeId, removeRetiredDemoEpisodes } from './lib/episodePolicy';
 import {
@@ -647,7 +648,11 @@ function loadMergedInitialState() {
   const rev27Library = prevPolishRev < CURRENT_POLISH_REV
     ? applyRev29NajszybszeDirection(mergedEpisodes, baseCharacters, mergedSeen)
     : { episodes: mergedEpisodes, characters: baseCharacters };
-  const episodes = rev27Library.episodes;
+  // Czas ujęcia z nagrania, nie z tekstu: `durationSec` wyliczone z liczby słów
+  // rozjeżdżało się z realnym głosem twórcy (napisy i cięcia przyspieszały).
+  // Idempotentne — po pierwszym przebiegu nic już nie zmienia.
+  const timing = fitSceneDurationsToRecordings(rev27Library.episodes);
+  const episodes = timing.episodes;
   const characters = rev27Library.characters;
 
   // Auto-open the brand-new imported sushi episode on first refresh so user sees it right away

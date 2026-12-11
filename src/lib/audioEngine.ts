@@ -1,3 +1,4 @@
+import { computeSpeakSeconds } from './sceneTiming';
 import type { CharacterConfig, Episode, Scene, VoiceEffectSettings } from '../types/studio';
 import { loadAudioBlob } from './audioStore';
 
@@ -148,31 +149,23 @@ export function getStudioRecorderConfig(): { mime: string; options?: MediaRecord
   return { mime, options: { mimeType: mime, audioBitsPerSecond: 192000 } };
 }
 
-/** Single source of truth for a scene's effective speaking duration (accounts for trim AND speed preset!) */
+/**
+ * Single source of truth for a scene's effective speaking duration.
+ * Logika siedzi w `sceneTiming.ts`, żeby oś czasu, eksport i renderer liczyły
+ * dokładnie to samo (wcześniej każdy moduł liczył po swojemu — stąd rozjazdy).
+ */
 export function getEffectiveSpeakDuration(scene: Scene): number {
-  if (scene.audioId && typeof scene.audioDurationSec === 'number' && scene.audioDurationSec > 0) {
-    const rawDur = scene.audioDurationSec;
-    const start = Math.max(0, Math.min(rawDur - 0.1, scene.audioTrimStart ?? 0));
-    const end =
-      scene.audioTrimEnd && scene.audioTrimEnd > start
-        ? Math.min(rawDur, scene.audioTrimEnd)
-        : rawDur;
-    const trimmed = Math.max(0.2, end - start);
-    const spd = Math.max(0.65, Math.min(1.6, scene.voiceEffects?.speed || 1));
-    const tail =
-      (scene.voiceEffects?.reverbAmount ?? 0) > 0.02 || (scene.voiceEffects?.echoAmount ?? 0) > 0.02
-        ? 0.65
-        : 0.05;
-    return Math.max(0.35, trimmed / spd + tail);
-  }
-  return Math.max(0.6, scene.durationSec);
+  return computeSpeakSeconds(scene);
 }
 
 /** Automatically detect clean start/end speech bounds (removes dead-air before/after hitting Record!) */
 export function detectSpeechBounds(
   buffer: AudioBuffer,
-  padHeadSec = 0.06,
-  padTailSec = 0.11
+  // Marginesy celowo większe niż „na styk”: przy szybkim mówieniu auto-trim
+  // ucinał pierwszą spółgłoskę i ostatnią sylabę, co brzmiało jak brak
+  // synchronizacji z napisami. Lepiej zostawić 0,1 s ciszy niż zgubić słowo.
+  padHeadSec = 0.12,
+  padTailSec = 0.2
 ): { trimStart: number; trimEnd: number; savedSec: number } {
   const sr = buffer.sampleRate;
   const ch = buffer.getChannelData(0);

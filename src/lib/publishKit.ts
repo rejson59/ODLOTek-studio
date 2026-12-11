@@ -1,3 +1,4 @@
+import { computeSpeakSeconds } from './sceneTiming';
 import type { BackgroundId, BrandingConfig, CharacterConfig, Episode, Scene } from '../types/studio';
 import {
   CLIFFHANGER_DURATION_SEC,
@@ -66,8 +67,16 @@ const BG_CHAPTER_LABELS: Partial<Record<BackgroundId, string>> = {
   'room-office': 'W biurze',
 };
 
+/**
+ * Czas wypowiedzi dla publikacji/Shorów.
+ *
+ * Wcześniej liczone było z `audioDurationSec`, czyli z SUROWEGO pliku — bez
+ * przycięć i bez zmiany tempa. Przy auto-trimie (często 0,3–0,8 s) i tempie
+ * 1,2× propozycja Shorta wskazywała zły zakres, a napisy w podglądzie nie
+ * zgadzały się z głosem. Teraz to ta sama funkcja, której używa odtwarzacz.
+ */
 export function getSceneSpeakSec(sc: Scene): number {
-  return Math.max(0.35, sc.audioDurationSec || sc.durationSec || 2.0);
+  return computeSpeakSeconds(sc);
 }
 
 export function getSceneTotalSec(sc: Scene): number {

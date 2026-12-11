@@ -4454,7 +4454,8 @@ function drawMmaZuliBusLife(
   w: number,
   h: number,
   time: number,
-  layer: 'behind' | 'front'
+  layer: 'behind' | 'front',
+  playDuration = 0
 ) {
   if (!scene.id.startsWith('mma-zuli-')) return;
   const id = scene.id;
@@ -4662,7 +4663,10 @@ function drawMmaZuliBusLife(
 
     if (id === 'mma-zuli-11-knockout') {
       // Iskry nokautu: krótki, mocny błysk dokładnie w momencie, gdy kierowca leci.
-      const p = clamp01((time - 0.62 * Math.max(1, scene.durationSec)) / 0.45);
+      // Moment nokautu liczony z REALNEGO czasu ujęcia (nagranie + przycięcia),
+      // a nie z `scene.durationSec`. Wcześniej przy dłuższym nagraniu iskry
+      // wybuchały za wcześnie — czyli reżyseria rozjeżdżała się z głosem.
+      const p = clamp01((time - 0.62 * Math.max(0.8, playDuration || scene.durationSec)) / 0.45);
       if (p > 0 && p < 1) {
         const fade = 1 - p;
         const cx = w * 0.58;
@@ -4750,7 +4754,8 @@ function drawMmaDirectionLayer(
   w: number,
   h: number,
   time: number,
-  layer: 'behind' | 'front'
+  layer: 'behind' | 'front',
+  playDuration = 0
 ) {
   if (!scene.id.startsWith('mma')) return;
   const id = scene.id;
@@ -4792,7 +4797,7 @@ function drawMmaDirectionLayer(
   if (layer === 'behind') {
     ctx.save();
     drawMmaShotSetDressing(ctx, scene, w, h, time);
-    drawMmaZuliBusLife(ctx, scene, w, h, time, 'behind');
+    drawMmaZuliBusLife(ctx, scene, w, h, time, 'behind', playDuration);
     if (id === 'mma04-impreza') {
       // Small warm sway lines make the return from the party read as tipsy and unsteady — no text, no purple marker dot.
       ctx.save();
@@ -4939,7 +4944,7 @@ function drawMmaDirectionLayer(
     ctx.restore();
   }
 
-  if (layer === 'front') drawMmaZuliBusLife(ctx, scene, w, h, time, 'front');
+  if (layer === 'front') drawMmaZuliBusLife(ctx, scene, w, h, time, 'front', playDuration);
   if (layer === 'front' && ['mma22-rollo', 'mma23-szacunek'].includes(id)) {
     // Two foreground rollos establish an entourage plane; their deliberate outer framing keeps the characters' hand-held food readable.
     ctx.save();
@@ -5319,7 +5324,22 @@ function drawSubtitles(
       for (let i = 0; i < allLines.length; i += maxLinesPerPage) {
         pages.push(allLines.slice(i, i + maxLinesPerPage));
       }
-      const weights = pages.map((p) => Math.max(8, p.join(' ').length));
+      // Waga strony = długość słów + oddech na interpunkcji. Wcześniej liczyła się
+      // tylko liczba znaków, więc strona kończąca się przecinkiem mijała wolniej
+      // niż mówił lektor, a strona z kropką uciekała — klasyczne „napisy nie nadążają”.
+      const weights = pages.map((page) =>
+        Math.max(
+          8,
+          page
+            .join(' ')
+            .split(/\s+/)
+            .filter(Boolean)
+            .reduce((sum, word) => {
+              const punct = /[.!?…]$/.test(word) ? 3.5 : /[,;:–—]$/.test(word) ? 1.8 : 0;
+              return sum + Math.max(2.2, word.length) + punct;
+            }, 0)
+        )
+      );
       const totalWeight = weights.reduce((a, b) => a + b, 0);
       const progress = Math.max(0, Math.min(0.999, sceneTime / Math.max(0.25, speakDuration)));
       let acc = 0;
@@ -7121,7 +7141,7 @@ export function renderSceneFrame(
   // Creator-approved treatment beats sit between the room and cast: crowd ring, sleep-window fog, pull lines and coronation court.
   ctx.save();
   applyCamera(0.9);
-  drawMmaDirectionLayer(ctx, scene, w, h, sceneTime, 'behind');
+  drawMmaDirectionLayer(ctx, scene, w, h, sceneTime, 'behind', dur);
   ctx.restore();
 
   // 2. Character + prop midground layer (1.0x camera)
@@ -8491,7 +8511,7 @@ export function renderSceneFrame(
   }
 
   // Foreground treatment details such as the final entourage rollos.
-  drawMmaDirectionLayer(ctx, scene, w, h, sceneTime, 'front');
+  drawMmaDirectionLayer(ctx, scene, w, h, sceneTime, 'front', dur);
 
   // Flash invert overlay
   if (invert) {
