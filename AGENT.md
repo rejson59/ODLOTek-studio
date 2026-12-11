@@ -1633,6 +1633,31 @@ Z listy 30: **#28 presety w chmurze**.
 Weryfikacja: `scripts/test-cloud-presets.mjs` (scalanie, 401/503/nie-JSON,
 zapis lokalny) → 51/51.
 
+### 2026-12-11 (26) — retencja tempa + biblioteka publikacji
+
+Z listy 30: **#21 retencja YouTube**, **#26 biblioteka publikacji**.
+
+- `src/lib/retention.ts` (#21): `auditRetention` liczy **tempo przed publikacją**
+  (krzywa retencji z YT Analytics wymaga OAuth, więc audyt jest heurystyczny, ale
+  konkretny): hook (`hookDelaySec`, limit **3 s**), sceny dłuższe niż **12 s**,
+  przestoje (scena bez tekstu i nagrania > **1,6 s**), serie **4+** scen z tą samą
+  miną, średnia < 1,2 s przy > 6 scenach. Wynik 0–100 (kary 18/9/4 pkt wg wagi),
+  `describeRetentionScore`, `scenesToFix`. Panel „Retencja — tempo odcinka” siedzi
+  w modalu Kontroli jakości i klika do sceny jak zwykłe uwagi.
+- `src/lib/publishLibrary.ts` (#26): `LibraryItem` (`episodeId`, `title`, `url`,
+  `platforms`, `publishedAt`, `views`, `likes`, `note`), `createLibraryItem`
+  (walidacja `YYYY-MM-DD`, linki tylko `http(s)`, tytuł do 160 znaków),
+  `addLibraryItem` (dedupe: odcinek + data + link, sort od najnowszych, limit 300),
+  `updateLibraryItem`/`removeLibraryItem`, `filterLibrary` (tekst + platforma + rok),
+  `libraryStats`, `itemFromSlot`, `isEpisodePublished`, `loadLibrary`/`persistLibrary`
+  (`odlotek.publishLibrary.v1`).
+- UI w Odcinkach: sekcja **„Biblioteka publikacji”** pod kalendarzem — dodawanie
+  z wypuszczonego slota z linkiem, ręczne dodanie odcinka, filtry (szukanie,
+  platformy, rok), edycja wyświetleń/polubień w miejscu, usuwanie.
+
+Weryfikacja: `scripts/test-retention.mjs` + `scripts/test-publish-library.mjs`
+→ **53/53**, `npm run typecheck` czysto, `npx vite build` OK.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
