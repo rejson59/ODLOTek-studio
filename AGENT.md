@@ -1401,6 +1401,28 @@ Weryfikacja: `scripts/test-cross-dissolve.mjs` (start ≈ poprzednia scena, śro
 pomiędzy, koniec = bieżąca, pauza bez zmian, brak sąsiada = cięcie, `fade` nietknięty)
 → `npm test` 33/33. Klatki: `tmp/dissolve-0.02|0.15|0.35|0.8.png`.
 
+### 2026-12-11 (15) — pakiet „szybkie wygrane” z listy 30 funkcji
+
+Zrealizowane z listy: #2 (kopiuj/wklej ustawienie), #3 (z poprzedniej sceny),
+#5 (czas rekwizytu i napisu), #30 (kontrola jakości).
+
+- **Schowek ustawienia**: `stagingClipboardRef` + `Ctrl+Shift+C` / `Ctrl+Shift+V`
+  (`shortcutActionsRef.copyStaging/pasteStaging`). W panelu obsady przyciski
+  „Kopiuj”, „Wklej”, **„Z poprzedniej sceny”** (bierze `episode.scenes[i-1]`,
+  nakłada przez `applyStagingPreset`).
+- **Czas rekwizytu i napisu**: `Scene.propEnterAt/propExitAt`,
+  `textEnterAt/textExitAt` — te same zasady co u postaci (`isCastPresent`).
+  `activeProp` i oba wejścia do `drawSubtitles*` sprawdzają okno, strefa klikania
+  napisu też. UI: suwaki w zakładce rekwizytów i w bloku „Napis na ekranie”.
+- **Kontrola jakości** (`src/lib/episodeQa.ts`): czysta funkcja `auditEpisode()`
+  zwraca listę uwag (błąd/ostrzeżenie/info) z `sceneId`. Sprawdza: sceny bez
+  nagrania i tekstu, tekst bez nagrania, sceny <0.7 s i >15 s, rekwizyt „w dłoni”
+  przy narratorze, zjedzone przycięcie audio, duble tekstu, tytuł/opis (limity YT),
+  Shorts >60 s. UI: przycisk tarczy przy eksporcie → modal, klik przenosi do sceny.
+
+Weryfikacja: `scripts/test-episode-qa.mjs` (nowy) + rozszerzony
+`test-cast-presence.mjs` (rekwizyt i napis) → `npm test` 34/34, `typecheck`, `vite build`.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
