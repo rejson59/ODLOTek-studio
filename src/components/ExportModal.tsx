@@ -406,6 +406,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   ? ` (sceny ${activeRange.startIdx + 1}–${activeRange.endIdx + 1})`
                   : ` (${episode.scenes.length} scen • ${estFrames.toLocaleString('pl-PL')} kl.)`}
               </p>
+              <p className="mt-0.5 text-[10px] font-bold text-emerald-300/90">
+                Głośność wyrównana do −14 LUFS (norma YouTube) — tak samo w podglądzie
+              </p>
             </div>
           </div>
           <button
