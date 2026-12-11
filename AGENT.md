@@ -1554,6 +1554,25 @@ Z listy 30: **#13 druga ścieżka językowa**, **#24 kolejka eksportów**.
 
 Weryfikacja: `scripts/test-alt-language.mjs`, `scripts/test-export-queue.mjs` → 45/45.
 
+### 2026-12-11 (22) — auto-reframing 9:16 i test A/B miniatur
+
+Z listy 30: **#25 auto-reframing 9:16**, **#22 A/B miniatur**.
+
+- **`src/lib/autoReframe.ts`**: `CROP_FACTOR = 9/16`, `reframeX` (środek zostaje,
+  brzegi ściągane do środka z marginesem 6%), `reframeScale` (min. 0,62),
+  `reframeSeverity` (rozrzut obsady: ok/tight/cropped), `planSceneReframe`
+  (pozycje obsady i mówiącego, napis +2% w dół, rekwizyt, **kamera → static**),
+  `planEpisodeReframe` z listą scen zagrożonych, `applyReframePlan` (nowy odcinek).
+  UI: karta „Kadr pod pion 9:16” w zakładce Postacie — „Ta scena” / „Cały odcinek”.
+- **`src/lib/thumbnailAB.ts`** (klucz `odlotek.thumbnailAB.v1`): `contrastTextColor`
+  (luminancja), `makeVariantB` (zamiana teł, tytuł po drugiej stronie, kontrast,
+  tytuł +12%, twarz +12%, limity 220/1,6), `buildVariants`, `variantDelta`,
+  `recordResult`/`resultsForEpisode` (limit 100), `ctrUplift`, `describeResult`.
+  UI w Miniaturkach: pasek „Test A/B” — „Zrób wariant B”, „Wróć do A”, pola CTR
+  A/B i „Zapisz wynik” z podsumowaniem.
+
+Weryfikacja: `scripts/test-auto-reframe.mjs`, `scripts/test-thumbnail-ab.mjs` → 47/47.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
