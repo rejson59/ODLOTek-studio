@@ -2002,6 +2002,10 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   };
 
   const recordedCount = episode.scenes.filter((s) => Boolean(s.audioId)).length;
+  // Notatki do scen: licznik widoczny w pasku projektu i przycisk otwierający
+  // panel na osi czasu (wcześniej licznik siedział tylko w ikonce osi czasu).
+  const sceneNotesCount = episode.scenes.filter((s) => s.collabNote?.trim()).length;
+  const [openNotesSignal, setOpenNotesSignal] = useState(0);
   const episodeRuntimeSec = useMemo(
     () => episode.scenes.reduce((total, scene) => total + (scene.audioDurationSec || scene.durationSec) + scene.pauseAfterSec, 0),
     [episode.scenes]
@@ -2354,6 +2358,17 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         <div className="h-5 w-px bg-[#303542]" />
         <div className="min-w-0 truncate px-2 text-sm font-semibold text-white" title={episode.title}>{episode.title}{episode.published && <span className="ml-2 text-xs font-normal text-slate-500">Wydany</span>}</div>
         <span className="hidden xl:inline-flex items-center gap-1.5 text-xs text-slate-500" title={`${episode.scenes.length} scen, ${recordedCount} nagranych`}><Mic className="h-3.5 w-3.5" />{recordedCount}/{episode.scenes.length}</span>
+        {sceneNotesCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setOpenNotesSignal((n) => n + 1)}
+            title={`Notatki do scen (${sceneNotesCount}) — pokaż listę na osi czasu`}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-violet-400/40 bg-violet-500/15 px-2 py-1 text-xs font-bold text-violet-200 hover:bg-violet-500/25 cursor-pointer"
+          >
+            <StickyNote className="h-3.5 w-3.5" />
+            {sceneNotesCount} {sceneNotesCount === 1 ? 'notatka' : 'notatek'}
+          </button>
+        )}
         <div className="ml-auto flex items-center gap-2">
           <button type="button" onClick={() => setMobileSettingsOpen((v) => !v)} aria-expanded={mobileSettingsOpen} aria-label="Ustawienia" title="Ustawienia" className={`grid h-9 w-9 place-items-center rounded-lg ${mobileSettingsOpen ? 'bg-[#252a35] text-white' : 'text-slate-400 hover:bg-[#252a35] hover:text-white'}`}><Settings2 className="h-4 w-4" /></button>
           <button type="button" onClick={() => { stopPlayback(); setExportOpen(true); }} aria-label="Eksportuj" title="Eksportuj" className="grid h-9 w-9 place-items-center rounded-lg bg-[#ffe600] text-[#101319] hover:bg-[#ffed4a]"><Film className="h-4 w-4" /></button>
@@ -3887,6 +3902,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           canUndo={historyCounts.undo > 0}
           canRedo={historyCounts.redo > 0}
           playheadRef={desktopTimelinePlayheadRef}
+          openNotesSignal={openNotesSignal}
           onSceneContextMenu={(id, x, y) => { setVoiceMenu(null); setSceneMenu({ sceneId: id, x, y }); }}
           onVoiceContextMenu={(id, x, y) => { setSceneMenu(null); setVoiceMenu({ sceneId: id, x, y }); }}
           onLayoutChange={handleTimelineLayoutChange}

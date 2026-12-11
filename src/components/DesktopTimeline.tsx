@@ -88,6 +88,8 @@ interface DesktopTimelineProps {
   /** Notatki całego odcinka — kartka pod ręką, obok osi czasu. */
   episodeNotes?: string;
   onEpisodeNotesChange?: (notes: string) => void;
+  /** Zmiana licznika otwiera panel notatek (przycisk „N notatek” w pasku studia). */
+  openNotesSignal?: number;
 }
 
 /**
@@ -194,6 +196,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
   onUpdateScene,
   episodeNotes,
   onEpisodeNotesChange,
+  openNotesSignal,
 }) => {
   const [timelineMenu, setTimelineMenu] = useState<{ x: number; y: number; sec?: number } | null>(null);
   // Notatka odcinka prosto z osi czasu — bez wchodzenia w kartę odcinka.
@@ -265,6 +268,21 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
     () => episode.scenes.filter((s) => Boolean(s.audioId)).length,
     [episode.scenes]
   );
+
+  // Jeśli odcinek ma notatki, panel otwiera się sam przy wejściu. Wcześniej
+  // trzeba było domyślić się, że ikonka z licznikiem cokolwiek otwiera —
+  // stąd „dalej nie widzę notatek na timeline”.
+  // Przycisk „N notatek” w górnym pasku studia otwiera ten sam panel.
+  useEffect(() => {
+    if (openNotesSignal) setNotesOpen(true);
+  }, [openNotesSignal]);
+
+  const notesAutoOpened = useRef(false);
+  useEffect(() => {
+    if (notesAutoOpened.current || notesScenes.length === 0) return;
+    notesAutoOpened.current = true;
+    setNotesOpen(true);
+  }, [notesScenes.length]);
 
   // Build piecewise-linear time <-> pixel mapping so short punchline scenes stay comfortably readable
   const layout = useMemo<TimelineLayout>(() => {
@@ -971,6 +989,9 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
                         : 'border-[#272e3f] bg-[#161a24] hover:border-[#3e4861] hover:bg-[#1b202d]'
                     } ${dragIdx === idx ? 'opacity-45' : ''}`}
                   >
+                    {hasNote && (
+                      <span className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-violet-400" aria-hidden />
+                    )}
                     {/* Left drop insertion line */}
                     {isDropHere && (
                       <div className="pointer-events-none absolute inset-y-0 left-0 w-1 bg-[#ffe600] z-20" />
@@ -1015,8 +1036,24 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
                       {sc.text || <span className="italic text-slate-500">(pusta)</span>}
                     </p>
 
+                    {/* Notatka sceny NA KLIPIE, nie tylko w panelu. Twórca dwa
+                        razy pisał „nie widzę notatek na timeline”, bo wcześniej
+                        był tu tylko 10-px ikonowy bąbelek w nagłówku. Teraz klip
+                        z notatką ma fioletowy pasek z treścią. */}
+                    {hasNote && (
+                      <div
+                        title={`Notatka: ${sc.collabNote}`}
+                        className={`mt-auto flex items-start gap-1 border-t border-violet-400/40 bg-violet-500/15 px-1.5 py-[3px] text-[9px] leading-[1.15] text-violet-100 ${
+                          compactHeight ? 'truncate' : ''
+                        }`}
+                      >
+                        <StickyNote className="mt-[1px] h-2.5 w-2.5 shrink-0 text-violet-300" />
+                        <span className={compactHeight ? 'truncate' : 'line-clamp-2'}>{sc.collabNote}</span>
+                      </div>
+                    )}
+
                     {/* Footer chip (emotion + narrator indicator) */}
-                    {!compactHeight && (
+                    {!compactHeight && !hasNote && (
                       <div className="mt-auto flex items-center justify-between px-1.5 pb-1 text-[8.5px] text-slate-400">
                         <span className="truncate">
                           {emo?.badge ? `${emo.badge} ` : ''}
