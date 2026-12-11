@@ -2362,7 +2362,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           <button
             type="button"
             onClick={() => setOpenNotesSignal((n) => n + 1)}
-            title={`Notatki do scen (${sceneNotesCount}) — pokaż listę na osi czasu`}
+            title={`Notatki do scen (${sceneNotesCount}) — przejdź do pierwszej notatki na osi`}
             className="inline-flex items-center gap-1.5 rounded-lg border border-violet-400/40 bg-violet-500/15 px-2 py-1 text-xs font-bold text-violet-200 hover:bg-violet-500/25 cursor-pointer"
           >
             <StickyNote className="h-3.5 w-3.5" />

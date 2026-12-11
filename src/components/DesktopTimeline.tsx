@@ -97,67 +97,6 @@ interface DesktopTimelineProps {
  * tylko istniejące notatki, więc nową trzeba było wpisać w panelu sceny —
  * czyli tam, gdzie szukanie notatek zaczynało się od klikania.
  */
-const SceneWithoutNote: React.FC<{
-  scenes: Scene[];
-  onAdd: (sceneId: string, note: string) => void;
-}> = ({ scenes, onAdd }) => {
-  const withoutNote = scenes.filter((s) => !s.collabNote?.trim());
-  const [sceneId, setSceneId] = useState('');
-  const [note, setNote] = useState('');
-  if (withoutNote.length === 0) {
-    return (
-      <p className="px-1 py-1 text-[10px] text-emerald-400/80">
-        Wszystkie sceny mają notatkę.
-      </p>
-    );
-  }
-  const target = sceneId || withoutNote[0].id;
-  const submit = () => {
-    const clean = note.trim();
-    if (!clean) return;
-    onAdd(target, clean.slice(0, 350));
-    setNote('');
-    setSceneId('');
-  };
-  return (
-    <div className="flex items-center gap-2 rounded-lg border border-dashed border-[#2d3446] bg-[#0f1218] px-2 py-1">
-      <Plus className="h-3 w-3 shrink-0 text-slate-500" />
-      <select
-        value={target}
-        onChange={(e) => setSceneId(e.target.value)}
-        className="w-24 shrink-0 rounded-md border border-[#2d3446] bg-[#12151f] px-1 py-0.5 text-[10px] text-slate-200 outline-none focus:border-violet-400"
-      >
-        {withoutNote.map((s, i) => (
-          <option key={s.id} value={s.id}>
-            scena {scenes.findIndex((x) => x.id === s.id) + 1}
-            {s.text ? `: ${s.text.slice(0, 18)}` : ` (${i + 1})`}
-          </option>
-        ))}
-      </select>
-      <input
-        type="text"
-        value={note}
-        maxLength={350}
-        onChange={(e) => setNote(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') submit();
-        }}
-        placeholder="Nowa notatka do tej sceny…"
-        className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[10.5px] text-white outline-none placeholder:text-slate-600 hover:border-violet-500/30 focus:border-violet-400 focus:bg-[#181c25]"
-      />
-      <button
-        type="button"
-        onClick={submit}
-        disabled={!note.trim()}
-        title="Dodaj notatkę (Enter)"
-        className="shrink-0 rounded-md border border-violet-400/40 bg-violet-500/15 px-1.5 py-0.5 text-[9.5px] font-bold text-violet-200 hover:bg-violet-500/25 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-      >
-        Dodaj
-      </button>
-    </div>
-  );
-};
-
 function fmtShortTime(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
   const m = Math.floor(s / 60);
@@ -236,7 +175,9 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
   // Panel notatek: wszystkie naraz, edytowalne w miejscu. Wcześniej jedyny
   // dostęp był przez „Dodatkowe informacje” w panelu sceny — jedno kliknięcie
   // w scenę, drugie w <details>, trzecie w pole. Przy 20 scenach to 60 kliknięć.
-  const [notesOpen, setNotesOpen] = useState(false);
+  // Notatka edytowana „w miejscu”: klik w blok na ścieżce notatek otwiera
+  // mały edytor przy bloku. Nie ma już panelu, który zabierał wysokość osi.
+  const [noteEditor, setNoteEditor] = useState<{ id: string; x: number; y: number } | null>(null);
   const [dropTargetIdx, setDropTargetIdx] = useState<number | null>(null);
 
   useEffect(() => {
@@ -269,20 +210,14 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
     [episode.scenes]
   );
 
-  // Jeśli odcinek ma notatki, panel otwiera się sam przy wejściu. Wcześniej
-  // trzeba było domyślić się, że ikonka z licznikiem cokolwiek otwiera —
-  // stąd „dalej nie widzę notatek na timeline”.
-  // Przycisk „N notatek” w górnym pasku studia otwiera ten sam panel.
+  // Przycisk „N notatek” w górnym pasku studia podświetla scenę z pierwszą
+  // notatką i otwiera jej edytor — nie otwiera żadnego panelu.
   useEffect(() => {
-    if (openNotesSignal) setNotesOpen(true);
+    if (!openNotesSignal) return;
+    const first = notesScenes[0];
+    if (first) onSelectScene(first.id);
+    setNoteEditor({ id: first?.id ?? selectedSceneId, x: Math.max(16, window.innerWidth * 0.5 - 150), y: window.innerHeight * 0.45 });
   }, [openNotesSignal]);
-
-  const notesAutoOpened = useRef(false);
-  useEffect(() => {
-    if (notesAutoOpened.current || notesScenes.length === 0) return;
-    notesAutoOpened.current = true;
-    setNotesOpen(true);
-  }, [notesScenes.length]);
 
   // Build piecewise-linear time <-> pixel mapping so short punchline scenes stay comfortably readable
   const layout = useMemo<TimelineLayout>(() => {
@@ -438,7 +373,9 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
   const voiceTrackH = compactHeight ? 'h-[18px]' : 'h-[27px]';
   // Ścieżka notatek to osobny, niski wiersz pod głosem — nie panel na pół ekranu.
   const notesTrackH = compactHeight ? 'h-[20px]' : 'h-[26px]';
-  const notesTrackVisible = !collapsed && notesScenes.length > 0;
+  // Ścieżka notatek jest zawsze widoczna (jak ścieżka głosu) — blok przy
+  // każdej scenie, także pusty, gotowy do kliknięcia.
+  const notesTrackVisible = !collapsed;
 
   return (
     <section
@@ -565,16 +502,17 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
             </button>
           )}
 
-          {/* Notatki do scen — ikona z licznikiem w rogu */}
+          {/* Notatki do scen — ikona z licznikiem w rogu. Otwiera edytor
+              notatki zaznaczonej sceny (notatki żyją na ścieżce, nie w panelu). */}
           {!collapsed && (
             <button
               type="button"
-              onClick={() => setNotesOpen((v) => !v)}
-              aria-expanded={notesOpen}
-              aria-label={`Notatki do scen: ${notesScenes.length}`}
-              title={`Notatki do scen (${notesScenes.length}) — wszystkie w jednym miejscu`}
+              onClick={() => setNoteEditor({ id: selectedSceneId, x: Math.max(16, window.innerWidth * 0.5 - 150), y: window.innerHeight * 0.45 })}
+              aria-expanded={Boolean(noteEditor)}
+              aria-label={`Notatka do zaznaczonej sceny (${notesScenes.length} notatek w odcinku)`}
+              title={`Notatka do zaznaczonej sceny — ${notesScenes.length} w odcinku`}
               className={`relative grid h-7 w-7 place-items-center rounded-lg border transition cursor-pointer ${
-                notesOpen
+                noteEditor
                   ? 'border-violet-400/70 bg-violet-500/30 text-white'
                   : 'border-violet-400/40 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25'
               }`}
@@ -726,97 +664,6 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
         </div>
       )}
 
-      {/* ── Panel notatek ──────────────────────────────────────────────────
-          Wszystkie notatki do scen w jednym miejscu: edycja w polu, „✓”
-          usuwa notatkę, „Przejdź” przeskakuje do sceny. Wpisanie notatki
-          w scenie bez notatki dodaje ją od razu na listę. */}
-      {notesOpen && !collapsed && (
-        <div className="absolute inset-x-1 top-[38px] bottom-1 z-40 flex flex-col overflow-hidden rounded-xl border border-violet-500/35 bg-[#0b0e14]/97 shadow-[0_20px_50px_rgba(0,0,0,.55)] backdrop-blur-sm">
-          <div className="flex items-center justify-between gap-2 border-b border-[#1f2533] px-3 py-1.5">
-            <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-violet-300">
-              Notatki do scen
-            </span>
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] text-slate-500">
-                {notesScenes.length === 0 ? 'brak — wpisz niżej, żeby dodać' : `${notesScenes.length} ${notesScenes.length === 1 ? 'notatka' : 'notatki'}`}
-              </span>
-              {notesScenes.length > 1 && (
-                <button
-                  type="button"
-                  onClick={jumpToNextNote}
-                  className="rounded-md border border-violet-400/40 bg-violet-500/15 px-1.5 py-0.5 text-[9.5px] font-bold text-violet-200 hover:bg-violet-500/25 cursor-pointer"
-                >
-                  Następna →
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setNotesOpen(false)}
-                title="Zamknij notatki"
-                className="rounded-md p-0.5 text-slate-500 hover:text-white cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-
-          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-1.5">
-            {notesScenes.map((sc) => {
-              const idx = episode.scenes.findIndex((x) => x.id === sc.id);
-              return (
-                <div
-                  key={sc.id}
-                  className={`flex items-center gap-2 rounded-lg border px-2 py-0.5 ${
-                    sc.id === selectedSceneId
-                      ? 'border-violet-400/60 bg-violet-500/10'
-                      : 'border-[#252b38] bg-[#12151f]'
-                  }`}
-                >
-                  <span className="shrink-0 font-mono text-[9.5px] font-bold text-slate-500">
-                    {idx + 1}
-                  </span>
-                  <span
-                    className="w-20 shrink-0 truncate text-[10px] text-slate-400"
-                    title={sc.text}
-                  >
-                    {sc.text || '(bez tekstu)'}
-                  </span>
-                  <input
-                    type="text"
-                    maxLength={350}
-                    value={sc.collabNote ?? ''}
-                    onChange={(e) => onUpdateScene?.(sc.id, { collabNote: e.target.value || undefined })}
-                    className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[10.5px] text-white outline-none placeholder:text-slate-600 hover:border-violet-500/30 focus:border-violet-400 focus:bg-[#181c25]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => { onSelectScene(sc.id); setNotesOpen(false); }}
-                    title="Przejdź do tej sceny (zamyka listę)"
-                    className="shrink-0 rounded-md px-1.5 py-0.5 text-[9.5px] font-bold text-[#00d8ff] hover:bg-[#00d8ff]/15 cursor-pointer"
-                  >
-                    Przejdź
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onUpdateScene?.(sc.id, { collabNote: undefined })}
-                    title="Notatka zrobiona — usuń"
-                    className="shrink-0 rounded-md p-0.5 text-emerald-400 hover:bg-emerald-500/15 cursor-pointer"
-                  >
-                    <Check className="h-3 w-3" />
-                  </button>
-                </div>
-              );
-            })}
-
-            {/* Dodaj notatkę do sceny, która jej jeszcze nie ma. */}
-            <SceneWithoutNote
-              scenes={episode.scenes}
-              onAdd={(id, note) => onUpdateScene?.(id, { collabNote: note })}
-            />
-          </div>
-        </div>
-      )}
-
       <div className={`studio-template-drawer ${showTemplates ? 'is-open' : ''}`} aria-hidden={!showTemplates} inert={!showTemplates}><div><div className="flex flex-wrap items-center gap-2 border-b border-[#252a34] px-3 py-2 text-xs text-slate-400"><span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-500"><Plus className="h-3 w-3" />Nowa scena</span>{([['talk', 'Rozmowa', MessageSquareText], ['dialogue', 'Dwie osoby', Users], ['reaction', 'Reakcja', Zap]] as const).map(([kind, label, Icon]) => <button type="button" key={kind} onClick={() => { onAddSceneTemplate(kind); setShowTemplates(false); }} className="inline-flex items-center gap-1.5 rounded-lg bg-[#202632] px-3 py-1.5 text-slate-200 transition hover:bg-[#30394a] cursor-pointer"><Icon className="h-3.5 w-3.5 text-[#ffe600]" />{label}</button>)}</div></div></div>
       <div className="studio-timeline-views">
       <div className={`studio-timeline-view ${collapsed ? 'is-visible' : ''}`} aria-hidden={!collapsed} inert={!collapsed}>
@@ -867,6 +714,11 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
           <div className={`studio-voice-drawer ${showVoice ? 'is-open' : ''}`} aria-hidden={!showVoice} inert={!showVoice}><div><div className={`${voiceTrackH} border-b border-[#1d2331] flex items-center justify-center px-1`} title="Głos" aria-hidden="true">
             <Mic className="h-3 w-3 text-emerald-400" />
           </div></div></div>
+          {notesTrackVisible && (
+            <div className={`${notesTrackH} border-b border-[#1d2331] flex items-center justify-center px-1`} title="Notatki do scen" aria-hidden="true">
+              <StickyNote className="h-3 w-3 text-violet-400" />
+            </div>
+          )}
 
         </div>
 
@@ -1133,29 +985,47 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
             </div></div></div>
 
             {/* ---- TRACK 3: NOTATKI DO SCEN ----
-                 Notatka leży na osi czasu jak głos: niski wiersz z chipami przy
-                 scenach, do których należy. Wcześniej jedynym miejscem był panel
-                 zajmujący pół ekranu — twórca słusznie tego nie chciał. */}
+                 Blok przy KAŻDEJ scenie — dokładnie w tym samym miejscu i o tej
+                 samej szerokości co klip sceny oraz blok głosu. Pusty blok jest
+                 kreskowany i czeka na klik; blok z notatką jest fioletowy i
+                 pokazuje jej treść. Klik = edycja notatki tu, na osi. */}
             {notesTrackVisible && (
               <div className={`relative ${notesTrackH} border-b border-[#1b202d] bg-[#120f1a]`}>
                 {layout.blocks.map((b) => {
                   if (b.kind !== 'scene' || !b.scene) return null;
                   const sc = b.scene;
                   const note = sc.collabNote?.trim();
-                  if (!note) return null;
                   const idx = episode.scenes.findIndex((x) => x.id === sc.id);
+                  const wpx = Math.max(38, b.widthPx - 3);
                   return (
                     <button
                       key={sc.id}
                       type="button"
-                      onClick={() => onSelectScene(sc.id)}
+                      onClick={(e) => {
+                        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                        onSelectScene(sc.id);
+                        setNoteEditor({ id: sc.id, x: rect.left, y: rect.top });
+                      }}
                       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setTimelineMenu(null); onSceneContextMenu(sc.id, e.clientX, e.clientY); }}
-                      title={`Notatka do sceny ${idx + 1}: ${note}`}
-                      style={{ left: `${b.leftPx + 1.5}px`, width: `${Math.max(38, b.widthPx - 3)}px` }}
-                      className="absolute top-[2px] bottom-[2px] z-10 flex items-start gap-1 overflow-hidden rounded border border-violet-400/60 bg-violet-500/25 px-1 py-[2px] text-left text-violet-50 transition hover:bg-violet-500/40 cursor-pointer"
+                      title={note ? `Scena ${idx + 1} — notatka: ${note}\nKlik: edytuj` : `Scena ${idx + 1} — kliknij, żeby dopisać notatkę`}
+                      style={{ left: `${b.leftPx + 1.5}px`, width: `${wpx}px` }}
+                      className={`absolute top-[2px] bottom-[2px] z-10 flex items-center gap-1 overflow-hidden rounded px-1 text-left transition cursor-pointer ${
+                        note
+                          ? 'border border-violet-400/60 bg-violet-500/25 text-violet-50 hover:bg-violet-500/40'
+                          : 'border border-dashed border-[#39414f] bg-[#151a24] text-slate-500 hover:border-violet-400/60 hover:text-violet-200'
+                      } ${noteEditor?.id === sc.id ? 'ring-1 ring-violet-300' : ''}`}
                     >
-                      <StickyNote className="mt-[1px] h-2.5 w-2.5 shrink-0 text-violet-300" />
-                      <span className={`text-[9px] font-semibold leading-[1.1] ${compactHeight ? 'truncate' : 'line-clamp-2'}`}>{note}</span>
+                      {note ? (
+                        <>
+                          <StickyNote className="h-2.5 w-2.5 shrink-0 text-violet-300" />
+                          <span className={`text-[9px] font-semibold leading-[1.1] ${compactHeight ? 'truncate' : 'line-clamp-2'}`}>{note}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="h-2.5 w-2.5 shrink-0" />
+                          {wpx > 64 && <span className="truncate text-[8.5px] font-semibold">notatka</span>}
+                        </>
+                      )}
                     </button>
                   );
                 })}
@@ -1175,6 +1045,60 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
       </div>
       </div>
       </div>
+      {/* Edytor notatki przy bloku na ścieżce — mały popover, nie panel. */}
+      {noteEditor && (() => {
+        const sc = episode.scenes.find((x) => x.id === noteEditor.id);
+        if (!sc) return null;
+        const index = episode.scenes.findIndex((x) => x.id === sc.id) + 1;
+        const left = Math.min(Math.max(8, noteEditor.x), Math.max(8, window.innerWidth - 306));
+        const top = Math.min(Math.max(8, noteEditor.y - 134), Math.max(8, window.innerHeight - 168));
+        return (
+          <div
+            className="fixed z-[90] w-[292px] rounded-xl border border-violet-400/60 bg-[#12151f] p-2 shadow-[0_18px_50px_rgba(0,0,0,.7)]"
+            style={{ left, top }}
+          >
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-violet-300">
+                Notatka · scena {index}
+              </span>
+              <button
+                type="button"
+                onClick={() => setNoteEditor(null)}
+                title="Zamknij (Esc)"
+                className="rounded p-0.5 text-slate-500 hover:text-white cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+            <textarea
+              autoFocus
+              rows={3}
+              maxLength={350}
+              value={sc.collabNote ?? ''}
+              onChange={(e) => onUpdateScene?.(sc.id, { collabNote: e.target.value || undefined })}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
+                  e.preventDefault();
+                  setNoteEditor(null);
+                }
+              }}
+              placeholder="Co ma być zmienione w tej scenie…"
+              className="w-full resize-none rounded-lg border border-[#2b3346] bg-[#0c0f15] px-2 py-1.5 text-[11px] leading-relaxed text-white outline-none placeholder:text-slate-600 focus:border-violet-400"
+            />
+            <div className="mt-1 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => onUpdateScene?.(sc.id, { collabNote: undefined })}
+                className="rounded px-1 py-0.5 text-[9.5px] font-bold text-slate-400 hover:text-red-300 cursor-pointer"
+              >
+                Wyczyść
+              </button>
+              <span className="text-[9px] text-slate-500">Enter zapisuje · Esc zamyka</span>
+            </div>
+          </div>
+        );
+      })()}
+
       {timelineMenu && <StudioContextMenu x={timelineMenu.x} y={timelineMenu.y} title="Oś czasu" onClose={() => setTimelineMenu(null)} items={[
         ...(timelineMenu.sec !== undefined ? [{ label: `Przejdź do ${fmtShortTime(timelineMenu.sec)}`, icon: <Film />, action: () => onScrubSec(timelineMenu.sec!, true) }] : []),
         { label: 'Dodaj scenę', icon: <Plus />, action: onAddScene },
