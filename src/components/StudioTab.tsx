@@ -1440,6 +1440,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                             mouthOpen = computeTextLipSync(sc.text, localT, res.speakDurationSec);
                           }
                         }
+                        const prevScene = i > 0 ? targetEpisode.scenes[i - 1] : undefined;
+                        const prevMeta = i > 0 ? meta[i - 1] : undefined;
                         renderSceneFrame(
                           c2d,
                           sc,
@@ -1451,7 +1453,13 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                           res.speakDurationSec,
                           mouthOpen,
                           true,
-                          { previewCache: true, fastMode: isLiteNow }
+                          {
+                            previewCache: true,
+                            fastMode: isLiteNow,
+                            ...(prevScene && prevMeta
+                              ? { dissolveFrom: { scene: prevScene, speakDuration: prevMeta.speakDurationSec } }
+                              : {}),
+                          }
                         );
                         drewScene = true;
                         break;
@@ -4268,6 +4276,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                         >
                           <option value="none">Cięcie</option>
                           <option value="fade">Przenikanie z czerni</option>
+                          <option value="dissolve">Z poprzedniej sceny</option>
                         </select>
                       </label>
                       <label className="text-[10px] text-slate-400">Wyjście
@@ -4282,6 +4291,9 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                       </label>
                     </div>
                     <p className="text-[9.5px] leading-tight text-slate-500">Widać w podglądzie odtwarzania i w wyeksportowanym filmie; w pauzie kadr jest czysty do ustawiania.</p>
+                    {selectedScene.transitionIn === 'dissolve' && selectedSceneIndex === 0 && (
+                      <p className="text-[9.5px] leading-tight text-amber-400">To pierwsza scena odcinka — nie ma poprzedniej, więc zadziała jak cięcie.</p>
+                    )}
                   </div>
 
                 </>
