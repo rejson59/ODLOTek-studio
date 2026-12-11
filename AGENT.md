@@ -363,6 +363,25 @@ Pełne DDL w **`supabase/schema.sql`**. Tabele: `odlotek_workspace`, `odlotek_wo
     `scripts/test-api-surface.mjs` pilnuje limitu i tego, żeby w `api/`
     nie było plików z nawiasami.
 
+31. **Przycisk „Aktualizacje” w studiu + mostek preload (1.3.0).**
+    Wcześniej stan aktualizacji był widoczny tylko w menu (*Pomoc → Sprawdź nową
+    wersję*) i w dymkach powiadomień — nie dało się sprawdzić „na już” ani
+    zobaczyć, że instalator czeka. Teraz jest przycisk w nagłówku (tylko w
+    aplikacji) z czterema stanami: `Aktualne` / `Nowa X.Y.Z` / `Sprawdzam…` /
+    `Bez sieci`, a w panelu: pobranie instalatora, „Sprawdź teraz”, „Odśwież
+    studio” i zoom 60–200% (Ctrl +/−/0, pamiętany między uruchomieniami).
+    Techniczne: `desktop/preload.cjs` wystawia `window.odlotekDesktop`
+    (`status/check/openInstaller/reloadStudio/zoom/onStatus`), `main.cjs` ma
+    `registerDesktopBridge()` i waliduje URL instalatora (tylko
+    `github.com/rejson59/ODLOTek-studio/releases/`). Logika stanu jest czysta
+    i testowana: `describeShellUpdate`, `nextZoomFactor`, `clampZoom`,
+    `formatAgo`, `shouldAnnounceShellVersion` w `desktop/version.cjs`
+    (`scripts/test-desktop-shell.mjs`, 13 testów) oraz
+    `src/lib/desktopBridge.ts` (`scripts/test-desktop-bridge.mjs`).
+    **Uwaga:** zmiana powłoki = nowy instalator; użytkownik na 1.2.0 dostanie
+    przycisk dopiero po zainstalowaniu 1.3.0 (wcześniej widzi tylko
+    powiadomienie z manifestu).
+
 ---
 
 ## 4. DEFINICJA UKOŃCZENIA (DoD) — checklist agenta

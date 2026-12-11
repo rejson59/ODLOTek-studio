@@ -7,7 +7,7 @@
 // Skróty: F5/Ctrl+R odśwież, F8 wersja offline, F9 wersja online,
 //         Ctrl +/-/0 zoom, F11 pełny ekran, F12 narzędzia.
 
-const { app, BrowserWindow, Menu, Notification, dialog, powerSaveBlocker, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, powerSaveBlocker, session, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startServer } = require('./server.cjs');
@@ -18,6 +18,10 @@ const {
   shouldRefreshFromRemote,
   isNewerVersion,
   parseShellManifest,
+  clampZoom,
+  nextZoomFactor,
+  describeShellUpdate,
+  shouldAnnounceShellVersion,
 } = require('./version.cjs');
 
 const REMOTE_URL = process.env.ODLOTEK_REMOTE_URL || 'https://odlotek.vercel.app/studio';
@@ -46,6 +50,12 @@ let lastAutoCheck = 0;
 const AUTO_CHECK_MS = 15 * 60 * 1000;
 /** Nie częściej niż raz na 5 minut — okno odzyskuje focus dość często. */
 const AUTO_CHECK_MIN_GAP_MS = 5 * 60 * 1000;
+
+/**
+ * Stan sprawdzania instalatora — jedno źródło prawdy dla menu, powiadomień
+ * i przycisku w studiu (`window.odlotekDesktop.status()`).
+ */
+const shellCheck = { checking: false, latest: null, error: null, checkedAt: 0 };
 
 const stateFile = () => path.join(app.getPath('userData'), 'ui-state.json');
 
@@ -76,6 +86,7 @@ function saveWindowState(win) {
 
 function setMode(next) {
   mode = next;
+  pushStatus();
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const label = next === 'online' ? 'ODLOTek Studio' : next === 'offline' ? 'ODLOTek Studio — wersja offline' : 'ODLOTek Studio';
   mainWindow.setTitle(label);
@@ -124,18 +135,76 @@ function startAutoUpdate() {
  * „Sprawdź nową wersję aplikacji”. Nie pobieramy nic w tle — tylko informujemy,
  * bo instalator i tak podmienia starą wersję w miejscu.
  */
-async function checkShellUpdate(silent = true) {
-  const raw = await fetchText(SHELL_MANIFEST_URL);
-  const manifest = raw ? parseShellManifest(raw) : null;
-  if (!manifest) return null;
-  if (!isNewerVersion(manifest.version, app.getVersion())) return null;
-  if (silent) {
-    notify(
-      `Nowa wersja aplikacji ${manifest.version}`,
-      'Studio i tak aktualizuje się samo. Nowy instalator tylko dla okna/menu: Pomoc → Sprawdź nową wersję.'
-    );
+async function checkShellUpdate({ silent = true, force = false } = {}) {
+  // Kilka wejść naraz (start + powrót do okna + klik w przycisku) nie może
+  // wysłać trzech żądań ani migać stanem „sprawdzam”.
+  if (shellCheck.checking && !force) return shellCheck.latest;
+  shellCheck.checking = true;
+  shellCheck.error = null;
+  pushStatus();
+
+  try {
+    const raw = await fetchText(SHELL_MANIFEST_URL);
+    if (!raw) {
+      shellCheck.error = 'Brak połączenia z serwerem — sprawdź internet i spróbuj ponownie.';
+      return null;
+    }
+    const manifest = parseShellManifest(raw);
+    if (!manifest) {
+      shellCheck.error = 'Serwer zwrócił nieczytelny opis wersji.';
+      return null;
+    }
+    shellCheck.checkedAt = Date.now();
+    shellCheck.latest = isNewerVersion(manifest.version, app.getVersion()) ? manifest : null;
+
+    if (silent && shellCheck.latest) {
+      const announced = readState().announcedShellVersions || [];
+      if (shouldAnnounceShellVersion(shellCheck.latest.version, announced)) {
+        notify(
+          `Nowa wersja aplikacji ${shellCheck.latest.version}`,
+          'Studio i tak aktualizuje się samo. Nowy instalator tylko dla okna/menu — przycisk „Aktualizacje” w studiu.'
+        );
+        patchState({ announcedShellVersions: [...announced, shellCheck.latest.version].slice(-5) });
+      }
+    }
+    return shellCheck.latest;
+  } finally {
+    shellCheck.checking = false;
+    pushStatus();
   }
-  return manifest;
+}
+
+/** Stan dla przycisku w studiu — bez funkcji, tylko dane (IPC gubi funkcje). */
+function buildDesktopStatus() {
+  const described = describeShellUpdate({
+    appVersion: app.getVersion(),
+    latest: shellCheck.latest,
+    checking: shellCheck.checking,
+    error: shellCheck.error,
+    checkedAt: shellCheck.checkedAt,
+  });
+  return {
+    appVersion: app.getVersion(),
+    mode,
+    studioStamp: currentStamp,
+    zoom: mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.getZoomFactor() : readState().zoom || 1,
+    latestVersion: shellCheck.latest ? shellCheck.latest.version : null,
+    downloadUrl: shellCheck.latest ? shellCheck.latest.url : null,
+    checkedAt: shellCheck.checkedAt,
+    tone: described.tone,
+    label: described.label,
+    detail: described.detail,
+  };
+}
+
+/** Wypchnij stan do renderera, jeśli studio już się wczytało. */
+function pushStatus() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  try {
+    mainWindow.webContents.send('desktop:status', buildDesktopStatus());
+  } catch {
+    /* okno może być w trakcie przeładowania — następny push wystarczy */
+  }
 }
 
 /** Prosty GET tekstu z limitem — bez zależności, żeby nie ciągnąć niczego do powłoki. */
@@ -276,10 +345,19 @@ function setKeepAwake(on) {
 }
 
 function applyZoom(factor) {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  const clamped = Math.min(2, Math.max(0.6, Number(factor.toFixed(2))));
+  if (!mainWindow || mainWindow.isDestroyed()) return 1;
+  const clamped = clampZoom(factor);
   mainWindow.webContents.setZoomFactor(clamped);
   patchState({ zoom: clamped });
+  pushStatus();
+  return clamped;
+}
+
+/** Zoom z przycisku w studiu i ze skrótów: 'in' | 'out' | 'reset'. */
+function zoomBy(action) {
+  if (!mainWindow || mainWindow.isDestroyed()) return 1;
+  const current = mainWindow.webContents.getZoomFactor();
+  return applyZoom(nextZoomFactor(current, action));
 }
 
 function buildMenu() {
@@ -301,9 +379,9 @@ function buildMenu() {
     {
       label: 'Widok',
       submenu: [
-        { label: 'Większe', role: 'zoomIn', accelerator: 'CmdOrCtrl+Plus' },
-        { label: 'Mniejsze', role: 'zoomOut', accelerator: 'CmdOrCtrl+-' },
-        { label: 'Domyślny rozmiar', role: 'resetZoom', accelerator: 'CmdOrCtrl+0' },
+        { label: 'Większe', accelerator: 'CmdOrCtrl+Plus', click: () => zoomBy('in') },
+        { label: 'Mniejsze', accelerator: 'CmdOrCtrl+-', click: () => zoomBy('out') },
+        { label: 'Domyślny rozmiar', accelerator: 'CmdOrCtrl+0', click: () => zoomBy('reset') },
         { type: 'separator' },
         { label: 'Pełny ekran', role: 'togglefullscreen', accelerator: 'F11' },
         { label: 'Narzędzia deweloperskie', role: 'toggleDevTools', accelerator: 'F12' },
@@ -339,50 +417,64 @@ function refreshMenu() {
  * menu, skróty. Wtedy podmieniamy plik ZIP w tym samym Release.
  */
 async function showUpdateInfo() {
-  const manifest = await checkShellUpdate(false);
-  if (manifest && manifest.url) {
-    const answer = await dialog.showMessageBox(mainWindow, {
-      type: 'info',
-      title: 'Jest nowsza wersja aplikacji',
-      message: `Masz ${app.getVersion()}, najnowsza to ${manifest.version}`,
-      detail: [
-        manifest.notes || 'Nowy instalator podmienia starą wersję w miejscu — dane zostają.',
-        '',
-        'Studio w środku i tak aktualizuje się samo; ten instalator dotyczy powłoki.',
-      ].join('\n'),
-      buttons: ['Pobierz instalator', 'Zamknij'],
-      defaultId: 0,
-      cancelId: 1,
-    });
-    if (answer.response === 0) shell.openExternal(manifest.url);
-    return;
-  }
+  await checkShellUpdate({ silent: false, force: true });
+  const status = buildDesktopStatus();
+  const hasUpdate = status.tone === 'update' && status.downloadUrl;
 
-  const response = await dialog.showMessageBox(mainWindow, {
-    type: 'info',
-    title: 'Aktualizacja aplikacji',
-    message: `Masz ODLOTek Studio ${app.getVersion()}`,
+  const answer = await dialog.showMessageBox(mainWindow, {
+    type: status.tone === 'error' ? 'warning' : 'info',
+    title: 'Aktualizacja ODLOTek Studio',
+    message: status.label,
     detail: [
-      'Studio w środku aktualizuje się samo — nowy plik .exe potrzebny jest tylko,',
-      'gdy zmienia się sama aplikacja (okno, ikona, menu, skróty).',
+      status.detail,
       '',
-      'Studio w środku aktualizuje się samo: przy starcie, co 15 minut i po',
-      'powrocie do okna sprawdzamy produkcję i wczytujemy nowszy build.',
-      'Nowy instalator potrzebny jest TYLKO przy zmianach powłoki (okno, ikona,',
-      'menu, skróty). Ten instalator nadpisuje poprzednią wersję w miejscu,',
-      'a dane i logowanie zostają.',
+      `Aplikacja: ${status.appVersion}`,
+      `Studio: ${status.mode === 'online' ? 'produkcja (online)' : 'wbudowana kopia (offline)'}`,
       '',
-      'Jak zaktualizować powłokę:',
-      '1. Kliknij „Pobierz nową wersję” (otworzy się Releases w przeglądarce).',
-      '2. Pobierz ODLOTek-Studio-Setup-<wersja>.exe i uruchom go.',
-      '3. Instalator sam zamknie starą wersję, nadpisze pliki i odświeży skróty.',
-      '   Dane, logowanie i ustawienia okna zostają.',
+      'Studio w środku aktualizuje się samo — przy starcie, co 15 minut i po',
+      'powrocie do okna. Nowy instalator dotyczy tylko powłoki (okno, menu,',
+      'skróty, zoom) i nadpisuje poprzednią wersję w miejscu.',
     ].join('\n'),
-    buttons: ['Pobierz nową wersję', 'Zamknij'],
+    buttons: hasUpdate ? ['Pobierz instalator', 'Zamknij'] : ['Zamknij'],
     defaultId: 0,
-    cancelId: 1,
+    cancelId: hasUpdate ? 1 : 0,
   });
-  if (response.response === 0) shell.openExternal(RELEASES_URL);
+
+  if (hasUpdate && answer.response === 0) openInstaller(status.downloadUrl);
+}
+
+/** Otwiera TYLKO adres instalatora z naszego GitHub Releases. */
+function openInstaller(url) {
+  try {
+    const parsed = new URL(String(url || ''));
+    const ok =
+      parsed.protocol === 'https:' &&
+      parsed.hostname === 'github.com' &&
+      parsed.pathname.startsWith('/rejson59/ODLOTek-studio/releases/');
+    if (!ok) return false;
+    shell.openExternal(parsed.toString());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Mostek IPC dla preloadu (`window.odlotekDesktop`). */
+function registerDesktopBridge() {
+  ipcMain.handle('desktop:status', () => buildDesktopStatus());
+  ipcMain.handle('desktop:check', async () => {
+    await checkShellUpdate({ silent: false, force: true });
+    return buildDesktopStatus();
+  });
+  ipcMain.handle('desktop:open-installer', (_event, url) => openInstaller(url));
+  ipcMain.handle('desktop:reload', async () => {
+    await loadStudio('online');
+    return buildDesktopStatus();
+  });
+  ipcMain.handle('desktop:zoom', (_event, action) => {
+    zoomBy(action);
+    return buildDesktopStatus();
+  });
 }
 
 function showShortcuts() {
@@ -438,6 +530,9 @@ async function createWindow() {
     show: false,
     autoHideMenuBar: true,
     webPreferences: {
+      // Wąski mostek `window.odlotekDesktop` (stan, aktualizacje, zoom).
+      // Bez preloadu studio nie ma jak pokazać przycisku aktualizacji.
+      preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       spellcheck: false,
@@ -466,14 +561,15 @@ async function createWindow() {
 
   // Instalator: jeden cichy check po starcie (produkcja może być chwilowo offline).
   setTimeout(() => {
-    void checkShellUpdate(true);
+    void checkShellUpdate({ silent: true });
   }, 12000);
 
   // Zoom jest pamiętany per adres, więc nakładamy go po każdym wczytaniu studia
   // (splash → produkcja/offline to dwie różne strony).
   mainWindow.webContents.on('did-finish-load', () => {
     const zoom = readState().zoom;
-    if (zoom && mode !== 'splash') mainWindow.webContents.setZoomFactor(zoom);
+    if (zoom && mode !== 'splash') applyZoom(zoom);
+    pushStatus();
   });
   mainWindow.on('close', () => saveWindowState(mainWindow));
 
@@ -488,6 +584,15 @@ async function createWindow() {
       event.preventDefault();
     } else if (key === 'f9') {
       loadStudio('online');
+      event.preventDefault();
+    } else if (input.control && (key === '+' || key === '=')) {
+      zoomBy('in');
+      event.preventDefault();
+    } else if (input.control && (key === '-' || key === '_')) {
+      zoomBy('out');
+      event.preventDefault();
+    } else if (input.control && key === '0') {
+      zoomBy('reset');
       event.preventDefault();
     } else if (key === 'f11') {
       mainWindow.setFullScreen(!mainWindow.isFullScreen());
@@ -543,6 +648,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(() => {
     setupPermissions();
+    registerDesktopBridge();
     createWindow().catch((err) => {
       console.error('[ODLOTek Studio] nie udało się otworzyć okna:', err);
       dialog.showErrorBox('ODLOTek Studio', `Nie udało się uruchomić aplikacji:\n${err && err.message ? err.message : err}`);

@@ -38,6 +38,9 @@ jobs:
       - name: Testy powłoki desktopowej
         run: node --test scripts/test-desktop-shell.mjs
 
+      - name: Test mostka preload ↔ studio
+        run: node scripts/test-desktop-bridge.mjs
+
       - name: Ikona aplikacji
         run: npm run desktop:icon
 

@@ -126,3 +126,73 @@ test('serwer wbudowanej kopii: SPA, assety i uczciwe 404', async () => {
   rmSync(dist, { recursive: true, force: true });
   delete process.env.ODLOTEK_DIST_DIR;
 });
+
+// --- Zoom: „wygodne dla oczu” -------------------------------------------------
+
+test('clampZoom trzyma zakres 60–200% i nie wywraca się na śmieciach', () => {
+  assert.equal(version.clampZoom(1.234567), 1.23);
+  assert.equal(version.clampZoom(0.1), version.ZOOM_MIN);
+  assert.equal(version.clampZoom(9), version.ZOOM_MAX);
+  assert.equal(version.clampZoom('1.5'), 1.5, 'liczba jako tekst');
+  assert.equal(version.clampZoom(NaN), 1, 'NaN → 100%');
+  assert.equal(version.clampZoom(-2), 1, 'ujemny → 100%');
+  assert.equal(version.clampZoom(undefined), 1);
+});
+
+test('nextZoomFactor chodzi krokami po 10% i wraca do 100%', () => {
+  assert.equal(version.nextZoomFactor(1, 'in'), 1.1);
+  assert.equal(version.nextZoomFactor(1.1, 'out'), 1);
+  assert.equal(version.nextZoomFactor(1.5, 'reset'), 1);
+  assert.equal(version.nextZoomFactor(version.ZOOM_MAX, 'in'), version.ZOOM_MAX, 'nie przekracza maksimum');
+  assert.equal(version.nextZoomFactor(version.ZOOM_MIN, 'out'), version.ZOOM_MIN, 'nie schodzi pod minimum');
+  assert.equal(version.nextZoomFactor(1.2, 'cokolwiek'), 1.2, 'nieznana akcja = bez zmian');
+});
+
+test('formatAgo mówi po ludzku, jak dawno sprawdzano', () => {
+  assert.equal(version.formatAgo(3_000), 'przed chwilą');
+  assert.equal(version.formatAgo(90_000), '1 min temu');
+  assert.equal(version.formatAgo(15 * 60_000), '15 min temu');
+  assert.equal(version.formatAgo(3 * 3600_000), '3 godz. temu');
+  assert.equal(version.formatAgo(3 * 24 * 3600_000), 'dawno');
+  assert.equal(version.formatAgo(-5), 'przed chwilą');
+});
+
+test('describeShellUpdate: cztery stany przycisku w studiu', () => {
+  const checking = version.describeShellUpdate({ appVersion: '1.3.0', checking: true });
+  assert.equal(checking.tone, 'checking');
+
+  const offline = version.describeShellUpdate({ appVersion: '1.3.0', error: 'Brak połączenia' });
+  assert.equal(offline.tone, 'error');
+  assert.match(offline.label, /Nie udało się/);
+
+  const update = version.describeShellUpdate({
+    appVersion: '1.3.0',
+    latest: { version: '1.4.0', url: 'https://github.com/x', notes: 'nowe menu' },
+    checkedAt: Date.now(),
+  });
+  assert.equal(update.tone, 'update');
+  assert.match(update.label, /1\.4\.0/);
+  assert.equal(update.detail, 'nowe menu', 'notatki z manifestu trafiają do opisu');
+
+  const current = version.describeShellUpdate({ appVersion: '1.3.0', latest: null, checkedAt: Date.now() });
+  assert.equal(current.tone, 'ok');
+  assert.match(current.label, /najnowszą/);
+
+  const idle = version.describeShellUpdate({ appVersion: '1.3.0' });
+  assert.equal(idle.tone, 'idle', 'przed pierwszym sprawdzeniem');
+
+  // Ta sama wersja co zainstalowana nie jest „nową wersją”.
+  const same = version.describeShellUpdate({
+    appVersion: '1.3.0',
+    latest: { version: '1.3.0', url: 'https://github.com/x' },
+    checkedAt: Date.now(),
+  });
+  assert.equal(same.tone, 'ok');
+});
+
+test('shouldAnnounceShellVersion nie powtarza tego samego powiadomienia', () => {
+  assert.equal(version.shouldAnnounceShellVersion('1.4.0', []), true);
+  assert.equal(version.shouldAnnounceShellVersion('1.4.0', ['1.2.0', '1.4.0']), false, 'już powiadomione');
+  assert.equal(version.shouldAnnounceShellVersion('', ['1.4.0']), false, 'pusta wersja');
+  assert.equal(version.shouldAnnounceShellVersion('1.5.0', null), true, 'brak historii = powiadom');
+});

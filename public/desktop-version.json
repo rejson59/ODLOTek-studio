@@ -1,5 +1,5 @@
 {
-  "version": "1.2.0",
+  "version": "1.3.0",
   "url": "https://github.com/rejson59/ODLOTek-studio/releases/tag/desktop-latest",
-  "notes": "Powłoka desktopowa: studio w środku aktualizuje się samo, instalator nadpisuje poprzednią wersję i zachowuje dane."
+  "notes": "Przycisk „Aktualizacje” w studiu: stan wersji, ręczne sprawdzenie, przeładowanie studia i zoom (Ctrl +/−/0) pamiętany po restarcie."
 }

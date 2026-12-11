@@ -33,6 +33,7 @@ import {
   CO_JEST_NAJSZYBSZE_EPISODE_ID,
 } from './data/coJestNajszybszeEpisode';
 import { CloudSyncMenu, type CloudSyncState } from './components/CloudSyncMenu';
+import { DesktopUpdateMenu } from './components/DesktopUpdateMenu';
 import { useConfirm } from './components/ConfirmDialog';
 import { TikTokRenameReminder } from './components/TikTokRenameReminder';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
@@ -1298,6 +1299,8 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
             onLoadSnapshots={listWorkspaceSnapshots}
             onRestoreSnapshot={handleRestoreSnapshot}
           />
+          {/* Tylko w aplikacji desktopowej — w przeglądarce nic nie renderuje. */}
+          <DesktopUpdateMenu />
           <a
             href="/panel"
             className="inline-flex items-center gap-1 rounded-lg border border-[#00d8ff]/35 bg-[#00d8ff]/10 px-2 py-1.5 lg:py-1 text-[10px] lg:text-[11px] font-bold text-[#7cecff] hover:bg-[#00d8ff]/20 hover:text-white transition"

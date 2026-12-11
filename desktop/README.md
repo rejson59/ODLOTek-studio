@@ -102,5 +102,19 @@ Test serwera bez Electrona: `ODLOTEK_DIST_DIR=./dist node desktop/server.cjs 519
   starą wersję w miejscu: `installer.nsh` zamyka działającą aplikację, NSIS
   nadpisuje pliki, a dane w `%APPDATA%\ODLOTek Studio` zostają.
 - **Powiadomienie o nowym instalatorze**: `public/desktop-version.json` na
-  produkcji (`{ "version": "1.2.0", "url": "…" }`) — po starcie aplikacja
-  sprawdza manifest i pokazuje powiadomienie, gdy jest nowsza powłoka.
+  produkcji (`{ "version": "1.3.0", "url": "…" }`) — po starcie i przy każdym
+  ręcznym sprawdzeniu aplikacja czyta manifest i pokazuje powiadomienie **raz na
+  wersję** (lista `announcedShellVersions` w `ui-state.json`), żeby nie męczyć
+  tym samym komunikatem.
+- **Przycisk „Aktualizacje” w studiu** (nagłówek, obok zapisu w chmurze) —
+  pokazuje się tylko w aplikacji. Stan (`Aktualne` / `Nowa 1.4.0` / `Sprawdzam…` /
+  `Bez sieci`), przycisk „Pobierz instalator”, „Sprawdź teraz”, „Odśwież studio”
+  i sterowanie rozmiarem interfejsu. W przeglądarce komponent nie renderuje nic.
+- **Mostek** `desktop/preload.cjs` → `window.odlotekDesktop`: `status()`,
+  `check()`, `openInstaller(url)`, `reloadStudio()`, `zoom('in'|'out'|'reset')`,
+  `onStatus(cb)`. Renderer ma `contextIsolation: true` i nie widzi Node —
+  instalator otwiera wyłącznie adres z `github.com/rejson59/ODLOTek-studio/releases/`
+  (walidacja w `main.cjs`).
+- **Zoom (wygodne dla oczu)**: Ctrl + / Ctrl − / Ctrl 0, menu *Widok*, przycisk
+  w studiu. Zakres 60–200%, krok 10%, zapisywany w `ui-state.json` i nakładany po
+  każdym wczytaniu strony.
