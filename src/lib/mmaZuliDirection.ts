@@ -34,6 +34,16 @@ export function directMmaZuliScene(original: Scene, time: number, duration: numb
     ...original, speakerSlot: 'peek-left', speakerScale: .45, extras, ...overrides,
   });
   switch (id) {
+    case 'mma-zuli-01-intro':
+      // Notatka: „Tutaj mam być w trybie narratora” — prowadzący mówi z offu,
+      // a w kadrze zostaje tylko śpiący ziomek (bez awatara i bez lip syncu).
+      return {
+        ...original,
+        speakerId: 'narrator',
+        emotion: 'chill',
+        armPose: 'rest',
+        extras: [cast('mma-spioch', 'right', 'tired', 'rest', .84, true)],
+      };
     case 'sc-1796836485754': {
       // „zbliżenie na ziomka i pokazanie że zasypia” — kamera trzyma twarz,
       // oczy zamykają się dopiero w drugiej połowie zdania.
