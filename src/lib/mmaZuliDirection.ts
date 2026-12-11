@@ -8,6 +8,12 @@ const hero = (slot: StageSlot, emotion: Emotion, arm: ArmPose, scale = .9) => ca
 const fighter = (slot: StageSlot, emotion: Emotion = 'angry', arm: ArmPose = 'guard', scale = .7) => cast('mma-typ-z-kregu', slot, emotion, arm, scale, true);
 const driver = (slot: StageSlot, emotion: Emotion = 'angry', arm: ArmPose = 'guard', scale = .88) => cast('mma-kierowca-nocny', slot, emotion, arm, scale, true);
 const onlookers = (emotion: Emotion = 'serious'): SceneCastMember[] => [fighter('peek-left', emotion, 'rest', .57), fighter('left', emotion, 'rest', .60), fighter('right', emotion, 'rest', .60), fighter('peek-right', emotion, 'rest', .57)];
+// Notatka twórcy: „zrób kilka RÓŻNYCH postaci meneli, a nie klonuj jednego”.
+// Cztery warianty mają inne ubranie, czapkę, brodę i wzrost, więc krąg czyta
+// się jak ekipa, a nie jak kopia tej samej postaci.
+const MENEL_VARIANTS = ['mma-typ-z-kregu', 'mma-typ-z-kregu-b', 'mma-typ-z-kregu-c', 'mma-typ-z-kregu-d'] as const;
+const menel = (variant: number, slot: StageSlot, emotion: Emotion = 'serious', armPose: ArmPose = 'rest', scale = .78, flipX = false): SceneCastMember =>
+  cast(MENEL_VARIANTS[variant % MENEL_VARIANTS.length], slot, emotion, armPose, scale, flipX);
 
 /** Same final pose and first pose across the knockout cut, then a fall in the next shot. */
 export function getMmaDriverKnockoutPose(id: string, time: number, duration: number) {
@@ -66,15 +72,26 @@ export function directMmaZuliScene(original: Scene, time: number, duration: numb
         extras: [hero('center', 'suspicious', 'rest', .96)],
       };
     case 'mma-zuli-02-rule': {
-      // Zasada „nie zasypiaj w nocnym”: pasażer z tyłu zamyka oczy w połowie
-      // zdania, więc obraz idzie razem z tekstem, a nie osobno.
+      // Notatka: „Tutaj też jeszcze mam być w trybie narratora”. Narrator mówi
+      // z offu (bez awatara i bez lip syncu), a pasażer z tyłu zamyka oczy
+      // w połowie zdania — obraz idzie razem z tekstem.
       const asleep = time > duration * .45;
-      return staged([{ ...cast('mma-spioch', 'right', asleep ? 'tired' : 'deadpan', 'rest', .84, true), eyesClosed: asleep }]);
+      return {
+        ...original,
+        speakerId: 'narrator',
+        emotion: 'chill',
+        armPose: 'rest',
+        speakerSlot: 'peek-left',
+        extras: [{ ...cast('mma-spioch', 'right', asleep ? 'tired' : 'deadpan', 'rest', .84, true), eyesClosed: asleep }],
+      };
     }
     case 'mma-zuli-03-monarch': {
       // „…został monarchą” — dopiero na tym słowie król pokazuje gest.
+      // Notatka: „dodaj to światło ZA ziomkiem, a nie obok niego” — reflektor
+      // nie jest już ekranowym overlayem na środku kadru (świecił w przejściu),
+      // tylko stożkiem światła pod postacią (rysowany w drawScene).
       const reveal = time > duration * .55;
-      return staged([cast('mma-spioch-korona', 'right', reveal ? 'chad' : 'deadpan', reveal ? 'both-up' : 'rest', .9, true)]);
+      return staged([cast('mma-spioch-korona', 'right', reveal ? 'chad' : 'deadpan', reveal ? 'both-up' : 'rest', .9, true)], { overlay: 'none' });
     }
     case 'mma-zuli-04-sleep': {
       // Zmęczenie wchodzi stopniowo: najpierw siada, potem odpływa.
@@ -88,21 +105,29 @@ export function directMmaZuliScene(original: Scene, time: number, duration: numb
       return staged([hero('center', 'sick', 'facepalm', .94)]);
     }
     case 'mma-zuli-06-circle':
-      // „4–5 meneli ustawionych w okrąg, a nie rozrzuconych” — dwóch stoi
-      // w kadrze po bokach przejścia, pozostała trójka domyka pierścień
-      // w warstwie tła (drawMmaBusLife), z puszką w ręku jednego z nich.
+      // Notatki: „usuń te postacie w tle — latają i nie pasują” oraz „zrób
+      // kilka RÓŻNYCH meneli, a nie klonuj jednego”. Cały krąg stoi teraz
+      // w obsadzie sceny (5 różnych wariantów), a tło nie ma już dryfujących
+      // sylwetek z warstwy busa.
       return staged([
-        cast('mma-typ-z-kregu', 'left', 'serious', 'rest', .78, false),
-        cast('mma-typ-z-kregu', 'right', 'serious', 'rest', .78, true),
+        menel(0, 'peek-left', 'serious', 'rest', .34, false),
+        menel(1, 'left', 'deadpan', 'hold', .41, true),
+        menel(3, 'right', 'serious', 'rest', .41, true),
+        menel(2, 'peek-right', 'tired', 'rest', .34, false),
       ], { overlay: 'none' });
     case 'mma-zuli-07-driver': {
-      // Bójka startuje na „naparza się” — do tego momentu tylko stoją i patrzą.
-      const fighting = time > duration * .34;
+      // Notatka: „spójrz na tę scenę i ją ogólnie napraw, i jeszcze NIE pokazuj
+      // że się biją — tutaj ma pasować animacja, gdzie kamera wchodzi w tłum
+      // żuli, a bitwa jest dopiero w następnej scenie”. Kamera robi najazd
+      // (drawScene: push na środek kręgu), tłum stoi ciasno i tylko się mierzy
+      // wzrokiem; żadnych ciosów.
       return staged([
-        ...onlookers(),
-        fighter('left', 'angry', fighting ? 'jab' : 'guard', .73),
-        driver('right', 'angry', fighting ? 'jab' : 'guard', .73),
-      ]);
+        menel(0, 'peek-left', 'serious', 'rest', .30, false),
+        menel(2, 'left', 'angry', 'rest', .40, false),
+        menel(1, 'center', 'serious', 'rest', .33, true),
+        menel(3, 'right', 'angry', 'hold', .40, true),
+        menel(1, 'peek-right', 'deadpan', 'rest', .30, true),
+      ], { overlay: 'none', camera: 'slow-zoom' });
     }
     case 'sc-1796836747297':
       // „Odwróć jednego z nich, bo oboje biją w lewą stronę” — menel stoi po
@@ -160,6 +185,15 @@ export function directMmaZuliScene(original: Scene, time: number, duration: numb
       return staged([
         ...court,
         time < duration * .58 ? hero('center', 'shock', 'rest', 1) : cast('mma-spioch-korona', 'center', 'chad', 'both-up', 1),
+      ]);
+    case 'mma-zuli-16-rollo':
+      // Notatka: „dodaj więcej tych żuli, bo tu jest tylko jeden” — kebab
+      // w rękach trzech różnych meneli, reszta ekipy w tle.
+      return staged([
+        menel(0, 'peek-left', 'laugh', 'hold', .33, false),
+        menel(1, 'left', 'smile', 'hold', .40, false),
+        menel(2, 'right', 'laugh', 'hold', .40, true),
+        menel(3, 'peek-right', 'smile', 'rest', .33, true),
       ]);
     case 'sc-1796836953106':
       return staged([cast('mma-spioch-korona', 'closeup-center', 'chad', 'rest', 1.15)]);

@@ -296,38 +296,106 @@ export function splitContinuousNarration(
     }
   }
 
-  // Words carry the main cadence; punctuation gets extra room so a narrator's natural phrasing wins over character count.
+  // Words carry the main cadence; punctuation gets extra room so a narrator's
+  // natural phrasing wins over character count.
   const weights = texts.map((text) => {
     const words = text.trim().split(/\s+/).filter(Boolean).length;
     const punctuation = (text.match(/[,.!?;:—–-]/g) ?? []).length;
     return Math.max(1, words + punctuation * 1.45 + Math.min(8, text.length / 32));
   });
   const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+  const count = texts.length;
+  if (count === 1) return [{ startSec, endSec, usesDetectedPause: false }];
+
+  // Oczekiwane granice z proporcji tekstu (słowa + interpunkcja).
+  const expected: number[] = [];
+  let used = 0;
+  for (let index = 0; index < count - 1; index++) {
+    used += weights[index];
+    expected.push(startSec + usableSec * (used / totalWeight));
+  }
+
+  // NOWE: zamiast szukać pauzy w wąskim okienku wokół oczekiwanej pozycji (i
+  // przecinać słowo, gdy pauzy tam nie było — stąd „przycięty, pomieszany
+  // głos” po nagraniu całości z telepromptera) wybieramy GLOBALNIE najlepszy
+  // zestaw pauz: programowanie dynamiczne po wszystkich wykrytych ciszeniach.
+  // Koszt = odległość od oczekiwanej granicy minus premia za długą pauzę.
+  const candidates = pauses
+    .filter((pause) => pause.at > startSec + 0.06 && pause.at < endSec - 0.06)
+    .sort((a, b) => a.at - b.at);
+  const minClip = 0.28;
+  const cost = (i: number, pauseIndex: number) => {
+    const pause = candidates[pauseIndex];
+    return Math.abs(pause.at - expected[i]) - Math.min(0.55, pause.length) * 0.45;
+  };
+  const boundaries: number[] = [];
+  if (candidates.length >= count - 1) {
+    const n = count - 1;
+    const m = candidates.length;
+    const dp: number[][] = Array.from({ length: n }, () => new Array(m).fill(Number.POSITIVE_INFINITY));
+    const from: number[][] = Array.from({ length: n }, () => new Array(m).fill(-1));
+    for (let j = 0; j < m; j++) {
+      if (candidates[j].at >= startSec + minClip) dp[0][j] = cost(0, j);
+    }
+    for (let i = 1; i < n; i++) {
+      for (let j = 0; j < m; j++) {
+        if (candidates[j].at >= endSec - minClip * (n - i)) continue;
+        for (let k = 0; k < j; k++) {
+          if (!Number.isFinite(dp[i - 1][k])) continue;
+          if (candidates[j].at - candidates[k].at < minClip) continue;
+          const value = dp[i - 1][k] + cost(i, j);
+          if (value < dp[i][j]) { dp[i][j] = value; from[i][j] = k; }
+        }
+      }
+    }
+    let best = -1;
+    let bestCost = Number.POSITIVE_INFINITY;
+    for (let j = 0; j < m; j++) {
+      if (!Number.isFinite(dp[n - 1][j])) continue;
+      if (candidates[j].at > endSec - minClip) continue;
+      const value = dp[n - 1][j] + Math.abs(candidates[j].at - expected[n - 1]) * 0.15;
+      if (value < bestCost) { bestCost = value; best = j; }
+    }
+    if (best >= 0) {
+      const picked = new Array(n).fill(0);
+      let cursor = best;
+      for (let i = n - 1; i >= 0; i--) { picked[i] = cursor; cursor = from[i][cursor]; }
+      picked.forEach((index) => boundaries.push(candidates[index].at));
+    }
+  }
+
+  // Fallback (za mało ciszeń, np. czytanie bez oddechów): tniemy w najcichszym
+  // miejscu wokół oczekiwanej granicy, a nie w środku sylaby.
+  if (boundaries.length !== count - 1) {
+    boundaries.length = 0;
+    for (let index = 0; index < count - 1; index++) {
+      const target = expected[index];
+      let bestFrame = Math.round(target / frameSec);
+      let bestValue = Number.POSITIVE_INFINITY;
+      const fromFrame = Math.max(firstFrame, Math.round((target - 0.35) / frameSec));
+      const toFrame = Math.min(lastFrame, Math.round((target + 0.35) / frameSec));
+      for (let frame = fromFrame; frame <= toFrame; frame++) {
+        const value = rms[frame] ?? Number.POSITIVE_INFINITY;
+        if (value < bestValue) { bestValue = value; bestFrame = frame; }
+      }
+      boundaries.push(bestFrame * frameSec);
+    }
+  }
+
+  // Kolejność i minimalna długość klipu — po każdej korekcie granice zostają
+  // rosnące, więc żadna scena nie dostaje ujemnego czasu.
+  for (let index = 0; index < boundaries.length; index++) {
+    const lower = (index ? boundaries[index - 1] : startSec) + minClip;
+    const upper = endSec - minClip * (count - 1 - index);
+    boundaries[index] = Math.max(lower, Math.min(upper, boundaries[index]));
+  }
+
   const ranges: ContinuousNarrationRange[] = [];
   let cursor = startSec;
-  let usedWeight = 0;
-  for (let index = 0; index < texts.length; index++) {
-    usedWeight += weights[index];
-    if (index === texts.length - 1) {
-      ranges.push({ startSec: cursor, endSec, usesDetectedPause: false });
-      break;
-    }
-    const expected = startSec + usableSec * (usedWeight / totalWeight);
-    const minimumEnd = cursor + 0.32;
-    const remainingMinimum = (texts.length - index - 1) * 0.32;
-    const maximumEnd = endSec - remainingMinimum;
-    // The window grows on long takes, but not enough to jump into a different story beat.
-    const tolerance = Math.min(2.8, Math.max(0.55, usableSec * 0.075));
-    const candidate = pauses
-      .filter((pause) => pause.at > minimumEnd && pause.at < maximumEnd && Math.abs(pause.at - expected) <= tolerance)
-      .sort((a, b) => {
-        const scoreA = Math.abs(a.at - expected) - Math.min(0.35, a.length) * 0.25;
-        const scoreB = Math.abs(b.at - expected) - Math.min(0.35, b.length) * 0.25;
-        return scoreA - scoreB;
-      })[0];
-    const splitAt = Math.max(minimumEnd, Math.min(maximumEnd, candidate?.at ?? expected));
-    ranges.push({ startSec: cursor, endSec: splitAt, usesDetectedPause: Boolean(candidate) });
-    cursor = splitAt;
+  for (let index = 0; index < count; index++) {
+    const stop = index === count - 1 ? endSec : boundaries[index];
+    ranges.push({ startSec: cursor, endSec: stop, usesDetectedPause: index < count - 1 });
+    cursor = stop;
   }
   return ranges;
 }
@@ -1139,6 +1207,29 @@ export async function mixFullEpisodeAudio(
 }
 
 /** Encode AudioBuffer into a downloadable 16-bit PCM WAV Blob */
+/** Skleja klipy (te same parametry) z powrotem w jedno nagranie — używane przy
+ *  przebudowie podziału dubli nagranych jednym ciągiem z telepromptera. */
+export function concatAudioBuffers(buffers: readonly AudioBuffer[]): AudioBuffer {
+  const usable = buffers.filter((buffer) => buffer && buffer.length > 0);
+  if (!usable.length) throw new Error('Brak nagrań do sklejenia.');
+  const sampleRate = usable[0].sampleRate;
+  if (usable.some((buffer) => buffer.sampleRate !== sampleRate)) {
+    throw new Error('Nagrania mają różne częstotliwości próbkowania — nie da się ich skleić.');
+  }
+  const channels = Math.max(...usable.map((buffer) => buffer.numberOfChannels));
+  const length = usable.reduce((sum, buffer) => sum + buffer.length, 0);
+  const out = new AudioBuffer({ numberOfChannels: channels, length, sampleRate });
+  let offset = 0;
+  for (const buffer of usable) {
+    for (let channel = 0; channel < channels; channel++) {
+      const source = buffer.getChannelData(Math.min(channel, buffer.numberOfChannels - 1));
+      out.copyToChannel(source, channel, offset);
+    }
+    offset += buffer.length;
+  }
+  return out;
+}
+
 export function audioBufferToWavBlob(buffer: AudioBuffer): Blob {
   const numChannels = buffer.numberOfChannels;
   const sampleRate = buffer.sampleRate;

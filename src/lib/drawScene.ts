@@ -4608,10 +4608,11 @@ function drawMmaZuliBusLife(
     }
 
     if (id === 'mma-zuli-03-monarch') {
-      // Zapowiedź monarchy: złote promienie obracają się za bohaterem, a w górę
-      // lecą drobinki „koronacyjnego” kurzu. Slow zoom-out sam nie wystarczał.
-      const cx = w * 0.5;
-      const cy = h * (isVert ? 0.52 : 0.5);
+      // Notatka: „dodaj to światło ZA ziomkiem, a nie obok niego jak jest teraz”.
+      // Promienie kręciły się na środku kadru i świeciły w puste przejście —
+      // teraz źródło siedzi dokładnie za królem (slot right).
+      const cx = w * (isVert ? 0.70 : 0.69);
+      const cy = h * (isVert ? 0.50 : 0.48);
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(time * 0.22);
@@ -4630,7 +4631,7 @@ function drawMmaZuliBusLife(
         const p = (time * (0.20 + (mote % 3) * 0.05) + mote * 0.143) % 1;
         ctx.fillStyle = `rgba(255, 232, 150, ${0.5 * Math.sin(p * Math.PI)})`;
         ctx.beginPath();
-        ctx.arc(w * (0.18 + ((mote * 0.211 + 0.05) % 0.64)) + Math.sin(time + mote) * w * 0.008,
+        ctx.arc(w * (cx / w - 0.16 + ((mote * 0.117 + 0.05) % 0.32)) + Math.sin(time + mote) * w * 0.008,
           h * 0.78 - p * h * 0.5, Math.max(1.4, 2.4 * unit), 0, Math.PI * 2);
         ctx.fill();
       }
@@ -4825,47 +4826,15 @@ function drawMmaDirectionLayer(
     drawMmaZuliBusLife(ctx, scene, w, h, time, 'behind', playDuration);
 
     if (id === 'mma-zuli-06-circle') {
-      // Notatka: „4–5 meneli (potargane ubrania, puszka w ręku) ustawionych
-      // w okrąg, a nie rozrzuconych”. Dwóch stoi w kadrze po bokach (obsada),
-      // trzech domyka pierścień w głębi — razem pięć osób w jednym kręgu.
-      const ring: Array<[number, number, number]> = isVert
-        ? [[.13, .655, .140], [.87, .655, .140], [.50, .585, .150]]
-        : [[.13, .665, .150], [.87, .665, .150], [.50, .590, .158]];
-      ring.forEach(([rx, ry, size], index) => {
-        crowdFigure(w * rx, h * ry, Math.min(w, h) * size, index % 2 ? '#4a3a2e' : '#3b4456');
-        // Potargane ubranie: dwa nacięcia na dole sylwetki.
-        ctx.save();
-        ctx.fillStyle = 'rgba(10, 14, 20, 0.55)';
-        const hemY = h * ry - Math.min(w, h) * size * .18;
-        [-.16, .10].forEach((dx) => {
-          ctx.beginPath();
-          ctx.moveTo(w * rx + dx * Math.min(w, h) * size, hemY);
-          ctx.lineTo(w * rx + (dx + .07) * Math.min(w, h) * size, hemY + Math.min(w, h) * size * .10);
-          ctx.lineTo(w * rx + (dx + .015) * Math.min(w, h) * size, hemY + Math.min(w, h) * size * .09);
-          ctx.closePath();
-          ctx.fill();
-        });
-        ctx.restore();
-      });
-      // Puszka w dłoni środkowego menela — czytelny rekwizyt „złomiarza”.
-      const canX = w * ring[2][0] + Math.min(w, h) * .105;
-      const canY = h * ring[2][1] - Math.min(w, h) * .150;
-      const canW = Math.max(10, Math.min(w, h) * .026);
-      const canH = canW * 1.7;
+      // Notatka: „usuń te postacie w tle — w innych scenach ich nie ma, a na
+      // dodatek latają”. Warstwa busa nie rysuje tu już dryfujących sylwetek;
+      // cały krąg (5 różnych meneli) stoi w obsadzie sceny. Zostaje pierścień
+      // na podłodze, żeby kompozycja nadal czytała się jako okrąg.
       ctx.save();
-      ctx.fillStyle = '#e7e5dc';
-      ctx.strokeStyle = '#1a222c';
-      ctx.lineWidth = Math.max(1.4, 2 * unit);
-      ctx.beginPath(); ctx.roundRect(canX, canY, canW, canH, canW * .22); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#b12528';
-      ctx.fillRect(canX, canY + canH * .34, canW, canH * .22);
-      ctx.restore();
-      // Pierścień na podłodze domyka kompozycję.
-      ctx.save();
-      ctx.strokeStyle = 'rgba(242, 191, 32, 0.42)';
+      ctx.strokeStyle = 'rgba(242, 191, 32, 0.34)';
       ctx.lineWidth = Math.max(1.6, 2.4 * unit);
       ctx.beginPath();
-      ctx.ellipse(w * .5, floorY - h * .008, w * (isVert ? .24 : .21), h * .045, 0, 0, Math.PI * 2);
+      ctx.ellipse(w * .5, floorY - h * .008, w * (isVert ? .26 : .23), h * .048, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
