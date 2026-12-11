@@ -1456,6 +1456,14 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
               setEpisodes((prev) => [newEp, ...prev]);
               setActiveEpisodeId(newEp.id);
             }}
+            onDeleteEpisode={(id) => {
+              setEpisodes((prev) => {
+                const next = prev.filter((ep) => ep.id !== id);
+                if (next.length === 0) return prev; // ostatniego odcinka nie usuwamy
+                if (!next.some((ep) => ep.id === activeEpisodeId)) setActiveEpisodeId(next[0].id);
+                return next;
+              });
+            }}
             onAudioSaved={handleAudioSaved}
             onAudioDeleted={handleAudioDeleted}
           />
