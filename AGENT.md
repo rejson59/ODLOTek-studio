@@ -362,6 +362,39 @@ Przed powiedzeniem „gotowe" sprawdź **wszystkie** punkty:
 
 ## 5. STAN PRACY (aktualizuj na końcu każdej sesji)
 
+### Sesja 2026-12-10 — notatki `collabNote` ze scen zrealizowane w kodzie
+
+**Zgłoszenie:** „Przeczytaj notatki i po naprawiaj sceny i zrób to co tam napisałem”.
+
+Notatki siedzą w **danych scen** (`scenes[].collabNote` w `odlotek_workspace`/`main`),
+nie w repo. Po realizacji wyczyszczone w bazie (patrz niżej).
+
+**Kluczowa poprawka architektoniczna:** warstwy MMA (scenografia busa, fotele, słupy,
+reżyseria `drawMmaDirectionLayer`) włączały się **tylko po prefiksie `mma`** w `scene.id`.
+Sceny wstawione ręcznie w studiu mają `sc-<timestamp>`, więc były „gołe” na tle reszty —
+dokładnie to, o czym pisze notatka „użyj też tego tła co tutaj w każdym”.
+Teraz decyduje obsada: `isMmaBusShot(scene)` = tło `room-bus-*` + mówca/obsada z `mma-*`.
+
+**Zrealizowane notatki (MMA):** narrator z offu w scenie 1 i 8 (`speakerId: 'narrator'`,
+zero lip syncu na ziomku), zbliżenie na zasypiającego + opadająca głowa, tarcza zegarka
+`06:00` przy dłoni, 5 meneli w kręgu z puszką + najazd kamery, menel bije w prawo,
+lock-in kierowcy, przecieranie oczu → strach, dłuższe przeciągnięcie, upadek na podłogę
+(obrót ujemny, `yOffset` w dół), szerokie oczy w ciszy, koronacja przez menela,
+`TYSKIE` bez lustra (naprawa: lustro tylko gdy `flipX`) i puszka poza literą T.
+
+**Pajączek:** pająk większy (`0.42` skali mężczyzny) i odsunięty od policzka,
+jedna łopata (był dubel: rekwizyt mówcy + mężczyzny — teraz `shovelInManHand` blokuje drugi).
+
+**Nierozwiązane świadomie:** `spider-lopata-08-man-yes` — brakuje wcześniejszej sceny
+z pytaniem o łopatę. To nowe nagranie, więc nie dopisujemy sceny do danych bez zgody.
+
+**Baza:** przed czyszczeniem notatek zrobiona kopia `odlotek_workspace_backup_20261210`.
+Po update: 138 scen, 5 odcinków, `md5` scen bez `collabNote` **identyczny** z kopią.
+
+**Lekcja:** `select` z aliasami `ep`/`sc` w `jsonb_array_elements` wywalił `42883`
+(`text ->`); aliasy `e`/`s` działają. Zawsze weryfikuj zapis porównaniem sumy kontrolnej
+z tabelą backupu.
+
 ### Sesja 2026-12-11 (c.d.) — nagrania w końcu nadążają za tekstem
 
 **Zgłoszenie:** „w niektórych momentach nie jest to zbyt dobrze zsynchronizowane”.
