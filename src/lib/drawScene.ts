@@ -8446,6 +8446,25 @@ export function renderSceneFrame(
   }
   ctx.restore();
 
+  // Przejścia sceny: przenikanie z/do czerni. Rysowane na końcu, więc działa
+  // tak samo w podglądzie i w eksporcie; w pauzie nie zaciemniamy kadru,
+  // żeby dało się spokojnie ustawiać scenę.
+  if (isPlaying && (scene.transitionIn === 'fade' || scene.transitionOut === 'fade')) {
+    const fadeDur = Math.min(0.45, Math.max(0.15, speakDuration * 0.18));
+    let fadeAlpha = 0;
+    if (scene.transitionIn === 'fade') fadeAlpha = Math.max(fadeAlpha, 1 - Math.min(1, sceneTime / fadeDur));
+    if (scene.transitionOut === 'fade') {
+      const left = Math.max(0, speakDuration - sceneTime);
+      fadeAlpha = Math.max(fadeAlpha, 1 - Math.min(1, left / fadeDur));
+    }
+    if (fadeAlpha > 0.002) {
+      ctx.save();
+      ctx.fillStyle = `rgba(0,0,0,${fadeAlpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
+  }
+
   // 3b. Dedicated MMA transit foreground: near seats and poles create the same editable 2.5D depth grammar as Sushi's table.
   if (hasMmaAuthoredSet && (scene.background === 'room-bus-night' || scene.background === 'room-bus-morning')) {
     ctx.save();
