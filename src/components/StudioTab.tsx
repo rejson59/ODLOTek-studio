@@ -225,6 +225,25 @@ import HelpCenter, { type HelpTab } from './HelpCenter';
 import { hasUnseenChanges, loadChangelogSeen } from '../lib/changelog';
 import { loadTutorialState, shouldAutoStart } from '../lib/onboarding';
 import {
+  formatMusicSize,
+  loadMusicBed,
+  loadMusicBedForMix,
+  removeMusicBed,
+  saveMusicBed,
+  validateMusicFile,
+} from '../lib/musicBed';
+import {
+  captureCastGroup,
+  addCastGroup,
+  applyCastGroup,
+  describeCastGroup,
+  groupMatchesScene,
+  loadCastGroups,
+  persistCastGroups,
+  removeCastGroup,
+  type CastGroup,
+} from '../lib/castGroups';
+import {
   addVariant,
   applyVariant,
   loadVariants,
@@ -437,6 +456,26 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   // Warianty A/B sceny (#4): zapisane wersje kadru, przełączane jednym klikiem.
   const [variants, setVariants] = useState<Record<string, SceneVariant[]>>(() => loadVariants());
   const [variantName, setVariantName] = useState('');
+  // Podkład muzyczny (#11) i grupy postaci (#8).
+  const [musicMeta, setMusicMeta] = useState<{ size: number } | null>(null);
+  const [musicBusy, setMusicBusy] = useState(false);
+  const [castGroups, setCastGroups] = useState<CastGroup[]>(() => loadCastGroups());
+  const [castGroupName, setCastGroupName] = useState('');
+
+  // Metadane podkładu muzycznego (rozmiar pliku) po zmianie odcinka.
+  useEffect(() => {
+    if (episode.bgmId === 'none') {
+      setMusicMeta(null);
+      return;
+    }
+    let alive = true;
+    void loadMusicBed(episode.id).then((blob) => {
+      if (alive) setMusicMeta(blob ? { size: blob.size } : null);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [episode.id, episode.bgmId]);
 
   // Przewodnik startuje raz — przy pierwszym wejściu albo po nowej wersji tutorialu.
   useEffect(() => {
@@ -1427,7 +1466,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               await new Promise<void>((r) => window.setTimeout(r, 0));
             }
           }
-          mixed = await mixFullEpisodeAudio(targetEpisode, resolved, iDur, oDur, mixSampleRate, mixChannels);
+          const musicBed = await loadMusicBedForMix(targetEpisode);
+          mixed = await mixFullEpisodeAudio(targetEpisode, resolved, iDur, oDur, mixSampleRate, mixChannels, { music: musicBed });
           // Immediately strip per-scene PCM AudioBuffers — keep ONLY tiny lip-sync metadata (~40 KB instead of ~65 MB!)
           meta = resolved.map((r) => ({
             totalDurationSec: r.totalDurationSec,
@@ -2478,6 +2518,62 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     showUndoToast('Usunięto scenę (Ctrl+Z aby cofnąć)');
   };
 
+  /** Zapisuje skład sceny jako grupę postaci (#8). */
+  const saveCastGroup = useCallback(() => {
+    const scene = selectedScene;
+    if (!scene) return;
+    const group = captureCastGroup(scene, castGroupName || `Grupa ${castGroups.length + 1}`);
+    const next = addCastGroup(castGroups, group);
+    setCastGroups(next);
+    persistCastGroups(next);
+    setCastGroupName('');
+    showUndoToast(`👥 Zapisano grupę „${group.name}”`);
+  }, [selectedScene, castGroupName, castGroups, showUndoToast]);
+
+  const applyGroupToScene = useCallback(
+    (group: CastGroup) => {
+      const scene = selectedScene;
+      if (!scene) return;
+      if (isSceneLocked(scene)) {
+        showUndoToast('Scena jest zablokowana — odblokuj ją, żeby wstawić grupę.');
+        return;
+      }
+      updateScene(scene.id, applyCastGroup(group));
+      showUndoToast(`👥 Wstawiono „${group.name}” do sceny ${selectedSceneIndex + 1}`);
+    },
+    [selectedScene, selectedSceneIndex, updateScene, showUndoToast]
+  );
+
+  /** Wgranie podkładu muzycznego (#11) — blob leży w IndexedDB, odcinek pamięta ustawienia. */
+  const handleUploadMusicBed = useCallback(
+    async (file: File | null | undefined) => {
+      if (!file) return;
+      const check = validateMusicFile(file);
+      if (!check.ok) {
+        showUndoToast(`🎵 ${check.error}`);
+        return;
+      }
+      setMusicBusy(true);
+      const saved = await saveMusicBed(episode.id, file);
+      setMusicBusy(false);
+      if (!saved) {
+        showUndoToast('🎵 Nie udało się zapisać podkładu (brak miejsca?).');
+        return;
+      }
+      patchEpisode({ bgmId: 'custom', bgmVolume: episode.bgmVolume || 0.5 });
+      setMusicMeta({ size: file.size });
+      showUndoToast(`🎵 Podkład wgrany (${formatMusicSize(file.size)}) — wejdzie do eksportu z duckingiem`);
+    },
+    [episode.id, episode.bgmVolume, patchEpisode, showUndoToast]
+  );
+
+  const handleRemoveMusicBed = useCallback(async () => {
+    await removeMusicBed(episode.id);
+    patchEpisode({ bgmId: 'none', bgmVolume: 0, bgmDucking: false });
+    setMusicMeta(null);
+    showUndoToast('🎵 Podkład usunięty');
+  }, [episode.id, patchEpisode, showUndoToast]);
+
   /** Zapisuje obecny stan sceny jako wariant A/B (#4). */
   const saveVariant = useCallback(() => {
     const scene = selectedScene;
@@ -2967,6 +3063,71 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 <option value="silent">Cisza</option>
               </select>
             </div>
+          </div>
+
+          {/* Podkład muzyczny (#11): plik z dysku + automatyczny ducking pod mowę. */}
+          <div className="rounded-xl border border-[#252a38] bg-[#101319] p-2.5">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300">Podkład muzyczny</span>
+              <span className={`rounded px-1.5 py-0.5 text-[9px] font-bold ${musicMeta ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/5 text-slate-500'}`}>
+                {musicMeta ? `${formatMusicSize(musicMeta.size)}` : 'brak pliku'}
+              </span>
+              {musicMeta && (
+                <button
+                  type="button"
+                  onClick={() => void handleRemoveMusicBed()}
+                  className="ml-auto rounded p-1 text-slate-500 hover:bg-red-500/15 hover:text-red-400"
+                  title="Usuń podkład"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              <label className={`cursor-pointer rounded-lg px-2 py-1 text-[10px] font-bold ${musicBusy ? 'bg-[#232838] text-slate-500' : 'bg-[#232838] text-[#00d8ff] hover:bg-[#2c3345]'}`}>
+                {musicBusy ? 'Wgrywam…' : musicMeta ? 'Zmień plik' : 'Wgraj mp3 / wav'}
+                <input
+                  type="file"
+                  accept="audio/*"
+                  className="hidden"
+                  disabled={musicBusy}
+                  onChange={(event) => {
+                    void handleUploadMusicBed(event.target.files?.[0]);
+                    event.target.value = '';
+                  }}
+                />
+              </label>
+              {musicMeta && (
+                <>
+                  <label className="flex items-center gap-1 text-[10px] text-slate-400">
+                    Głośność
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={Math.round((episode.bgmVolume ?? 0) * 100)}
+                      onChange={(event) => patchEpisode({ bgmVolume: Number(event.target.value) / 100 })}
+                      className="w-20 accent-[#00d8ff]"
+                    />
+                    <span className="w-7 text-right font-mono text-[10px] text-slate-300">{Math.round((episode.bgmVolume ?? 0) * 100)}%</span>
+                  </label>
+                  <label className="flex items-center gap-1 text-[10px] text-slate-400" title="Muzyka schodzi −18 dB, gdy ktoś mówi">
+                    <input
+                      type="checkbox"
+                      checked={episode.bgmDucking}
+                      onChange={(event) => patchEpisode({ bgmDucking: event.target.checked })}
+                      className="accent-[#ffe600]"
+                    />
+                    Ducking
+                  </label>
+                </>
+              )}
+            </div>
+            <p className="mt-1 text-[9.5px] leading-snug text-slate-500">
+              {musicMeta
+                ? `Wejdzie do eksportu${episode.bgmDucking ? ' ze ściszeniem −18 dB pod mową' : ' bez ściszania'}.`
+                : 'Opcjonalnie. Bez pliku eksport jest czysto głosowy, jak dotąd.'}
+            </p>
           </div>
 
           <div className="flex items-center justify-between pt-0.5 text-[11px] text-slate-300">
@@ -4703,6 +4864,77 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                         </button>
                       )}
                     </div>
+                    {/* Grupy postaci (#8) — zapisany skład, wstawiany jednym klikiem. */}
+                    {!focusedElement && (
+                      <div className="rounded-lg border border-[#2a3040] bg-[#101319] p-2">
+                        <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          <Users className="h-3 w-3" /> Grupy postaci
+                          <span className="ml-auto text-[9px] font-normal normal-case text-slate-600">{castGroups.length}/10</span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <input
+                            value={castGroupName}
+                            onChange={(event) => setCastGroupName(event.target.value.slice(0, 40))}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter') saveCastGroup();
+                            }}
+                            placeholder="nazwa, np. ławka z menelami"
+                            className="min-w-0 flex-1 rounded border border-[#333b4d] bg-[#181c25] px-1.5 py-1 text-[10px] text-white placeholder:text-slate-500 focus:border-[#ffe600] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={saveCastGroup}
+                            title="Zapisz obecny skład sceny jako grupę"
+                            className="rounded bg-[#232838] px-2 py-1 text-[10px] font-bold text-[#ffe600] hover:bg-[#31384e]"
+                          >
+                            Zapisz
+                          </button>
+                        </div>
+                        {castGroups.length > 0 && (
+                          <div className="mt-1.5 space-y-1">
+                            {castGroups.map((group) => {
+                              const active = selectedScene ? groupMatchesScene(group, selectedScene) : false;
+                              return (
+                                <div
+                                  key={group.id}
+                                  className={`flex items-center gap-1 rounded border px-1.5 py-1 ${
+                                    active ? 'border-[#00d8ff]/50 bg-[#00d8ff]/10' : 'border-[#2a3040] bg-[#0d1118]'
+                                  }`}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => applyGroupToScene(group)}
+                                    className="min-w-0 flex-1 text-left"
+                                    title={`Wstaw „${group.name}” do tej sceny`}
+                                  >
+                                    <span className="block truncate text-[10.5px] font-bold text-white">{active ? '● ' : '○ '}{group.name}</span>
+                                    <span className="block truncate text-[9px] text-slate-500">
+                                      {describeCastGroup(
+                                        group,
+                                        Object.fromEntries(characters.map((c) => [c.id, c.name])),
+                                      )}
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const next = removeCastGroup(castGroups, group.id);
+                                      setCastGroups(next);
+                                      persistCastGroups(next);
+                                    }}
+                                    title="Usuń grupę"
+                                    className="rounded p-1 text-slate-600 hover:bg-red-500/15 hover:text-red-400"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {!focusedElement && (
                       <div className="rounded-lg border border-[#2a3040] bg-[#101319] p-2">
                         <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">

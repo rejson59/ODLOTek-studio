@@ -95,6 +95,13 @@ globalThis.fetch = /** @type {typeof globalThis.fetch} */ (
 );
 await assert.rejects(() => fetchCloudPresets(), /Supabase nie jest skonfigurowane/, 'błąd serwera przekazany');
 
+// --- 404 = zaległe wdrożenie (desktop proxuje /api do produkcji)
+globalThis.fetch = /** @type {typeof globalThis.fetch} */ (
+  async () => new Response('<!doctype html><h1>404 Not Found</h1>', { status: 404 })
+);
+await assert.rejects(() => fetchCloudPresets(), /wdrożenie jest zaległe/i, '404 daje podpowiedź o wdrożeniu');
+await assert.rejects(() => saveCloudPresets(bundle), /wdrożenie jest zaległe/i, 'zapis też');
+
 // --- nie-JSON nie wywala
 globalThis.fetch = /** @type {typeof globalThis.fetch} */ (
   async () => new Response('<html>502</html>', { status: 502 })

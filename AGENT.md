@@ -1724,6 +1724,76 @@ tytuł do „Naj…”.
 Weryfikacja: `scripts/test-transcript-import.mjs`, `scripts/test-scene-variants.mjs`
 → **58/58**, typecheck czysto, `vite build` OK.
 
+### 2026-12-11 (29) — podkład muzyczny z duckingiem, grupy postaci
+
+Z listy 30: **#11 ducking muzyki**, **#8 grupy postaci**. To domyka listę.
+
+**Uwaga o wdrożeniach:** produkcja Vercel stoi na `3ff01ce` (PR #37). Deploymenty
+z commitów bota (`odlotek-agent`) są odrzucane przez `COMMIT_AUTHOR_REQUIRED`
+(Vercel wymaga, żeby autor commita był członkiem teamu), a dzienny limit planu
+(100 deploymentów) został wyczerpany — `create_deployment` zwraca 402. Dlatego
+ta paczka **nie jest jeszcze wypchnięta**; commit czeka lokalnie. Kolejne commity
+robić bez `-c user.name=odlotek-agent` (repo ma już `rejson59`).
+
+- `src/lib/ducking.ts` (#11): czysta matematyka gainu bez WebAudio.
+  `normalizeIntervals` (scalanie przerw ≤ 0,25 s), `buildDuckCurve`
+  (krok 10 ms, atak 120 ms / powrót 400 ms, domyślnie −18 dB),
+  `gainAt`, `applyDuckToChannel` (mnożenie próbek), `mixMusicIntoChannels`
+  (zapętlenie podkładu do długości odcinka + ducking), `describeDuckCurve`,
+  presety `subtelny / standard / mocny`.
+- `src/lib/musicBedHelpers.ts` + `src/lib/musicBed.ts`: podkład trzymany jako blob
+  w IndexedDB pod `bgm-<episodeId>` (limit 20 MB, walidacja typu i rozmiaru),
+  `loadMusicBedForMix` dekoduje go do `AudioBuffer` przy eksporcie.
+  `BgmId` dostał wartość `'custom'` (wgrany plik); `bgmVolume`/`bgmDucking`
+  wreszcie coś robią.
+- `audioEngine.mixFullEpisodeAudio`: nowa opcja `mixOpts.music` — buduje odstępy
+  mowy z `speakDurationSec` scen i dokleja podkład (z/bez duckingu) przed
+  limiterem. Wywołania w `videoExporter` i eksporcie z `StudioTab` przekazują
+  `await loadMusicBedForMix(episode)`; brak pliku = miks czysto głosowy, bez zmian.
+- UI (StudioTab → ustawienia odcinka): karta **„Podkład muzyczny”** — wgraj /
+  zmień / usuń plik, głośność 0–100%, przełącznik duckingu, podpis co wejdzie
+  do eksportu.
+- `src/lib/castGroups.ts` (#8): `captureCastGroup` (mówiący + obsada z minami,
+  miejscami i swobodnym x/y), `applyCastGroup` (patch sceny), `addCastGroup`
+  (nadpisanie po nazwie, limit 10 grup × 8 postaci), `groupMatchesScene`,
+  `describeCastGroup`, `loadCastGroups`/`persistCastGroups`
+  (`odlotek.castGroups.v1`).
+- UI (panel obsady): sekcja **„Grupy postaci”** — zapisz skład, kliknij grupę,
+  żeby wstawić ją do sceny (blokada przy `locked`), aktywna grupa podświetlona,
+  opis „Ryszard + Zbyszek, Menel”.
+
+Weryfikacja: `scripts/test-ducking.mjs`, `scripts/test-music-bed.mjs`,
+`scripts/test-cast-groups.mjs` → **61/61**, typecheck czysto, `vite build` OK.
+
+### 2026-12-11 (30) — desktop: samoaktualizacja studia i instalator „w miejscu”
+
+Powód: po każdej paczce trzeba było pobierać nowy setup, a produkcja Vercel stała
+na #37. Teraz powłoka desktopowa aktualizuje **kod studia sama**, a instalator
+podmienia starą wersję bez śmieci.
+
+- `desktop/version.cjs`: `pickSourceName(remote, local)` (produkcja ≥ wbudowana →
+  online) i `shouldRefreshFromRemote(remote, current)` (przeładuj tylko, gdy
+  produkcja naprawdę nowsza). Do tego `isNewerVersion` (porównanie liczbowe,
+  `1.10 > 1.9`, prefiks `v`) i `parseShellManifest` (walidacja
+  `/desktop-version.json`, `http(s)` tylko).
+- `desktop/main.cjs`: `currentStamp` (co jest na ekranie), `autoCheckStudio()`
+  wołane przy starcie, **co 15 minut** i przy powrocie do okna (max raz na 5 min):
+  gdy jesteśmy offline, a produkcja nowsza → przełącza na online i powiadamia;
+  gdy online i jest nowszy build → przeładowuje. Menu: **„Sprawdź aktualizację
+  studia teraz”**. `checkShellUpdate()` po 12 s od startu czyta manifest
+  instalatora i pokazuje powiadomienie, gdy jest nowsza powłoka.
+- `desktop/installer.nsh` + `nsis.include`: `customInit` zamyka starą aplikację
+  (`taskkill`), więc NSIS nadpisuje pliki bez błędu „plik zajęty”;
+  `deleteAppDataOnUninstall: false` zostawia dane, `oneClick` = jedno kliknięcie.
+- `public/desktop-version.json` — manifest `{ version, url, notes }`, po deployu
+  widoczny pod `/desktop-version.json`.
+- Wersja podniesiona do **1.2.0** (`package.json` + `package-lock.json`), żeby
+  Windows widział nowszy instalator jako aktualizację.
+
+Weryfikacja: `scripts/test-desktop-shell.mjs` (8 testów: pieczątki, wybór źródła,
+przeładowanie, porównanie wersji, manifest) → **65/65**, typecheck czysto,
+`vite build` OK. Nadal **niepushowane** (limit deploymentów Vercel).
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).

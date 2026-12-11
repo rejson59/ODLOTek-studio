@@ -27,6 +27,44 @@ test('stampFromHtml czyta pieczątkę buildu, a jej brak daje 0', () => {
   assert.equal(version.stampFromHtml(''), 0);
 });
 
+test('pickSourceName: nowsza produkcja wygrywa, brak sieci = kopia wbudowana', () => {
+  assert.equal(version.pickSourceName(300, 200), 'online', 'produkcja nowsza');
+  assert.equal(version.pickSourceName(200, 200), 'online', 'równo = produkcja (świeży deploy)');
+  assert.equal(version.pickSourceName(100, 200), 'offline', 'wbudowana nowsza (deploy zaległy)');
+  assert.equal(version.pickSourceName(0, 200), 'offline', 'brak sieci');
+  assert.equal(version.pickSourceName(0, 0), 'offline', 'brak obu');
+});
+
+test('shouldRefreshFromRemote: przeładowanie tylko gdy produkcja naprawdę nowsza', () => {
+  assert.equal(version.shouldRefreshFromRemote(300, 200), true, 'nowszy build w trakcie pracy');
+  assert.equal(version.shouldRefreshFromRemote(200, 200), false, 'ten sam build nie przeładowuje');
+  assert.equal(version.shouldRefreshFromRemote(100, 200), false, 'starszy nie cofa');
+  assert.equal(version.shouldRefreshFromRemote(0, 200), false, 'brak sieci nie przeładowuje');
+  assert.equal(version.shouldRefreshFromRemote(300, 0), false, 'brak pieczątki na ekranie = nie ruszamy');
+});
+
+test('isNewerVersion porównuje wersje liczbowo, nie tekstowo', () => {
+  assert.equal(version.isNewerVersion('1.2.0', '1.1.0'), true, 'nowsza minor');
+  assert.equal(version.isNewerVersion('1.2.0', '1.2.0'), false, 'ta sama');
+  assert.equal(version.isNewerVersion('1.1.0', '1.2.0'), false, 'starsza');
+  assert.equal(version.isNewerVersion('1.10.0', '1.9.0'), true, '10 > 9 (nie jak tekst)');
+  assert.equal(version.isNewerVersion('v2.0.0', '1.9.9'), true, 'prefiks v tolerowany');
+  assert.equal(version.isNewerVersion('2.0', '2.0.0'), false, 'brakujące segmenty = 0');
+  assert.equal(version.isNewerVersion('', '1.0.0'), false, 'pusta wersja');
+});
+
+test('parseShellManifest czyta manifest instalatora i odsiewa śmieci', () => {
+  const ok = version.parseShellManifest('{"version":"1.2.0","url":"https://github.com/x/y/releases","notes":"nowe okno"}');
+  assert.equal(ok.version, '1.2.0');
+  assert.equal(ok.url, 'https://github.com/x/y/releases');
+  assert.equal(ok.notes, 'nowe okno');
+  assert.equal(version.parseShellManifest({ version: '1.3' }).url, null, 'brak url = null');
+  assert.equal(version.parseShellManifest({ version: '1.3', url: 'javascript:alert(1)' }).url, null, 'zły protokół');
+  assert.equal(version.parseShellManifest('nie-json'), null, 'nie-JSON');
+  assert.equal(version.parseShellManifest('{"version":"abc"}'), null, 'wersja nie-liczbowa');
+  assert.equal(version.parseShellManifest(null), null, 'null');
+});
+
 test('readLocalStamp czyta wbudowaną wersję, brak pliku nie wywala aplikacji', () => {
   const dir = makeDist({ stamp: 200 });
   assert.equal(version.readLocalStamp(dir), 200);
