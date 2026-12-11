@@ -4,6 +4,7 @@ import type {
   BackgroundId,
   BrandingConfig,
   BuiltinPropId,
+  CastKeyframe,
   Emotion,
   CharacterConfig,
   Episode,
@@ -62,6 +63,47 @@ export function getCanvasSize(aspectRatio: AspectRatio, resolution: CanvasResolu
 /** Ruchy elementów sceny — wersja „bez kluczy”: kilka czytelnych presetów,
  *  liczonych z czasu sceny. Zwraca przesunięcie w ułamkach kadru, mnożnik
  *  skali i dodatkowy obrót (radiany). */
+/**
+ * Klucze ruchu: próbkowanie trasy postaci w danym momencie sceny.
+ * `t` w kluczach to udział w długości sceny (0..1); czas spoza zakresu
+ * przycina się do pierwszego/ostatniego klucza, a między kluczami jest
+ * wygładzenie (smoothstep), żeby ruch nie był kanciasty.
+ */
+export function sampleCastKeys(
+  keys: CastKeyframe[] | undefined,
+  time: number,
+  duration: number
+): { x: number; y: number; rotation?: number } | null {
+  if (!keys || keys.length === 0) return null;
+  const dur = Math.max(0.2, duration);
+  const t = Math.max(0, Math.min(1, time / dur));
+  const sorted = [...keys].filter((k) => Number.isFinite(k.t) && Number.isFinite(k.x) && Number.isFinite(k.y)).sort((a, b) => a.t - b.t);
+  if (sorted.length === 0) return null;
+  if (sorted.length === 1 || t <= sorted[0].t) {
+    const k = sorted[0];
+    return { x: k.x, y: k.y, rotation: k.rotation };
+  }
+  if (t >= sorted[sorted.length - 1].t) {
+    const k = sorted[sorted.length - 1];
+    return { x: k.x, y: k.y, rotation: k.rotation };
+  }
+  for (let i = 0; i < sorted.length - 1; i += 1) {
+    const a = sorted[i];
+    const b = sorted[i + 1];
+    if (t >= a.t && t <= b.t) {
+      const span = Math.max(1e-4, b.t - a.t);
+      const raw = (t - a.t) / span;
+      const p = raw * raw * (3 - 2 * raw);
+      const rotation =
+        typeof a.rotation === 'number' || typeof b.rotation === 'number'
+          ? (a.rotation ?? 0) + ((b.rotation ?? a.rotation ?? 0) - (a.rotation ?? 0)) * p
+          : undefined;
+      return { x: a.x + (b.x - a.x) * p, y: a.y + (b.y - a.y) * p, rotation };
+    }
+  }
+  return { x: sorted[sorted.length - 1].x, y: sorted[sorted.length - 1].y };
+}
+
 function castMotionTransform(
   preset: SceneCastMember['motion'],
   time: number,
@@ -7583,9 +7625,16 @@ export function renderSceneFrame(
       addRect(kind, px - width / 2, py - height, width, height + 20 * sc, index);
     };
     scene.extras.forEach((ex, i) => {
-      if (!(spiderBeat && scene.speakerId === 'pajaczek-mietek' && ex.characterId === scene.speakerId)) addCharacter('extra', ex.characterId, ex.slot, ex.scale, i, { x: ex.x, y: ex.y });
+      // Strefa klikania idzie za kluczami ruchu — inaczej przeciąganie łapie
+      // miejsce, w którym postać była, a nie w którym jest.
+      const keyed = sampleCastKeys(ex.keys, sceneTime, speakDuration);
+      const free = keyed ? { x: keyed.x, y: keyed.y } : { x: ex.x, y: ex.y };
+      if (!(spiderBeat && scene.speakerId === 'pajaczek-mietek' && ex.characterId === scene.speakerId)) addCharacter('extra', ex.characterId, ex.slot, ex.scale, i, free);
     });
-    if (scene.speakerId !== 'narrator') addCharacter('speaker', scene.speakerId, scene.speakerSlot, scene.speakerScale);
+    if (scene.speakerId !== 'narrator') {
+      const speakerKeyed = sampleCastKeys(scene.speakerKeys, sceneTime, speakDuration);
+      addCharacter('speaker', scene.speakerId, scene.speakerSlot, scene.speakerScale, undefined, speakerKeyed ? { x: speakerKeyed.x, y: speakerKeyed.y } : undefined);
+    }
     if (activeProp) {
       const size = Math.min(w, h) * .28 * activeProp.scale;
       let x = activeProp.x * w, y = activeProp.y * h;
@@ -7667,9 +7716,16 @@ export function renderSceneFrame(
     const narratedSpiderQuestion = Boolean(spiderTransform && scene.id === 'sc-1796834420129' && scene.speakerId === 'narrator' && isPlaying && sceneTime <= speakDuration);
     // Swobodna pozycja: gdy twórca przeciągnął postać na kadrze (albo wpisał
     // X/Y w panelu), slot przestaje decydować o miejscu.
+    let keyRotationDeg: number | null = null;
     if (!spiderTransform) {
       if (typeof ex.x === 'number') tr = { ...tr, x: w * ex.x };
       if (typeof ex.y === 'number') tr = { ...tr, y: h * ex.y };
+      // Klucze ruchu mają ostatnie słowo — własna trasa w czasie sceny.
+      const keyed = sampleCastKeys(ex.keys, sceneTime, speakDuration);
+      if (keyed) {
+        tr = { ...tr, x: w * keyed.x, y: h * keyed.y };
+        if (typeof keyed.rotation === 'number') keyRotationDeg = keyed.rotation;
+      }
     }
     const motion = castMotionTransform(ex.motion, sceneTime, speakDuration);
     const baseScale = tr.scale * ex.scale * (isPeek ? (behindCounter ? 0.98 : 0.94) : 1) * actBodyBoost * motion.scale;
@@ -7687,7 +7743,7 @@ export function renderSceneFrame(
       x: visualX,
       y: visualY,
       scale: visualScale,
-      rotation: spiderTransform ? 0 : tr.rotation + motion.rotation + ((ex.rotation ?? 0) * Math.PI) / 180,
+      rotation: spiderTransform ? 0 : tr.rotation + motion.rotation + (((keyRotationDeg ?? ex.rotation) ?? 0) * Math.PI) / 180,
       emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
       armPose: isCrowd ? ex.armPose : getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose),
       mouthOpen: narratedSpiderQuestion ? mouthOpen : 0,
@@ -7904,7 +7960,12 @@ export function renderSceneFrame(
 
   const drawSpeakerBody = (behindCounter: boolean) => {
     if (!speaker) return;
-    const tr = adjustSlot(scene.speakerSlot, speaker.id);
+    let tr = adjustSlot(scene.speakerSlot, speaker.id);
+    const speakerKeyed = speaker.id === 'pajaczek-mietek' ? null : sampleCastKeys(scene.speakerKeys, sceneTime, speakDuration);
+    if (speakerKeyed) {
+      tr = { ...tr, x: w * speakerKeyed.x, y: h * speakerKeyed.y };
+      if (typeof speakerKeyed.rotation === 'number') tr = { ...tr, rotation: (speakerKeyed.rotation * Math.PI) / 180 };
+    }
     const spiderSpeaker = speaker.id === 'pajaczek-mietek' ? spiderBeat : null;
     const spkScale = (spiderSpeaker?.scale ?? tr.scale * scene.speakerScale) * actBodyBoost;
     if (spiderSpeaker) drawSpiderStoryThread(ctx, spiderSpeaker, speaker, w, h, sceneTime, 0, activeSpeaking, scene.emotion);

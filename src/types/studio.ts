@@ -232,6 +232,17 @@ export type CastMotionPreset =
   | 'pulse'
   | 'spin-in';
 
+/** Punkt trasy postaci w czasie sceny (t = 0..1 długości sceny). */
+export interface CastKeyframe {
+  /** Udział w długości sceny: 0 = start, 1 = koniec. */
+  t: number;
+  /** Pozycja stóp (0..1 kadru). */
+  x: number;
+  y: number;
+  /** Obrót w stopniach (nadpisuje obrót z panelu, gdy ustawiony). */
+  rotation?: number;
+}
+
 export interface SceneCastMember {
   characterId: string;
   slot: StageSlot;
@@ -251,6 +262,8 @@ export interface SceneCastMember {
   motion?: CastMotionPreset;
   /** Warstwa: większa liczba = bliżej widza (rysowana później). */
   z?: number;
+  /** Własna trasa: klucze pozycji w czasie sceny. Nadpisuje x/y z panelu. */
+  keys?: CastKeyframe[];
 }
 
 export type PropAnchor = 'surface' | 'hand' | 'badge' | 'free';
@@ -288,6 +301,8 @@ export interface Scene {
   speakerPosition?: { x: number; y: number };
   /** Mówiący rysowany POD obsadą (ktoś z obsady zasłania go z przodu). */
   speakerBehindExtras?: boolean;
+  /** Własna trasa mówiącego (te same klucze co u obsady). */
+  speakerKeys?: CastKeyframe[];
   /** Optional entrance and exit for the main speaker. */
   motion?: SceneMotion;
   extras: SceneCastMember[]; // 0..2 listeners on stage

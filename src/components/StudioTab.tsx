@@ -650,6 +650,101 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     [selectedScene, showUndoToast, updateScene]
   );
 
+  /** Czas wewnątrz zaznaczonej sceny (0..dur) — na nim stawiamy klucze ruchu. */
+  const sceneLocalTime = useCallback(() => {
+    if (!selectedScene) return 0;
+    const seg = estTimeline.segments[selectedSceneIndex];
+    const start = seg?.start ?? 0;
+    const dur = Math.max(0.4, seg?.dur ?? getEffectiveSpeakDuration(selectedScene));
+    return Math.max(0, Math.min(dur, playheadRef.current - start));
+  }, [estTimeline, selectedScene, selectedSceneIndex]);
+
+  /** Dodaje klucz w miejscu, w którym postać stoi teraz (albo w bieżącym czasie). */
+  const addCastKey = useCallback(
+    (index: number) => {
+      const scene = selectedScene;
+      if (!scene) return;
+      const ex = scene.extras[index];
+      if (!ex) return;
+      const seg = estTimeline.segments[selectedSceneIndex];
+      const dur = Math.max(0.4, seg?.dur ?? getEffectiveSpeakDuration(scene));
+      const t = Math.min(1, Math.max(0, sceneLocalTime() / dur));
+      const next = [...scene.extras];
+      const keys = [...(ex.keys ?? [])];
+      const existing = keys.findIndex((k) => Math.abs(k.t - t) < 0.005);
+      const x = ex.x ?? 0.5;
+      const y = ex.y ?? 0.8;
+      if (existing >= 0) {
+        keys[existing] = { ...keys[existing], x, y };
+      } else {
+        keys.push({ t, x, y, rotation: ex.rotation ?? 0 });
+        keys.sort((a, b) => a.t - b.t);
+      }
+      next[index] = { ...ex, x, y, keys };
+      updateScene(scene.id, { extras: next });
+      showUndoToast(`🎯 Klucz w ${(t * dur).toFixed(1)}s (${keys.length} na trasie)`);
+    },
+    [estTimeline, sceneLocalTime, selectedScene, selectedSceneIndex, showUndoToast, updateScene]
+  );
+
+  const updateCastKey = useCallback(
+    (index: number, keyIndex: number, patch: Partial<{ t: number; x: number; y: number; rotation: number }>) => {
+      const scene = selectedScene;
+      if (!scene) return;
+      const ex = scene.extras[index];
+      if (!ex?.keys) return;
+      const next = [...scene.extras];
+      const keys = ex.keys.map((k, i) => (i === keyIndex ? { ...k, ...patch } : k));
+      keys.sort((a, b) => a.t - b.t);
+      next[index] = { ...ex, keys };
+      updateScene(scene.id, { extras: next });
+    },
+    [selectedScene, updateScene]
+  );
+
+  const removeCastKey = useCallback(
+    (index: number, keyIndex: number) => {
+      const scene = selectedScene;
+      if (!scene) return;
+      const ex = scene.extras[index];
+      if (!ex?.keys) return;
+      const next = [...scene.extras];
+      next[index] = { ...ex, keys: ex.keys.filter((_, i) => i !== keyIndex) };
+      updateScene(scene.id, { extras: next });
+    },
+    [selectedScene, updateScene]
+  );
+
+  /** Klucze mówiącego — ta sama mechanika co trasa obsady. */
+  const addSpeakerKey = useCallback(() => {
+    const scene = selectedScene;
+    if (!scene) return;
+    const seg = estTimeline.segments[selectedSceneIndex];
+    const dur = Math.max(0.4, seg?.dur ?? getEffectiveSpeakDuration(scene));
+    const t = Math.min(1, Math.max(0, sceneLocalTime() / dur));
+    const base = scene.speakerPosition ?? { x: 0.5, y: 0.86 };
+    const keys = [...(scene.speakerKeys ?? [])];
+    const existing = keys.findIndex((k) => Math.abs(k.t - t) < 0.005);
+    if (existing >= 0) keys[existing] = { ...keys[existing], x: base.x, y: base.y };
+    else {
+      keys.push({ t, x: base.x, y: base.y, rotation: 0 });
+      keys.sort((a, b) => a.t - b.t);
+    }
+    updateScene(scene.id, { speakerPosition: base, speakerKeys: keys, speakerSlot: 'center' });
+    showUndoToast(`🎯 Klucz mówiącego w ${(t * dur).toFixed(1)}s`);
+  }, [estTimeline, sceneLocalTime, selectedScene, selectedSceneIndex, showUndoToast, updateScene]);
+
+  const updateSpeakerKey = useCallback(
+    (keyIndex: number, patch: Partial<{ t: number; x: number; y: number; rotation: number }>) => {
+      const scene = selectedScene;
+      if (!scene?.speakerKeys) return;
+      const keys = scene.speakerKeys.map((k, i) => (i === keyIndex ? { ...k, ...patch } : k));
+      keys.sort((a, b) => a.t - b.t);
+      updateScene(scene.id, { speakerKeys: keys });
+    },
+    [selectedScene, updateScene]
+  );
+
   const applyContinuousNarrationTake = useCallback(
     (patches: Array<{ sceneId: string; patch: Partial<Scene> }>) => {
       const bySceneId = new Map(patches.map((entry) => [entry.sceneId, entry.patch]));
@@ -2621,8 +2716,24 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                   if (drag.mode === 'extra') {
                     const next = [...selectedScene.extras];
                     const index = drag.extraIndex ?? 0;
-                    if (next[index]) {
-                      next[index] = { ...next[index], x, y };
+                    const target = next[index];
+                    if (target) {
+                      // Gdy postać ma trasę, przeciągnięcie poprawia najbliższy klucz
+                      // (albo dokłada nowy w bieżącym momencie), a nie bazową pozycję —
+                      // inaczej klucze natychmiast by ją nadpisały.
+                      if (target.keys && target.keys.length > 0) {
+                        const seg = estTimeline.segments[selectedSceneIndex];
+                        const dur = Math.max(0.4, seg?.dur ?? getEffectiveSpeakDuration(selectedScene));
+                        const t = Math.max(0, Math.min(1, sceneLocalTime() / dur));
+                        const keys = [...target.keys];
+                        const nearest = keys.reduce((best, k, ki) => (Math.abs(k.t - t) < Math.abs(keys[best].t - t) ? ki : best), 0);
+                        if (Math.abs(keys[nearest].t - t) < 0.08) keys[nearest] = { ...keys[nearest], x, y };
+                        else keys.push({ t, x, y, rotation: target.rotation ?? 0 });
+                        keys.sort((a, b) => a.t - b.t);
+                        next[index] = { ...target, x, y, keys };
+                      } else {
+                        next[index] = { ...target, x, y };
+                      }
                       updateScene(selectedScene.id, { extras: next });
                     }
                   } else if (drag.mode === 'speaker') updateScene(selectedScene.id, { speakerPosition: { x, y } });
@@ -3525,6 +3636,31 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                           />
                           Mówiący z tyłu (obsada zasłania go z przodu)
                         </label>
+                        {/* Trasa mówiącego: własne klucze w czasie sceny. */}
+                        <div className="rounded-lg bg-[#101319] p-2">
+                          <div className="flex items-center justify-between text-[10px] text-slate-400">
+                            <span>Trasa mówiącego: {selectedScene.speakerKeys?.length ?? 0}</span>
+                            <div className="flex items-center gap-1">
+                              <button type="button" onClick={addSpeakerKey} className="rounded bg-[#232838] px-1.5 py-0.5 text-[9.5px] font-bold text-[#ffe600] hover:bg-[#31384e] cursor-pointer">+ Klucz tutaj</button>
+                              {(selectedScene.speakerKeys?.length ?? 0) > 0 && (
+                                <button type="button" onClick={() => updateScene(selectedScene.id, { speakerKeys: undefined })} className="rounded border border-[#3a4152] px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:text-white cursor-pointer">Wyczyść</button>
+                              )}
+                            </div>
+                          </div>
+                          {(selectedScene.speakerKeys?.length ?? 0) > 0 && (
+                            <div className="mt-1 space-y-1">
+                              {selectedScene.speakerKeys!.map((k, ki) => (
+                                <div key={ki} className="flex items-center gap-1 rounded bg-[#181c25] p-1 text-[9.5px] text-slate-300">
+                                  <span className="rounded bg-[#0f1218] px-1 py-0.5 font-mono text-[9px] text-[#00d8ff]">{(k.t * Math.max(0.4, estTimeline.segments[selectedSceneIndex]?.dur ?? 1)).toFixed(1)}s</span>
+                                  <input type="range" min="0" max="1" step="0.01" value={k.t} onChange={(e) => updateSpeakerKey(ki, { t: Number(e.target.value) })} className="w-14" title="Kiedy" />
+                                  <input type="range" min="0" max="1" step="0.01" value={k.x} onChange={(e) => updateSpeakerKey(ki, { x: Number(e.target.value) })} className="flex-1" title={`X: ${k.x.toFixed(2)}`} />
+                                  <input type="range" min="0.35" max="1" step="0.01" value={k.y} onChange={(e) => updateSpeakerKey(ki, { y: Number(e.target.value) })} className="flex-1" title={`Y: ${k.y.toFixed(2)}`} />
+                                  <button type="button" onClick={() => updateScene(selectedScene.id, { speakerKeys: selectedScene.speakerKeys!.filter((_, i) => i !== ki) })} className="rounded px-1 text-slate-400 hover:text-red-400 cursor-pointer" title="Usuń klucz">×</button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                         {selectedScene.speakerPosition && <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#101319] p-2">
                           {(['x', 'y'] as const).map((axis) => <label key={axis} className="text-[10px] text-slate-300">{axis === 'x' ? 'Pozycja pozioma' : 'Pozycja pionowa'}
                             <input type="range" min={0} max={1} step={0.01} value={selectedScene.speakerPosition![axis]} onChange={(e) => updateScene(selectedScene.id, { speakerPosition: { ...selectedScene.speakerPosition!, [axis]: Number(e.target.value) } })} className="mt-1 w-full" />
@@ -3741,6 +3877,34 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                           <span className="mr-auto">Warstwa</span>
                           <button type="button" title="Cofnij za inne postacie" onClick={() => moveCastLayer(i, -1)} className="flex items-center gap-0.5 rounded border border-[#3a4152] px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:text-white cursor-pointer"><ArrowDown className="h-3 w-3" /> W tył</button>
                           <button type="button" title="Wysuń przed inne postacie" onClick={() => moveCastLayer(i, 1)} className="flex items-center gap-0.5 rounded border border-[#3a4152] px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:text-white cursor-pointer"><ArrowUp className="h-3 w-3" /> W przód</button>
+                        </div>
+                        {/* Klucze: własna trasa postaci w czasie sceny. */}
+                        <div className="rounded-lg bg-[#12151c] p-1.5">
+                          <div className="flex items-center justify-between text-[10px] text-slate-400">
+                            <span>Trasa: {ex.keys?.length ?? 0} {(ex.keys?.length ?? 0) === 1 ? 'klucz' : 'kluczy'}</span>
+                            <div className="flex items-center gap-1">
+                              <button type="button" onClick={() => addCastKey(i)} className="rounded bg-[#232838] px-1.5 py-0.5 text-[9.5px] font-bold text-[#ffe600] hover:bg-[#31384e] cursor-pointer">+ Klucz tutaj</button>
+                              {(ex.keys?.length ?? 0) > 0 && (
+                                <button type="button" onClick={() => { const next = [...selectedScene.extras]; next[i] = { ...ex, keys: undefined }; updateScene(selectedScene.id, { extras: next }); }} className="rounded border border-[#3a4152] px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:text-white cursor-pointer">Wyczyść</button>
+                              )}
+                            </div>
+                          </div>
+                          {(ex.keys?.length ?? 0) > 0 && (
+                            <div className="mt-1 space-y-1">
+                              {ex.keys!.map((k, ki) => (
+                                <div key={ki} className="rounded bg-[#181c25] p-1">
+                                  <div className="flex items-center gap-1 text-[9.5px] text-slate-300">
+                                    <span className="rounded bg-[#0f1218] px-1 py-0.5 font-mono text-[9px] text-[#00d8ff]">{(k.t * Math.max(0.4, estTimeline.segments[selectedSceneIndex]?.dur ?? 1)).toFixed(1)}s</span>
+                                    <input type="range" min="0" max="1" step="0.01" value={k.t} onChange={(e) => updateCastKey(i, ki, { t: Number(e.target.value) })} className="w-14" title="Kiedy klucz się dzieje (oś sceny)" />
+                                    <input type="range" min="0" max="1" step="0.01" value={k.x} onChange={(e) => updateCastKey(i, ki, { x: Number(e.target.value) })} className="flex-1" title={`X: ${k.x.toFixed(2)}`} />
+                                    <input type="range" min="0.35" max="1" step="0.01" value={k.y} onChange={(e) => updateCastKey(i, ki, { y: Number(e.target.value) })} className="flex-1" title={`Y: ${k.y.toFixed(2)}`} />
+                                    <button type="button" onClick={() => removeCastKey(i, ki)} className="rounded px-1 text-slate-400 hover:text-red-400 cursor-pointer" title="Usuń klucz">×</button>
+                                  </div>
+                                </div>
+                              ))}
+                              <p className="text-[9px] leading-tight text-slate-500">Suwak czasu → zmień X/Y, aby dopisać kolejny punkt trasy.</p>
+                            </div>
+                          )}
                         </div>
                       </div>
                     ))}

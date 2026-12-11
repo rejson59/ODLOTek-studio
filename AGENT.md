@@ -1289,6 +1289,26 @@ Weryfikacja: `node scripts/test-cast-layers.mjs` (nowy, `npm test` → 26/26),
 `typecheck` czysty, `vite build` OK, klatki `tmp/layers-front.png` (mówiący z przodu)
 i `tmp/layers-behind.png` (obsada zasłania mówiącego).
 
+### 2026-12-11 (10) — klucze ruchu: własne trasy w czasie sceny (etap 5)
+
+`CastKeyframe { t, x, y, rotation? }` — `t` to **udział w długości sceny** (0..1),
+nie sekundy, więc zmiana długości nagrania nie rozjeżdża trasy.
+
+- `SceneCastMember.keys` — trasa postaci z obsady, `Scene.speakerKeys` — trasa mówiącego.
+- Renderer: `sampleCastKeys(keys, time, duration)` (eksport z `drawScene.ts`) robi
+  clamp na krańcach i smoothstep między kluczami; klucz nadpisuje `x`/`y`,
+  a `rotation` z klucza zastępuje obrót z panelu.
+- Strefy klikania liczą pozycję z kluczy (`sampleCastKeys` w bloku hit-regions),
+  więc przeciąganie łapie postać tam, gdzie jest w danym momencie.
+- UI: w karcie postaci „Trasa: n kluczy”, **+ Klucz tutaj** (bierze czas z playheada
+  i obecną pozycję), suwaki czasu/X/Y per klucz, „Wyczyść”. To samo u mówiącego.
+- Przeciąganie postaci, która ma trasę, poprawia **najbliższy klucz** (albo dokłada
+  nowy), a nie bazowe `x`/`y` — inaczej klucze natychmiast nadpisywały ruch.
+
+Weryfikacja: `node scripts/test-cast-keyframes.mjs` (nowy, `npm test` → 27/27):
+clamp, środek trasy, sortowanie nieuporządkowanych kluczy, interpolacja obrotu,
+klatki `tmp/keys-*.png` (postać idzie 0.14 → 0.88, mówiący wraca na środek).
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
