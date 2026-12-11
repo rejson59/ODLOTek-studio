@@ -15,6 +15,7 @@ import {
   FileText as FileScript,
   Film,
   LayoutList,
+  Library,
   Lightbulb,
   Mic,
   Plus,
@@ -31,6 +32,17 @@ import { blobToDataUrl, dataUrlToBlob, loadAudioBlob, saveAudioBlob } from '../l
 import { parseScriptToScenes } from '../lib/scriptParser';
 import { removeRetiredDemoEpisodes } from '../lib/episodePolicy';
 import { generateTitlesForEpisode, titleScore, describeTitle } from '../lib/titleLab';
+import {
+  addSeriesTemplate,
+  applySeriesDefaults,
+  createSeriesTemplate,
+  duplicateSeason,
+  findSeriesTemplate,
+  loadSeriesTemplates,
+  persistSeriesTemplates,
+  removeSeriesTemplate,
+  titleWithPrefix,
+} from '../lib/seriesTemplates';
 import {
   addJob,
   createJob,
@@ -142,6 +154,18 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
   const [ideaText, setIdeaText] = useState('');
   const [ideaTags, setIdeaTags] = useState('');
   const [ideaFilter, setIdeaFilter] = useState<IdeaStatus | 'all'>('all');
+  // Szablony serii (#17) i duplikat sezonu (#18).
+  const [seriesTemplates, setSeriesTemplates] = useState(() => loadSeriesTemplates());
+  const [seriesTemplateId, setSeriesTemplateId] = useState<string>('');
+  const [seriesName, setSeriesName] = useState('');
+  const [seasonDialog, setSeasonDialog] = useState<{ prefix: string; label: string } | null>(null);
+
+  const commitSeries = (next: ReturnType<typeof loadSeriesTemplates>) => {
+    setSeriesTemplates(next);
+    persistSeriesTemplates(next);
+  };
+  const activeSeries = findSeriesTemplate(seriesTemplates, seriesTemplateId);
+
   // Kalendarz publikacji (#20) — plan wypuszczania, trzymany lokalnie.
   const [slots, setSlots] = useState<PublishSlot[]>(() => loadSlots());
   const [slotEpisodeId, setSlotEpisodeId] = useState<string>('');
@@ -306,9 +330,10 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
       return;
     }
     const id = `ep-${Date.now()}`;
+    // Tytuł z prefiksem serii; resztę ustawień nadpisze szablon (jeśli wybrany).
     const ep: Episode = {
       id,
-      title: newTitle.trim() || `Nowy scenariusz (${newAspect})`,
+      title: titleWithPrefix(newTitle.trim() || `Nowy scenariusz (${newAspect})`, activeSeries?.defaults.titlePrefix),
       description: 'Scenariusz z własnego tekstu twórcy',
       aspectRatio: newAspect,
       subtitleStyle: newAspect === '9:16' ? 'shorts-pop' : 'classic',
@@ -323,7 +348,8 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
       updatedAt: Date.now(),
       scenes,
     };
-    onChangeEpisodes([ep, ...episodes]);
+    const finalEpisode = activeSeries ? applySeriesDefaults(ep, activeSeries.defaults) : ep;
+    onChangeEpisodes([finalEpisode, ...episodes]);
     onSelectEpisode(id);
     setNewTitle('');
     setRawScript('');
@@ -893,6 +919,48 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
               </div>
             </div>
 
+            {/* Szablon serii (#17): odcinek dziedziczy format, styl napisów, tło i intro. */}
+            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#30394e] bg-[#0c1018] px-2 py-1.5">
+              <span className="text-[10px] font-extrabold uppercase tracking-wide text-slate-500">Seria</span>
+              <select
+                value={seriesTemplateId}
+                onChange={(event) => setSeriesTemplateId(event.target.value)}
+                aria-label="Szablon serii"
+                className="min-w-0 flex-1 rounded-lg border border-[#2b3345] bg-[#0d1119] px-2 py-1 text-[11px] font-semibold text-white focus:border-[#ffe600] focus:outline-none"
+              >
+                <option value="">Bez szablonu (domyślne)</option>
+                {seriesTemplates.map((template) => (
+                  <option key={template.id} value={template.id}>{template.name}</option>
+                ))}
+              </select>
+              {activeSeries && (
+                <span className="rounded-full bg-[#ffe600]/15 px-2 py-0.5 text-[9.5px] font-bold text-[#ffe600]">
+                  {activeSeries.defaults.aspectRatio} · {activeSeries.defaults.characterIds.length} postaci
+                </span>
+              )}
+              <input
+                value={seriesName}
+                onChange={(event) => setSeriesName(event.target.value)}
+                placeholder="nazwa nowej serii"
+                className="w-32 rounded-lg border border-[#2b3345] bg-[#0d1119] px-2 py-1 text-[10.5px] text-white placeholder:text-slate-600 focus:border-[#00d8ff] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const source = episodes.find((ep) => ep.id === activeEpisodeId) ?? episodes[0];
+                  if (!source) { flash('Najpierw stwórz odcinek, z którego weźmiemy ustawienia.'); return; }
+                  const template = createSeriesTemplate(seriesName || source.title, source, characters);
+                  commitSeries(addSeriesTemplate(seriesTemplates, template));
+                  setSeriesTemplateId(template.id);
+                  setSeriesName('');
+                  flash(`Zapisano szablon serii „${template.name}”.`);
+                }}
+                className="rounded-lg bg-[#232838] px-2 py-1 text-[10px] font-bold text-[#00d8ff] hover:bg-[#2c3345]"
+              >
+                Zapisz szablon
+              </button>
+            </div>
+
             <textarea
               rows={12}
               value={rawScript}
@@ -919,6 +987,95 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
             </button>
           </div>
         </section>
+
+      {/* SERIE (#17) I DUPLIKAT SEZONU (#18). */}
+      <section className="overflow-hidden rounded-3xl border border-[#30384b] bg-[#11151e]">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#293145] p-4 sm:p-5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-500/20 text-violet-300"><Library className="h-4 w-4" /></span>
+          <div className="min-w-0">
+            <h2 className="text-base font-black text-white">Serie i sezony</h2>
+            <p className="text-xs text-slate-500">Szablony ustawień dla nowych odcinków i kopiowanie całego sezonu bez nagrań.</p>
+          </div>
+        </div>
+        <div className="space-y-3 p-4 sm:p-5">
+          {seriesTemplates.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-[#35405a] bg-[#0d1119] px-4 py-5 text-center text-xs text-slate-500">
+              Brak szablonów. Wybierz odcinek w formularzu „Nowy scenariusz” i kliknij „Zapisz szablon”.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {seriesTemplates.map((template) => (
+                <div key={template.id} className="flex items-center gap-1.5 rounded-xl border border-[#252c3d] bg-[#0d1119] px-2.5 py-1.5">
+                  <div className="min-w-0">
+                    <p className="truncate text-[11px] font-bold text-white">{template.name}</p>
+                    <p className="text-[9.5px] text-slate-500">{template.defaults.aspectRatio} · {template.defaults.characterIds.length} postaci</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSeriesTemplateId(template.id)}
+                    className="rounded-lg bg-[#232838] px-2 py-0.5 text-[10px] font-bold text-[#00d8ff] hover:bg-[#2c3345]"
+                    title="Używaj w nowych odcinkach"
+                  >
+                    Użyj
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = removeSeriesTemplate(seriesTemplates, template.id);
+                      commitSeries(next);
+                      if (seriesTemplateId === template.id) setSeriesTemplateId('');
+                    }}
+                    className="rounded-lg p-1 text-slate-600 hover:bg-red-500/15 hover:text-red-400"
+                    title="Usuń szablon"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="rounded-2xl border border-[#252c3d] bg-[#0d1119] p-3">
+            <p className="text-[11px] font-black text-white">Duplikat sezonu</p>
+            <p className="mb-2 text-[10px] text-slate-500">Kopiuje wszystkie odcinki o tytule zaczynającym się od prefiksu. Nagrania nie są kopiowane.</p>
+            <div className="flex flex-wrap gap-1.5">
+              <input
+                value={seasonDialog?.prefix ?? ''}
+                onChange={(event) => setSeasonDialog({ prefix: event.target.value, label: seasonDialog?.label ?? 'sezon 2' })}
+                placeholder="prefiks tytułu, np. MENEL #"
+                className="min-w-0 flex-1 rounded-lg border border-[#30394e] bg-[#0c1018] px-2 py-1.5 text-[11px] text-white placeholder:text-slate-600 focus:border-[#00d8ff] focus:outline-none"
+              />
+              <input
+                value={seasonDialog?.label ?? ''}
+                onChange={(event) => setSeasonDialog({ prefix: seasonDialog?.prefix ?? '', label: event.target.value })}
+                placeholder="nazwa sezonu, np. sezon 2"
+                className="w-40 rounded-lg border border-[#30394e] bg-[#0c1018] px-2 py-1.5 text-[11px] text-white placeholder:text-slate-600 focus:border-[#00d8ff] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const prefix = seasonDialog?.prefix ?? '';
+                  const label = seasonDialog?.label || 'sezon 2';
+                  const sourceIds = episodes
+                    .filter((ep) => prefix.trim() && ep.title.toLocaleLowerCase('pl-PL').startsWith(prefix.trim().toLocaleLowerCase('pl-PL')))
+                    .map((ep) => ep.id);
+                  if (sourceIds.length === 0) {
+                    flash('Żaden odcinek nie zaczyna się od tego prefiksu.');
+                    return;
+                  }
+                  const result = duplicateSeason(episodes, sourceIds, label);
+                  onChangeEpisodes(result.episodes);
+                  setSeasonDialog(null);
+                  flash(`Skopiowano ${result.count} odcinków jako „${label}”.`);
+                }}
+                className="rounded-lg bg-[#ffe600] px-3 py-1.5 text-[11px] font-black text-[#101319] hover:bg-[#fff06b]"
+              >
+                Duplikuj sezon
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* KOLEJKA EKSPORTÓW (#24) — co jeszcze wyjechać z odcinków. */}
       <section className="overflow-hidden rounded-3xl border border-[#30384b] bg-[#11151e]">

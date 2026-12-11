@@ -1590,6 +1590,26 @@ Z listy 30: **#29 paleta poleceń**.
 
 Weryfikacja: `scripts/test-command-palette.mjs` → 48/48.
 
+### 2026-12-11 (24) — wielokrotny wybór scen, szablony serii, duplikat sezonu
+
+Z listy 30: **#1 wielokrotny wybór scen**, **#17 szablony serii**, **#18 duplikat sezonu**.
+
+- **`src/lib/sceneSelection.ts`**: `toggleSelected`, `selectRange` (Shift+klik),
+  `pruneSelection`, `selectAll`, `bulkPatch` (domyślnie pomija zablokowane,
+  `includeLocked` to wyłącza), `removeSelected` (nigdy nie zostawia odcinka bez scen),
+  `moveSelected` (grupa trzyma kolejność), `selectionStats` + `describeSelection`.
+  UI: tryb (ikona listy w toolbarze), klik na osi czasu zaznacza zamiast przełączać,
+  pasek akcji: wszystkie / wyczyść / zablokuj / odblokuj / mina / czas / usuń / gotowe.
+- **`src/lib/seriesTemplates.ts`** (`odlotek.seriesTemplates.v1`, 12 szablonów):
+  `captureSeriesDefaults` (format, styl napisów, tło, intro/outro, tryb głosu, obsada),
+  `applySeriesDefaults`, `titleWithPrefix`, `episodesOfSeries`, oraz
+  `duplicateSeason` — kopie z nowymi id odcinków **i scen**, tytuł z sufiksem,
+  `published` i wszystkie metadane nagrań zdjęte (dwa odcinki nie dzielą pliku audio).
+  UI: wybór serii w „Nowy scenariusz” + „Zapisz szablon”, sekcja „Serie i sezony”
+  (lista, użyj, usuń) i „Duplikat sezonu” po prefiksie tytułu.
+
+Weryfikacja: `scripts/test-scene-selection.mjs`, `scripts/test-series-templates.mjs` → 50/50.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
