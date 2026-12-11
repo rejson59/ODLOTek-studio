@@ -1445,6 +1445,31 @@ Z listy 30: **#16 dziennik produkcji**, **#19 bank pomysłów**.
 Weryfikacja: `scripts/test-production-journal.mjs`, `scripts/test-idea-bank.mjs`
 → `npm test` 36/36, `typecheck`, `vite build`.
 
+### 2026-12-11 (17) — kłódka sceny i bank brzmień głosu
+
+Z listy 30: **#6 kłódka sceny**, **#12 własne presety brzmienia głosu**.
+
+- **Kłódka sceny** (`src/lib/sceneLock.ts`, pole `Scene.locked`): zamraża tekst, głos,
+  obsadę, tło, kamerę, czasy i przycięcie. Render się nie zmienia — blokada działa
+  wyłącznie na edycję, więc podgląd i eksport zostają identyczne.
+  - Brama w `updateScene()`: zablokowana scena przyjmuje **tylko** `{ locked }`
+    (i to bez innych pól w tym samym patchu — nie da się przemycić edycji).
+  - `deleteScene()` odmawia, batch „przytnij ciszę w całym odcinku” i ciągłe nagranie
+    pomijają zablokowane sceny (toast z liczbą pominiętych), kopia sceny nie dziedziczy kłódki.
+  - UI: przycisk kłódki w nagłówku panelu + pasek stanu (z „Odblokuj” i „Wszystkie”),
+    wpis w menu kontekstowym sceny, ikona kłódki na klipie i na zwiniętym pasku osi czasu.
+  - `nextUnlockedSceneId`, `unlockAllScenes` — skok do najbliższej edytowalnej sceny i
+    awaryjne odblokowanie wszystkiego.
+- **Bank brzmień** (`src/lib/voicePresetBank.ts`, klucz `odlotek.voicePresets.v1`):
+  własne `VoiceEffectSettings` zapisane pod nazwą (limit 24 × 32 znaki, ta sama nazwa
+  nadpisuje). Wartości przycinane do zakresów suwaków (pitch ±12, speed 0.7–1.5,
+  gain 0.3–2.5, echo/reverb 0–0.8), `applyVoicePreset` zwraca kopię — edycja sceny nie
+  psuje banku. UI w zakładce „Tekst i głos”: zapis obecnego brzmienia, „Użyj” na tej
+  scenie, „Wszystkie” na każdej odblokowanej scenie tej samej postaci, usuwanie.
+
+Weryfikacja: `scripts/test-scene-lock.mjs`, `scripts/test-voice-bank.mjs` (nowe)
+→ `npm test` 38/38, `typecheck`, `vite build`.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).

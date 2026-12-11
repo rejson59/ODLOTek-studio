@@ -1,3 +1,20 @@
+import {
+  addVoicePreset,
+  applyVoicePreset,
+  captureVoicePreset,
+  loadVoicePresets,
+  persistVoicePresets,
+  removeVoicePreset,
+  scenesWithSpeaker,
+  type VoiceSoundPreset,
+} from '../lib/voicePresetBank';
+import {
+  canEditScene,
+  isSceneLocked,
+  lockedSceneCount,
+  toggleSceneLock,
+  unlockAllScenes,
+} from '../lib/sceneLock';
 import { MobileEditorDock, MobileStoryboard } from './MobileStudioControls';
 import { StudioContextMenu } from './StudioContextMenu';
 import type { SceneHitRegion } from '../lib/drawScene';
@@ -27,6 +44,8 @@ import {
   LayoutTemplate,
   Library,
   ListVideo,
+  Lock,
+  LockOpen,
   Maximize2,
   MessageSquareText,
   Mic,
@@ -626,6 +645,12 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
   const updateScene = useCallback(
     (sceneId: string, patch: Partial<Scene>, coalesceKey?: string) => {
+      // Kłódka (#6): zablokowana scena przyjmuje wyłącznie zmianę samego `locked`.
+      const current = episode.scenes.find((s) => s.id === sceneId);
+      if (!canEditScene(current, patch)) {
+        showUndoToast('🔒 Scena zablokowana — odblokuj kłódką, żeby ją zmienić');
+        return;
+      }
       const keys = Object.keys(patch);
       const isContinuous =
         keys.every((k) =>
@@ -638,7 +663,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         scenes: episode.scenes.map((s) => (s.id === sceneId ? { ...s, ...patch } : s)),
       });
     },
-    [episode, onUpdateEpisode, pushUndoSnapshot]
+    [episode, onUpdateEpisode, pushUndoSnapshot, showUndoToast]
   );
 
   /** Warstwy obsady: przesuwa postać o jedną warstwę w tył (−1) lub w przód (+1). */
@@ -670,6 +695,9 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const [stagingPresets, setStagingPresets] = useState<StagingPreset[]>(() => loadStagingPresets());
   const [presetNameDraft, setPresetNameDraft] = useState('');
   const [qaOpen, setQaOpen] = useState(false);
+  /** Własne brzmienia głosu (#12): zapisane efekty, wspólne dla wszystkich odcinków. */
+  const [voiceBank, setVoiceBank] = useState<VoiceSoundPreset[]>(() => loadVoicePresets());
+  const [voicePresetName, setVoicePresetName] = useState('');
   /** Schowek ustawienia: kopiuj w jednej scenie, wklej w drugiej. */
   const stagingClipboardRef = useRef<StagingPreset | null>(null);
   const [hasStagingClipboard, setHasStagingClipboard] = useState(false);
@@ -833,7 +861,13 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
   const applyContinuousNarrationTake = useCallback(
     (patches: Array<{ sceneId: string; patch: Partial<Scene> }>) => {
-      const bySceneId = new Map(patches.map((entry) => [entry.sceneId, entry.patch]));
+      // Zablokowane sceny nie dostają nowego cięcia (kłódka działa też tutaj).
+      const bySceneId = new Map(
+        patches
+          .filter((entry) => !isSceneLocked(episode.scenes.find((s) => s.id === entry.sceneId)))
+          .map((entry) => [entry.sceneId, entry.patch])
+      );
+      const skipped = patches.length - bySceneId.size;
       pushUndoSnapshot();
       onUpdateEpisode({
         ...episode,
@@ -843,10 +877,11 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           return patch ? { ...item, ...patch } : item;
         }),
       });
+      if (skipped > 0) showUndoToast(`🔒 Pominięto ${skipped} zablokowanych scen`);
       audioMixCacheRef.current = null;
       clearVoiceProcessingCache();
     },
-    [episode, onUpdateEpisode, pushUndoSnapshot]
+    [episode, onUpdateEpisode, pushUndoSnapshot, showUndoToast]
   );
 
   const updateVoiceFx = (patch: Partial<VoiceEffectSettings>) => {
@@ -1974,7 +2009,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   };
 
   const handleAutoTrimAllScenes = async () => {
-    const recScenes = episode.scenes.filter((s) => Boolean(s.audioId));
+    const recScenes = episode.scenes.filter((s) => Boolean(s.audioId) && !isSceneLocked(s));
     if (recScenes.length === 0 || batchTrimming) return;
     stopPlayback(false);
     setBatchTrimming(true);
@@ -2226,6 +2261,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       audioWaveform: undefined,
       audioTrimStart: undefined,
       audioTrimEnd: undefined,
+      // Kopia po zablokowanej scenie ma być edytowalna.
+      locked: undefined,
       extras: sc.extras.map((e) => ({ ...e })),
       voiceEffects: { ...sc.voiceEffects },
     };
@@ -2256,6 +2293,10 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
   const deleteScene = (sc: Scene) => {
     if (episode.scenes.length <= 1) return;
+    if (isSceneLocked(sc)) {
+      showUndoToast('🔒 Scena zablokowana — najpierw zdejmij kłódkę');
+      return;
+    }
     // Keep audio blob in IndexedDB so Ctrl+Z cleanly restores both scene and voice recording!
     const next = episode.scenes.filter((s) => s.id !== sc.id);
     patchEpisode({ scenes: next });
@@ -3384,7 +3425,45 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             <div key={`${selectedScene.id}-${inspectorTab}-${focusedElement ?? 'all'}`} className="studio-inspector-reveal min-w-0 flex-1 space-y-4 overflow-y-auto p-4 pb-8 lg:p-5">
               <div className="hidden lg:flex items-center justify-between border-b border-white/[.06] pb-4">
                 <div><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-slate-500">Scena {selectedSceneIndex + 1}</p><h2 className="mt-1 text-base font-bold text-white">{focusedElement === 'speaker' ? (characters.find(c => c.id === selectedScene.speakerId)?.name ?? 'Postać') : focusedElement?.startsWith('extra-') ? (characters.find(c => c.id === selectedScene.extras[Number(focusedElement.slice(6))]?.characterId)?.name ?? 'Postać') : ({ voice: 'Tekst i głos', scene: 'Postacie', motion: 'Animacja', background: 'Tło', fx: 'Kamera', props: 'Rekwizyty' } as const)[inspectorTab]}</h2></div>
-                <span className={`grid h-7 w-7 place-items-center rounded-full ${selectedScene.audioId ? 'bg-emerald-500/10 text-emerald-300' : 'bg-white/5 text-slate-400'}`} title={selectedScene.audioId ? 'Nagrano' : 'Demo'} aria-label={selectedScene.audioId ? 'Nagrano' : 'Demo'}>{selectedScene.audioId ? <Mic className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}</span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => updateScene(selectedScene.id, { locked: isSceneLocked(selectedScene) ? undefined : true })}
+                    title={isSceneLocked(selectedScene) ? 'Odblokuj scenę' : 'Zablokuj scenę (nic jej nie ruszy przez pomyłkę)'}
+                    aria-label={isSceneLocked(selectedScene) ? 'Odblokuj scenę' : 'Zablokuj scenę'}
+                    aria-pressed={isSceneLocked(selectedScene)}
+                    className={`grid h-7 w-7 place-items-center rounded-full transition cursor-pointer ${isSceneLocked(selectedScene) ? 'bg-[#ffe600] text-[#101319]' : 'bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white'}`}
+                  >
+                    {isSceneLocked(selectedScene) ? <Lock className="h-3.5 w-3.5" /> : <LockOpen className="h-3.5 w-3.5" />}
+                  </button>
+                  <span className={`grid h-7 w-7 place-items-center rounded-full ${selectedScene.audioId ? 'bg-emerald-500/10 text-emerald-300' : 'bg-white/5 text-slate-400'}`} title={selectedScene.audioId ? 'Nagrano' : 'Demo'} aria-label={selectedScene.audioId ? 'Nagrano' : 'Demo'}>{selectedScene.audioId ? <Mic className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}</span>
+                </div>
+              </div>
+
+              {/* Kłódka: pasek widoczny na każdej szerokości, także w telefonie. */}
+              <div className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-[11px] font-bold ${isSceneLocked(selectedScene) ? 'border-[#ffe600]/40 bg-[#ffe600]/10 text-[#ffe600]' : 'border-[#252c3d] bg-[#12161f] text-slate-400'}`}>
+                {isSceneLocked(selectedScene) ? <Lock className="h-3.5 w-3.5 shrink-0" /> : <LockOpen className="h-3.5 w-3.5 shrink-0" />}
+                <span className="min-w-0 flex-1">
+                  {isSceneLocked(selectedScene)
+                    ? 'Scena zablokowana — tekst, głos i ustawienie są zamrożone.'
+                    : `Scena odblokowana. Zablokowanych w odcinku: ${lockedSceneCount(episode.scenes)}.`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => updateScene(selectedScene.id, { locked: isSceneLocked(selectedScene) ? undefined : true })}
+                  className="shrink-0 rounded-lg bg-[#232838] px-2 py-1 text-[10px] font-extrabold text-slate-200 hover:bg-[#2c3345]"
+                >
+                  {isSceneLocked(selectedScene) ? 'Odblokuj' : 'Zablokuj'}
+                </button>
+                {isSceneLocked(selectedScene) && lockedSceneCount(episode.scenes) > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => { patchEpisode({ scenes: unlockAllScenes(episode.scenes) }); showUndoToast('🔓 Odblokowano wszystkie sceny'); }}
+                    className="shrink-0 rounded-lg bg-[#232838] px-2 py-1 text-[10px] font-extrabold text-[#00d8ff] hover:bg-[#2c3345]"
+                  >
+                    Wszystkie
+                  </button>
+                )}
               </div>
               {inspectorTab === 'voice' && <div className="flex gap-2 lg:hidden">
                 <button type="button" onClick={handleToggleRecord} className={`flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl text-sm font-bold text-white ${isRecording ? 'bg-red-700' : 'bg-[#ff3d1f]'}`}><Mic className="h-4 w-4" />{isRecording ? `Zatrzymaj ${recSeconds.toFixed(1)}s` : countdown !== null ? `Anuluj ${countdown}` : selectedScene.audioId ? 'Nagraj ponownie' : 'Nagraj'}</button>
@@ -3802,6 +3881,104 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                       ))}
                     </div>
                     {!selectedScene.audioId && <p className="text-[11px] text-slate-400">Nagraj lub wgraj głos w tej scenie, aby porównać oba brzmienia.</p>}
+
+                    {/* MOJE BRZMIENIA (#12): zapisane efekty, jeden klik na kolejną scenę. */}
+                    <div className="rounded-xl border border-white/10 bg-[#101319] p-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-400">Moje brzmienia</span>
+                        <span className="font-mono text-[10px] text-slate-600">{voiceBank.length}/24</span>
+                      </div>
+                      <div className="mt-2 flex gap-1.5">
+                        <input
+                          value={voicePresetName}
+                          onChange={(e) => setVoicePresetName(e.target.value)}
+                          placeholder="nazwa np. menel nosowy"
+                          aria-label="Nazwa własnego brzmienia"
+                          className="min-w-0 flex-1 rounded-lg border border-[#30394e] bg-[#0c1018] px-2 py-1.5 text-[11px] font-semibold text-white placeholder:text-slate-600 focus:border-[#00d8ff] focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const preset = captureVoicePreset(selectedScene.voiceEffects, voicePresetName);
+                            const next = addVoicePreset(voiceBank, preset);
+                            setVoiceBank(next);
+                            persistVoicePresets(next);
+                            setVoicePresetName('');
+                            showUndoToast(`💾 Zapisano brzmienie „${preset.name}”`);
+                          }}
+                          className="shrink-0 rounded-lg bg-[#00d8ff]/20 px-2.5 py-1.5 text-[11px] font-extrabold text-[#7ceeff] hover:bg-[#00d8ff]/30"
+                        >
+                          Zapisz
+                        </button>
+                      </div>
+                      {voiceBank.length === 0 ? (
+                        <p className="mt-2 text-[10.5px] leading-relaxed text-slate-500">
+                          Ustaw suwaki niżej albo wybierz gotowiec, wpisz nazwę i zapisz — brzmienie wróci jednym klikiem.
+                        </p>
+                      ) : (
+                        <div className="mt-2 space-y-1.5">
+                          {voiceBank.map((preset) => (
+                            <div key={preset.id} className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#0d1119] px-2 py-1.5">
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-[11px] font-bold text-slate-100">{preset.name}</p>
+                                <p className="truncate font-mono text-[9.5px] text-slate-500">
+                                  {preset.effects.pitchSemitones > 0 ? '+' : ''}{preset.effects.pitchSemitones}st · x{preset.effects.speed} · gain {preset.effects.gain}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  stopVoicePreview();
+                                  updateScene(selectedScene.id, { voiceEffects: applyVoicePreset(preset) });
+                                  showUndoToast(`🎚️ Brzmienie „${preset.name}” nałożone`);
+                                }}
+                                className="shrink-0 rounded-lg bg-[#ffe600] px-2 py-1 text-[10px] font-black text-[#101319] hover:bg-[#fff06b]"
+                              >
+                                Użyj
+                              </button>
+                              <button
+                                type="button"
+                                title={`Nałóż na wszystkie sceny postaci ${characters.find((c) => c.id === selectedScene.speakerId)?.name ?? selectedScene.speakerId}`}
+                                onClick={() => {
+                                  const targets = scenesWithSpeaker(episode.scenes, selectedScene.speakerId).filter((sc) => !isSceneLocked(sc));
+                                  if (targets.length === 0) {
+                                    showUndoToast('🔒 Brak odblokowanych scen tej postaci');
+                                    return;
+                                  }
+                                  const effects = applyVoicePreset(preset);
+                                  pushUndoSnapshot();
+                                  onUpdateEpisode({
+                                    ...episode,
+                                    updatedAt: Date.now(),
+                                    scenes: episode.scenes.map((sc) =>
+                                      targets.some((t) => t.id === sc.id) ? { ...sc, voiceEffects: { ...effects } } : sc
+                                    ),
+                                  });
+                                  audioMixCacheRef.current = null;
+                                  clearVoiceProcessingCache();
+                                  showUndoToast(`🎚️ „${preset.name}” na ${targets.length} scenach`);
+                                }}
+                                className="shrink-0 rounded-lg bg-[#232838] px-2 py-1 text-[10px] font-bold text-slate-300 hover:bg-[#2c3345]"
+                              >
+                                Wszystkie
+                              </button>
+                              <button
+                                type="button"
+                                title="Usuń brzmienie"
+                                onClick={() => {
+                                  const next = removeVoicePreset(voiceBank, preset.id);
+                                  setVoiceBank(next);
+                                  persistVoicePresets(next);
+                                }}
+                                className="shrink-0 rounded-lg p-1 text-slate-600 hover:bg-red-500/15 hover:text-red-400"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                     {selectedScene.audioId && <button type="button" disabled={batchTrimming} onClick={handleAutoTrimAllScenes} className="text-[11px] text-slate-400 hover:text-white disabled:opacity-50"><Scissors className="mr-1 inline h-3 w-3" />{batchTrimming ? 'Przycinam...' : 'Przytnij ciszę w całym odcinku'}</button>}
                   </div>
                 </>
@@ -4669,12 +4846,18 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           { label: 'Tło i kamera', icon: <Image />, action: () => openTab('background') },
           { label: 'Dodaj scenę po tej', icon: <Plus />, action: () => addSceneAfter(scene) },
           { label: 'Duplikuj scenę', icon: <Copy />, action: () => duplicateScene(scene), hint: 'bez nagrania' },
+          {
+            label: isSceneLocked(scene) ? 'Odblokuj scenę' : 'Zablokuj scenę',
+            icon: isSceneLocked(scene) ? <LockOpen /> : <Lock />,
+            action: () => updateScene(scene.id, { locked: isSceneLocked(scene) ? undefined : true }),
+            hint: isSceneLocked(scene) ? 'znów edytowalna' : 'nic jej nie ruszy',
+          },
           { label: 'Przesuń w lewo', icon: <ArrowUp />, disabled: idx === 0, action: () => reorderScene(idx, idx - 1) },
           { label: 'Przesuń w prawo', icon: <ArrowDown />, disabled: idx === episode.scenes.length - 1, action: () => reorderScene(idx, idx + 1) },
           { label: scene.collabNote?.trim() ? 'Edytuj notatkę sceny…' : 'Dodaj notatkę do sceny…', icon: <StickyNote />, action: () => { selectSceneAndSnap(scene.id); setNoteSceneId(scene.id); } },
           { label: 'Usuń notatkę sceny', icon: <Trash2 />, danger: true, disabled: !scene.collabNote?.trim(), hint: 'Ctrl+Z', action: () => updateScene(scene.id, { collabNote: undefined }) },
           { label: 'Nagrania ogólne…', icon: <Library />, action: () => { selectSceneAndSnap(scene.id); setGeneralRecsOpen(true); } },
-          { label: 'Usuń scenę', icon: <Trash2 />, danger: true, disabled: episode.scenes.length <= 1, action: () => deleteScene(scene), hint: 'Ctrl+Z' },
+          { label: 'Usuń scenę', icon: <Trash2 />, danger: true, disabled: episode.scenes.length <= 1 || isSceneLocked(scene), action: () => deleteScene(scene), hint: isSceneLocked(scene) ? '🔒 zablokowana' : 'Ctrl+Z' },
         ]} />;
       })()}
 
