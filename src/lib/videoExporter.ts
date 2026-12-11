@@ -8,6 +8,7 @@ import {
   type ResolvedSceneAudio,
 } from './audioEngine';
 import { preloadCustomImage, preloadStaticImage } from './audioStore';
+import { LIP_FPS } from './lipSync';
 import {
   clearBackgroundCache,
   CLIFFHANGER_DURATION_SEC,
@@ -381,6 +382,10 @@ function drawAtSegment(
       if (res.lipEnvelope) {
         const idx = Math.min(res.lipEnvelope.length - 1, Math.floor(localT * 60));
         mouthOpen = res.lipEnvelope[idx] ?? 0;
+      } else if (scene.audioLipEnvelope && scene.audioLipEnvelope.length > 0) {
+        // Zapisana krzywa z „Auto lip-sync” (#14) — eksport nie musi dekodować audio ponownie.
+        const idx = Math.min(scene.audioLipEnvelope.length - 1, Math.floor(localT * LIP_FPS));
+        mouthOpen = scene.audioLipEnvelope[idx] ?? 0;
       } else {
         mouthOpen = computeTextLipSync(scene.text, localT, res.speakDurationSec);
       }

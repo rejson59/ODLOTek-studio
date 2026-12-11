@@ -186,6 +186,10 @@ export function buildStudioCommands(): CommandDef[] {
     { id: 'episode.picker', label: 'Zmień odcinek', group: 'Odcinek', keywords: ['switch', 'lista odcinkow'] },
     { id: 'app.undo', label: 'Cofnij', group: 'Edycja', keywords: ['undo', 'cofnij'], shortcut: 'Ctrl+Z' },
     { id: 'app.redo', label: 'Ponów', group: 'Edycja', keywords: ['redo'], shortcut: 'Ctrl+Y' },
-    { id: 'app.shortcuts', label: 'Pokaż skróty klawiszowe', group: 'Pomoc', keywords: ['shortcuts', 'skroty', 'help'] },
+    { id: 'scene.lipSync', label: 'Auto lip-sync sceny', group: 'Scena', keywords: ['lip', 'usta', 'sync', 'mowa'], shortcut: 'Ctrl+L' },
+    { id: 'scene.isolate', label: 'Izolacja elementu', group: 'Scena', keywords: ['isolate', 'izolacja', 'solo', 'przyciemnij'], shortcut: 'I' },
+    { id: 'app.shortcuts', label: 'Pomoc: skróty klawiszowe', group: 'Pomoc', keywords: ['shortcuts', 'skroty', 'help', 'pomoc'], shortcut: '?' },
+    { id: 'app.changelog', label: 'Co nowego', group: 'Pomoc', keywords: ['changelog', 'nowosci', 'zmiany'] },
+    { id: 'app.tutorial', label: 'Przewodnik po studiu', group: 'Pomoc', keywords: ['tutorial', 'przewodnik', 'onboarding'] },
   ];
 }

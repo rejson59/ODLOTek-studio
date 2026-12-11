@@ -342,6 +342,8 @@ export interface Scene {
   audioTrimStart?: number;   // seconds
   audioTrimEnd?: number;     // seconds (0 = full end)
   audioWaveform?: number[];  // ~48 normalized bars for quick display
+  /** Automatyczny lip-sync (#14): krzywa otwarcia ust 30 fps, liczona z nagrania lub tekstu. */
+  audioLipEnvelope?: number[];
   voiceEffects: VoiceEffectSettings;
   bannerText?: string;       // optional title card / timestamp e.g. "22:58 • ŻABKA"
   voiceNote?: string;        // director acting cue shown in Studio teleprompter (not burned into video)
