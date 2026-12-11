@@ -1694,6 +1694,36 @@ Z listy 30: **#14 auto lip-sync**, **#7 izolacja elementu**. Dodatkowo na życze
 Weryfikacja: `scripts/test-lip-sync.mjs`, `scripts/test-element-isolation.mjs`,
 `scripts/test-help-center.mjs` → **56/56**, typecheck czysto, `vite build` OK.
 
+### 2026-12-11 (28) — menu ⋯ na kartach, napisy z ASR, warianty A/B
+
+Z listy 30: **#9 napisy z ASR**, **#4 warianty A/B sceny**. Plus poprawka z ekranu:
+karty odcinków w bocznym panelu miały cztery ikony w rzędzie, które ściskały
+tytuł do „Naj…”.
+
+- **Menu ⋯**: `renderLibraryEpisode` (StudioTab) ma teraz jeden przycisk
+  `MoreHorizontal`, który otwiera istniejące `StudioContextMenu` (`libraryMenu`)
+  z pełną listą: otwórz, zmień tytuł, **wytnij short 9:16**, **notatki**,
+  duplikat, archiwum, usuń. Kropka na przycisku = odcinek ma notatki.
+  W `EpisodesTab` z karty zniknęły ikony archiwum i kosza (są w menu).
+- `src/lib/transcriptImport.ts` (#9): `parseSrt`/`parseVtt` (tagi `<i>`, `NOTE`,
+  cue settings, przecinek vs kropka), `parseTranscript` (format po treści, nie po
+  nazwie pliku), `chunkCues` (dzielenie długich kwestii proporcjonalnie do czasu,
+  scalanie ogonków, limit `maxChars` 90), `cuesToScenes` (długość + pauza ≤ 1,2 s),
+  `rescaleCues` (dopasowanie do realnego audio), `toSrt`, `describeImport`.
+  UI w Odcinkach: „Masz napisy z ASR?” → textarea + podgląd scen → **Utwórz
+  odcinek z napisów** (sceny z tekstem i czasem, tytuł z prefiksem serii).
+- `src/lib/sceneVariants.ts` (#4): `snapshotVariant`/`snapshotPatch` (zrzut pól
+  wizualnych — bez `audioId`, `id`, `locked`), `diffScene`, `applyVariant`,
+  `variantChanges`/`describeVariant`, `variantMatches`, `addVariant`
+  (nadpisanie po nazwie, limit 4), `loadVariants`/`persistVariants`
+  (`odlotek.sceneVariants.v1`, klucz = id sceny). UI w Studiu: panel
+  **„Warianty A/B”** — zapisz stan, kliknij wariant (blokada przy `locked`),
+  usuń; aktywny wariant podświetlony, pod każdym „zmieni: mina, kamera”.
+- Nowy wpis w `CHANGELOG` („Co nowego” w centrum pomocy).
+
+Weryfikacja: `scripts/test-transcript-import.mjs`, `scripts/test-scene-variants.mjs`
+→ **58/58**, typecheck czysto, `vite build` OK.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).

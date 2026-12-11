@@ -88,6 +88,12 @@ import {
   type PublishSlot,
 } from '../lib/publishCalendar';
 import {
+  chunkCues,
+  cuesToScenes,
+  describeImport,
+  parseTranscript,
+} from '../lib/transcriptImport';
+import {
   addLibraryItem,
   createLibraryItem,
   filterLibrary,
@@ -198,6 +204,15 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
   const [slotDate, setSlotDate] = useState<string>('');
   const [slotTime, setSlotTime] = useState<string>(DEFAULT_PUBLISH_TIME);
   const [slotPlatforms, setSlotPlatforms] = useState<PublishPlatform[]>(['shorts']);
+
+  // Napisy z ASR (#9): wklejony SRT/VTT → sceny z czasami.
+  const [asrOpen, setAsrOpen] = useState(false);
+  const [asrText, setAsrText] = useState('');
+  const asrPreview = useMemo(() => {
+    const parsed = parseTranscript(asrText);
+    const cues = chunkCues(parsed.cues);
+    return { format: parsed.format, cues, drafts: cuesToScenes(cues) };
+  }, [asrText]);
 
   // Biblioteka publikacji (#26) — co już wyszło i gdzie to leży.
   const [library, setLibrary] = useState<LibraryItem[]>(() => loadLibrary());
@@ -438,6 +453,64 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
     onSelectEpisode(id);
     setNewTitle('');
     setRawScript('');
+    onOpenStudio();
+  };
+
+  /**
+   * Odcinek z napisów ASR (#9): SRT/VTT z Whispera albo YouTube → sceny
+   * z tekstem i realnym czasem kwestii. Dzięki temu nie przepisujemy
+   * transkryptu ręcznie, a długości scen od razu pasują do nagrania.
+   */
+  const createFromAsr = () => {
+    const { cues, drafts } = asrPreview;
+    if (cues.length === 0) {
+      flash('Nie rozpoznałem napisów. Wklej SRT albo VTT (z „-->”).');
+      return;
+    }
+    const template = parseScriptToScenes(
+      drafts.map((draft) => draft.text).join('\n'),
+      characters,
+      newAspect === '9:16' ? 'solid-cyan' : 'solid-blue'
+    );
+    const id = `ep-${Date.now()}`;
+    const scenes = drafts.map((draft, index) => {
+      const base = template[index] ?? template[template.length - 1];
+      return {
+        ...base,
+        id: `${id}-s${index + 1}`,
+        text: draft.text,
+        durationSec: draft.durationSec,
+        pauseAfterSec: draft.pauseAfterSec,
+        audioId: undefined,
+        audioDurationSec: undefined,
+        audioWaveform: undefined,
+        audioLipEnvelope: undefined,
+      };
+    });
+    const ep: Episode = {
+      id,
+      title: titleWithPrefix(newTitle.trim() || `Odcinek z napisów (${newAspect})`, activeSeries?.defaults.titlePrefix),
+      description: 'Scenariusz z napisów ASR (SRT/VTT) — tekst i czasy z transkryptu',
+      aspectRatio: newAspect,
+      subtitleStyle: newAspect === '9:16' ? 'shorts-pop' : 'classic',
+      bgmId: 'none',
+      bgmVolume: 0,
+      bgmDucking: false,
+      boilEnabled: true,
+      includeIntro: true,
+      includeOutro: true,
+      outroText: 'Wyślij swoją historię: odlotek.vercel.app',
+      demoVoiceMode: 'babble',
+      updatedAt: Date.now(),
+      scenes,
+    };
+    const finalEpisode = activeSeries ? applySeriesDefaults(ep, activeSeries.defaults) : ep;
+    onChangeEpisodes([finalEpisode, ...episodes]);
+    onSelectEpisode(id);
+    setAsrOpen(false);
+    setAsrText('');
+    setNewTitle('');
+    flash(`Utworzono odcinek z ${scenes.length} scen z napisów.`);
     onOpenStudio();
   };
 
@@ -696,17 +769,6 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
                       >
                         <MoreHorizontal className="h-4 w-4" />
                       </button>
-                      <button type="button" onClick={() => onChangeEpisodes(episodes.map((item) => item.id === episode.id ? { ...item, published: !item.published, updatedAt: Date.now() } : item))} title={episode.published ? 'Przywróć do odcinków w pracy' : 'Oznacz jako wydany i ukryj'} aria-label={`${episode.published ? 'Przywróć' : 'Oznacz jako wydany'}: ${episode.title}`} className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white">{episode.published ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}</button>
-                      {episodes.length > 1 && (
-                        <button
-                          onClick={() => deleteEpisode(episode.id)}
-                          className="rounded-lg p-1.5 text-slate-600 transition hover:bg-red-500/15 hover:text-red-400"
-                          title="Usuń odcinek"
-                          aria-label={`Usuń ${episode.title}`}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
                       <button
                         onClick={() => openEpisode(episode.id)}
                         className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-extrabold transition ${active ? 'bg-[#ffe600] text-[#101319]' : 'bg-[#262e40] text-slate-200 group-hover:bg-[#00d8ff] group-hover:text-[#101319]'}`}
@@ -1070,6 +1132,57 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
             >
               <Plus className="h-4 w-4" /> Utwórz scenariusz i otwórz Studio
             </button>
+
+            {/* Napisy z ASR (#9) — transkrypt z czasami zamiast przepisywania. */}
+            <div className="rounded-xl border border-[#2a3347] bg-[#0c1018] p-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Masz napisy z ASR?</span>
+                <span className="text-[10px] text-slate-600">SRT / VTT z Whispera albo YouTube → sceny z realnym czasem</span>
+                <button
+                  type="button"
+                  onClick={() => setAsrOpen((value) => !value)}
+                  className="ml-auto rounded-lg bg-[#1b2231] px-2 py-1 text-[10px] font-bold text-[#7ceeff] hover:bg-[#232c3c]"
+                >
+                  {asrOpen ? 'Zamknij' : 'Wklej napisy'}
+                </button>
+              </div>
+              {asrOpen && (
+                <div className="mt-2 space-y-2">
+                  <textarea
+                    value={asrText}
+                    onChange={(event) => setAsrText(event.target.value)}
+                    rows={6}
+                    placeholder={'1\n00:00:00,000 --> 00:00:02,400\nDzień dobry, tu Ryszard.\n\n2\n00:00:02,400 --> 00:00:05,000\nPrzyszedłem po podatek.'}
+                    className="w-full resize-y rounded-lg border border-[#30394e] bg-[#0b0f17] p-2 font-mono text-[11px] leading-relaxed text-slate-100 placeholder:text-slate-600 focus:border-[#00d8ff] focus:outline-none"
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`text-[10px] font-bold ${asrPreview.cues.length > 0 ? 'text-emerald-300' : 'text-slate-500'}`}>
+                      {asrText.trim() ? describeImport(asrPreview.cues, asrPreview.drafts) : 'Wklej plik napisów — pokażę, ile z tego wyjdzie scen.'}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={asrPreview.cues.length === 0}
+                      onClick={createFromAsr}
+                      className="ml-auto rounded-lg bg-[#00d8ff] px-3 py-1.5 text-[11px] font-black text-[#101319] hover:bg-[#5ce7ff] disabled:opacity-40"
+                    >
+                      Utwórz odcinek z napisów
+                    </button>
+                  </div>
+                  {asrPreview.drafts.length > 0 && (
+                    <div className="max-h-32 space-y-0.5 overflow-y-auto rounded-lg bg-[#0a0e15] p-1.5">
+                      {asrPreview.drafts.slice(0, 8).map((draft, index) => (
+                        <p key={`${draft.startSec}-${index}`} className="truncate text-[10px] text-slate-400">
+                          <span className="font-mono text-[#00d8ff]">{draft.durationSec.toFixed(1)}s</span> {draft.text}
+                        </p>
+                      ))}
+                      {asrPreview.drafts.length > 8 && (
+                        <p className="text-[10px] text-slate-600">…i jeszcze {asrPreview.drafts.length - 8}</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </section>
 
