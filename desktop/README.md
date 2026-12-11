@@ -91,3 +91,16 @@ Na Linuksie/macOS do testów: `npm run desktop:build -- --linux` / `-- --mac`.
 - `scripts/make-desktop-icon.mjs` — `public/icon-512.png` → `desktop/icon.ico`.
 
 Test serwera bez Electrona: `ODLOTEK_DIST_DIR=./dist node desktop/server.cjs 5199`.
+
+## Aktualizacje
+
+- **Studio w środku aktualizuje się samo.** Przy starcie, co 15 minut i po powrocie
+  do okna aplikacja porównuje pieczątkę buildu z produkcją i wczytuje nowszy kod
+  (menu: *Plik → Sprawdź aktualizację studia teraz*, ręcznie F5 / F8 / F9).
+- **Instalator** potrzebny jest tylko wtedy, gdy zmienia się powłoka (okno, menu,
+  ikona, skróty). Setup.exe z tego samego `appId` (`pl.odlotek.studio`) podmienia
+  starą wersję w miejscu: `installer.nsh` zamyka działającą aplikację, NSIS
+  nadpisuje pliki, a dane w `%APPDATA%\ODLOTek Studio` zostają.
+- **Powiadomienie o nowym instalatorze**: `public/desktop-version.json` na
+  produkcji (`{ "version": "1.2.0", "url": "…" }`) — po starcie aplikacja
+  sprawdza manifest i pokazuje powiadomienie, gdy jest nowsza powłoka.

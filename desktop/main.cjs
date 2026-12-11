@@ -11,13 +11,22 @@ const { app, BrowserWindow, Menu, Notification, dialog, powerSaveBlocker, sessio
 const fs = require('node:fs');
 const path = require('node:path');
 const { startServer } = require('./server.cjs');
-const { readLocalStamp, fetchStamp } = require('./version.cjs');
+const {
+  readLocalStamp,
+  fetchStamp,
+  pickSourceName,
+  shouldRefreshFromRemote,
+  isNewerVersion,
+  parseShellManifest,
+} = require('./version.cjs');
 
 const REMOTE_URL = process.env.ODLOTEK_REMOTE_URL || 'https://odlotek.vercel.app/studio';
 const REMOTE_ORIGIN = new URL(REMOTE_URL).origin;
 const ICON = path.join(__dirname, 'icon.ico');
 // Zawsze ten sam adres — nowsze buildy podmieniają ten sam plik ZIP.
 const RELEASES_URL = 'https://github.com/rejson59/ODLOTek-studio/releases/tag/desktop-latest';
+/** Manifest powłoki na produkcji — mówi, czy jest nowszy instalator. */
+const SHELL_MANIFEST_URL = new URL('/desktop-version.json', REMOTE_URL).toString();
 const SPLASH = path.join(__dirname, 'splash.html');
 
 // Windows: własny AppUserModelID → powiadomienia i grupowanie na pasku zadań
@@ -29,6 +38,14 @@ let offlineUrl = null;
 let localStamp = 0;
 let mode = 'splash';
 let powerSaveId = null;
+/** Pieczątka tego, co jest teraz na ekranie (do wykrywania nowej wersji w locie). */
+let currentStamp = 0;
+let autoUpdateTimer = null;
+let lastAutoCheck = 0;
+/** Co 15 minut sprawdzamy, czy produkcja ma nowszy build studia. */
+const AUTO_CHECK_MS = 15 * 60 * 1000;
+/** Nie częściej niż raz na 5 minut — okno odzyskuje focus dość często. */
+const AUTO_CHECK_MIN_GAP_MS = 5 * 60 * 1000;
 
 const stateFile = () => path.join(app.getPath('userData'), 'ui-state.json');
 
@@ -71,6 +88,98 @@ function freshLocalStamp() {
 }
 
 /**
+ * Auto-aktualizacja studia w trakcie pracy.
+ *
+ * Gdy produkcja dostanie nowszy build, aplikacja przełącza się na niego sama
+ * (bez restartu i bez pobierania nowego instalatora). Gdy jesteśmy offline,
+ * ale sieć wróciła i produkcja ma nowszy kod — też przełączamy.
+ */
+async function autoCheckStudio() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.webContents.isLoading()) return;
+  lastAutoCheck = Date.now();
+  const remote = await fetchStamp(REMOTE_URL);
+  if (!remote) return;
+  if (mode === 'offline' && remote >= localStamp) {
+    await loadStudio('online');
+    notify('Studio zaktualizowane', 'Włączono najnowszą wersję z produkcji.');
+    return;
+  }
+  if (shouldRefreshFromRemote(remote, currentStamp)) {
+    currentStamp = remote;
+    mainWindow.webContents.reload();
+    notify('Studio zaktualizowane', 'Wczytano nowszą wersję z produkcji.');
+  }
+}
+
+function startAutoUpdate() {
+  if (autoUpdateTimer) clearInterval(autoUpdateTimer);
+  autoUpdateTimer = setInterval(() => {
+    void autoCheckStudio();
+  }, AUTO_CHECK_MS);
+}
+
+/**
+ * Czy jest nowszy instalator? Sprawdzamy raz na start (po chwili) i przy
+ * „Sprawdź nową wersję aplikacji”. Nie pobieramy nic w tle — tylko informujemy,
+ * bo instalator i tak podmienia starą wersję w miejscu.
+ */
+async function checkShellUpdate(silent = true) {
+  const raw = await fetchText(SHELL_MANIFEST_URL);
+  const manifest = raw ? parseShellManifest(raw) : null;
+  if (!manifest) return null;
+  if (!isNewerVersion(manifest.version, app.getVersion())) return null;
+  if (silent) {
+    notify(
+      `Nowa wersja aplikacji ${manifest.version}`,
+      'Studio i tak aktualizuje się samo. Nowy instalator tylko dla okna/menu: Pomoc → Sprawdź nową wersję.'
+    );
+  }
+  return manifest;
+}
+
+/** Prosty GET tekstu z limitem — bez zależności, żeby nie ciągnąć niczego do powłoki. */
+function fetchText(url, timeoutMs = 4000) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (value) => {
+      if (!settled) {
+        settled = true;
+        resolve(value);
+      }
+    };
+    let parsed;
+    try {
+      parsed = new URL(url);
+    } catch {
+      done(null);
+      return;
+    }
+    const client = parsed.protocol === 'https:' ? require('node:https') : require('node:http');
+    const req = client.get(parsed, { timeout: timeoutMs }, (res) => {
+      let data = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => {
+        data += chunk;
+        if (data.length > 20000) req.destroy();
+      });
+      res.on('end', () => done(data));
+      res.on('error', () => done(null));
+    });
+    req.on('timeout', () => {
+      req.destroy();
+      done(null);
+    });
+    req.on('error', () => done(null));
+  });
+}
+
+function notify(title, body) {
+  if (!Notification.isSupported()) return;
+  new Notification({ title, body, icon: fs.existsSync(ICON) ? ICON : undefined, silent: true }).show();
+}
+
+/**
  * Wybiera nowszą wersję studia.
  * - produkcja nowsza lub równa → produkcja (najświeższy kod),
  * - produkcja starsza (np. deploy się nie udał) → wbudowana kopia,
@@ -78,8 +187,7 @@ function freshLocalStamp() {
  */
 async function pickSource() {
   const remote = await fetchStamp(REMOTE_URL);
-  if (remote && remote >= localStamp) return 'online';
-  return 'offline';
+  return pickSourceName(remote, localStamp);
 }
 
 async function loadStudio(prefer = 'auto') {
@@ -88,17 +196,21 @@ async function loadStudio(prefer = 'auto') {
 
   if (source === 'offline') {
     await mainWindow.loadURL(offlineUrl);
+    currentStamp = localStamp;
     setMode('offline');
     return;
   }
   try {
+    const remote = await fetchStamp(REMOTE_URL);
     await mainWindow.loadURL(REMOTE_URL);
+    currentStamp = remote || Date.now();
     setMode('online');
   } catch (err) {
     // -3 = przerwane przekierowaniem, nie traktujemy tego jako awarii sieci
     if (err && err.errno === -3) return;
     console.warn('[ODLOTek Studio] brak połączenia z produkcją, wersja wbudowana:', err && err.message);
     await mainWindow.loadURL(offlineUrl);
+    currentStamp = localStamp;
     setMode('offline');
   }
 }
@@ -180,6 +292,7 @@ function buildMenu() {
         { label: 'Odśwież studio', accelerator: 'F5', click: () => mainWindow?.webContents.reload() },
         { label: 'Wersja offline (bez internetu)', accelerator: 'F8', click: () => loadStudio('offline') },
         { label: 'Wersja online (najnowsza)', accelerator: 'F9', click: () => loadStudio('online') },
+        { label: 'Sprawdź aktualizację studia teraz', click: () => void autoCheckStudio() },
         { type: 'separator' },
         { label: 'Zamknij', role: 'close' },
         { label: 'Zakończ', role: 'quit' },
@@ -226,6 +339,25 @@ function refreshMenu() {
  * menu, skróty. Wtedy podmieniamy plik ZIP w tym samym Release.
  */
 async function showUpdateInfo() {
+  const manifest = await checkShellUpdate(false);
+  if (manifest && manifest.url) {
+    const answer = await dialog.showMessageBox(mainWindow, {
+      type: 'info',
+      title: 'Jest nowsza wersja aplikacji',
+      message: `Masz ${app.getVersion()}, najnowsza to ${manifest.version}`,
+      detail: [
+        manifest.notes || 'Nowy instalator podmienia starą wersję w miejscu — dane zostają.',
+        '',
+        'Studio w środku i tak aktualizuje się samo; ten instalator dotyczy powłoki.',
+      ].join('\n'),
+      buttons: ['Pobierz instalator', 'Zamknij'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (answer.response === 0) shell.openExternal(manifest.url);
+    return;
+  }
+
   const response = await dialog.showMessageBox(mainWindow, {
     type: 'info',
     title: 'Aktualizacja aplikacji',
@@ -234,7 +366,13 @@ async function showUpdateInfo() {
       'Studio w środku aktualizuje się samo — nowy plik .exe potrzebny jest tylko,',
       'gdy zmienia się sama aplikacja (okno, ikona, menu, skróty).',
       '',
-      'Jak zaktualizować:',
+      'Studio w środku aktualizuje się samo: przy starcie, co 15 minut i po',
+      'powrocie do okna sprawdzamy produkcję i wczytujemy nowszy build.',
+      'Nowy instalator potrzebny jest TYLKO przy zmianach powłoki (okno, ikona,',
+      'menu, skróty). Ten instalator nadpisuje poprzednią wersję w miejscu,',
+      'a dane i logowanie zostają.',
+      '',
+      'Jak zaktualizować powłokę:',
       '1. Kliknij „Pobierz nową wersję” (otworzy się Releases w przeglądarce).',
       '2. Pobierz ODLOTek-Studio-Setup-<wersja>.exe i uruchom go.',
       '3. Instalator sam zamknie starą wersję, nadpisze pliki i odświeży skróty.',
@@ -316,6 +454,20 @@ async function createWindow() {
     await mainWindow.loadFile(SPLASH);
   }
   mainWindow.once('ready-to-show', () => mainWindow.show());
+
+  // Samoaktualizacja studia: sprawdzamy przy starcie, co 15 minut i przy
+  // powrocie do okna (nie częściej niż raz na 5 minut). Nowy .exe nie jest
+  // do tego potrzebny — podmienia się tylko kod studia w środku.
+  mainWindow.on('focus', () => {
+    if (Date.now() - lastAutoCheck < AUTO_CHECK_MIN_GAP_MS) return;
+    void autoCheckStudio();
+  });
+  startAutoUpdate();
+
+  // Instalator: jeden cichy check po starcie (produkcja może być chwilowo offline).
+  setTimeout(() => {
+    void checkShellUpdate(true);
+  }, 12000);
 
   // Zoom jest pamiętany per adres, więc nakładamy go po każdym wczytaniu studia
   // (splash → produkcja/offline to dwie różne strony).

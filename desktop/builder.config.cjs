@@ -46,6 +46,7 @@ module.exports = {
     menuCategory: false,
     runAfterFinish: true,
     deleteAppDataOnUninstall: false, // dane/logowanie zostają po odinstalowaniu
+    include: path.join(desktopDir, 'installer.nsh'), // zamyka starą wersję przed nadpisaniem plików
     installerIcon: path.join(desktopDir, 'icon.ico'),
     uninstallerIcon: path.join(desktopDir, 'icon.ico'),
     installerHeaderIcon: path.join(desktopDir, 'icon.ico'),

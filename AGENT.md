@@ -1765,6 +1765,35 @@ robić bez `-c user.name=odlotek-agent` (repo ma już `rejson59`).
 Weryfikacja: `scripts/test-ducking.mjs`, `scripts/test-music-bed.mjs`,
 `scripts/test-cast-groups.mjs` → **61/61**, typecheck czysto, `vite build` OK.
 
+### 2026-12-11 (30) — desktop: samoaktualizacja studia i instalator „w miejscu”
+
+Powód: po każdej paczce trzeba było pobierać nowy setup, a produkcja Vercel stała
+na #37. Teraz powłoka desktopowa aktualizuje **kod studia sama**, a instalator
+podmienia starą wersję bez śmieci.
+
+- `desktop/version.cjs`: `pickSourceName(remote, local)` (produkcja ≥ wbudowana →
+  online) i `shouldRefreshFromRemote(remote, current)` (przeładuj tylko, gdy
+  produkcja naprawdę nowsza). Do tego `isNewerVersion` (porównanie liczbowe,
+  `1.10 > 1.9`, prefiks `v`) i `parseShellManifest` (walidacja
+  `/desktop-version.json`, `http(s)` tylko).
+- `desktop/main.cjs`: `currentStamp` (co jest na ekranie), `autoCheckStudio()`
+  wołane przy starcie, **co 15 minut** i przy powrocie do okna (max raz na 5 min):
+  gdy jesteśmy offline, a produkcja nowsza → przełącza na online i powiadamia;
+  gdy online i jest nowszy build → przeładowuje. Menu: **„Sprawdź aktualizację
+  studia teraz”**. `checkShellUpdate()` po 12 s od startu czyta manifest
+  instalatora i pokazuje powiadomienie, gdy jest nowsza powłoka.
+- `desktop/installer.nsh` + `nsis.include`: `customInit` zamyka starą aplikację
+  (`taskkill`), więc NSIS nadpisuje pliki bez błędu „plik zajęty”;
+  `deleteAppDataOnUninstall: false` zostawia dane, `oneClick` = jedno kliknięcie.
+- `public/desktop-version.json` — manifest `{ version, url, notes }`, po deployu
+  widoczny pod `/desktop-version.json`.
+- Wersja podniesiona do **1.2.0** (`package.json` + `package-lock.json`), żeby
+  Windows widział nowszy instalator jako aktualizację.
+
+Weryfikacja: `scripts/test-desktop-shell.mjs` (8 testów: pieczątki, wybór źródła,
+przeładowanie, porównanie wersji, manifest) → **65/65**, typecheck czysto,
+`vite build` OK. Nadal **niepushowane** (limit deploymentów Vercel).
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
