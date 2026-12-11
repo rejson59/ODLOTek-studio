@@ -1610,6 +1610,29 @@ Z listy 30: **#1 wielokrotny wybór scen**, **#17 szablony serii**, **#18 duplik
 
 Weryfikacja: `scripts/test-scene-selection.mjs`, `scripts/test-series-templates.mjs` → 50/50.
 
+### 2026-12-11 (25) — presety w chmurze (Supabase)
+
+Z listy 30: **#28 presety w chmurze**.
+
+- Tabela `public.odlotek_presets` (`id text pk`, `payload jsonb`, `updated_at`,
+  `updated_by`) — migracja `supabase/migrations/20261211_presets.sql`, RLS **włączone
+  bez polityk** (dostęp wyłącznie przez API z `service_role`). Tabela utworzona
+  przez connector Supabase na projekcie `hzbqzfimtroixnldzjeq`.
+- `api/presets.js`: `GET` zwraca `{ presets, updatedAt }`, `PUT/POST` przyjmuje
+  `{ presets: { staging, voice, series } }` — waliduje zalogowanie
+  (`verifySessionAsync`), rozmiar (256 KB) i kształt (tylko `id` + `name`, limity
+  24/24/12), upsert po `id = 'main'`. Puste/niepoprawne → 400, brak sesji → 401.
+- `src/lib/cloudPresets.ts`: `mergeById` (lokalne wygrywa przy tym samym `id`,
+  zdalne dokładamy), `countAdded`, `collectLocalPresets`/`persistBundle`
+  (staging + voice + series), `fetchCloudPresets`/`saveCloudPresets`/
+  `pullAndMergeCloudPresets` z czytelnymi błędami 401/503/502.
+- UI w Odcinkach → „Serie i sezony”: pasek „Presety w chmurze” (Wgraj / Pobierz
+  z opisem, ile czego), po pobraniu event `odlotek:presets-updated` odświeża
+  listy w studiu bez przeładowania.
+
+Weryfikacja: `scripts/test-cloud-presets.mjs` (scalanie, 401/503/nie-JSON,
+zapis lokalny) → 51/51.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
