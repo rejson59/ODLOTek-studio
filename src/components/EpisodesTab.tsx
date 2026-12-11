@@ -29,6 +29,7 @@ import { StudioContextMenu } from './StudioContextMenu';
 import { blobToDataUrl, dataUrlToBlob, loadAudioBlob, saveAudioBlob } from '../lib/audioStore';
 import { parseScriptToScenes } from '../lib/scriptParser';
 import { removeRetiredDemoEpisodes } from '../lib/episodePolicy';
+import { generateTitlesForEpisode, titleScore, describeTitle } from '../lib/titleLab';
 import {
   createSlot,
   DEFAULT_PUBLISH_TIME,
@@ -116,6 +117,8 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
   const { confirm, dialog: confirmDialog } = useConfirm();
   const [episodeMenu, setEpisodeMenu] = useState<{ episodeId: string; x: number; y: number } | null>(null);
   const [renameTarget, setRenameTarget] = useState<{ episodeId: string; value: string } | null>(null);
+  /** Ziarno generatora tytułów (#23) — „Losuj inne” przestawia propozycje. */
+  const [titleSeed, setTitleSeed] = useState(0);
   const [filter, setFilter] = useState<EpisodeFilter>('all');
   const [showPublished, setShowPublished] = useState(false);
   // Dziennik produkcji i bank pomysłów — trzymane lokalnie.
@@ -638,6 +641,40 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
               }}
               className="mt-3 w-full rounded-xl border border-[#2f394d] bg-[#0d1119] px-3 py-2 text-sm text-white focus:border-[#ffe600] focus:outline-none"
             />
+            {(() => {
+              const targetEpisode = episodes.find((item) => item.id === renameTarget.episodeId);
+              if (!targetEpisode) return null;
+              const proposals = generateTitlesForEpisode(targetEpisode, titleSeed);
+              return (
+                <div className="mt-3 rounded-xl border border-[#2a3345] bg-[#0d1119] p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wide text-slate-500">Tytuły z tego scenariusza</span>
+                    <button type="button" onClick={() => setTitleSeed((seed) => seed + 1)} className="rounded-lg bg-[#1b2231] px-2 py-0.5 text-[10px] font-bold text-[#00d8ff] hover:bg-[#243044]">Losuj inne</button>
+                  </div>
+                  <div className="mt-1.5 max-h-48 space-y-1 overflow-y-auto">
+                    {proposals.map((proposal) => (
+                      <button
+                        key={proposal.id}
+                        type="button"
+                        onClick={() => setRenameTarget({ episodeId: renameTarget.episodeId, value: proposal.title })}
+                        title={`${proposal.why} · ${describeTitle(proposal.title)}`}
+                        className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-[#1b2231]"
+                      >
+                        <span className={`shrink-0 font-mono text-[10px] font-black ${proposal.score >= 70 ? 'text-emerald-400' : proposal.score >= 50 ? 'text-[#ffe600]' : 'text-slate-500'}`}>{proposal.score}</span>
+                        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-slate-200">{proposal.title}</span>
+                        <span className="shrink-0 text-[9.5px] text-slate-600">{proposal.title.length}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+            <p className="mt-2 flex items-center justify-between text-[10px] font-bold text-slate-500">
+              <span>Obecny tytuł</span>
+              <span className={titleScore(renameTarget.value) >= 55 ? 'text-emerald-400' : 'text-amber-300'}>
+                {renameTarget.value.trim().length}/100 znaków · ocena {titleScore(renameTarget.value)}
+              </span>
+            </p>
             <div className="mt-3 flex justify-end gap-2">
               <button type="button" onClick={() => setRenameTarget(null)} className="min-h-10 rounded-xl px-3 text-xs font-bold text-slate-300 hover:bg-white/10">Anuluj</button>
               <button type="button" onClick={applyRename} className="min-h-10 rounded-xl bg-[#ffe600] px-4 text-xs font-extrabold text-[#101319] active:scale-95">Zapisz</button>

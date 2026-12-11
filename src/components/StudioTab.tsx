@@ -1,4 +1,16 @@
 import {
+  addSnapshot,
+  createSnapshot,
+  describeDiff,
+  diffEpisodes,
+  loadHistory,
+  persistHistory,
+  removeSnapshot,
+  restoreSnapshot,
+  snapshotsForEpisode,
+  type EpisodeSnapshot,
+} from '../lib/versionHistory';
+import {
   addVoicePreset,
   applyVoicePreset,
   captureVoicePreset,
@@ -36,6 +48,7 @@ import {
   Download,
   Film,
   Gauge,
+  History,
   ImagePlus,
   Image,
   Package,
@@ -695,6 +708,29 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const [stagingPresets, setStagingPresets] = useState<StagingPreset[]>(() => loadStagingPresets());
   const [presetNameDraft, setPresetNameDraft] = useState('');
   const [qaOpen, setQaOpen] = useState(false);
+  /** Historia wersji (#15): migawki odcinka trzymane lokalnie. */
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [history, setHistory] = useState<EpisodeSnapshot[]>(() => loadHistory());
+  const [historyLabel, setHistoryLabel] = useState('');
+  const episodeSnapshots = useMemo(() => snapshotsForEpisode(history, episode.id), [history, episode.id]);
+  const commitHistory = (next: EpisodeSnapshot[]) => {
+    setHistory(next);
+    persistHistory(next);
+  };
+  const saveSnapshot = () => {
+    const snapshot = createSnapshot(episode, historyLabel);
+    commitHistory(addSnapshot(history, snapshot));
+    setHistoryLabel('');
+    showUndoToast(`💾 Zapisano wersję „${snapshot.label}”`);
+  };
+  const restoreVersion = (snapshot: EpisodeSnapshot) => {
+    pushUndoSnapshot();
+    const restored = restoreSnapshot(snapshot);
+    onUpdateEpisode({ ...restored, published: episode.published });
+    lastUndoPushRef.current = { ts: 0, key: '' };
+    setHistoryOpen(false);
+    showUndoToast(`↩️ Przywrócono „${snapshot.label}” (Ctrl+Z cofa)`);
+  };
   /** Własne brzmienia głosu (#12): zapisane efekty, wspólne dla wszystkich odcinków. */
   const [voiceBank, setVoiceBank] = useState<VoiceSoundPreset[]>(() => loadVoicePresets());
   const [voicePresetName, setVoicePresetName] = useState('');
@@ -2583,6 +2619,16 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           title="Przełącz 16:9 / 9:16"
         >
           {episode.aspectRatio}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => { stopPlayback(); setHistoryOpen(true); }}
+          aria-label="Historia wersji"
+          title={`Historia wersji${episodeSnapshots.length ? ` (${episodeSnapshots.length})` : ''}`}
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#232838] text-[#ffe600] active:scale-95 transition cursor-pointer"
+        >
+          <History className="h-4 w-4" />
         </button>
 
         <button
@@ -5062,6 +5108,88 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           onAudioDeleted={onAudioDeleted}
           onClose={() => setTeleprompterOpen(false)}
         />
+      )}
+
+      {/* HISTORIA WERSJI (#15) — migawki odcinka, przywracanie jednym klikiem. */}
+      {historyOpen && (
+        <div
+          onClick={() => setHistoryOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-[#2b3244] bg-[#141822] p-4 shadow-2xl"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <History className="h-4 w-4 text-[#ffe600]" />
+                <h3 className="text-sm font-bold text-white">Historia wersji</h3>
+              </div>
+              <button onClick={() => setHistoryOpen(false)} className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="mb-3 flex gap-1.5">
+              <input
+                value={historyLabel}
+                onChange={(e) => setHistoryLabel(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') saveSnapshot(); }}
+                placeholder="np. przed przepisaniem puenty"
+                aria-label="Nazwa wersji"
+                className="min-w-0 flex-1 rounded-xl border border-[#30394e] bg-[#0c1018] px-3 py-2 text-xs font-semibold text-white placeholder:text-slate-600 focus:border-[#ffe600] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={saveSnapshot}
+                className="shrink-0 rounded-xl bg-[#ffe600] px-3 py-2 text-xs font-black text-[#101319] hover:bg-[#fff06b]"
+              >
+                Zapisz wersję
+              </button>
+            </div>
+            {episodeSnapshots.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-[#35405a] bg-[#0d1119] px-3 py-5 text-center text-xs text-slate-500">
+                Brak zapisanych wersji tego odcinka. Zapisz stan przed większą zmianą — wrócisz jednym klikiem.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {episodeSnapshots.map((snapshot) => {
+                  const diff = diffEpisodes(snapshot.episode, episode);
+                  return (
+                    <div key={snapshot.id} className="rounded-xl border border-[#252c3d] bg-[#0d1119] p-2.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="min-w-0 flex-1 truncate text-xs font-bold text-white">{snapshot.label}</span>
+                        <span className="font-mono text-[10px] text-slate-500">{new Date(snapshot.createdAt).toLocaleString('pl-PL')}</span>
+                      </div>
+                      <p className="mt-0.5 text-[10px] text-slate-500">
+                        {snapshot.sceneCount} scen · {snapshot.recordedCount} z głosem · od zapisu: {describeDiff(diff)}
+                      </p>
+                      <div className="mt-1.5 flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => restoreVersion(snapshot)}
+                          className="rounded-lg bg-[#232838] px-2 py-1 text-[10px] font-extrabold text-[#00d8ff] hover:bg-[#2c3345]"
+                        >
+                          Przywróć
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => commitHistory(removeSnapshot(history, snapshot.id))}
+                          className="rounded-lg p-1 text-slate-600 hover:bg-red-500/15 hover:text-red-400"
+                          title="Usuń wersję"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            <p className="mt-3 text-[10px] leading-relaxed text-slate-600">
+              Migawka to kopia odcinka w tym przeglądaniu. Nagrania zostają w pamięci przeglądarki (ten sam identyfikator audio), więc przywrócenie nie dubluje plików.
+            </p>
+          </div>
+        </div>
       )}
 
       {/* PC Keyboard Shortcuts Modal */}
