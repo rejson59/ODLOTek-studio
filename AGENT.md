@@ -1272,6 +1272,23 @@ Weryfikacja: `node scripts/test-scene-templates.mjs` (nowy, w `npm test` → 25/
 `typecheck` czysto, `vite build` OK, render 6 klatek `tmp/tpl-<id>.png`
 (harness `tmp/templates-still.mjs`, niecommitowany).
 
+### 2026-12-11 (9) — warstwy obsady i mówiący pod obsadą (etap 4)
+
+- `SceneCastMember.z` — większa liczba = bliżej widza. Renderer sortuje obsadę
+  w `orderedExtras` po `z`; bez wpisanego `z` zostaje stara kolejność
+  (peek-* z tyłu, reszta w kolejności listy), więc istniejące odcinki się nie zmieniają.
+- Panel postaci → „Warstwa: ⬇️ W tył / ⬆️ W przód”. Klik normalizuje warstwy do
+  0..n-1 (bez rozjeżdżania liczb) i da się cofnąć Ctrl+Z.
+- `Scene.speakerBehindExtras` — mówiący rysowany **przed** pętlą obsady, czyli
+  ktoś z obsady może go zasłonić. Działa w standardowej scenie (nie w Żabce/ławce,
+  gdzie kolejność wyznacza sama grafika tła).
+- Panel mówiącego: checkbox „Mówiący z tyłu” + przycisk „Ustaw pozycję mówiącego
+  ręcznie”, który odsłania suwaki X/Y (`speakerPosition`).
+
+Weryfikacja: `node scripts/test-cast-layers.mjs` (nowy, `npm test` → 26/26),
+`typecheck` czysty, `vite build` OK, klatki `tmp/layers-front.png` (mówiący z przodu)
+i `tmp/layers-behind.png` (obsada zasłania mówiącego).
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).

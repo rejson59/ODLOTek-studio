@@ -249,6 +249,8 @@ export interface SceneCastMember {
   rotation?: number;
   /** Gotowy ruch: pop, wjazd z boku, kołysanie, drżenie… */
   motion?: CastMotionPreset;
+  /** Warstwa: większa liczba = bliżej widza (rysowana później). */
+  z?: number;
 }
 
 export type PropAnchor = 'surface' | 'hand' | 'badge' | 'free';
@@ -284,6 +286,8 @@ export interface Scene {
   speakerScale: number;
   /** Optional free placement of the main speaker, normalized to the canvas. */
   speakerPosition?: { x: number; y: number };
+  /** Mówiący rysowany POD obsadą (ktoś z obsady zasłania go z przodu). */
+  speakerBehindExtras?: boolean;
   /** Optional entrance and exit for the main speaker. */
   motion?: SceneMotion;
   extras: SceneCastMember[]; // 0..2 listeners on stage
