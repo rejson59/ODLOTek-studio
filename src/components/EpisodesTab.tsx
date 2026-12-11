@@ -33,6 +33,13 @@ import { parseScriptToScenes } from '../lib/scriptParser';
 import { removeRetiredDemoEpisodes } from '../lib/episodePolicy';
 import { generateTitlesForEpisode, titleScore, describeTitle } from '../lib/titleLab';
 import {
+  collectLocalPresets,
+  describeBundle,
+  pullAndMergeCloudPresets,
+  saveCloudPresets,
+  summarizeBundle,
+} from '../lib/cloudPresets';
+import {
   addSeriesTemplate,
   applySeriesDefaults,
   createSeriesTemplate,
@@ -159,6 +166,9 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
   const [seriesTemplateId, setSeriesTemplateId] = useState<string>('');
   const [seriesName, setSeriesName] = useState('');
   const [seasonDialog, setSeasonDialog] = useState<{ prefix: string; label: string } | null>(null);
+  // Presety w chmurze (#28).
+  const [cloudBusy, setCloudBusy] = useState<'pull' | 'push' | null>(null);
+  const [cloudMsg, setCloudMsg] = useState<string | null>(null);
 
   const commitSeries = (next: ReturnType<typeof loadSeriesTemplates>) => {
     setSeriesTemplates(next);
@@ -1034,6 +1044,59 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
               ))}
             </div>
           )}
+
+          {/* PRESETY W CHMURZE (#28) — ustawienia, brzmienia i serie w Supabase. */}
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#00d8ff]/25 bg-[#00d8ff]/5 p-3">
+            <div className="min-w-0">
+              <p className="text-[11px] font-black text-white">Presety w chmurze</p>
+              <p className="text-[10px] text-slate-500">
+                Lokalnie: {describeBundle(summarizeBundle(collectLocalPresets()))}. Synchronizacja nie nadpisuje tego, co już masz.
+              </p>
+            </div>
+            <div className="ml-auto flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                disabled={cloudBusy !== null}
+                onClick={async () => {
+                  setCloudBusy('push');
+                  setCloudMsg(null);
+                  try {
+                    const counts = await saveCloudPresets(collectLocalPresets());
+                    setCloudMsg(`☁️ Wgrano: ${describeBundle(counts)}`);
+                  } catch (err) {
+                    setCloudMsg(`⚠️ ${err instanceof Error ? err.message : 'Nie udało się wgrać presetów.'}`);
+                  } finally {
+                    setCloudBusy(null);
+                  }
+                }}
+                className="rounded-lg bg-[#00d8ff] px-2.5 py-1 text-[10px] font-black text-[#101319] hover:bg-[#5ce7ff] disabled:opacity-50"
+              >
+                {cloudBusy === 'push' ? 'Wgrywam…' : 'Wgraj do chmury'}
+              </button>
+              <button
+                type="button"
+                disabled={cloudBusy !== null}
+                onClick={async () => {
+                  setCloudBusy('pull');
+                  setCloudMsg(null);
+                  try {
+                    const result = await pullAndMergeCloudPresets();
+                    setSeriesTemplates(loadSeriesTemplates());
+                    window.dispatchEvent(new Event('odlotek:presets-updated'));
+                    setCloudMsg(`☁️ Pobrano i scalono: ${describeBundle(result)}`);
+                  } catch (err) {
+                    setCloudMsg(`⚠️ ${err instanceof Error ? err.message : 'Nie udało się pobrać presetów.'}`);
+                  } finally {
+                    setCloudBusy(null);
+                  }
+                }}
+                className="rounded-lg bg-[#232838] px-2.5 py-1 text-[10px] font-bold text-[#7ceeff] hover:bg-[#2c3345] disabled:opacity-50"
+              >
+                {cloudBusy === 'pull' ? 'Pobieram…' : 'Pobierz z chmury'}
+              </button>
+            </div>
+            {cloudMsg && <p className="w-full text-[10px] font-bold text-slate-300">{cloudMsg}</p>}
+          </div>
 
           <div className="rounded-2xl border border-[#252c3d] bg-[#0d1119] p-3">
             <p className="text-[11px] font-black text-white">Duplikat sezonu</p>

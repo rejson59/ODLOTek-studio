@@ -746,6 +746,17 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
   // Własne presety ustawienia: trzymane lokalnie, wspólne dla wszystkich odcinków.
   const [stagingPresets, setStagingPresets] = useState<StagingPreset[]>(() => loadStagingPresets());
+
+  // Presety w chmurze (#28): po pobraniu w Odcinkach odświeżamy listy w studiu,
+  // żeby nowe ustawienia i brzmienia były od razu dostępne bez przeładowania.
+  useEffect(() => {
+    const reload = () => {
+      setStagingPresets(loadStagingPresets());
+      setVoiceBank(loadVoicePresets());
+    };
+    window.addEventListener('odlotek:presets-updated', reload);
+    return () => window.removeEventListener('odlotek:presets-updated', reload);
+  }, []);
   const [presetNameDraft, setPresetNameDraft] = useState('');
   const [qaOpen, setQaOpen] = useState(false);
   // WIELOKROTNY WYBÓR SCEN (#1): tryb zaznaczania + akcje masowe.
