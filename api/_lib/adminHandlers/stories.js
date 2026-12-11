@@ -1,6 +1,6 @@
-import { safeVideoUrl } from '../_lib/publicStories.js';
-import { readJsonBody, sendJson, verifySessionAsync } from '../_lib/auth.js';
-import { isSupabaseConfigured, supabaseRest } from '../_lib/supabase.js';
+import { safeVideoUrl } from '../publicStories.js';
+import { readJsonBody, sendJson, verifySessionAsync } from '../auth.js';
+import { isSupabaseConfigured, supabaseRest } from '../supabase.js';
 
 const ALLOWED_STATUSES = new Set(['new', 'planned', 'processing', 'recorded', 'rejected']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
