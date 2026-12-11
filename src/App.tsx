@@ -67,7 +67,7 @@ const STORAGE_KEYS = {
   polishRev: 'odlotek_v1_polish_rev',
 };
 
-const CURRENT_POLISH_REV = 30;
+const CURRENT_POLISH_REV = 31;
 const RETIRED_MMA_CAST_IDS = new Set([
   'mma-ziomek', 'mma-ziomek-crowned', 'mma-kierowca', 'mma-menel-1',
   'mma-maks', 'mma-trenerka-nela', 'mma-dawid',
@@ -290,6 +290,50 @@ function applyRev30KrakowEpisode(
     nextEpisodes = [directed, ...base.episodes];
     changed = true;
   }
+  const referenced = episodeCharacterIds(nextEpisodes);
+  const nextCharacters = [...base.characters];
+  const existing = new Set(nextCharacters.map((character) => character.id));
+  KRAKOW_CAST
+    .filter((character) => referenced.has(character.id) && !existing.has(character.id))
+    .forEach((character) => {
+      nextCharacters.push(character);
+      changed = true;
+    });
+  return { episodes: nextEpisodes, characters: nextCharacters, changed };
+}
+
+/**
+ * Rev 31: wersja 1:1 scenariusza „Jak powstało Monte Casino”.
+ *
+ * Właściciel odrzucił poprzednie, 23-ujęciowe opracowanie, więc ta migracja —
+ * inaczej niż wszystkie pozostałe — PODMIENIA cały odcinek, jeśli w bibliotece
+ * wciąż siedzi stara wersja (inna liczba ujęć albo inny tytuł). Każdy inny
+ * odcinek, nagrania, cięcia i notatki twórcy zostają nietknięte.
+ */
+function applyRev31KrakowScript(
+  episodes: Episode[],
+  characters: CharacterConfig[],
+  mergedIds: Set<string> = new Set()
+) {
+  const base = applyRev30KrakowEpisode(episodes, characters, mergedIds);
+  let changed = base.changed;
+  const directed = createKrakowMonteCassinoEpisode();
+  let nextEpisodes = base.episodes;
+  const index = nextEpisodes.findIndex((episode) => episode.id === directed.id);
+  if (mergedIds.has(`ep:${directed.id}`)) {
+    // Właściciel usunął odcinek z biblioteki — szanujemy tę decyzję.
+  } else if (index < 0) {
+    nextEpisodes = [directed, ...nextEpisodes];
+    changed = true;
+  } else {
+    const current = nextEpisodes[index];
+    if (current.scenes.length !== directed.scenes.length || current.title !== directed.title) {
+      nextEpisodes = [...nextEpisodes];
+      nextEpisodes[index] = { ...directed, updatedAt: Date.now() };
+      changed = true;
+    }
+  }
+  // Obsada: dokładamy tylko brakujące postacie, nie nadpisując wyglądu twórcy.
   const referenced = episodeCharacterIds(nextEpisodes);
   const nextCharacters = [...base.characters];
   const existing = new Set(nextCharacters.map((character) => character.id));
@@ -683,10 +727,11 @@ function loadMergedInitialState() {
   // Rev 28 adds a source-bound production for the planned "Najdroższa wypłata w życiu" story.
   // Rev 27 removes legacy sound-effect cues while retaining the source-bound Spider direction and speech split.
   // Rev 29 poprawia reżyserię „Co jest najszybsze?” (bez nadpisywania nagrań).
-  // Rev 30 dokłada 23-ujęciowy odcinek krakowski wraz z nową obsadą.
+  // Rev 30 dokłada odcinek krakowski wraz z nową obsadą.
+  // Rev 31 podmienia go na wersję 1:1 ze scenariuszem właściciela (24 ujęcia).
   // Later user deletions remain respected because this runs only while crossing the revision boundary.
   const rev27Library = prevPolishRev < CURRENT_POLISH_REV
-    ? applyRev30KrakowEpisode(mergedEpisodes, baseCharacters, mergedSeen)
+    ? applyRev31KrakowScript(mergedEpisodes, baseCharacters, mergedSeen)
     : { episodes: mergedEpisodes, characters: baseCharacters };
   // Czas ujęcia z nagrania, nie z tekstu: `durationSec` wyliczone z liczby słów
   // rozjeżdżało się z realnym głosem twórcy (napisy i cięcia przyspieszały).
@@ -858,7 +903,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           // Rev 29 poprawia reżyserię „Co jest najszybsze?” (bez nadpisywania nagrań).
           // Existing unrelated episodes and recordings stay intact.
           const libraryRefresh = remotePolishRev < CURRENT_POLISH_REV
-            ? applyRev30KrakowEpisode(remoteEpisodes, remoteCharacters)
+            ? applyRev31KrakowScript(remoteEpisodes, remoteCharacters)
             : { episodes: remoteEpisodes, characters: remoteCharacters, changed: false };
           remoteEpisodes = libraryRefresh.episodes;
           remoteCharacters = libraryRefresh.characters;

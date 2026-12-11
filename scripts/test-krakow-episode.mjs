@@ -5,10 +5,11 @@ import { createCanvas, Image } from '@napi-rs/canvas';
 import path from 'node:path';
 
 /**
- * Odcinek krakowski (Rev 30) — test produkcyjny.
+ * Odcinek krakowski (Rev 31) — test produkcyjny.
  *
  * Sprawdza to, co właściciel zgłaszał jako najważniejsze:
- *  • 23 ujęcia dokładnie w kolejności scenariusza (Scena 1 → Scena 23),
+ *  • 24 ujęcia dokładnie w kolejności scenariusza (Scena 1 → 23, scena 7 = 7a + 7b),
+ *  • tekst ujęć jest DOSŁOWNIE tekstem scenariusza (żadnej parafrazy),
  *  • nowa obsada istnieje w studiu, a ODLOTek nigdy nie jest „bohaterem w tle”,
  *  • każde nowe tło i każdy nowy rekwizyt faktycznie się rysuje (nie ma
  *    „pustych” case'ów ani fallbacku do niebieskiego tła),
@@ -105,11 +106,12 @@ const countGold = (data, w, h, box) => {
   return count;
 };
 
-test('kraków: 23 ujęcia w kolejności scenariusza, każde z tekstem, notatką i czasem', () => {
+test('kraków: 24 ujęcia w kolejności scenariusza, każde z tekstem, notatką i czasem', () => {
   const ids = episode.scenes.map((scene) => scene.id);
   assert.deepEqual(ids, EXPECTED_IDS, 'kolejność i liczba ujęć musi odpowiadać scenariuszowi');
-  assert.equal(ids.length, 23);
+  assert.equal(ids.length, 24);
   assert.equal(new Set(ids).size, ids.length, 'ID ujęć nie mogą się powtarzać');
+  assert.ok(ids.includes('krakow-07a-cytryny') && ids.includes('krakow-07b-wryty'), 'scena 7 musi być rozbita na 7a i 7b');
   for (const scene of episode.scenes) {
     assert.ok(scene.text.trim().length > 3, `${scene.id}: brak tekstu`);
     assert.ok(scene.voiceNote?.trim().length > 10, `${scene.id}: brak wskazówki dla lektora`);
@@ -118,6 +120,39 @@ test('kraków: 23 ujęcia w kolejności scenariusza, każde z tekstem, notatką 
   }
   assert.equal(episode.id, 'ep-krakow-monte-cassino');
   assert.equal(episode.demoVoiceMode, 'silent');
+});
+
+test('kraków: tekst ujęć to dosłowny scenariusz właściciela (bez parafrazy)', () => {
+  const full = episode.scenes.map((scene) => scene.text).join('\n');
+  for (const quote of [
+    'Wszystko zaczęło się w piątkowy wieczór',
+    'Andrzej Cieślik wbił do lokalnego kasyna',
+    'całe dwa złote i pięćdziesiąt groszy',
+    'pół bułki z serem',
+    'jednorękiego bandyty',
+    'aż maszyna podskoczyła',
+    'same cytryny i napis „Spróbuj ponownie, frajerze”',
+    'gapiąc się na ten pusty ekran',
+    'dwa pięćdziesiąt to niby żaden przypał, ale dla Andrzeja to była sprawa honoru',
+    'pustą puszkę po harnasiu',
+    'na samym środku Rynku Głównego w Krakowie wylądował prywatny odrzutowiec',
+    'tylko LeBron James',
+    'Sukiennice i Kościół Mariacki to jakaś straszna bida z nędzą',
+    'zamówił dziesięć ekip z wyburzeniówki na już',
+    'zanim hejnalista zdążył zagrać do połowy',
+    'wierną replikę klasztoru na Monte Cassino – w skali jeden do jednego',
+    'z pełnym uzbrojeniem i włoskim słońcem z lamp ledowych',
+    'dwumetrowemu pakerowi z NBA',
+    'ogłosił się oficjalnym patronem tego nowego Monte Cassino',
+    'A co z Andrzejem Cieślikiem?',
+    'żeby odreagować tę swoją życiową porażkę z kasyna',
+    'Te, mordo, nie pożyczysz dwa pięćdziesiąt na odegranie się?',
+    'rzucił mu z murów złotą pięciozłotówkę i mianował go swoim głównym zastępcą',
+    'stał się prawą ręką patrona krakowskiego Monte Cassino',
+  ]) {
+    assert.ok(full.includes(quote), `brak dosłownego cytatu ze scenariusza: ${quote}`);
+  }
+  assert.equal(episode.title, 'Jak powstało Monte Casino');
 });
 
 test('kraków: obsada istnieje w studiu, a ODLOTek pozostaje wyłącznie narratorem', () => {
@@ -185,6 +220,7 @@ test('kraków: wszystkie nowe rekwizyty-wklejki mają realną grafikę', () => {
     'papiery-trening',
     'zbroja',
     'lampy-led',
+    'trabka',
   ];
   for (const id of props) {
     const canvas = createCanvas(240, 240);
@@ -204,23 +240,23 @@ test('kraków: wszystkie nowe rekwizyty-wklejki mają realną grafikę', () => {
 });
 
 test('kraków: bębny automatu kręcą się i stają na cytrynach, a ekran mówi „SPRÓBUJ PONOWNIE”', () => {
-  const scene = episode.scenes.find((candidate) => candidate.id === 'krakow-06-lemony');
+  const scene = episode.scenes.find((candidate) => candidate.id === 'krakow-07a-cytryny');
   const w = 640;
   const h = 360;
   const spin = renderFrame(scene, 1.2);
   const stopped = renderFrame(scene, scene.durationSec * 0.9);
   const spinData = pixels(spin.ctx, w, h);
   const stoppedData = pixels(stopped.ctx, w, h);
-  const reelBox = { x0: 0.44, x1: 0.74, y0: 0.34, y1: 0.52 };
+  const reelBox = { x0: 0.5, x1: 0.82, y0: 0.15, y1: 0.45 };
   assert.ok(diffBox(spinData, stoppedData, w, h, reelBox) > 10, 'bębny muszą się zmienić po zatrzymaniu');
   // Trzy cytryny na bębnach = złote piksele w okienku bębnów.
   const spinGold = countGold(spinData, w, h, reelBox);
   const stoppedGold = countGold(stoppedData, w, h, reelBox);
   assert.ok(stoppedGold > 400, `brak cytryn na bębnach (${stoppedGold} złotych px)`);
   // Ekran automatu zmienia komunikat: „KRĘĆ!” → „SPRÓBUJ PONOWNIE, FRAJERZE”.
-  const screenBox = { x0: 0.46, x1: 0.72, y0: 0.54, y1: 0.63 };
+  const screenBox = { x0: 0.5, x1: 0.8, y0: 0.42, y1: 0.68 };
   assert.ok(diffBox(spinData, stoppedData, w, h, screenBox) > 10, 'ekran automatu musi zmienić komunikat');
-  assert.ok(spinGold > 200, `w trakcie kręcenia bębny też są złote (${spinGold} px)`);
+  assert.ok(spinGold > 120, `w trakcie kręcenia bębny też są złote (${spinGold} px)`);
 });
 
 test('kraków: odrzutowiec naprawdę ląduje (zmienia pozycję w kadrze)', () => {
@@ -237,10 +273,10 @@ test('kraków: odrzutowiec naprawdę ląduje (zmienia pozycję w kadrze)', () =>
 });
 
 test('kraków: rzut pięciozłotówką pojawia się w połowie ujęcia', () => {
-  const scene = episode.scenes.find((candidate) => candidate.id === 'krakow-22-zastepca');
+  const scene = episode.scenes.find((candidate) => candidate.id === 'krakow-22-pieciozlotowka');
   const w = 640;
   const h = 360;
-  const box = { x0: 0.22, x1: 0.42, y0: 0.36, y1: 0.6 };
+  const box = { x0: 0.2, x1: 0.5, y0: 0.38, y1: 0.66 };
   const before = renderFrame(scene, 0.3);
   const during = renderFrame(scene, scene.durationSec * 0.62);
   const beforeGold = countGold(pixels(before.ctx, w, h), w, h, box);

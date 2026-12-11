@@ -25,39 +25,44 @@ import {
 } from './krakowCast';
 
 /**
- * ODCINEK 23-UJĘCIOWY (Rev 30): „2,50 zł, odrzutowiec i klasztor w Krakowie”.
+ * ODCINEK „JAK POWSTAŁO MONTE CASINO” — realizacja scenariusza właściciela
+ * JEDEN DO JEDNEGO (Rev 30).
  *
- * Scenariusz właściciela, punkt po punkcie, w kolejności Scena 1 → Scena 23:
- *   1  narrator otwiera odcinek (żółta klamra ODLOTka)
- *   2  wielki szyld KASYNO, przed nim mały Andrzej Cieślik
- *   3  Andrzej wrzuca 2 zł + 50 gr (cały majątek)
- *   4  narrator: za 2,50 zł była bułka z serem
- *   5  pociągnięcie wajchy, bębny się kręcą
- *   6  bębny stają: cytryny + „SPRÓBUJ PONOWNIE, FRAJERZE”
- *   7  Andrzej: to były ostatnie pieniądze
- *   8  narrator podsumowuje stratę (2,50 zł)
- *   9  wyjście z kasyna, trzaśnięcie drzwiami, kopnięta puszka HARNAŚ
- *  10  odrzutowiec ląduje na Rynku Głównym
- *  11  schody, LeBron James schodzi na Rynek
- *  12  LeBron rzuca plany treningowe (papiery lecą)
- *  13  pluje w dłonie, przyjeżdża 10 ekip budowlanych
- *  14  hejnalista na wieży: hejnał przerwany przez odrzutowiec
- *  15  ekipy biegną, z gruzów wyrasta Monte Cassino 1:1
- *  16  narrator: zbroja + lampy LED (słońce LED)
- *  17  narrator: LeBron w habicie dwa razy większy od ODLOTka
- *  18  LeBron jako patron na murze klasztoru
- *  19  narrator: a Andrzej? Andrzej dalej smutny
- *  20  Andrzej w autobusie, o mało się nie wywraca
- *  21  LeBron w habicie wita Andrzeja na murze, gapiowie fotografują
- *  22  LeBron mianuje Andrzeja zastępcą i rzuca mu 5 zł myta
- *  23  narrator zamyka odcinek — Andrzej w końcu kupuje bułkę z serem
+ * Zasada tego pliku: **tekst ujęcia = dosłowny cytat ze scenariusza**, w tej samej
+ * kolejności i z tymi samymi znakami interpunkcji. Scena 7 jest rozbita na 7a i 7b
+ * (tak jak w scenariuszu), więc odcinek ma 24 ujęcia, a nie 23.
  *
- * Wszystko, co się rusza (bębny automatu, wajcha, kopnięta puszka, lądujący
- * odrzutowiec, spadające papiery, nadjeżdżające busy, wyrastający klasztor,
- * promienie LED, rzut monetą) jest rysowane proceduralnie w
- * `src/lib/monteCassino.ts` — żadnych statycznych obrazków udających ruch.
+ * Didaskalia ze scenariusza przekładają się na konkretną realizację:
+ *   S1  ODLOTek w trybie narratora do widzów (żółta klamra).
+ *   S2  Wielki budynek KASYNO, przed drzwiami malutki Andrzej (mina „idę rozbić bank”).
+ *   S3  Zbliżenie na rękę wyciągającą z kieszeni dwie monety (2 zł + 50 gr) — ręka
+ *       i monety są rysowane proceduralnie (`drawPocketHand`), nie wklejane.
+ *   S4  ODLOTek narrator; bułka pojawia się dokładnie na „pół bułki z serem”.
+ *   S5  Andrzej podchodzi do jednorękiego bandyty (idzie po kluczach pozycji).
+ *   S6  Wrzuca monety i pociąga wajchę tak mocno, że o mało się nie przewraca,
+ *       a maszyna podskakuje.
+ *   S7a Wolne zbliżenie na kręcące się bębny → cytryny + „Spróbuj ponownie, frajerze”.
+ *   S7b Andrzej z miną „poważny”, gapi się na pusty ekran.
+ *   S8  ODLOTek narrator; monety pojawiają się na ekranie, gdy o nich mówi.
+ *   S9  Wychodzi, drzwi się zatrzaskują, kopie puszkę po HARNAŚIU.
+ *   S10 Kamera skacze na Rynek: ląduje odrzutowiec i niemal taranuje gołębie.
+ *   S11 Kamera najpierw na schody, potem podjeżdża do twarzy na „LeBron James”.
+ *   S12 LeBron schodzi, rzuca papierami, wchodzi na czerwony dywan, krzywi się na Rynek.
+ *   S13 Pluje w dłonie (mina „cwany”), w tle wjeżdżają busy i wyskakują budowlańcy.
+ *   S14 Wieża hejnalisty: zaczyna grać, przerywa, wielkie oczy — Rynek w gruzach.
+ *   S15 Gruzy, panika, pergamin z planami i budowa klasztoru Monte Cassino 1:1.
+ *   S16 ODLOTek narrator: zbroja na „uzbrojenie”, lampy LED na „słońce z lamp ledowych”.
+ *   S17 ODLOTek narrator: LeBron 2× wyższy pojawia się na „dwumetrowym pakerze z NBA”.
+ *   S18 Krakowiacy z wielkimi oczami + ogromny klasztor; LeBron w habicie, złoty
+ *       łańcuch, patron i myto w rzutach osobistych.
+ *   S19 ODLOTek narrator wzrusza ramionami.
+ *   S20 Andrzej w autobusie, o mało się nie wywraca przy hamowaniu.
+ *   S21 Andrzej widzi klasztor, podchodzi pod bramę i krzyczy w górę.
+ *   S22 LeBron patrzy z góry, uśmiecha się i rzuca mu złotą pięciozłotówkę.
+ *   S23 ODLOTek narrator; po prawej biedny Andrzej, po lewej on z miną „pewniak”
+ *       w garniturze z napisem „ZASTĘPCA”.
  */
-export const KRAKOW_MONTE_CASSINO_STORY_ID = 'krakow-kasyno-lebron-2-50';
+export const KRAKOW_MONTE_CASSINO_STORY_ID = 'krakow-monte-casino-scenariusz';
 export const KRAKOW_MONTE_CASSINO_EPISODE_ID = 'ep-krakow-monte-cassino';
 
 const cleanVoice = (): VoiceEffectSettings => ({
@@ -132,6 +137,8 @@ type AuthoredShot = {
   extras?: SceneCastMember[];
   overlay?: OverlayEffect;
   prop?: Scene['prop'];
+  /** Udział w długości ujęcia (0..1), od którego rekwizyt jest widoczny. */
+  propEnterAt?: number;
   bannerText?: string;
   pauseAfterSec?: number;
   voiceEffects?: VoiceEffectSettings;
@@ -153,6 +160,7 @@ const makeShot = (shot: AuthoredShot): Scene => ({
   camera: shot.camera,
   overlay: shot.overlay ?? 'none',
   ...(shot.prop ? { prop: shot.prop } : {}),
+  ...(shot.propEnterAt !== undefined ? { propEnterAt: shot.propEnterAt } : {}),
   durationSec: shotDuration(shot.text, shot.minDurationSec),
   pauseAfterSec: shot.pauseAfterSec ?? 0.16,
   voiceEffects: shot.voiceEffects ?? cleanVoice(),
@@ -161,39 +169,40 @@ const makeShot = (shot: AuthoredShot): Scene => ({
   ...(shot.muteBgm ? { muteBgm: true } : {}),
 });
 
-/** Wszystkie ID ujęć w kolejności — używane przez test odcinka i migrację. */
+/** Wszystkie ID ujęć w kolejności scenariusza (7a i 7b są osobno!). */
 export const KRAKOW_MONTE_CASSINO_SCENE_IDS = [
-  'krakow-01-intro',
+  'krakow-01-piatek',
   'krakow-02-szyld',
-  'krakow-03-monety',
+  'krakow-03-kieszen',
   'krakow-04-bulka',
-  'krakow-05-wajcha',
-  'krakow-06-lemony',
-  'krakow-07-andrzej',
-  'krakow-08-strata',
+  'krakow-05-podchodzi',
+  'krakow-06-wajcha',
+  'krakow-07a-cytryny',
+  'krakow-07b-wryty',
+  'krakow-08-honor',
   'krakow-09-wyjscie',
   'krakow-10-ladowanie',
-  'krakow-11-schody',
-  'krakow-12-papiery',
+  'krakow-11-lebron',
+  'krakow-12-rynek-bida',
   'krakow-13-ekipy',
   'krakow-14-hejnal',
   'krakow-15-budowa',
   'krakow-16-zbroja',
-  'krakow-17-skala',
+  'krakow-17-paker',
   'krakow-18-patron',
-  'krakow-19-andrzej-smutny',
+  'krakow-19-andrzej',
   'krakow-20-autobus',
-  'krakow-21-powrot',
-  'krakow-22-zastepca',
-  'krakow-23-outro',
+  'krakow-21-brama',
+  'krakow-22-pieciozlotowka',
+  'krakow-23-final',
 ] as const;
 
 export function createKrakowMonteCassinoEpisode(): Episode {
   return {
     id: KRAKOW_MONTE_CASSINO_EPISODE_ID,
-    title: '2,50 zł, odrzutowiec i klasztor w Krakowie',
+    title: 'Jak powstało Monte Casino',
     description:
-      'Pasta • 23 ujęcia. Andrzej Cieślik przegrywa w kasynie dwa złote i pięćdziesiąt groszy, a chwilę później LeBron James ląduje odrzutowcem na Rynku Głównym, stawia klasztor Monte Cassino 1:1 ze zbroją i lampami LED i robi z Andrzeja swojego zastępcę.',
+      'Pasta ze scenariusza właściciela, ujęcie po ujęciu: piątkowy wieczór, kasyno, dwa złote i pięćdziesiąt groszy, prywatny odrzutowiec na Rynku Głównym, dziesięć ekip wyburzeniowych i wierna replika klasztoru Monte Cassino 1:1 ze zbroją i słońcem z lamp LED.',
     aspectRatio: '16:9',
     subtitleStyle: 'classic',
     bgmId: 'chaos',
@@ -206,53 +215,61 @@ export function createKrakowMonteCassinoEpisode(): Episode {
     demoVoiceMode: 'silent',
     updatedAt: Date.now(),
     scenes: [
-      // ---------- SCENA 1: ŻÓŁTA KLAMRA — NARRATOR OTWIERA ODCINEK ----------
+      // ---------- SCENA 1 ----------
       makeShot({
-        id: 'krakow-01-intro',
-        text: 'Słuchajcie, Załoga! Dziś Kraków, wielki szyld KASYNO i facet, który w czterdzieści sekund stracił cały majątek. Cały majątek, czyli dwa złote i pięćdziesiąt groszy.',
+        id: 'krakow-01-piatek',
+        text: 'Wszystko zaczęło się w piątkowy wieczór',
         voiceNote:
-          'Żółta klamra ODLOTka. Energicznie, prosto do widza, z lekkim niedowierzaniem na „cały majątek”.',
+          'Tryb narratora: ODLOTek prosto do widza, żółta klamra. Spokojnie, jakbyś zaczynał dokument — bez zdradzania puenty.',
         background: 'solid-yellow',
         camera: 'slow-zoom',
         emotion: 'ironic',
         armPose: 'point',
         speakerSlot: 'closeup-center',
         speakerScale: 1.04,
-        bannerText: 'ODCINEK • KRAKÓW: KASYNO I LEBRON',
-        pauseAfterSec: 0.22,
+        pauseAfterSec: 0.34,
       }),
 
-      // ---------- SCENA 2: WIELKI SZYLD KASYNO + MAŁY ANDRZEJ ----------
+      // ---------- SCENA 2 ----------
       makeShot({
         id: 'krakow-02-szyld',
-        text: 'Wieczór. Kraków. Wielki neon KASYNO i Andrzej Cieślik, który w kieszeni ma dokładnie dwa złote i pięćdziesiąt groszy.',
+        text: 'kiedy Andrzej Cieślik wbił do lokalnego kasyna z miną jakby szedł rozbić bank w Las Vegas.',
         voiceNote:
-          'Spokojny establishing shot. Zwolnij na „dwa złote i pięćdziesiąt groszy” — to będzie puenta całego odcinka.',
+          'Z uśmiechem politowania: wielki budynek i mały człowiek. Na „Las Vegas” lekko przeciągnij — to ma zabrzmieć absurdalnie.',
         background: 'room-kasyno-street',
         camera: 'slow-zoom',
         speakerId: 'narrator',
-        extras: [actor(KRAKOW_ANDRZEJ, 'center', { emotion: 'chill', armPose: 'rest', x: 0.27, y: 0.8, scale: 0.62 })],
+        extras: [
+          actor(KRAKOW_ANDRZEJ, 'center', {
+            emotion: 'chad',
+            armPose: 'crossed',
+            x: 0.27,
+            y: 0.8,
+            scale: 0.62,
+          }),
+        ],
         overlay: 'vignette',
-        pauseAfterSec: 0.24,
-      }),
-
-      // ---------- SCENA 3: WRZUCA 2 ZŁ + 50 GR ----------
-      makeShot({
-        id: 'krakow-03-monety',
-        text: 'Wrzuca dwie złotówki i pięćdziesiąt groszy. Cały wkład własny, jaki poszedł w tę maszynę.',
-        voiceNote: 'Cicho, niemal dokumentalnie. Monety mają „zadzwonić” w głowie widza.',
-        background: 'room-kasyno',
-        camera: 'slow-zoom',
-        speakerId: 'narrator',
-        extras: [actor(KRAKOW_ANDRZEJ, 'left', { emotion: 'serious', armPose: 'hold', x: 0.3, y: 0.79, scale: 0.98 })],
         pauseAfterSec: 0.2,
       }),
 
-      // ---------- SCENA 4: NARRATOR — ZA TO BYŁA BUŁKA Z SEREM ----------
+      // ---------- SCENA 3 (zbliżenie na rękę i dwie monety) ----------
+      makeShot({
+        id: 'krakow-03-kieszen',
+        text: 'W kieszeni miał całe dwa złote i pięćdziesiąt groszy,',
+        voiceNote:
+          'Cicho i rzeczowo, jak wyliczanka. Ręka z monetami wchodzi w kadr — pauza po „groszy”, żeby monety zabrzmiały w głowie widza.',
+        background: 'room-kasyno',
+        camera: 'punch-zoom',
+        speakerId: 'narrator',
+        pauseAfterSec: 0.28,
+      }),
+
+      // ---------- SCENA 4 ----------
       makeShot({
         id: 'krakow-04-bulka',
-        text: 'Za te pieniądze można było kupić bułkę z serem. Podkreślam: bułkę z serem. Z serem, Załoga.',
-        voiceNote: 'Z niedowierzaniem, wolniej na drugim „bułkę z serem”. Puenta na karcie narratora.',
+        text: 'czyli budżet na grubą inwestycję albo pół bułki z serem.',
+        voiceNote:
+          'Tryb narratora. Bułka wjeżdża dokładnie na „pół bułki z serem” — nie wcześniej. Ostatnie słowa powiedz z pełną powagą.',
         background: 'solid-dark',
         camera: 'punch-zoom',
         emotion: 'serious',
@@ -261,66 +278,109 @@ export function createKrakowMonteCassinoEpisode(): Episode {
         speakerScale: 0.98,
         prop: {
           id: 'bulka-z-serem',
-          x: 0.75,
-          y: 0.38,
-          scale: 0.95,
+          x: 0.73,
+          y: 0.43,
+          scale: 1.25,
           rotation: -10,
           stickerOutline: true,
           anchor: 'free',
         },
-        bannerText: '2,50 ZŁ = BUŁKA Z SEREM',
-        pauseAfterSec: 0.34,
+        propEnterAt: 0.58,
+        pauseAfterSec: 0.3,
       }),
 
-      // ---------- SCENA 5: POCIĄGA WAJCHĘ ----------
+      // ---------- SCENA 5 ----------
       makeShot({
-        id: 'krakow-05-wajcha',
-        text: 'I wtedy Andrzej robi jedyną rzecz, jaką robi człowiek w kasynie. Pociąga wajchę.',
+        id: 'krakow-05-podchodzi',
+        text: 'Andrzej podszedł do jednorękiego bandyty,',
+        voiceNote: 'Krótko, równo z krokami bohatera. Kamera prowadzi go w prawo, w stronę automatu.',
+        background: 'room-kasyno',
+        camera: 'pan-right',
+        speakerId: 'narrator',
+        extras: [
+          actor(KRAKOW_ANDRZEJ, 'left', {
+            emotion: 'serious',
+            armPose: 'rest',
+            scale: 0.92,
+            x: 0.22,
+            y: 0.8,
+            keys: [
+              { t: 0, x: 0.14, y: 0.8 },
+              { t: 0.55, x: 0.48, y: 0.8 },
+              { t: 1, x: 0.62, y: 0.8 },
+            ],
+          }),
+        ],
+        pauseAfterSec: 0.16,
+      }),
+
+      // ---------- SCENA 6 (wrzuca monety i szarpie wajchę) ----------
+      makeShot({
+        id: 'krakow-06-wajcha',
+        text: 'wrzucił te swoje ostatnie zaskórniaki i pociągnął za wajchę z taką siłą, że aż maszyna podskoczyła.',
         voiceNote:
-          'Krótka, rytmiczna narracja. Pauza po „w kasynie”, potem sucho: „Pociąga wajchę”.',
+          'Tempo narasta: „wrzucił” szybko, „pociągnął za wajchę” mocniej, a końcówkę o maszynie prawie krzyknij.',
+        background: 'room-kasyno',
+        camera: 'shake',
+        speakerId: 'narrator',
+        extras: [
+          actor(KRAKOW_ANDRZEJ, 'left', {
+            emotion: 'angry',
+            armPose: 'hold',
+            flipX: true,
+            scale: 0.9,
+            x: 0.68,
+            y: 0.8,
+            keys: [
+              { t: 0, x: 0.68, y: 0.8, rotation: 0 },
+              { t: 0.42, x: 0.64, y: 0.79, rotation: -17 },
+              { t: 0.66, x: 0.66, y: 0.8, rotation: -4 },
+              { t: 1, x: 0.68, y: 0.8, rotation: 0 },
+            ],
+          }),
+        ],
+        pauseAfterSec: 0.24,
+      }),
+
+      // ---------- SCENA 7a (wolne zbliżenie na bębny) ----------
+      makeShot({
+        id: 'krakow-07a-cytryny',
+        text: 'Kurna, niestety – zamiast trzech siódemek wyskoczyły same cytryny i napis „Spróbuj ponownie, frajerze”.',
+        voiceNote:
+          'Każde słowo równo z obrazem: „siódemek” z nadzieją, „cytryny” z rezygnacją, a napis z ekranu odczytaj jak lektora reklamy.',
         background: 'room-kasyno',
         camera: 'slow-zoom',
         speakerId: 'narrator',
-        extras: [actor(KRAKOW_ANDRZEJ, 'left', { emotion: 'serious', armPose: 'hold', x: 0.29, y: 0.79, scale: 0.98 })],
-        pauseAfterSec: 0.18,
-      }),
-
-      // ---------- SCENA 6: CYTRYNY + „SPRÓBUJ PONOWNIE, FRAJERZE” ----------
-      makeShot({
-        id: 'krakow-06-lemony',
-        text: 'Bębny stają. Cytryna, cytryna, cytryna. Na ekranie zapala się napis, który zna każdy: „Spróbuj ponownie, frajerze”.',
-        voiceNote:
-          'Każde „cytryna” równo z kolejnym bębnem. Ostatnie zdanie odczytaj jak lektora reklamy — z fałszywą uprzejmością.',
-        background: 'room-kasyno',
-        camera: 'punch-zoom',
-        speakerId: 'narrator',
-        extras: [actor(KRAKOW_ANDRZEJ, 'left', { emotion: 'shock', armPose: 'both-up', x: 0.24, y: 0.8, scale: 0.72 })],
         pauseAfterSec: 0.4,
       }),
 
-      // ---------- SCENA 7: ANDRZEJ — OSTATNIE PIENIĄDZE ----------
+      // ---------- SCENA 7b (Andrzej „poważny”) ----------
       makeShot({
-        id: 'krakow-07-andrzej',
-        speakerId: KRAKOW_ANDRZEJ,
-        text: 'To były ostatnie pieniądze, jakie miałem.',
+        id: 'krakow-07b-wryty',
+        text: 'Andrzej stał tam jak wryty, gapiąc się na ten pusty ekran.',
         voiceNote:
-          'Bez histerii, cicho i prosto — jak człowiek, który właśnie zrozumiał, że nie zje dziś kolacji. Nie przyspieszaj.',
+          'Zupełnie bez emocji, jakbyś opisywał pomnik. Pauza po „jak wryty” — twarz Andrzeja ma mówić sama.',
         background: 'room-kasyno',
-        camera: 'slow-zoom',
-        emotion: 'sad',
-        armPose: 'shrug',
-        speakerSlot: 'closeup-center',
-        speakerScale: 0.98,
-        voiceEffects: { ...cleanVoice(), presetId: 'buddy', pitchSemitones: -1 },
-        bannerText: '2,50 ZŁ • KONIEC',
-        pauseAfterSec: 0.55,
+        camera: 'punch-zoom',
+        speakerId: 'narrator',
+        extras: [
+          actor(KRAKOW_ANDRZEJ, 'center', {
+            emotion: 'serious',
+            armPose: 'rest',
+            scale: 1.2,
+            x: 0.48,
+            y: 0.82,
+          }),
+        ],
+        pauseAfterSec: 0.5,
       }),
 
-      // ---------- SCENA 8: NARRATOR PODSUMOWUJE STRATĘ ----------
+      // ---------- SCENA 8 ----------
       makeShot({
-        id: 'krakow-08-strata',
-        text: 'Dwa złote i pięćdziesiąt groszy. W kasynie to czterdzieści sekund. W bułce z serem — całe popołudnie.',
-        voiceNote: 'Sucha puenta. Zostaw wyraźną pauzę między „sekund” i „popołudnie”.',
+        id: 'krakow-08-honor',
+        text: 'Przegrać dwa pięćdziesiąt to niby żaden przypał, ale dla Andrzeja to była sprawa honoru.',
+        voiceNote:
+          'Tryb narratora. Monety pojawiają się na ekranie, gdy mówisz „dwa pięćdziesiąt”. Na „sprawa honoru” — powaga godna sądu.',
         background: 'solid-cyan',
         camera: 'zoom-out',
         emotion: 'deadpan',
@@ -336,16 +396,16 @@ export function createKrakowMonteCassinoEpisode(): Episode {
           stickerOutline: true,
           anchor: 'free',
         },
-        bannerText: '2,50 ZŁ • PRZEGRANE',
+        propEnterAt: 0.06,
         pauseAfterSec: 0.3,
       }),
 
-      // ---------- SCENA 9: WYJŚCIE, DRZWI, KOPNIĘTA PUSZKA HARNAŚ ----------
+      // ---------- SCENA 9 ----------
       makeShot({
         id: 'krakow-09-wyjscie',
-        text: 'Andrzej wychodzi, trzaska drzwiami i kopie puszkę po Harnasiu. Puszka leci dalej niż jego oszczędności.',
+        text: 'Wyszedł z lokalu wkurzony na maksa, kopnął w pustą puszkę po harnasiu i stwierdził, że ten świat jest ustawiony pod grubych graczy.',
         voiceNote:
-          'Trzy uderzenia: drzwi, krok, kopnięcie. Ostatnie zdanie rzuć lekko, jak komentarz z offu.',
+          'Trzy uderzenia: drzwi, kopnięcie, puenta. Ostatnie zdanie rzuć jak wyrok — „ustawiony pod grubych graczy”.',
         background: 'room-kasyno-street',
         camera: 'pan-right',
         speakerId: 'narrator',
@@ -353,38 +413,41 @@ export function createKrakowMonteCassinoEpisode(): Episode {
           actor(KRAKOW_ANDRZEJ, 'left', {
             emotion: 'angry',
             armPose: 'point',
-            x: 0.26,
+            scale: 0.78,
+            x: 0.3,
             y: 0.8,
-            scale: 0.74,
             keys: [
-              { t: 0, x: 0.2, y: 0.8 },
-              { t: 0.4, x: 0.26, y: 0.8 },
-              { t: 1, x: 0.32, y: 0.8 },
+              { t: 0, x: 0.2, y: 0.8, rotation: 0 },
+              { t: 0.42, x: 0.28, y: 0.8, rotation: 0 },
+              { t: 0.56, x: 0.3, y: 0.79, rotation: -10 },
+              { t: 0.72, x: 0.32, y: 0.8, rotation: -2 },
+              { t: 1, x: 0.34, y: 0.8, rotation: 0 },
             ],
           }),
         ],
         overlay: 'speed-lines',
-        pauseAfterSec: 0.2,
+        pauseAfterSec: 0.24,
       }),
 
-      // ---------- SCENA 10: ODRZUTOWIEC LĄDUJE NA RYNKU ----------
+      // ---------- SCENA 10 ----------
       makeShot({
         id: 'krakow-10-ladowanie',
-        text: 'I wtedy, Załoga, nad Rynkiem Głównym pojawia się odrzutowiec. Ląduje. Na Rynku. Między gołębiami.',
+        text: 'I wtedy, dokładnie w tej samej sekundzie, na samym środku Rynku Głównego w Krakowie wylądował prywatny odrzutowiec,',
         voiceNote:
-          'Eskalacja. Trzy krótkie zdania jak uderzenia. Na „między gołębiami” — zupełnie spokojnie.',
+          'Eskalacja: każde zdanie krócej, jak uderzenia. Na „wylądował” — huk i kurz, gołębie w panice.',
         background: 'room-rynek',
-        camera: 'shake',
+        camera: 'flash-invert',
         speakerId: 'narrator',
+        overlay: 'speed-lines',
         pauseAfterSec: 0.3,
       }),
 
-      // ---------- SCENA 11: SCHODY, LEBRON SCHODZI ----------
+      // ---------- SCENA 11 ----------
       makeShot({
-        id: 'krakow-11-schody',
-        text: 'Klapka się otwiera, schody wyjeżdżają, a po nich schodzi LeBron James. We własnej osobie, na Rynku Głównym.',
+        id: 'krakow-11-lebron',
+        text: 'z którego wysiadł nie kto inny, tylko LeBron James.',
         voiceNote:
-          'Z rosnącym podziwem. Zwolnij na „we własnej osobie” — to ma zabrzmieć jak zapowiedź gościa w programie.',
+          'Kamera najpierw trzyma schody, dopiero na „LeBron James” podjeżdża do twarzy. Zwolnij na nazwisku — to objawienie.',
         background: 'room-rynek',
         camera: 'slow-zoom',
         speakerId: 'narrator',
@@ -392,134 +455,194 @@ export function createKrakowMonteCassinoEpisode(): Episode {
           actor(KRAKOW_LEBRON, 'center', {
             emotion: 'chad',
             armPose: 'rest',
-            scale: 0.96,
+            scale: 0.72,
             keys: [
-              { t: 0, x: 0.28, y: 0.5 },
-              { t: 0.35, x: 0.36, y: 0.63 },
-              { t: 0.7, x: 0.46, y: 0.73 },
-              { t: 1, x: 0.5, y: 0.79 },
+              { t: 0, x: 0.36, y: 0.8 },
+              { t: 0.32, x: 0.44, y: 0.802 },
+              { t: 0.64, x: 0.5, y: 0.798 },
+              { t: 1, x: 0.56, y: 0.8 },
             ],
-            enterAt: 0.05,
+            enterAt: 0.04,
           }),
         ],
-        pauseAfterSec: 0.22,
+        pauseAfterSec: 0.3,
       }),
 
-      // ---------- SCENA 12: LEBRON RZUCA PLANY TRENINGOWE ----------
+      // ---------- SCENA 12 ----------
       makeShot({
-        id: 'krakow-12-papiery',
-        speakerId: KRAKOW_LEBRON,
-        text: 'Nie przyleciałem tu po pamiątki. Przyleciałem zbudować klasztor. I mam na to plany.',
+        id: 'krakow-12-rynek-bida',
+        text: 'Król koszykówki miał akurat totalnie wywalone na treningi i uznał, że Sukiennice i Kościół Mariacki to jakaś straszna bida z nędzą, zero rozmachu, brakuje tu klimatu.',
         voiceNote:
-          'Głęboki, pewny głos. Każde zdanie krócej. Na „plany” — rzut papierami, więc ostatnie słowo mocno.',
+          'Z wyższością: „bida z nędzą” przeciągnij, „zero rozmachu” rzuć jak wyrok, na końcu westchnienie znudzonego miliardera.',
         background: 'room-rynek',
-        camera: 'punch-zoom',
-        emotion: 'chad',
-        armPose: 'point',
-        speakerSlot: 'center',
-        speakerScale: 0.98,
-        voiceEffects: darkBoss(),
+        camera: 'slow-zoom',
+        speakerId: 'narrator',
+        extras: [
+          actor(KRAKOW_LEBRON, 'center', {
+            emotion: 'ironic',
+            armPose: 'point',
+            scale: 0.72,
+            x: 0.62,
+            y: 0.8,
+            keys: [
+              { t: 0, x: 0.5, y: 0.8 },
+              { t: 0.5, x: 0.57, y: 0.798 },
+              { t: 1, x: 0.62, y: 0.8 },
+            ],
+          }),
+        ],
         prop: {
           id: 'papiery-trening',
-          x: 0.62,
-          y: 0.4,
-          scale: 0.72,
+          x: 0.72,
+          y: 0.44,
+          scale: 0.7,
           rotation: -14,
           stickerOutline: true,
           anchor: 'free',
         },
-        bannerText: 'PLANY TRENINGOWE • RZUT',
-        pauseAfterSec: 0.3,
+        propEnterAt: 0.08,
+        pauseAfterSec: 0.24,
       }),
 
-      // ---------- SCENA 13: PLUJE W DŁONIE, 10 EKIP PRZYJEŻDŻA ----------
+      // ---------- SCENA 13 ----------
       makeShot({
         id: 'krakow-13-ekipy',
-        speakerId: KRAKOW_LEBRON,
-        text: 'Dawać mi tu dziesięć ekip budowlanych!',
-        voiceNote: 'Ryk przez cały Rynek, ale bez złości — to rozkaz człowieka, który wie, że zostanie wykonany.',
+        text: 'LeBron splunął w dłonie, zamówił dziesięć ekip z wyburzeniówki na już',
+        voiceNote:
+          'Dynamicznie: plunięcie, przetarcie dłoni, potem „dziesięć ekip” jak rozkaz przez megafon. Na „na już” — twardo.',
         background: 'room-rynek',
         camera: 'shake',
-        emotion: 'serious',
-        armPose: 'both-up',
-        speakerSlot: 'center',
-        speakerScale: 1.0,
-        voiceEffects: darkBoss(),
-        overlay: 'speed-lines',
-        bannerText: '10 EKIP BUDOWLANYCH',
-        pauseAfterSec: 0.26,
-      }),
-
-      // ---------- SCENA 14: HEJNALISTA — HEJNAŁ PRZERWANY ----------
-      makeShot({
-        id: 'krakow-14-hejnal',
-        speakerId: KRAKOW_HEJNALISTA,
-        text: 'Gram hejnał, patrzę w dół, a tam odrzutowiec na Rynku. Hejnał przerwany.',
-        voiceNote:
-          'Zaczynasz spokojnie jak co dzień, w połowie zdania wchodzi szok. „Hejnał przerwany” — urwij, jak trąbka.',
-        background: 'room-hejnal-tower',
-        camera: 'punch-zoom',
-        emotion: 'shock',
-        armPose: 'hold',
-        speakerSlot: 'closeup-center',
-        speakerScale: 0.98,
-        prop: {
-          id: 'trabka',
-          x: 0.64,
-          y: 0.655,
-          scale: 1.5,
-          rotation: -6,
-          stickerOutline: true,
-          anchor: 'free',
-        },
-        voiceEffects: { ...cleanVoice(), presetId: 'studio_pro', pitchSemitones: 1 },
-        bannerText: 'HEJNAŁ • PRZERWANY',
-        pauseAfterSec: 0.34,
-      }),
-
-      // ---------- SCENA 15: EKIPY BIEGNĄ, KLASZTOR WYRASTA Z GRUZÓW ----------
-      makeShot({
-        id: 'krakow-15-budowa',
-        text: 'Dziesięć ekip rusza do pracy. Z gruzów, cegła po cegle, wyrasta klasztor Monte Cassino. W skali jeden do jednego.',
-        voiceNote:
-          'Tempo budowy: szybko, rytmicznie, jak relacja z placu budowy. „Jeden do jednego” — z naciskiem.',
-        background: 'room-rynek-gruz',
-        camera: 'pan-right',
         speakerId: 'narrator',
         extras: [
-          actor(KRAKOW_BUDOWLANIEC, 'left', {
-            emotion: 'smile',
+          actor(KRAKOW_LEBRON, 'center', {
+            emotion: 'suspicious',
             armPose: 'flex',
-            scale: 0.66,
-            motion: 'bob',
-            keys: [
-              { t: 0, x: 0.13, y: 0.8 },
-              { t: 0.6, x: 0.2, y: 0.795 },
-              { t: 1, x: 0.25, y: 0.8 },
-            ],
+            scale: 0.74,
+            x: 0.42,
+            y: 0.8,
+            motion: 'none',
+          }),
+          actor(KRAKOW_BUDOWLANIEC, 'right', {
+            emotion: 'smile',
+            armPose: 'both-up',
+            scale: 0.62,
+            x: 0.8,
+            y: 0.8,
+            enterAt: 0.58,
+            motion: 'pop',
           }),
           actor(KRAKOW_BUDOWLANIEC_SZEF, 'right', {
             emotion: 'serious',
             armPose: 'point',
-            scale: 0.7,
+            scale: 0.58,
+            x: 0.92,
+            y: 0.8,
             flipX: true,
-            motion: 'bob',
-            keys: [
-              { t: 0, x: 0.87, y: 0.795 },
-              { t: 0.55, x: 0.8, y: 0.795 },
-              { t: 1, x: 0.75, y: 0.8 },
-            ],
+            enterAt: 0.64,
+            motion: 'pop',
           }),
         ],
         overlay: 'speed-lines',
         pauseAfterSec: 0.26,
       }),
 
-      // ---------- SCENA 16: ZBROJA + LAMPY LED ----------
+      // ---------- SCENA 14 ----------
+      makeShot({
+        id: 'krakow-14-hejnal',
+        text: 'i zanim hejnalista zdążył zagrać do połowy, cały krakowski rynek zamienił się w wielką kupę gruzu.',
+        voiceNote:
+          'Najpierw spokojnie jak co dzień, na „do połowy” urywasz, a końcówkę mówisz przez kurz i huk walących się murów.',
+        background: 'room-hejnal-tower',
+        camera: 'punch-zoom',
+        speakerId: 'narrator',
+        extras: [
+          actor(KRAKOW_HEJNALISTA, 'center', {
+            emotion: 'shock',
+            armPose: 'hold',
+            scale: 1.0,
+            x: 0.5,
+            y: 0.82,
+          }),
+        ],
+        prop: {
+          id: 'trabka',
+          x: 0.6,
+          y: 0.62,
+          scale: 1.35,
+          rotation: -6,
+          stickerOutline: true,
+          anchor: 'free',
+        },
+        pauseAfterSec: 0.34,
+      }),
+
+      // ---------- SCENA 15 ----------
+      makeShot({
+        id: 'krakow-15-budowa',
+        text: 'Ludzie w szoku, gołębie w panice, a LeBron na luziku wyciągnął plany architektoniczne i kazał stawiać w tym miejscu wierną replikę klasztoru na Monte Cassino – w skali jeden do jednego,',
+        voiceNote:
+          'Tempo budowy: coraz szybciej, rytmicznie, jak relacja z placu budowy. „W skali jeden do jednego” — z naciskiem.',
+        background: 'room-rynek-gruz',
+        camera: 'pan-right',
+        speakerId: 'narrator',
+        extras: [
+          actor(KRAKOW_LEBRON, 'center', {
+            emotion: 'ironic',
+            armPose: 'hold',
+            scale: 0.78,
+            x: 0.62,
+            y: 0.79,
+          }),
+          actor(KRAKOW_BUDOWLANIEC_SZEF, 'left', {
+            emotion: 'serious',
+            armPose: 'point',
+            scale: 0.62,
+            x: 0.3,
+            y: 0.8,
+            enterAt: 0.22,
+            motion: 'bob',
+            keys: [
+              { t: 0, x: 0.3, y: 0.8, rotation: 0 },
+              { t: 0.34, x: 0.3, y: 0.8, rotation: -7 },
+              { t: 0.42, x: 0.3, y: 0.8, rotation: -7 },
+              { t: 0.56, x: 0.3, y: 0.8, rotation: 0 },
+              { t: 1, x: 0.3, y: 0.8, rotation: 0 },
+            ],
+          }),
+          actor(KRAKOW_BUDOWLANIEC, 'left', {
+            emotion: 'smile',
+            armPose: 'flex',
+            scale: 0.62,
+            x: 0.12,
+            y: 0.8,
+            motion: 'bob',
+            keys: [
+              { t: 0, x: 0.1, y: 0.8 },
+              { t: 0.6, x: 0.12, y: 0.795 },
+              { t: 1, x: 0.14, y: 0.8 },
+            ],
+          }),
+        ],
+        prop: {
+          id: 'pergamin-plan',
+          x: 0.44,
+          y: 0.56,
+          scale: 0.95,
+          rotation: -8,
+          stickerOutline: true,
+          anchor: 'free',
+        },
+        propEnterAt: 0.2,
+        overlay: 'speed-lines',
+        pauseAfterSec: 0.26,
+      }),
+
+      // ---------- SCENA 16 ----------
       makeShot({
         id: 'krakow-16-zbroja',
-        text: 'Do środka wjeżdża zbroja, a na dach wchodzą lampy LED. Bo klasztor bez zbroi to tylko budynek.',
-        voiceNote: 'Dumny, rzeczowy ton, jakbyś czytał specyfikację przetargu. Puenta na „tylko budynek”.',
+        text: 'z pełnym uzbrojeniem i włoskim słońcem z lamp ledowych.',
+        voiceNote:
+          'Tryb narratora. Zbroja wjeżdża na „uzbrojeniem”, lampy LED zapalają się na „słońcem z lamp ledowych” — nie wcześniej.',
         background: 'solid-dark',
         camera: 'slow-zoom',
         emotion: 'chad',
@@ -528,85 +651,98 @@ export function createKrakowMonteCassinoEpisode(): Episode {
         speakerScale: 0.98,
         prop: {
           id: 'zbroja',
-          x: 0.16,
+          x: 0.17,
           y: 0.665,
-          scale: 1.45,
+          scale: 1.4,
           rotation: 0,
           stickerOutline: true,
           anchor: 'free',
         },
-        bannerText: 'ZBROJA + LAMPY LED',
-        pauseAfterSec: 0.3,
+        propEnterAt: 0.22,
+        pauseAfterSec: 0.32,
       }),
 
-      // ---------- SCENA 17: LEBRON 2× WIĘKSZY OD ODLOTKA ----------
+      // ---------- SCENA 17 ----------
       makeShot({
-        id: 'krakow-17-skala',
-        text: 'LeBron w habicie jest dwa razy większy ode mnie. Nikt nie pyta, skąd wziął habit. Ja nie pytam.',
+        id: 'krakow-17-paker',
+        text: 'Budowa poszła w jedną noc, bez lipy i bez żadnych pozwoleń, bo kto niby podskoczy dwumetrowemu pakerowi z NBA?',
         voiceNote:
-          'Z lekkim przestrachem, ale na koniec zupełnie spokojnie. Pauza po każdym zdaniu.',
+          'Tryb narratora. LeBron pojawia się dokładnie na „dwumetrowemu pakerowi z NBA” i jest dwa razy wyższy od ODLOTka. Pytanie na końcu — z przekąsem.',
         background: 'solid-purple',
         camera: 'zoom-out',
         emotion: 'confused',
         armPose: 'shrug',
         speakerSlot: 'peek-left',
-        speakerScale: 0.42,
+        speakerScale: 0.5,
         extras: [
           actor(KRAKOW_LEBRON_HABIT, 'center', {
             emotion: 'chad',
             armPose: 'crossed',
-            x: 0.58,
-            y: 0.835,
+            x: 0.62,
+            y: 0.79,
             scale: 0.92,
+            enterAt: 0.74,
+            motion: 'pop',
           }),
         ],
-        bannerText: 'SKALA 1:1? PRAWIE',
+        pauseAfterSec: 0.36,
+      }),
+
+      // ---------- SCENA 18 ----------
+      makeShot({
+        id: 'krakow-18-patron',
+        text: 'Rano krakowiacy przecierali oczy ze zdumienia, bo zamiast kwiaciarek pod Adasiem stały potężne mury opactwa. LeBron założył na siebie habit z kapturem, wrzucił na szyję złoty łańcuch, ogłosił się oficjalnym patronem tego nowego Monte Cassino i zaczął pobierać myto za wejście w postaci rzutów osobistych.',
+        voiceNote:
+          'Długie ujęcie — podziel je na trzy części: zdumienie miasta, habit i łańcuch, myto w rzutach osobistych. Ostatnie zdanie z rozbawieniem.',
+        background: 'room-montecassino',
+        camera: 'slow-zoom',
+        speakerId: 'narrator',
+        extras: [
+          actor(KRAKOW_LEBRON_HABIT, 'center', {
+            emotion: 'chad',
+            armPose: 'point',
+            scale: 0.9,
+            x: 0.5,
+            y: 0.8,
+          }),
+          actor(KRAKOW_GAP, 'peek-left', {
+            emotion: 'shock',
+            armPose: 'both-up',
+            scale: 0.58,
+            x: 0.2,
+            y: 0.79,
+          }),
+          actor(KRAKOW_GAP_DRUGI, 'peek-right', {
+            emotion: 'shock',
+            armPose: 'hold',
+            scale: 0.58,
+            x: 0.84,
+            y: 0.79,
+          }),
+        ],
         pauseAfterSec: 0.32,
       }),
 
-      // ---------- SCENA 18: LEBRON PATRONEM NA MURZE KLASZTORU ----------
+      // ---------- SCENA 19 ----------
       makeShot({
-        id: 'krakow-18-patron',
-        speakerId: KRAKOW_LEBRON_HABIT,
-        text: 'Ten klasztor jest teraz mój. I będzie tu jaśniej niż w Los Angeles.',
-        voiceNote:
-          'Spokojnie i władczo, jak gospodarz witający gości. Na „jaśniej” — zerknij w górę na lampy LED.',
-        background: 'room-montecassino',
-        camera: 'slow-zoom',
-        emotion: 'chad',
-        armPose: 'point',
-        speakerSlot: 'center',
-        speakerScale: 0.86,
-        voiceEffects: darkBoss(),
-        extras: [
-          actor(KRAKOW_GAP, 'peek-left', { emotion: 'shock', armPose: 'both-up', scale: 0.6, x: 0.18, y: 0.79 }),
-          actor(KRAKOW_GAP_DRUGI, 'peek-right', { emotion: 'smile', armPose: 'hold', scale: 0.58, x: 0.82, y: 0.79 }),
-        ],
-        bannerText: 'MONTE CASSINO • KRAKÓW',
-        pauseAfterSec: 0.3,
-      }),
-
-      // ---------- SCENA 19: NARRATOR — A ANDRZEJ? ----------
-      makeShot({
-        id: 'krakow-19-andrzej-smutny',
-        text: 'A Andrzej? Andrzej dalej stoi na przystanku i myśli o tej bułce z serem.',
-        voiceNote: 'Ciepło, ze współczuciem. To jedyne miejsce w odcinku, gdzie można zwolnić.',
+        id: 'krakow-19-andrzej',
+        text: 'A co z Andrzejem Cieślikiem?',
+        voiceNote: 'Tryb narratora. Wzruszenie ramion i pytanie zawieszone w powietrzu — pauza przed odpowiedzią.',
         background: 'solid-cyan',
-        camera: 'static',
+        camera: 'punch-zoom',
         emotion: 'awkward',
         armPose: 'shrug',
         speakerSlot: 'closeup-center',
         speakerScale: 0.96,
-        bannerText: 'A ANDRZEJ?',
-        pauseAfterSec: 0.4,
+        pauseAfterSec: 0.45,
       }),
 
-      // ---------- SCENA 20: ANDRZEJ W AUTOBUSIE, O MAŁO SIĘ NIE WYWRACA ----------
+      // ---------- SCENA 20 ----------
       makeShot({
         id: 'krakow-20-autobus',
-        text: 'Autobus hamuje, Andrzej leci do przodu, łapie rurę i wraca do życia. Dwa przystanki do Rynku.',
+        text: 'Andrzej przyjechał akurat do Krakowa na stopa, żeby odreagować tę swoją życiową porażkę z kasyna.',
         voiceNote:
-          'Dynamicznie, jak relacja z wypadku, który skończył się dobrze. Efekt hamowania podkreśl oddechem.',
+          'Z rozbawieniem: autobus hamuje, człowiek leci do przodu i łapie rurę. Efekt hamowania podkreśl oddechem.',
         background: 'room-bus-morning',
         camera: 'micro-shake',
         speakerId: 'narrator',
@@ -619,96 +755,102 @@ export function createKrakowMonteCassinoEpisode(): Episode {
             motion: 'shake',
           }),
         ],
-        pauseAfterSec: 0.22,
-      }),
-
-      // ---------- SCENA 21: ANDRZEJ WRACA, LEBRON GO WITA ----------
-      makeShot({
-        id: 'krakow-21-powrot',
-        text: 'Na Rynku stoi już cały klasztor, tłum gapiów robi zdjęcia, a LeBron w habicie wita Andrzeja jak starego znajomego.',
-        voiceNote:
-          'Spokojnie, z narastającym ciepłem. Podkreśl kontrast: on stracił 2,50 zł, a tu stoi Monte Cassino.',
-        background: 'room-montecassino',
-        camera: 'pan-left',
-        speakerId: 'narrator',
-        extras: [
-          actor(KRAKOW_ANDRZEJ, 'left', {
-            emotion: 'confused',
-            armPose: 'rest',
-            scale: 0.74,
-            keys: [
-              { t: 0, x: 0.14, y: 0.8 },
-              { t: 1, x: 0.28, y: 0.8 },
-            ],
-            enterAt: 0.04,
-          }),
-          actor(KRAKOW_LEBRON_HABIT, 'center', { emotion: 'smile', armPose: 'wave', scale: 0.96, x: 0.52, y: 0.79 }),
-          actor(KRAKOW_GAP_DRUGI, 'peek-right', { emotion: 'smile', armPose: 'hold', scale: 0.58, x: 0.84, y: 0.79 }),
-        ],
         pauseAfterSec: 0.24,
       }),
 
-      // ---------- SCENA 22: MIANUJE GO ZASTĘPCĄ, RZUCA 5 ZŁ MYTA ----------
+      // ---------- SCENA 21 ----------
       makeShot({
-        id: 'krakow-22-zastepca',
-        speakerId: KRAKOW_LEBRON_HABIT,
-        text: 'Andrzej. Od dziś jesteś moim zastępcą. Masz na start pięć złotych myta.',
+        id: 'krakow-21-brama',
+        text: 'Zobaczył ten gigantyczny klasztor zamiast Sukiennic, podszedł pod bramę, spojrzał w górę na LeBrona i krzyknął: „Te, mordo, nie pożyczysz dwa pięćdziesiąt na odegranie się?”.',
         voiceNote:
-          'Uroczystość z lekkim przymrużeniem oka. „Pięć złotych myta” — jakby to była najwyższa odznaka w kraju.',
+          'Narracja spokojna, a cytat krzyczysz jak przez cały Rynek — „te, mordo” z pełną bezczelnością, „dwa pięćdziesiąt” z nadzieją.',
         background: 'room-montecassino',
-        camera: 'punch-zoom',
-        emotion: 'chad',
-        armPose: 'point',
-        speakerSlot: 'center',
-        speakerScale: 0.82,
-        speakerFlipX: true,
-        voiceEffects: darkBoss(),
+        camera: 'slow-zoom',
+        speakerId: 'narrator',
         extras: [
           actor(KRAKOW_ANDRZEJ, 'left', {
+            emotion: 'smile',
+            armPose: 'both-up',
+            scale: 0.52,
+            x: 0.3,
+            y: 0.83,
+            flipX: true,
+            keys: [
+              { t: 0, x: 0.14, y: 0.8, rotation: 0 },
+              { t: 0.6, x: 0.28, y: 0.8, rotation: 0 },
+              { t: 1, x: 0.3, y: 0.8, rotation: -4 },
+            ],
+          }),
+          actor(KRAKOW_LEBRON_HABIT, 'center', {
+            emotion: 'chad',
+            armPose: 'rest',
+            scale: 0.54,
+            x: 0.56,
+            y: 0.44,
+          }),
+        ],
+        pauseAfterSec: 0.3,
+      }),
+
+      // ---------- SCENA 22 ----------
+      makeShot({
+        id: 'krakow-22-pieciozlotowka',
+        text: 'LeBron spojrzał na niego z góry, uśmiechnął się pod nosem, rzucił mu z murów złotą pięciozłotówkę i mianował go swoim głównym zastępcą od pilnowania porządku.',
+        voiceNote:
+          'Z uznaniem: „spojrzał z góry” dosłownie, „uśmiechnął się pod nosem” ciepło, a nominację ogłoś jak dekret.',
+        background: 'room-montecassino',
+        camera: 'punch-zoom',
+        speakerId: 'narrator',
+        extras: [
+          actor(KRAKOW_LEBRON_HABIT, 'center', {
+            emotion: 'smile',
+            armPose: 'point',
+            scale: 0.54,
+            x: 0.52,
+            y: 0.44,
+            flipX: true,
+          }),
+          actor(KRAKOW_ANDRZEJ, 'left', {
             emotion: 'shock',
-            armPose: 'hold',
-            scale: 0.78,
-            x: 0.18,
-            y: 0.8,
+            armPose: 'both-up',
+            scale: 0.52,
+            x: 0.24,
+            y: 0.83,
             flipX: true,
           }),
         ],
-        bannerText: 'MYTO • 5 ZŁ',
-        pauseAfterSec: 0.34,
+        pauseAfterSec: 0.36,
       }),
 
-      // ---------- SCENA 23: ŻÓŁTA KLAMRA — ANDRZEJ W KOŃCU JE BUŁKĘ ----------
+      // ---------- SCENA 23 ----------
       makeShot({
-        id: 'krakow-23-outro',
-        text: 'I tak Andrzej Cieślik, zastępca patrona klasztoru, kupił sobie w końcu bułkę z serem. Trzymajcie się, Załoga!',
+        id: 'krakow-23-final',
+        text: 'I tak Andrzej z największego przegrywa osiedla stał się prawą ręką patrona krakowskiego Monte Cassino.',
         voiceNote:
-          'Ciepłe domknięcie klamry. „Bułkę z serem” powiedz z satysfakcją, pożegnanie — energicznie, jak w intrze.',
+          'Tryb narratora, ciepłe domknięcie klamry. Po prawej biedny Andrzej, po lewej on w garniturze i okularach z napisem „ZASTĘPCA”.',
         background: 'solid-yellow',
         camera: 'zoom-out',
         emotion: 'smile',
         armPose: 'wave',
         speakerSlot: 'closeup-center',
-        speakerScale: 1.02,
+        speakerScale: 0.68,
         extras: [
-          actor(KRAKOW_ANDRZEJ_ZASTEPCA, 'right', {
+          actor(KRAKOW_ANDRZEJ_ZASTEPCA, 'left', {
             emotion: 'chad',
             armPose: 'thumbs-up',
-            x: 0.79,
+            x: 0.24,
             y: 0.8,
-            scale: 0.78,
+            scale: 0.8,
+          }),
+          actor(KRAKOW_ANDRZEJ, 'right', {
+            emotion: 'sad',
+            armPose: 'rest',
+            x: 0.85,
+            y: 0.8,
+            scale: 0.72,
             flipX: true,
           }),
         ],
-        prop: {
-          id: 'bulka-z-serem',
-          x: 0.31,
-          y: 0.58,
-          scale: 0.8,
-          rotation: -12,
-          stickerOutline: true,
-          anchor: 'free',
-        },
-        bannerText: 'BUŁKA Z SEREM • WRESZCIE',
         pauseAfterSec: 0.6,
       }),
     ],

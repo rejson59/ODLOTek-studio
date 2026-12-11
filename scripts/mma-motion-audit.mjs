@@ -131,15 +131,16 @@ const salaryStoryChecks = episodeKey === 'salary' ? (() => {
   };
 })() : null;
 
-// Odcinek krakowski (Rev 30): 23 ujęcia, dokładnie w kolejności scenariusza,
-// nowa obsada (ODLOTek wyłącznie narratorem) i rekwizyty-wklejki w kluczowych beatach.
+// Odcinek krakowski (Rev 31): 24 ujęcia (scena 7 rozbita na 7a i 7b), dokładnie
+// w kolejności scenariusza, nowa obsada (ODLOTek wyłącznie narratorem) i
+// rekwizyty pojawiające się dokładnie na słowach narratora.
 const krakowStoryChecks = episodeKey === 'krakow' ? (() => {
   const ids = episode.scenes.map((scene) => scene.id);
   const expected = [...krakow.KRAKOW_MONTE_CASSINO_SCENE_IDS];
   if (JSON.stringify(ids) !== JSON.stringify(expected)) {
     throw new Error(`Kraków chronology drifted: expected ${expected.join(', ')}, got ${ids.join(', ')}`);
   }
-  if (ids.length !== 23) throw new Error(`Kraków episode must stay at 23 authored shots; got ${ids.length}.`);
+  if (ids.length !== 24) throw new Error(`Kraków episode must stay at 24 authored shots (scena 7 = 7a + 7b); got ${ids.length}.`);
   const sceneById = new Map(episode.scenes.map((scene) => [scene.id, scene]));
   const newcomerIds = new Set(presets.DEFAULT_CHARACTERS.map((character) => character.id));
   const referenced = new Set(episode.scenes.flatMap((scene) => [
@@ -164,15 +165,31 @@ const krakowStoryChecks = episodeKey === 'krakow' ? (() => {
   }
   for (const [sceneId, propId] of [
     ['krakow-04-bulka', 'bulka-z-serem'],
-    ['krakow-12-papiery', 'papiery-trening'],
+    ['krakow-08-honor', 'monety-2-50'],
+    ['krakow-12-rynek-bida', 'papiery-trening'],
+    ['krakow-14-hejnal', 'trabka'],
+    ['krakow-15-budowa', 'pergamin-plan'],
+    ['krakow-16-zbroja', 'zbroja'],
   ]) {
     if (sceneById.get(sceneId)?.prop?.id !== propId) {
       throw new Error(`${sceneId} must keep the visible ${propId} prop.`);
     }
   }
-  // Monety w scenie 3 i pięciozłotówka w scenie 22 są RUCHOME: rysuje je warstwa
-  // animacji (`monteCassino.ts`), więc statyczny rekwizyt byłby duplikatem.
-  for (const sceneId of ['krakow-03-monety', 'krakow-22-zastepca']) {
+  // Rekwizyt musi wejść wtedy, gdy narrator mówi słowo — nie od pierwszej klatki.
+  for (const [sceneId, expected] of [
+    ['krakow-04-bulka', 0.58], // „pół bułki z serem”
+    ['krakow-08-honor', 0.06], // „dwa pięćdziesiąt” — monety od razu
+    ['krakow-16-zbroja', 0.22], // „uzbrojeniem”
+  ]) {
+    const scene = sceneById.get(sceneId);
+    if (scene?.propEnterAt !== expected) {
+      throw new Error(`${sceneId} must reveal its prop at ${expected} of the shot (got ${scene?.propEnterAt}).`);
+    }
+  }
+  // Monety w scenie 3 (dłoń wyciągająca je z kieszeni) i pięciozłotówka w scenie 22
+  // są RUCHOME: rysuje je warstwa animacji (`monteCassino.ts`), więc statyczny
+  // rekwizyt byłby duplikatem.
+  for (const sceneId of ['krakow-03-kieszen', 'krakow-22-pieciozlotowka']) {
     const scene = sceneById.get(sceneId);
     if (scene?.prop && scene.prop.id !== 'none') {
       throw new Error(`${sceneId} must animate its coin instead of pinning a static prop.`);
@@ -180,12 +197,33 @@ const krakowStoryChecks = episodeKey === 'krakow' ? (() => {
   }
   // Puenta siedzi na EKRANIE automatu (rysowanym proceduralnie), nie w bannerze —
   // banner zasłaniałby maszynę, na której ta puenta ma być widoczna.
-  const loserScreen = sceneById.get('krakow-06-lemony');
+  const loserScreen = sceneById.get('krakow-07a-cytryny');
   if (!loserScreen?.text?.includes('Spróbuj ponownie, frajerze')) {
-    throw new Error('krakow-06-lemony must keep the „SPRÓBUJ PONOWNIE, FRAJERZE” punchline.');
+    throw new Error('krakow-07a-cytryny must keep the „SPRÓBUJ PONOWNIE, FRAJERZE” punchline.');
   }
   if (loserScreen?.prop) {
-    throw new Error('krakow-06-lemony must show the machine screen, not a pinned prop.');
+    throw new Error('krakow-07a-cytryny must show the machine screen, not a pinned prop.');
+  }
+  // Scena 7b: Andrzej gapi się w PUSTY ekran — bez rekwizytu i bez bannera.
+  const deathStare = sceneById.get('krakow-07b-wryty');
+  if (!deathStare?.text?.includes('pusty ekran')) {
+    throw new Error('krakow-07b-wryty must describe the empty screen.');
+  }
+  if (deathStare?.prop || deathStare?.bannerText) {
+    throw new Error('krakow-07b-wryty must stay a clean close-up (no pinned prop, no banner).');
+  }
+  // LeBron w scenie 17 rośnie na „dwumetrowym pakerze z NBA” — ma wejść w 3/4 ujęcia.
+  const giant = sceneById.get('krakow-17-paker');
+  const lebronExtra = giant?.extras?.find((extra) => extra.characterId === 'krakow-lebron-habit');
+  if (!lebronExtra || typeof lebronExtra.enterAt !== 'number' || lebronExtra.enterAt < 0.6) {
+    throw new Error('krakow-17-paker must bring the giant LeBron in on the „dwumetrowy paker” line.');
+  }
+  // Scena 23: tabliczka „ZASTĘPCA” jest rysowana proceduralnie, więc postać
+  // awansowanego Andrzeja musi być w kadrze, a biedny Andrzej po drugiej stronie.
+  const finale = sceneById.get('krakow-23-final');
+  const finaleCast = (finale?.extras ?? []).map((extra) => extra.characterId).sort();
+  if (JSON.stringify(finaleCast) !== JSON.stringify(['krakow-andrzej', 'krakow-andrzej-zastepca'])) {
+    throw new Error('krakow-23-final must show both Andrzejs (before/after) in one frame.');
   }
   return {
     sceneCount: ids.length,

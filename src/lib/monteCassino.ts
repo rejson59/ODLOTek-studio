@@ -1013,11 +1013,11 @@ export function drawKrakowPropArt(
     case 'monety-2-50': {
       // 50 gr (srebrna, z tyłu)
       ctx.beginPath();
-      ctx.arc(26, -6, 27, 0, TAU);
+      ctx.arc(32, -8, 27, 0, TAU);
       ctx.fillStyle = '#cdd4dd';
       fillStroke(ctx, '#cdd4dd', 8);
       ctx.beginPath();
-      ctx.arc(26, -6, 20, 0, TAU);
+      ctx.arc(32, -8, 20, 0, TAU);
       ctx.strokeStyle = '#8d98a6';
       ctx.lineWidth = 4;
       ctx.stroke();
@@ -1025,7 +1025,9 @@ export function drawKrakowPropArt(
       ctx.font = '900 18px "Space Grotesk", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('50', 26, -4);
+      ctx.fillText('50', 32, -12);
+      ctx.font = '900 12px "Space Grotesk", sans-serif';
+      ctx.fillText('GR', 32, 5);
       // 2 zł (złota, z przodu)
       ctx.beginPath();
       ctx.arc(-18, 10, 34, 0, TAU);
@@ -1038,7 +1040,9 @@ export function drawKrakowPropArt(
       ctx.stroke();
       ctx.fillStyle = '#6b5210';
       ctx.font = '900 26px "Space Grotesk", sans-serif';
-      ctx.fillText('2', -18, 11);
+      ctx.fillText('2', -18, 5);
+      ctx.font = '900 15px "Space Grotesk", sans-serif';
+      ctx.fillText('ZŁ', -18, 25);
       // Błysk (lekko pulsuje, żeby moneta nie była martwa)
       const glint = 0.55 + 0.45 * Math.sin(time * 3.2);
       ctx.save();
@@ -1485,56 +1489,88 @@ export function drawKrakowSetBack(
   ctx.lineJoin = 'round';
 
   switch (scene.id) {
-    case 'krakow-03-monety':
+    // S3 — zbliżenie na kieszeń i dwie monety (2 zł + 50 gr).
+    case 'krakow-03-kieszen':
+      drawPocketHand(ctx, w, h, u, time, t);
+      break;
+    // S5 — Andrzej podchodzi do jednorękiego bandyty.
+    case 'krakow-05-podchodzi':
       drawSlotMachine(ctx, w, h, u, time, t, {
-        cx: 0.71,
+        cx: 0.46,
         baseY: 0.83,
-        scale: 0.92,
+        scale: 0.94,
         mode: 'insert',
-        dim: 0.92,
+        dim: 0.9,
       });
       break;
-    case 'krakow-05-wajcha':
-      drawSlotMachine(ctx, w, h, u, time, t, { cx: 0.72, baseY: 0.83, scale: 1.0, mode: 'pull' });
+    // S6 — szarpnięcie wajchą; automat podskakuje (hop siedzi w drawSlotMachine).
+    case 'krakow-06-wajcha':
+      drawSlotMachine(ctx, w, h, u, time, t, { cx: 0.46, baseY: 0.83, scale: 1.02, mode: 'pull' });
       break;
-    case 'krakow-06-lemony':
-      drawSlotMachine(ctx, w, h, u, time, t, { cx: 0.63, baseY: 0.84, scale: 1.22, mode: 'land' });
+    // S7a — wolne pchnięcie kamery: automat rośnie, kadr kończy na cytrynach.
+    case 'krakow-07a-cytryny':
+      drawSlotMachine(ctx, w, h, u, time, t, {
+        cx: lerp(0.63, 0.66, easeInOut(t)),
+        baseY: lerp(0.84, 0.9, easeInOut(t)),
+        scale: lerp(1.0, 1.58, easeInOut(t)),
+        mode: 'land',
+      });
       break;
-    case 'krakow-07-andrzej':
-      drawSlotMachine(ctx, w, h, u, time, t, { cx: 0.9, baseY: 0.86, scale: 0.78, mode: 'lost', dim: 0.75 });
+    // S7b — Andrzej gapi się w PUSTY ekran (bez komunikatu).
+    case 'krakow-07b-wryty':
+      drawSlotMachine(ctx, w, h, u, time, t, {
+        cx: 0.78,
+        baseY: 0.87,
+        scale: 0.86,
+        mode: 'lost',
+        dim: 0.82,
+        screen: 'blank',
+      });
       break;
+    // S10 — prywatny odrzutowiec ląduje na Rynku.
     case 'krakow-10-ladowanie':
       drawLandingJet(ctx, w, h, u, time, t);
       break;
-    case 'krakow-11-schody':
+    // S11 — najpierw schody, potem kamera podjeżdża do twarzy LeBrona.
+    case 'krakow-11-lebron':
       drawJet(ctx, w, h, u, {
-        cx: 0.22,
-        baseY: 0.72,
-        scale: 0.72,
-        stairs: easeOut(lerp01(t, 0, 0.45)),
+        cx: 0.32,
+        baseY: 0.8,
+        scale: lerp(0.86, 1.0, easeOut(t)),
+        stairs: easeOut(lerp01(t, 0, 0.4)),
         doorOpen: 1,
         time,
       });
       break;
-    case 'krakow-12-papiery':
-      drawJet(ctx, w, h, u, { cx: 0.24, baseY: 0.72, scale: 0.68, stairs: 1, doorOpen: 1, time });
+    // S12 — LeBron schodzi po czerwonym dywanie i krzywi się na Rynek.
+    case 'krakow-12-rynek-bida':
+      drawJet(ctx, w, h, u, { cx: 0.22, baseY: 0.78, scale: 0.8, stairs: 1, doorOpen: 1, time });
+      drawRedCarpet(ctx, w, h, u, time, t);
       break;
+    // S13 — busy ekip wyburzeniowych czekają pod odrzutowcem.
     case 'krakow-13-ekipy':
-      drawJet(ctx, w, h, u, { cx: 0.2, baseY: 0.72, scale: 0.66, stairs: 1, doorOpen: 0.6, time });
+      drawJet(ctx, w, h, u, { cx: 0.18, baseY: 0.78, scale: 0.72, stairs: 1, doorOpen: 0.6, time });
       break;
-    case 'krakow-14-hejnal':
-      drawDistantJet(ctx, w, h, u, time);
-      break;
+    // S15 — z gruzów wyrasta wierna replika klasztoru 1:1.
     case 'krakow-15-budowa':
       drawMonasteryRise(ctx, w, h, u, easeInOut(lerp01(t, 0.12, 0.86)), time);
       break;
+    // S16 — lampy LED zapalają się dopiero na „słońcem z lamp ledowych”.
     case 'krakow-16-zbroja':
-      drawLedRig(ctx, w, h, u, time);
+      drawLedRig(ctx, w, h, u, time, easeOut(lerp01(t, 0.6, 0.86)));
       break;
     case 'krakow-18-patron':
-    case 'krakow-21-powrot':
-    case 'krakow-22-zastepca':
       drawLedBeams(ctx, w, h, u, time);
+      break;
+    // S21–S22 — Andrzej wrzeszczy spod bramy, LeBron stoi na murze NAD nim.
+    case 'krakow-21-brama':
+    case 'krakow-22-pieciozlotowka':
+      drawLedBeams(ctx, w, h, u, time);
+      drawGateBalcony(ctx, w, h, u, time);
+      break;
+    // S23 — kadr pęka na pół: złota „po” i zimna „przed”.
+    case 'krakow-23-final':
+      drawSplitPanels(ctx, w, h, u, time);
       break;
     default:
       break;
@@ -1560,60 +1596,86 @@ export function drawKrakowSetFront(
   ctx.lineJoin = 'round';
 
   switch (scene.id) {
-    case 'krakow-01-intro':
+    // Karty narratora: kurz w świetle studyjnym, żeby żadna klatka nie stała jak slajd.
+    case 'krakow-01-piatek':
     case 'krakow-04-bulka':
-    case 'krakow-08-strata':
+    case 'krakow-08-honor':
     case 'krakow-16-zbroja':
-    case 'krakow-17-skala':
-    case 'krakow-19-andrzej-smutny':
-      // Karty narratora: kurz w świetle studyjnym, żeby żadna klatka nie stała jak slajd.
+    case 'krakow-17-paker':
       drawAmbientMotes(ctx, w, h, u, time, 0.5);
       break;
-    case 'krakow-03-monety':
-      drawCoinInsert(ctx, w, h, u, t);
+    // S19 — krótka karta narratora: kurz musi być gęstszy, żeby kadr żył.
+    case 'krakow-19-andrzej':
+      drawAmbientMotes(ctx, w, h, u, time, 0.55, 1.7);
       break;
-    case 'krakow-06-lemony':
+    // S3 — moneta błyszczy w palcach.
+    case 'krakow-03-kieszen':
+      drawSparkles(ctx, w, h, u, time);
+      break;
+    // S7a — błysk automatu i komunikat „Spróbuj ponownie, frajerze”.
+    case 'krakow-07a-cytryny':
       drawWinFlash(ctx, w, h, u, time, t);
       break;
-    case 'krakow-07-andrzej':
-      // Dym papierosowy w kasynie + drobny kurz: zbliżenie na Andrzeja nie może być martwe.
-      drawAmbientMotes(ctx, w, h, u, time, 0.42, 1.2);
+    // S7b — dym w kasynie, żeby zbliżenie na Andrzeja żyło.
+    case 'krakow-07b-wryty':
+      drawAmbientMotes(ctx, w, h, u, time, 0.4, 1.2);
       drawCasinoSmoke(ctx, w, h, u, time);
       break;
+    // S9 — kopnięta puszka po HARNAŚIU leci przez kadr.
     case 'krakow-09-wyjscie':
       drawCanFlight(ctx, w, h, u, t);
       break;
+    // S10 — gołębie i podmuch od lądującego odrzutowca.
     case 'krakow-10-ladowanie':
       drawPigeonsScatter(ctx, w, h, u, t, time);
       drawDustRing(ctx, w, h, u, t);
       break;
-    case 'krakow-12-papiery':
+    // S11 — kurz i opary paliwa przy schodach.
+    case 'krakow-11-lebron':
+      drawAmbientMotes(ctx, w, h, u, time, 0.3, 1.35);
+      break;
+    // S12 — papiery z treningów lecą na bruk.
+    case 'krakow-12-rynek-bida':
       drawFallingPapers(ctx, w, h, u, t, time);
       break;
+    // S13 — plunięcie w dłonie, busy i kurz.
     case 'krakow-13-ekipy':
+      // Plunięcie w dłonie niesie twarz i gest LeBrona — krople rysowane na
+      // twarzy wychodziły jak blizny, więc scenę trzymają busy i kurz.
       drawVans(ctx, w, h, u, time, t);
       drawDustRing(ctx, w, h, u, Math.min(1, t * 1.4));
       break;
+    // S14 — hejnał urywa się w połowie, na Rynek lecą odłamki.
     case 'krakow-14-hejnal':
       drawHejnalNotes(ctx, w, h, u, time, t);
+      drawDebris(ctx, w, h, u, time, t);
       break;
+    // S15 — kurz budowy.
     case 'krakow-15-budowa':
       drawBuildDust(ctx, w, h, u, time, t);
       break;
     case 'krakow-18-patron':
+      drawGoldChain(ctx, w, h, u, time, w * 0.5, h * 0.585, u * 0.085);
       drawBirds(ctx, w, h, u, time, t);
       break;
+    // S20 — Andrzej łapie rurę przy hamowaniu autobusu.
     case 'krakow-20-autobus':
       drawBusStrap(ctx, w, h, u, time);
       break;
-    case 'krakow-21-powrot':
-      drawCameraFlashes(ctx, w, h, u, time);
+    // S21 — kurz spod murów + złoty łańcuch patrona.
+    case 'krakow-21-brama':
+      drawAmbientMotes(ctx, w, h, u, time, 0.34, 1.15);
+      drawGoldChain(ctx, w, h, u, time, w * 0.56, h * 0.31, u * 0.052);
       break;
-    case 'krakow-22-zastepca':
+    // S22 — złota pięciozłotówka leci z murów.
+    case 'krakow-22-pieciozlotowka':
+      drawGoldChain(ctx, w, h, u, time, w * 0.52, h * 0.31, u * 0.052);
       drawCoinToss(ctx, w, h, u, t);
       break;
-    case 'krakow-23-outro':
+    // S23 — finał: błyski + tabliczka „ZASTĘPCA”.
+    case 'krakow-23-final':
       drawSparkles(ctx, w, h, u, time);
+      drawDeputyPlaque(ctx, w, h, u, time);
       break;
     default:
       break;
@@ -1635,7 +1697,15 @@ function drawSlotMachine(
   u: number,
   time: number,
   t: number,
-  opts: { cx: number; baseY: number; scale: number; mode: SlotMode; dim?: number }
+  opts: {
+    cx: number;
+    baseY: number;
+    scale: number;
+    mode: SlotMode;
+    dim?: number;
+    /** `blank` = ekran bez komunikatu (Andrzej gapi się w pusty ekran). */
+    screen?: 'text' | 'blank';
+  }
 ) {
   const cw = u * 0.34 * opts.scale;
   const ch = cw * 1.72;
@@ -1650,6 +1720,13 @@ function drawSlotMachine(
   ctx.beginPath();
   ctx.ellipse(cx, baseY + ch * 0.02, cw * 0.62, cw * 0.1, 0, 0, TAU);
   ctx.fill();
+
+  // Podskok automatu: Andrzej szarpie wajchę tak mocno, że maszyna odrywa się
+  // od podłogi (a cień zostaje na ziemi).
+  if (opts.mode === 'pull') {
+    const hop = Math.sin(clamp01((t - 0.32) / 0.2) * Math.PI) * ch * 0.06;
+    if (hop > 0.4) ctx.translate(0, -hop);
+  }
 
   // Korpus
   ctx.beginPath();
@@ -1769,30 +1846,49 @@ function drawSlotMachine(
   ctx.roundRect(cx - cw * 0.43, sY, cw * 0.86, sH, cw * 0.02);
   ctx.fillStyle = '#101820';
   fillStroke(ctx, '#101820', Math.max(3, cw * 0.014));
-  const screenText =
-    opts.mode === 'land'
-      ? t > 0.55
-        ? ['SPRÓBUJ PONOWNIE,', 'FRAJERZE']
-        : ['WYGRANA:', '0,00 ZŁ']
-      : opts.mode === 'lost'
-        ? ['SPRÓBUJ PONOWNIE,', 'FRAJERZE']
-        : opts.mode === 'pull'
-          ? ['KRĘĆ!', '...']
-          : ['WKŁAD:', '2,50 ZŁ'];
-  ctx.fillStyle = opts.mode === 'land' && t > 0.55 ? '#ff5c5c' : '#7dffb0';
-  // Komunikat musi się zmieścić w ekranie — inaczej wychodził poza obudowę.
-  let fs = cw * 0.062;
-  const maxTextW = cw * 0.78;
-  for (let guard = 0; guard < 14; guard++) {
-    ctx.font = `900 ${Math.max(6, Math.round(fs))}px "Space Grotesk", sans-serif`;
-    const widest = Math.max(ctx.measureText(screenText[0]).width, ctx.measureText(screenText[1]).width);
-    if (widest <= maxTextW) break;
-    fs *= 0.92;
+  const blankScreen = opts.screen === 'blank';
+  if (blankScreen) {
+    // Pusty ekran: zero komunikatu, tylko martwe migotanie świecącej matrycy.
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(cx - cw * 0.43, sY, cw * 0.86, sH, cw * 0.02);
+    ctx.clip();
+    ctx.fillStyle = 'rgba(125, 255, 176, 0.12)';
+    const scanY = sY + ((time * 0.35) % 1) * sH;
+    ctx.fillRect(cx - cw * 0.43, scanY, cw * 0.86, sH * 0.12);
+    ctx.fillStyle = 'rgba(125, 255, 176, 0.26)';
+    for (let i = 0; i < 9; i++) {
+      const len = cw * (0.04 + hash(i * 2.7) * 0.16);
+      const px = cx - cw * 0.4 + ((time * (0.05 + hash(i) * 0.08) + hash(i * 5.1)) % 1) * cw * 0.7;
+      ctx.fillRect(px, sY + sH * (0.16 + i * 0.09), len, Math.max(1, sH * 0.035));
+    }
+    ctx.restore();
+  } else {
+    const screenText =
+      opts.mode === 'land'
+        ? t > 0.55
+          ? ['SPRÓBUJ PONOWNIE,', 'FRAJERZE']
+          : ['WYGRANA:', '0,00 ZŁ']
+        : opts.mode === 'lost'
+          ? ['SPRÓBUJ PONOWNIE,', 'FRAJERZE']
+          : opts.mode === 'pull'
+            ? ['KRĘĆ!', '...']
+            : ['WKŁAD:', '2,50 ZŁ'];
+    ctx.fillStyle = opts.mode === 'land' && t > 0.55 ? '#ff5c5c' : '#7dffb0';
+    // Komunikat musi się zmieścić w ekranie — inaczej wychodził poza obudowę.
+    let fs = cw * 0.062;
+    const maxTextW = cw * 0.78;
+    for (let guard = 0; guard < 14; guard++) {
+      ctx.font = `900 ${Math.max(6, Math.round(fs))}px "Space Grotesk", sans-serif`;
+      const widest = Math.max(ctx.measureText(screenText[0]).width, ctx.measureText(screenText[1]).width);
+      if (widest <= maxTextW) break;
+      fs *= 0.92;
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(screenText[0], cx, sY + sH * 0.32, maxTextW);
+    ctx.fillText(screenText[1], cx, sY + sH * 0.74, maxTextW);
   }
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(screenText[0], cx, sY + sH * 0.32, maxTextW);
-  ctx.fillText(screenText[1], cx, sY + sH * 0.74, maxTextW);
 
   // Otwór na monetę
   const slotY = sY + sH + ch * 0.03;
@@ -2364,12 +2460,17 @@ function drawMonasteryRise(
 }
 
 /** Słońce LED na narratorce (scena ze zbroją): belka z lampami i tęcza poświaty. */
-function drawLedRig(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number) {
+function drawLedRig(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number, ignite = 1) {
   const rigX = w * 0.75;
   const rigY = h * 0.2;
+  // `ignite` = 0 → lampy jeszcze zgaszone (widz widzi tylko obudowy),
+  // 1 → słońce z lamp LED świeci pełną mocą. Zapłon jest więc dokładnie
+  // wtedy, gdy narrator mówi „słońcem z lamp ledowych”.
+  const on = clamp01(ignite);
+  const lit = on <= 0.02 ? 0 : easeOut(clamp01((on - 0.02) / 0.55));
   const glow = ctx.createRadialGradient(rigX, rigY + u * 0.08, u * 0.03, rigX, rigY + u * 0.08, u * 0.42);
   const pulse = 0.5 + 0.5 * Math.sin(time * 2.6);
-  glow.addColorStop(0, `rgba(255, 236, 140, ${0.34 + 0.16 * pulse})`);
+  glow.addColorStop(0, `rgba(255, 236, 140, ${(0.34 + 0.16 * pulse) * lit})`);
   glow.addColorStop(1, 'rgba(255, 236, 140, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(rigX - u * 0.45, rigY - u * 0.2, u * 0.9, u * 0.9);
@@ -2386,27 +2487,40 @@ function drawLedRig(ctx: CanvasRenderingContext2D, w: number, h: number, u: numb
     const lx = rigX - u * 0.26 + i * u * 0.26;
     const flick = 0.7 + 0.3 * Math.sin(time * 6 + i);
     // Wiązka
-    const beam = ctx.createLinearGradient(lx, rigY, lx, h * 0.92);
-    beam.addColorStop(0, `rgba(255, 240, 160, ${0.42 * flick})`);
-    beam.addColorStop(1, 'rgba(255, 240, 160, 0)');
-    ctx.fillStyle = beam;
-    ctx.beginPath();
-    ctx.moveTo(lx - u * 0.035, rigY);
-    ctx.lineTo(lx + u * 0.035, rigY);
-    ctx.lineTo(lx + u * 0.17, h * 0.92);
-    ctx.lineTo(lx - u * 0.17, h * 0.92);
-    ctx.closePath();
-    ctx.fill();
+    if (lit > 0.01) {
+      const beam = ctx.createLinearGradient(lx, rigY, lx, h * 0.92);
+      beam.addColorStop(0, `rgba(255, 240, 160, ${0.42 * flick * lit})`);
+      beam.addColorStop(1, 'rgba(255, 240, 160, 0)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(lx - u * 0.035, rigY);
+      ctx.lineTo(lx + u * 0.035, rigY);
+      ctx.lineTo(lx + u * 0.17, h * 0.92);
+      ctx.lineTo(lx - u * 0.17, h * 0.92);
+      ctx.closePath();
+      ctx.fill();
+    }
     // Obudowa
     ctx.beginPath();
     ctx.roundRect(lx - u * 0.055, rigY - u * 0.07, u * 0.11, u * 0.05, u * 0.014);
     ctx.fillStyle = '#2b3140';
     fillStroke(ctx, '#2b3140', u * 0.008);
-    // Soczewka
+    // Soczewka: zgaszona (szkło) → zapłon → pełne światło
     ctx.beginPath();
     ctx.ellipse(lx, rigY, u * 0.042, u * 0.018, 0, 0, TAU);
-    ctx.fillStyle = flick > 0.86 ? '#fffbe0' : '#ffe14a';
-    fillStroke(ctx, flick > 0.86 ? '#fffbe0' : '#ffe14a', u * 0.006);
+    const lens = lit < 0.25 ? '#5a6478' : lit > 0.85 && flick > 0.86 ? '#fffbe0' : '#ffe14a';
+    fillStroke(ctx, lens, u * 0.006);
+    // Błysk zapłonu
+    if (lit > 0.1 && lit < 0.9) {
+      ctx.save();
+      ctx.globalAlpha = (1 - lit) * 0.8;
+      ctx.strokeStyle = '#fffdf0';
+      ctx.lineWidth = u * 0.008;
+      ctx.beginPath();
+      ctx.arc(lx, rigY, u * (0.05 + lit * 0.08), 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 }
 
@@ -2637,8 +2751,8 @@ function drawHejnalNotes(ctx: CanvasRenderingContext2D, w: number, h: number, u:
   const p = clamp01(t / cut);
   for (let i = 0; i < 6; i++) {
     const phase = (p * 1.6 + i * 0.18) % 1;
-    const x = w * 0.28 + Math.sin((phase + i) * 4) * u * 0.1;
-    const y = h * 0.66 - phase * h * 0.3;
+    const x = w * 0.6 + Math.sin((phase + i) * 4) * u * 0.1;
+    const y = h * 0.62 - phase * h * 0.3;
     ctx.save();
     ctx.globalAlpha = 0.85 * (1 - phase * 0.7);
     ctx.translate(x, y);
@@ -2768,24 +2882,30 @@ function drawCameraFlashes(ctx: CanvasRenderingContext2D, w: number, h: number, 
 
 /** Rzut pięciozłotówką od LeBrona do Andrzeja — z obrotem i błyskiem. */
 function drawCoinToss(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, t: number) {
-  const fromX = w * 0.26;
-  const fromY = h * 0.52;
-  const toX = w * 0.19;
+  // Moneta leci z balkonu (dłoń LeBrona) w dół, w ręce Andrzeja pod bramą.
+  const fromX = w * 0.44;
+  const fromY = h * 0.5;
+  const toX = w * 0.25;
   const toY = h * 0.62;
-  const p = easeInOut(lerp01(t, 0.4, 0.86));
-  if (t < 0.4) return;
+  const p = easeInOut(lerp01(t, 0.42, 0.86));
+  if (t < 0.42) return;
   const x = lerp(fromX, toX, p);
-  const y = lerp(fromY, toY, p) - Math.sin(p * Math.PI) * u * 0.14;
+  const y = lerp(fromY, toY, p) - Math.sin(p * Math.PI) * u * 0.1;
   const spin = p * Math.PI * 4;
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(Math.cos(spin), 1);
   ctx.beginPath();
-  ctx.arc(0, 0, u * 0.03, 0, TAU);
+  ctx.arc(0, 0, u * 0.042, 0, TAU);
   ctx.fillStyle = '#e8c33c';
-  fillStroke(ctx, '#e8c33c', u * 0.007);
-  ctx.fillStyle = '#6b5210';
-  ctx.font = `900 ${Math.round(u * 0.03)}px "Space Grotesk", sans-serif`;
+  fillStroke(ctx, '#e8c33c', u * 0.008);
+  ctx.beginPath();
+  ctx.arc(0, 0, u * 0.03, 0, TAU);
+  ctx.strokeStyle = '#b0851a';
+  ctx.lineWidth = u * 0.005;
+  ctx.stroke();
+  ctx.fillStyle = '#5c4610';
+  ctx.font = `900 ${Math.round(u * 0.042)}px "Space Grotesk", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('5', 0, 0);
@@ -2799,7 +2919,7 @@ function drawCoinToss(ctx: CanvasRenderingContext2D, w: number, h: number, u: nu
     const q = (p * i) / 8;
     ctx.lineTo(
       lerp(fromX, toX, q),
-      lerp(fromY, toY, q) - Math.sin(q * Math.PI) * u * 0.14
+      lerp(fromY, toY, q) - Math.sin(q * Math.PI) * u * 0.1
     );
   }
   ctx.stroke();
@@ -2879,5 +2999,432 @@ function drawCasinoSmoke(ctx: CanvasRenderingContext2D, w: number, h: number, u:
     ctx.arc(x, y, r, 0, TAU);
     ctx.fill();
   }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// 6. NOWE UJĘCIA ZE SCENARIUSZA (Rev 31 — wersja 1:1)
+//    Wszystko poniżej liczone jest z `time`/`t`, więc każda klatka jest inna.
+// ---------------------------------------------------------------------------
+
+/**
+ * Scena 3 — zbliżenie na kieszeń: dłoń wyciąga dwa złote i pięćdziesiąt groszy.
+ * Rysowane w warstwie ZA obsadą (narrator mówi na pierwszym planie), ale to
+ * dłoń jest bohaterem ujęcia, więc dostaje cały kadr.
+ */
+function drawPocketHand(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number, t: number) {
+  // Tło: ciemne kasyno z rozmytymi plamami neonów.
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#0d1526');
+  bg.addColorStop(1, '#1b2a44');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 5; i++) {
+    const gx = w * (0.12 + i * 0.2);
+    const gy = h * (0.2 + 0.1 * Math.sin(time * 0.4 + i));
+    const gr = ctx.createRadialGradient(gx, gy, 0, gx, gy, u * 0.22);
+    gr.addColorStop(0, i % 2 ? 'rgba(255, 61, 154, 0.16)' : 'rgba(120, 220, 255, 0.14)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gr;
+    ctx.beginPath();
+    ctx.arc(gx, gy, u * 0.22, 0, TAU);
+    ctx.fill();
+  }
+
+  // Kieszeń dżinsów (lewa strona kadru) — z szwem i ciemnym wylotem.
+  const pw = w * 0.36;
+  const ph = h * 0.5;
+  const pocketX = w * 0.16;
+  const pocketY = h * 0.26;
+  ctx.beginPath();
+  ctx.roundRect(pocketX, pocketY, pw, ph, [u * 0.02, u * 0.02, u * 0.14, u * 0.14]);
+  ctx.fillStyle = '#2f4162';
+  fillStroke(ctx, '#2f4162', u * 0.014);
+  ctx.save();
+  ctx.setLineDash([u * 0.02, u * 0.016]);
+  ctx.strokeStyle = '#d9b46a';
+  ctx.lineWidth = u * 0.008;
+  ctx.beginPath();
+  ctx.roundRect(pocketX + u * 0.025, pocketY + u * 0.025, pw - u * 0.05, ph - u * 0.05, u * 0.1);
+  ctx.stroke();
+  ctx.restore();
+  // Wylot kieszeni — monety wychodzą właśnie stamtąd.
+  ctx.beginPath();
+  ctx.ellipse(pocketX + pw * 0.5, pocketY + u * 0.035, pw * 0.44, u * 0.045, 0, 0, TAU);
+  ctx.fillStyle = '#0d1524';
+  fillStroke(ctx, '#0d1524', u * 0.01);
+
+  // Dłoń wjeżdża z prawego dolnego rogu i zatrzymuje się przy wylocie kieszeni.
+  const p = easeInOut(lerp01(t, 0.03, 0.52));
+  const hx = lerp(w * 0.8, w * 0.45, p);
+  const hy = lerp(h * 1.04, h * 0.55, p);
+  ctx.save();
+  ctx.translate(hx, hy);
+  ctx.rotate(-0.2 + Math.sin(time * 1.7) * 0.02);
+  ctx.scale(0.86, 0.86);
+  const k = u;
+  // Rękaw
+  ctx.beginPath();
+  ctx.moveTo(-k * 0.15, k * 0.06);
+  ctx.lineTo(k * 0.15, k * 0.06);
+  ctx.lineTo(k * 0.21, k * 0.55);
+  ctx.lineTo(-k * 0.21, k * 0.55);
+  ctx.closePath();
+  ctx.fillStyle = '#4f5d78';
+  fillStroke(ctx, '#4f5d78', k * 0.012);
+  ctx.beginPath();
+  ctx.roundRect(-k * 0.16, k * 0.02, k * 0.32, k * 0.08, k * 0.02);
+  ctx.fillStyle = '#6d7c99';
+  fillStroke(ctx, '#6d7c99', k * 0.01);
+  // Dłoń
+  ctx.beginPath();
+  ctx.roundRect(-k * 0.145, -k * 0.12, k * 0.29, k * 0.19, k * 0.075);
+  ctx.fillStyle = '#f2bb8f';
+  fillStroke(ctx, '#f2bb8f', k * 0.012);
+  // Cztery palce zaciśnięte na monetach
+  const fingers = [-0.098, -0.034, 0.03, 0.092];
+  for (let i = 0; i < 4; i++) {
+    const bend = Math.sin(time * 2.2 + i * 0.7) * 0.02;
+    ctx.save();
+    ctx.translate(k * fingers[i], -k * 0.1);
+    ctx.rotate((i - 1.5) * 0.08 + bend);
+    ctx.beginPath();
+    ctx.roundRect(-k * 0.029, -k * 0.19, k * 0.058, k * 0.2, k * 0.029);
+    ctx.fillStyle = '#f2bb8f';
+    fillStroke(ctx, '#f2bb8f', k * 0.01);
+    ctx.beginPath();
+    ctx.ellipse(0, -k * 0.162, k * 0.016, k * 0.021, 0, 0, TAU);
+    ctx.fillStyle = '#ffd9bd';
+    ctx.fill();
+    ctx.restore();
+  }
+  // Kciuk od spodu
+  ctx.save();
+  ctx.translate(-k * 0.132, -k * 0.01);
+  ctx.rotate(0.95);
+  ctx.beginPath();
+  ctx.roundRect(-k * 0.031, -k * 0.13, k * 0.062, k * 0.15, k * 0.031);
+  ctx.fillStyle = '#f2bb8f';
+  fillStroke(ctx, '#f2bb8f', k * 0.01);
+  ctx.restore();
+
+  // Dwie monety: 2 zł (złota) i 50 gr (srebrna) — trzymane między palcami.
+  const coinR = k * 0.082;
+  const glint = 0.55 + 0.45 * Math.sin(time * 5.5);
+  const drawCoin = (cx: number, cy: number, r: number, face: string, rim: string, label: string) => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, TAU);
+    ctx.fillStyle = face;
+    fillStroke(ctx, face, k * 0.012);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.74, 0, TAU);
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = k * 0.008;
+    ctx.stroke();
+    ctx.fillStyle = '#2a2314';
+    ctx.font = `900 ${Math.round(r * 0.7)}px "Space Grotesk", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, cx, cy + r * 0.04, r * 1.5);
+  };
+  // Srebrna pod spodem, złota na wierzchu — oba nominały muszą być czytelne.
+  drawCoin(-k * 0.052, -k * 0.242, coinR * 0.78, '#d8dee8', '#8a93a3', '50');
+  drawCoin(k * 0.058, -k * 0.305, coinR, '#f7c948', '#b0851a', '2 zł');
+  // Błysk na krawędzi monety
+  ctx.save();
+  ctx.globalAlpha = 0.5 + 0.5 * glint;
+  ctx.strokeStyle = '#fffdf0';
+  ctx.lineWidth = k * 0.009;
+  ctx.beginPath();
+  ctx.arc(k * 0.058, -k * 0.305, coinR * 0.9, -1.2, -0.2);
+  ctx.stroke();
+  ctx.restore();
+  ctx.restore();
+}
+
+/** Czerwony dywan wyjazdowy odrzutowca (scena 12) — leży na płycie Rynku. */
+function drawRedCarpet(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number, t: number) {
+  const grow = easeOut(lerp01(t, 0, 0.45));
+  const topY = h * 0.72;
+  const botY = h * 1.02;
+  const topL = w * 0.3;
+  const topR = w * 0.44;
+  const botL = lerp(w * 0.3, w * 0.04, grow);
+  const botR = lerp(w * 0.44, w * 0.66, grow);
+  ctx.beginPath();
+  ctx.moveTo(topL, topY);
+  ctx.lineTo(topR, topY);
+  ctx.lineTo(botR, botY);
+  ctx.lineTo(botL, botY);
+  ctx.closePath();
+  ctx.fillStyle = '#a51f2e';
+  fillStroke(ctx, '#a51f2e', u * 0.01);
+  // Złote lamówki
+  ctx.strokeStyle = '#f2c200';
+  ctx.lineWidth = u * 0.008;
+  ctx.beginPath();
+  ctx.moveTo(lerp(topL, topR, 0.08), topY);
+  ctx.lineTo(lerp(botL, botR, 0.06), botY);
+  ctx.moveTo(lerp(topL, topR, 0.92), topY);
+  ctx.lineTo(lerp(botL, botR, 0.94), botY);
+  ctx.stroke();
+  // Blask przesuwający się po dywanie (dywan nie może stać w miejscu)
+  const sheen = (time * 0.28) % 1;
+  ctx.save();
+  ctx.globalAlpha = 0.22;
+  ctx.fillStyle = '#fff6cf';
+  const sy = lerp(topY, botY, sheen);
+  const f = sheen;
+  ctx.beginPath();
+  ctx.moveTo(lerp(topL, botL, f), sy);
+  ctx.lineTo(lerp(topR, botR, f), sy);
+  ctx.lineTo(lerp(topR, botR, Math.min(1, f + 0.08)), lerp(topY, botY, Math.min(1, sheen + 0.08)));
+  ctx.lineTo(lerp(topL, botL, Math.min(1, f + 0.08)), lerp(topY, botY, Math.min(1, sheen + 0.08)));
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * Złoty łańcuch na szyi LeBrona-patrota (sceny 18, 21, 22). Rysowany w warstwie
+ * przed obsadą, bo w scenariuszu patron „wrzuca go na szyję” już po habicie —
+ * postać nie ma własnego akcesorium, więc łańcuch jest osobną animacją.
+ */
+function drawGoldChain(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  u: number,
+  time: number,
+  cx: number,
+  cy: number,
+  rx: number
+) {
+  const links = 9;
+  const sway = Math.sin(time * 1.6) * u * 0.004;
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < links; i++) {
+    const p = i / (links - 1);
+    // Łuk łańcucha: opada na mostek i wraca do ramion
+    const x = cx + (p - 0.5) * rx * 2 + sway * Math.sin(p * Math.PI);
+    const y = cy + Math.sin(p * Math.PI) * rx * 0.42;
+    ctx.beginPath();
+    ctx.ellipse(x, y, u * 0.009, u * 0.013, 0, 0, TAU);
+    ctx.strokeStyle = '#8a6a1a';
+    ctx.lineWidth = u * 0.004;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(x, y, u * 0.0065, u * 0.0105, 0, 0, TAU);
+    ctx.strokeStyle = '#f7d24a';
+    ctx.lineWidth = u * 0.0035;
+    ctx.stroke();
+  }
+  // Medalik z krzyżem na końcu łuku
+  const px = cx + sway;
+  const py = cy + rx * 0.42 + u * 0.02;
+  const pr = u * 0.022;
+  ctx.beginPath();
+  ctx.arc(px, py, pr, 0, TAU);
+  ctx.fillStyle = '#f7d24a';
+  fillStroke(ctx, '#f7d24a', u * 0.005);
+  ctx.strokeStyle = '#8a6a1a';
+  ctx.lineWidth = u * 0.005;
+  ctx.beginPath();
+  ctx.moveTo(px, py - pr * 0.62);
+  ctx.lineTo(px, py + pr * 0.62);
+  ctx.moveTo(px - pr * 0.4, py - pr * 0.16);
+  ctx.lineTo(px + pr * 0.4, py - pr * 0.16);
+  ctx.stroke();
+  // Błysk metalu
+  ctx.globalAlpha = 0.4 + 0.4 * Math.sin(time * 3.1);
+  ctx.strokeStyle = '#fff6cf';
+  ctx.lineWidth = u * 0.004;
+  ctx.beginPath();
+  ctx.arc(px, py, pr * 0.82, -1.1, -0.3);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Spadające odłamki murów po urwaniu hejnału (scena 14). */
+function drawDebris(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number, t: number) {
+  const start = 0.44;
+  const p = clamp01((t - start) / 0.5);
+  if (p <= 0) return;
+  for (let i = 0; i < 16; i++) {
+    const seed = hash(i * 3.17);
+    const fall = (p * (0.7 + seed * 0.9) + seed) % 1;
+    const x = w * (0.04 + hash(i * 7.3) * 0.92);
+    const y = -u * 0.08 + fall * h * 1.02;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(fall * 6 + seed * 3 + time * 0.2);
+    const bw = u * 0.04 * (0.6 + seed * 0.8);
+    const bh = u * 0.028 * (0.6 + hash(i * 1.7) * 0.8);
+    ctx.beginPath();
+    ctx.rect(-bw / 2, -bh / 2, bw, bh);
+    ctx.fillStyle = ['#b9b2a4', '#8d8577', '#d6cfc0'][i % 3];
+    fillStroke(ctx, ['#b9b2a4', '#8d8577', '#d6cfc0'][i % 3], u * 0.005);
+    ctx.restore();
+  }
+}
+
+/**
+ * Balkon nad bramą klasztoru (sceny 21–22). Bez niego LeBron „patrzył z góry”,
+ * lewitując nad wejściem — a tak stoi na płycie z wspornikami i naprawdę jest
+ * wyżej od Andrzeja, który wrzeszczy z dołu.
+ */
+function drawGateBalcony(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number) {
+  const bx = w * 0.3;
+  const bw = w * 0.44;
+  const topY = h * 0.44;
+  const th = h * 0.03;
+  // Cień pod balkonem (na elewacji)
+  ctx.save();
+  ctx.globalAlpha = 0.22;
+  ctx.fillStyle = '#0e1014';
+  ctx.beginPath();
+  ctx.rect(bx + u * 0.02, topY + th, bw - u * 0.04, h * 0.02);
+  ctx.fill();
+  ctx.restore();
+  // Wsporniki
+  for (let i = 0; i < 3; i++) {
+    const cx0 = bx + bw * (0.18 + i * 0.32);
+    ctx.beginPath();
+    ctx.moveTo(cx0 - u * 0.028, topY + th);
+    ctx.lineTo(cx0 + u * 0.028, topY + th);
+    ctx.lineTo(cx0, topY + th + u * 0.04);
+    ctx.closePath();
+    ctx.fillStyle = '#c9bfa8';
+    fillStroke(ctx, '#c9bfa8', u * 0.008);
+  }
+  // Płyta balkonu
+  ctx.beginPath();
+  ctx.roundRect(bx, topY, bw, th, u * 0.006);
+  ctx.fillStyle = '#ded4bd';
+  fillStroke(ctx, '#ded4bd', u * 0.011);
+  // Gzyms + szczeliny płyt
+  ctx.beginPath();
+  ctx.rect(bx, topY - u * 0.012, bw, u * 0.014);
+  ctx.fillStyle = '#f0e7d2';
+  fillStroke(ctx, '#f0e7d2', u * 0.008);
+  ctx.strokeStyle = 'rgba(14,16,20,0.25)';
+  ctx.lineWidth = u * 0.004;
+  for (let i = 1; i < 6; i++) {
+    const x = bx + (bw * i) / 6;
+    ctx.beginPath();
+    ctx.moveTo(x, topY);
+    ctx.lineTo(x, topY + th);
+    ctx.stroke();
+  }
+  // Życie na balkonie: delikatny cień przesuwa się po płycie (nic nie stoi jak deska)
+  const sway = Math.sin(time * 0.6) * 0.5 + 0.5;
+  ctx.save();
+  ctx.globalAlpha = 0.1;
+  ctx.fillStyle = '#0e1014';
+  ctx.beginPath();
+  ctx.rect(bx + bw * (0.06 + sway * 0.7), topY, bw * 0.16, th);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Finałowy podział kadru: złota lewa połowa, zimna prawa (scena 23). */
+function drawSplitPanels(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number) {
+  const splitX = w * 0.52;
+  const warm = ctx.createLinearGradient(0, 0, splitX, 0);
+  warm.addColorStop(0, '#ffd94a');
+  warm.addColorStop(1, '#ffb02e');
+  ctx.fillStyle = warm;
+  ctx.fillRect(0, 0, splitX, h);
+  const cold = ctx.createLinearGradient(splitX, 0, w, 0);
+  cold.addColorStop(0, '#3d4a63');
+  cold.addColorStop(1, '#1d293f');
+  ctx.fillStyle = cold;
+  ctx.fillRect(splitX, 0, w - splitX, h);
+  // Promienie w złotej połowie
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, splitX, h);
+  ctx.clip();
+  ctx.globalAlpha = 0.3;
+  ctx.translate(w * 0.26, h * 0.5);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU + time * 0.12;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(a) * u, Math.sin(a) * u);
+    ctx.lineTo(Math.cos(a + 0.14) * u, Math.sin(a + 0.14) * u);
+    ctx.closePath();
+    ctx.fillStyle = '#fff4b8';
+    ctx.fill();
+  }
+  ctx.restore();
+  // Mżawka w zimnej połowie
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(splitX, 0, w - splitX, h);
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(180, 205, 235, 0.32)';
+  ctx.lineWidth = u * 0.004;
+  for (let i = 0; i < 26; i++) {
+    const ph = (time * (0.5 + hash(i) * 0.4) + hash(i * 2.3)) % 1;
+    const x = splitX + hash(i * 5.1) * (w - splitX);
+    const y = ph * h;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - u * 0.02, y + u * 0.06);
+    ctx.stroke();
+  }
+  ctx.restore();
+  // Świecąca szczelina między światami
+  ctx.strokeStyle = '#fff6cf';
+  ctx.lineWidth = u * 0.01;
+  ctx.beginPath();
+  ctx.moveTo(splitX, 0);
+  for (let i = 0; i <= 12; i++) {
+    const y = (i / 12) * h;
+    ctx.lineTo(splitX + Math.sin(i * 1.7 + time * 1.4) * u * 0.012, y);
+  }
+  ctx.stroke();
+}
+
+/** Tabliczka „ZASTĘPCA” przy awansowanym Andrzeju (scena 23). */
+function drawDeputyPlaque(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number) {
+  const cx = w * 0.3;
+  const cy = h * 0.42 + Math.sin(time * 2.1) * h * 0.008;
+  const pw = Math.min(u * 0.42, w * 0.34);
+  const ph = pw * 0.3;
+  // Linia wskazująca na bohatera
+  ctx.strokeStyle = '#12141a';
+  ctx.lineWidth = u * 0.007;
+  ctx.setLineDash([u * 0.012, u * 0.01]);
+  ctx.beginPath();
+  ctx.moveTo(cx, cy + ph * 0.4);
+  ctx.lineTo(cx + pw * 0.08, h * 0.66);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-0.07);
+  ctx.beginPath();
+  ctx.roundRect(-pw / 2, -ph / 2, pw, ph, u * 0.022);
+  ctx.fillStyle = '#f2c200';
+  fillStroke(ctx, '#f2c200', u * 0.012);
+  ctx.beginPath();
+  ctx.roundRect(-pw / 2 + u * 0.01, -ph / 2 + u * 0.01, pw - u * 0.02, ph - u * 0.02, u * 0.016);
+  ctx.strokeStyle = '#8a6a00';
+  ctx.lineWidth = u * 0.005;
+  ctx.stroke();
+  let fs = ph * 0.56;
+  const maxW = pw * 0.82;
+  for (let guard = 0; guard < 12; guard++) {
+    ctx.font = `900 ${Math.max(6, Math.round(fs))}px "Space Grotesk", sans-serif`;
+    if (ctx.measureText('ZASTĘPCA').width <= maxW) break;
+    fs *= 0.92;
+  }
+  ctx.fillStyle = '#12141a';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('ZASTĘPCA', 0, ph * 0.03, maxW);
   ctx.restore();
 }

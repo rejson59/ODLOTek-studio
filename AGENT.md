@@ -1878,6 +1878,62 @@ scenografii (ekran automatu, neon KASYNO) i w podpisach.
 **Pułapka (nowa):** `capLabel` (napis na czapce) nie skaluje się do szerokości daszka —
 „KIEROWNIK”/„KRAKÓW” wychodziły poza czapkę. W tej obsadzie nie używamy `capLabel`.
 
+### 2026-12-11 (32) — odcinek krakowski przepisany **1:1** ze scenariusza właściciela
+
+Powód: właściciel odrzucił poprzednią wersję jako „przerobioną” (parafraza tekstu,
+inne ujęcia). Nowe zamówienie: **dokładnie ten sam tytuł, te same 23 sceny i te same
+zdania**, scena 7 rozbita na 7a/7b (czyli 24 ujęcia), a didaskalia mają być pokazane
+dosłownie — rekwizyt pojawia się wtedy, gdy narrator mówi dane słowo.
+
+- `src/data/krakowMonteCassinoEpisode.ts` — przepisany od zera: `title` =
+  „Jak powstało Monte Casino”, 24 ujęcia `krakow-01-piatek … krakow-07a-cytryny`,
+  `krakow-07b-wryty`, `… krakow-23-final`. `text` ujęcia = **dosłowny cytat ze
+  scenariusza** (łącznie z „Spróbuj ponownie, frajerze” i „Te, mordo, nie pożyczysz
+  dwa pięćdziesiąt na odegranie się?”). `voiceNote` opisuje zagranie konkretnego
+  didaskalia (mina, gest, cięcie), a nie streszcza scenariusza.
+- `propEnterAt` (okno obecności rekwizytu) użyte po raz pierwszy produkcyjnie:
+  bułka wjeżdża w 0,58 ujęcia („pół bułki z serem”), monety w 0,06,
+  zbroja w 0,22 („uzbrojeniem”), pergamin w 0,2, papiery w 0,08.
+- `src/lib/monteCassino.ts` — nowe, w pełni proceduralne ujęcia:
+  `drawPocketHand` (zbliżenie dłoni z 2 zł + 50 gr wychodzącej z kieszeni, scena 3),
+  `drawRedCarpet` (dywan odrzutowca, scena 12), `drawGateBalcony` (balkon nad bramą,
+  na którym stoi LeBron w scenach 21–22), `drawSplitPanels` (złota/zimna połowa kadru
+  w finale), `drawDeputyPlaque` (tabliczka „ZASTĘPCA” — rysowana, nie `capLabel`),
+  `drawGoldChain` (złoty łańcuch z medalikiem, który patron „wrzuca na szyję”
+  w scenie 18 i nosi w 21–22), `drawDebris` (odłamki po urwaniu hejnału). Do tego: podskok automatu przy szarpnięciu
+  wajchą, puste (martwe) ekrany `screen: 'blank'` w 7b, wolne pchnięcie kamery na
+  bębny w 7a, zapłon lamp LED sterowany postępem ujęcia (`ignite`), nuty hejnału
+  emitowane z trąbki (x 0,6), monety z czytelnym „2 ZŁ”/„50 GR”.
+- `App.tsx`: `CURRENT_POLISH_REV = 31` + `applyRev31KrakowScript` — **podmienia**
+  cały odcinek, jeśli w bibliotece siedzi jeszcze stara wersja (inna liczba ujęć lub
+  inny tytuł). Reszta biblioteki, nagrania i notatki twórcy bez zmian; usunięcie
+  odcinka przez twórcę (`mergedIds`) nadal jest respektowane.
+- `scripts/test-krakow-episode.mjs` — 10 testów: 24 ujęcia w kolejności, obecność
+  7a/7b, **test dosłownych cytatów** (24 frazy ze scenariusza + tytuł), obsada,
+  tła, rekwizyty (w tym trąbka), ruch bębnów/odrzutowca/monety/pałąka, brak czarnych
+  klatek w 16:9 i 9:16.
+- `scripts/mma-motion-audit.mjs --episode=krakow` — kontrola 24 ujęć, momentów wejścia
+  rekwizytów, giganta w 17 i obu Andrzejów w finale.
+
+Weryfikacja: `npm run typecheck` czysto; `npm test` → **82/82**;
+`node --test scripts/test-krakow-episode.mjs` → 10/10; `npm run audit:krakow` →
+24 ujęcia × 2 formaty = **10 224 klatki, 0 martwych ujęć**; `npm run audit:mma` bez
+regresji; `npx vite build` OK; `tmp/dbg-qa.mjs` → `auditEpisode` 0 błędów / 0 ostrzeżeń.
+
+**Pułapka (nowa):** `propEnterAt` **włącza rekwizyt natychmiast** (nie animuje wejścia —
+`isCastPresent` w `drawScene.ts:133`). To jest w porządku dla gagów „rzecz pojawia się
+na słowo”, ale nie należy liczyć na płynne wchodzenie.
+
+**Pułapka (nowa):** karta narratora na `closeup-center` przy dużej skali zasłania
+postacie poboczne w 9:16 — w finale odcinka `speakerScale` zjechał do 0,68, dopiero
+wtedy obaj Andrzejowie są widoczni w obu formatach.
+
+**Pułapka (nowa):** `camera: 'static'` na krótkiej karcie narratora nie przechodzi
+bramki martwych ujęć (`audit:krakow`) — trzeba `punch-zoom` i gęstszego kurzu.
+
+**Pułapka (nowa):** postacie stojące „w górze” (LeBron na murze) muszą mieć realne
+podłoże rysowane w warstwie za obsadą — inaczej lewitują. Stąd `drawGateBalcony`.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).

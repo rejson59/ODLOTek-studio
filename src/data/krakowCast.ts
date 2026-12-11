@@ -223,7 +223,6 @@ export const KRAKOW_CAST: CharacterConfig[] = [
     badge: 'none',
     headgear: 'cap',
     headgearColor: '#f2c200',
-    capLabel: 'SZEF',
     glasses: 'none',
     facialHair: 'mustache',
     defaultVoicePreset: 'boss',
