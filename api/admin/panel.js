@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
-import { readJsonBody, sendJson, verifySessionAsync } from '../auth.js';
-import { isSupabaseConfigured, parseTotalFromRange, supabaseRest } from '../supabase.js';
+import { readJsonBody, sendJson, verifySessionAsync } from '../_lib/auth.js';
+import { isSupabaseConfigured, parseTotalFromRange, supabaseRest } from '../_lib/supabase.js';
 import {
   getOAuthCallbackUrl,
   getOAuthConfigSummary,
@@ -8,8 +8,8 @@ import {
   recordDailySnapshot,
   sanitizeAccountForClient,
   syncPlatform,
-} from '../socialSync.js';
-import { refreshMedia } from '../mediaAutoRefresh.js';
+} from '../_lib/socialSync.js';
+import { refreshMedia } from '../_lib/mediaAutoRefresh.js';
 
 function cleanInt(v, max = 1_000_000_000_000) {
   const n = Number(v);

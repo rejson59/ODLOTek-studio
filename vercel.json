@@ -77,6 +77,10 @@
       "destination": "/api/admin/social-oauth?action=callback&platform=tiktok"
     },
     {
+      "source": "/api/capabilities",
+      "destination": "/capabilities.json"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/$1"
     },
