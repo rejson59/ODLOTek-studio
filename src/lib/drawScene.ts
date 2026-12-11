@@ -21,6 +21,7 @@ import { getSceneMotion } from './sceneMotion';
 import { directMmaZuliScene, getMmaDriverKnockoutPose } from './mmaZuliDirection';
 import { getMmaShotPlan, type MmaSetVariant } from '../data/mmaShotPlan';
 import { drawCharacter, getCharacterHandPosition, getCharacterMouthLocal } from './drawCharacter';
+import { renderKrakowEpisodeFrame } from './krakowEpisodeRenderer';
 
 export const INTRO_DURATION_SEC = 1.65;
 export const OUTRO_DURATION_SEC = 1.9;
@@ -7079,6 +7080,39 @@ export function renderSceneFrame(
   isPlaying: boolean,
   options?: RenderFrameOptions
 ) {
+  if (renderKrakowEpisodeFrame(ctx, scene, sceneTime, aspect, isPlaying)) {
+    const w = ctx.canvas.width;
+    const h = ctx.canvas.height;
+    if (scene.transitionIn === 'dissolve' && isPlaying && options?.dissolveFrom) {
+      const dissolveDur = Math.min(0.5, Math.max(0.2, speakDuration * 0.2));
+      const blend = Math.min(1, Math.max(0, sceneTime / dissolveDur));
+      if (blend < 1) {
+        const previous = options.dissolveFrom;
+        if (!dissolveScratch || dissolveScratch.width !== w || dissolveScratch.height !== h) {
+          releaseCanvas(dissolveScratch);
+          dissolveScratch = makeOffscreen(w, h);
+        }
+        const transitionContext = dissolveScratch?.getContext('2d');
+        if (dissolveScratch && transitionContext) {
+          transitionContext.setTransform(1, 0, 0, 1, 0, 0);
+          transitionContext.clearRect(0, 0, w, h);
+          renderSceneFrame(transitionContext, previous.scene, characters, aspect, subtitleStyle, boilEnabled,
+            Math.max(0, previous.speakDuration - 0.05), Math.max(0.2, previous.speakDuration), 0, false,
+            { fastMode: true, previewCache: false });
+          ctx.save(); ctx.globalAlpha = 1 - blend; ctx.drawImage(dissolveScratch, 0, 0, w, h); ctx.restore();
+        }
+      }
+    }
+    if (isPlaying && (scene.transitionIn === 'fade' || scene.transitionOut === 'fade')) {
+      const fadeDuration = Math.min(0.45, Math.max(0.15, speakDuration * 0.18));
+      let fadeAlpha = scene.transitionIn === 'fade' ? 1 - Math.min(1, sceneTime / fadeDuration) : 0;
+      if (scene.transitionOut === 'fade') fadeAlpha = Math.max(fadeAlpha, 1 - Math.min(1, Math.max(0, speakDuration - sceneTime) / fadeDuration));
+      if (fadeAlpha > 0.002) {
+        ctx.save(); ctx.fillStyle = `rgba(0,0,0,${fadeAlpha.toFixed(3)})`; ctx.fillRect(0, 0, w, h); ctx.restore();
+      }
+    }
+    return;
+  }
   scene = directMmaZuliScene(scene, sceneTime, Math.max(0.4, speakDuration));
   const usePreviewCache = !!options?.previewCache;
   const fastMode = !!options?.fastMode;
