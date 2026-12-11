@@ -18,6 +18,17 @@ export const CHANGELOG_SEEN_KEY = 'odlotek.changelogSeen.v1';
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-11-menu-asr-warianty',
+    date: '2026-12-11',
+    title: 'Menu „⋯” na kartach odcinków, napisy z ASR i warianty A/B',
+    items: [
+      'Karty odcinków mają jedno menu „⋯” — tytuł nie jest już zasłaniany przez cztery ikony.',
+      'W menu: short 9:16, notatki, zmiana tytułu, duplikat, archiwum i usunięcie.',
+      'Napisy z ASR: wklej SRT/VTT (Whisper, YouTube) i dostań odcinek ze scenami i realnym czasem.',
+      'Warianty A/B sceny: zapisz stan kadru, przełączaj wersje i zostaw lepszą.',
+    ],
+  },
+  {
     id: '2026-12-11-pomoc',
     date: '2026-12-11',
     title: 'Centrum pomocy, izolacja elementu i auto lip-sync',

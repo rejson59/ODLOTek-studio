@@ -224,6 +224,17 @@ import { cycleFocus, describeFocus, focusRect, sceneFocusTargets, veilStyle } fr
 import HelpCenter, { type HelpTab } from './HelpCenter';
 import { hasUnseenChanges, loadChangelogSeen } from '../lib/changelog';
 import { loadTutorialState, shouldAutoStart } from '../lib/onboarding';
+import {
+  addVariant,
+  applyVariant,
+  loadVariants,
+  persistVariants,
+  removeVariant,
+  snapshotVariant,
+  variantChanges,
+  variantMatches,
+  type SceneVariant,
+} from '../lib/sceneVariants';
 import { snapStagePoint } from '../lib/stageSnapping';
 import {
   addStagingPreset,
@@ -423,6 +434,9 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   // Izolacja elementu (#7): przyciemnienie wszystkiego poza wybranym elementem.
   const [isolateMode, setIsolateMode] = useState(false);
   const [lipSyncBusy, setLipSyncBusy] = useState(false);
+  // Warianty A/B sceny (#4): zapisane wersje kadru, przełączane jednym klikiem.
+  const [variants, setVariants] = useState<Record<string, SceneVariant[]>>(() => loadVariants());
+  const [variantName, setVariantName] = useState('');
 
   // Przewodnik startuje raz — przy pierwszym wejściu albo po nowej wersji tutorialu.
   useEffect(() => {
@@ -2464,6 +2478,18 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     showUndoToast('Usunięto scenę (Ctrl+Z aby cofnąć)');
   };
 
+  /** Zapisuje obecny stan sceny jako wariant A/B (#4). */
+  const saveVariant = useCallback(() => {
+    const scene = selectedScene;
+    if (!scene) return;
+    const variant = snapshotVariant(scene, variantName || `Wariant ${(variants[scene.id]?.length ?? 0) + 1}`);
+    const next = { ...variants, [scene.id]: addVariant(variants[scene.id] ?? [], variant) };
+    setVariants(next);
+    persistVariants(next);
+    setVariantName('');
+    showUndoToast(`🎬 Zapisano wariant „${variant.label}”`);
+  }, [selectedScene, variantName, variants, showUndoToast]);
+
   /** Auto lip-sync (#14): krzywa ust z nagrania (albo tekstu) zapisana przy scenie. */
   const handleAutoLipSync = useCallback(() => {
     const scene = selectedScene;
@@ -2736,48 +2762,26 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                   <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${ep.id === episode.id ? 'bg-[#ffe600] text-[#171912]' : 'bg-[#202633] text-slate-400'}`}><Film className="h-4 w-4" /></span>
                   <span className="min-w-0"><span className="block truncate text-xs font-semibold text-slate-100">{ep.title}</span><span className="mt-1 flex items-center gap-1 text-[10px] text-slate-500">{ep.aspectRatio} · {ep.published ? 'Wydany' : `${ep.scenes.length} scen`}{ep.notes?.trim() ? <StickyNote className="h-2.5 w-2.5 text-[#ffe600]" aria-label="Ma notatki" /> : null}</span></span>
                 </button>
-                {/* Akcje odcinka — same ikony, pojawiają się po najechaniu
-                    (na dotyku zawsze widoczne). Komplet: shorts 9:16,
-                    notatki, duplikat, archiwum. Podpisy tylko w title/aria-label. */}
-                <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100 max-lg:opacity-100">
-                  <button
-                    type="button"
-                    onClick={() => { stopPlayback(); onSelectEpisode(ep.id); setExportTab('teaser'); setExportOpen(true); }}
-                    title="Wytnij short 9:16 (TikTok / Reels)"
-                    aria-label={`Wytnij short 9:16: ${ep.title}`}
-                    className="rounded-lg p-2 text-slate-500 hover:bg-[#ff3d1f]/15 hover:text-[#ff8a75] cursor-pointer"
-                  >
-                    <Scissors className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { stopPlayback(); onSelectEpisode(ep.id); setNotesEpisodeId(ep.id); }}
-                    title="Notatki do odcinka"
-                    aria-label={`Notatki: ${ep.title}`}
-                    className={`relative rounded-lg p-2 cursor-pointer hover:bg-white/10 ${ep.notes?.trim() ? 'text-[#ffe600]' : 'text-slate-500 hover:text-white'}`}
-                  >
-                    <StickyNote className="h-4 w-4" />
-                    {ep.notes?.trim() ? <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[#ffe600]" /> : null}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => duplicateEpisode(ep)}
-                    title="Duplikuj odcinek (sceny + notatki, nagrania współdzielone)"
-                    aria-label={`Duplikuj odcinek: ${ep.title}`}
-                    className="rounded-lg p-2 text-slate-500 hover:bg-white/10 hover:text-white cursor-pointer"
-                  >
-                    <CopyPlus className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onUpdateEpisode({ ...ep, published: !ep.published, updatedAt: Date.now() })}
-                    title={ep.published ? 'Przywróć do odcinków w pracy' : 'Oznacz jako wydany i ukryj'}
-                    aria-label={`${ep.published ? 'Przywróć' : 'Oznacz jako wydany'}: ${ep.title}`}
-                    className="rounded-lg p-2 text-slate-500 hover:bg-white/10 hover:text-white cursor-pointer"
-                  >
-                    {ep.published ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
-                  </button>
-                </div>
+                {/* Jedno „⋯” zamiast czterech ikon w rzędzie — wcześniej akcje
+                    ściskały tytuł odcinka do „Naj…” i zasłaniały metadane.
+                    Pełna lista akcji (short, notatki, duplikat, archiwum, usuń)
+                    siedzi w menu pod prawym przyciskiem / tym przyciskiem. */}
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    setLibraryMenu({ episodeId: ep.id, x: Math.max(8, rect.right - 12), y: rect.bottom });
+                  }}
+                  title="Więcej opcji odcinka"
+                  aria-label={`Więcej opcji: ${ep.title}`}
+                  aria-haspopup="menu"
+                  className={`relative rounded-lg p-1.5 text-slate-500 hover:bg-white/10 hover:text-white cursor-pointer ${
+                    ep.id === episode.id ? 'opacity-100' : 'opacity-70 lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100'
+                  }`}
+                >
+                  <MoreHorizontal className="h-4 w-4" />
+                  {ep.notes?.trim() ? <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[#ffe600]" /> : null}
+                </button>
               </div>
   );
 
@@ -4589,6 +4593,86 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                     </>
                   )}
 
+                  {/* Warianty A/B sceny (#4) — dwie wersje tej samej kwestii. */}
+                  {selectedScene && (
+                    <div className="space-y-2 rounded-xl border border-[#252a38] bg-[#161a24] p-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300">Warianty A/B</span>
+                        <span className="text-[9.5px] text-slate-500">{(variants[selectedScene.id] ?? []).length}/4</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <input
+                          value={variantName}
+                          onChange={(event) => setVariantName(event.target.value.slice(0, 40))}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') saveVariant();
+                          }}
+                          placeholder="nazwa, np. wersja troll"
+                          className="min-w-0 flex-1 rounded border border-[#333b4d] bg-[#181c25] px-1.5 py-1 text-[10px] text-white placeholder:text-slate-500 focus:border-[#ffe600] focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={saveVariant}
+                          className="rounded bg-[#232838] px-2 py-1 text-[10px] font-bold text-[#ffe600] hover:bg-[#31384e]"
+                        >
+                          Zapisz stan
+                        </button>
+                      </div>
+                      {(variants[selectedScene.id] ?? []).length === 0 ? (
+                        <p className="text-[10px] leading-snug text-slate-500">
+                          Zmień minę / kamerę / tekst, zapisz jako wariant i przełączaj się między wersjami, zanim wybierzesz lepszą.
+                        </p>
+                      ) : (
+                        <div className="space-y-1">
+                          {(variants[selectedScene.id] ?? []).map((variant) => {
+                            const active = variantMatches(selectedScene, variant);
+                            const diff = variantChanges(selectedScene, variant);
+                            return (
+                              <div
+                                key={variant.id}
+                                className={`flex items-center gap-1 rounded-lg border px-1.5 py-1 ${
+                                  active ? 'border-[#00d8ff]/50 bg-[#00d8ff]/10' : 'border-[#2a3040] bg-[#101319]'
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (isSceneLocked(selectedScene)) {
+                                      showUndoToast('Scena jest zablokowana — odblokuj ją, żeby zmieniać warianty.');
+                                      return;
+                                    }
+                                    updateScene(selectedScene.id, applyVariant(selectedScene, variant));
+                                    showUndoToast(`🎬 Wariant „${variant.label}” w scenie ${selectedSceneIndex + 1}`);
+                                  }}
+                                  className="min-w-0 flex-1 text-left"
+                                >
+                                  <span className="block truncate text-[10.5px] font-bold text-white">
+                                    {active ? '● ' : '○ '}{variant.label}
+                                  </span>
+                                  <span className="block truncate text-[9.5px] text-slate-500">
+                                    {diff.length > 0 ? `zmieni: ${diff.join(', ')}` : 'taki jak teraz'}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const next = { ...variants, [selectedScene.id]: removeVariant(variants[selectedScene.id] ?? [], variant.id) };
+                                    setVariants(next);
+                                    persistVariants(next);
+                                  }}
+                                  title="Usuń wariant"
+                                  className="rounded p-1 text-slate-600 hover:bg-red-500/15 hover:text-red-400"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Extra listeners */}
                   {focusedElement !== 'speaker' && <div className="space-y-2 rounded-xl border border-[#252a38] bg-[#161a24] p-3">
                     <div className="flex items-center justify-between">
@@ -5434,6 +5518,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             items={[
               { label: 'Otwórz w studiu', icon: <Film />, action: () => { stopPlayback(); onSelectEpisode(target.id); close(); } },
               { label: 'Zmień tytuł…', icon: <Pencil />, action: () => { setLibraryRename({ episodeId: target.id, value: target.title }); close(); } },
+              { label: 'Wytnij short 9:16', icon: <Scissors />, hint: 'TikTok / Reels', action: () => { close(); stopPlayback(); onSelectEpisode(target.id); setExportTab('teaser'); setExportOpen(true); } },
+              { label: target.notes?.trim() ? 'Notatki (są)' : 'Notatki do odcinka', icon: <StickyNote />, action: () => { close(); stopPlayback(); onSelectEpisode(target.id); setNotesEpisodeId(target.id); } },
               { label: 'Duplikuj odcinek', icon: <CopyPlus />, hint: 'z nagraniami', action: () => {
                 if (!onCreateEpisode) return;
                 const stamp = Date.now().toString(36);
