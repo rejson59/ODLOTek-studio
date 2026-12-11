@@ -1357,6 +1357,26 @@ niezmieniona obsada, kopiowanie kluczy, limity, pamięć, śmieci) oraz
 pauza bez zaciemnienia, cięcie bez zmian) → `npm test` 31/31.
 Klatki: `tmp/fade-0.03|0.18|0.6.png`.
 
+### 2026-12-11 (13) — przyciąganie do linii kadru i przesuwanie strzałkami
+
+**Snap (`src/lib/stagingSnapping.ts` → `stageSnapping.ts`)**:
+- Pion: środek `0.5`, trzecie `1/3`, `2/3`, ćwiartki `0.25`, `0.75`.
+- Poziom: `0.5`, „podłogi” `0.72`, `0.8`, `0.86`.
+- Próg 1.5% kadru; poza progiem pozycja spada na siatkę 1% (`STAGE_GRID`).
+- Podczas przeciągania rysowane są niebieskie linie (`.absolute` na wrapperze podglądu),
+  więc widać, do czego snapnie upuszczenie. Dotychczasowy „kropka za kursorem” zostaje.
+- `snapStagePoint()` użyty w `onPointerUp` dla obsady, mówiącego i rekwizytu.
+
+**Shift + strzałki** przesuwają zaznaczony element o `0.01` (Alt: `0.002`).
+- `focusedElement` decyduje, co się rusza: obsada, mówiący, rekwizyt, napis.
+- Gdy postać ma trasę, przesuwają się **wszystkie klucze** — inaczej suwaki X/Y
+  nie ruszałyby tym, co widać na ekranie.
+- Undo jest scalane (`updateScene(..., coalesceKey)`), więc przytrzymanie strzałki
+  nie zapycha 45-krokowej historii.
+- Czyste strzałki nadal zmieniają scenę — Shift jest wymagany, żeby nie psuć nawigacji.
+
+Weryfikacja: `scripts/test-stage-snapping.mjs` (`npm test` → 32/32), `typecheck`, `vite build`.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).

@@ -146,6 +146,7 @@ import { useConfirm } from './ConfirmDialog';
 import { GeneralRecordingsModal } from './GeneralRecordingsModal';
 import { SceneNoteModal } from './SceneNoteModal';
 import { applySceneTemplate, SCENE_TEMPLATES } from '../lib/sceneTemplates';
+import { snapStagePoint } from '../lib/stageSnapping';
 import {
   addStagingPreset,
   applyStagingPreset,
@@ -325,6 +326,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const [sceneTemplatesOpen, setSceneTemplatesOpen] = useState(false);
   const [stageEdit, setStageEdit] = useState<'none' | 'speaker' | 'prop'>('none');
   const [dragGuide, setDragGuide] = useState<{ x: number; y: number } | null>(null);
+  /** Linie przyciągania pokazywane w trakcie przeciągania (0..1 kadru). */
+  const [snapLines, setSnapLines] = useState<{ x: number | null; y: number | null } | null>(null);
   const dragTargetRef = useRef<{ sceneId: string; mode: 'speaker' | 'prop' | 'extra'; extraIndex?: number; pointerId: number } | null>(null);
   const [tabletInspectorOpen, setTabletInspectorOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -620,13 +623,13 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   );
 
   const updateScene = useCallback(
-    (sceneId: string, patch: Partial<Scene>) => {
+    (sceneId: string, patch: Partial<Scene>, coalesceKey?: string) => {
       const keys = Object.keys(patch);
       const isContinuous =
         keys.every((k) =>
           ['text', 'durationSec', 'pauseAfterSec', 'voiceNote', 'collabNote', 'bannerText', 'speakerScale', 'speakerPosition', 'prop', 'voiceEffects'].includes(k)
         );
-      pushUndoSnapshot(isContinuous ? `sc:${sceneId}:${keys.join(',')}` : undefined);
+      pushUndoSnapshot(coalesceKey ?? (isContinuous ? `sc:${sceneId}:${keys.join(',')}` : undefined));
       onUpdateEpisode({
         ...episode,
         updatedAt: Date.now(),
@@ -1634,6 +1637,63 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       } else if (e.shiftKey && (e.code === 'Delete' || e.code === 'Backspace') && selectedScene && episode.scenes.length > 1) {
         e.preventDefault();
         shortcutActionsRef.current.deleteSelected();
+      } else if (e.shiftKey && !mod && focusedElement && selectedScene && e.code.startsWith('Arrow')) {
+        // Shift + strzałki: przesuwanie zaznaczonego elementu (Alt = drobno).
+        e.preventDefault();
+        const step = e.altKey ? 0.002 : 0.01;
+        const dx = e.code === 'ArrowLeft' ? -step : e.code === 'ArrowRight' ? step : 0;
+        const dy = e.code === 'ArrowUp' ? -step : e.code === 'ArrowDown' ? step : 0;
+        const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+        const dedupe = `nudge:${selectedScene.id}:${focusedElement}`;
+        if (focusedElement.startsWith('extra-')) {
+          const idx = Number(focusedElement.slice(6));
+          const target = selectedScene.extras[idx];
+          if (target) {
+            const next = [...selectedScene.extras];
+            // Trasa idzie razem z postacią — inaczej suwaki X/Y nie ruszają tym, co widać.
+            const keys = target.keys?.map((k) => ({ ...k, x: clamp01(k.x + dx), y: clamp01(k.y + dy) }));
+            next[idx] = {
+              ...target,
+              x: clamp01((target.x ?? 0.5) + dx),
+              y: clamp01((target.y ?? 0.8) + dy),
+              ...(keys ? { keys } : {}),
+            };
+            updateScene(selectedScene.id, { extras: next }, dedupe);
+          }
+        } else if (focusedElement === 'speaker') {
+          const base = selectedScene.speakerPosition ?? { x: 0.5, y: 0.86 };
+          const keys = selectedScene.speakerKeys?.map((k) => ({ ...k, x: clamp01(k.x + dx), y: clamp01(k.y + dy) }));
+          updateScene(
+            selectedScene.id,
+            {
+              speakerPosition: { x: clamp01(base.x + dx), y: clamp01(base.y + dy) },
+              ...(keys ? { speakerKeys: keys } : {}),
+            },
+            dedupe
+          );
+        } else if (focusedElement === 'prop' && selectedScene.prop) {
+          updateScene(
+            selectedScene.id,
+            {
+              prop: {
+                ...selectedScene.prop,
+                x: clamp01(selectedScene.prop.x + dx),
+                y: clamp01(selectedScene.prop.y + dy),
+                anchor: selectedScene.prop.anchor ?? 'free',
+              },
+            },
+            dedupe
+          );
+        } else if (focusedElement === 'text') {
+          updateScene(
+            selectedScene.id,
+            {
+              textX: clamp01((selectedScene.textX ?? 0) + 0.5 + dx) - 0.5,
+              textY: clamp01((selectedScene.textY ?? 0) + 0.5 + dy) - 0.5,
+            },
+            dedupe
+          );
+        }
       } else if (e.code === 'ArrowLeft' && !mod && !e.altKey && selectedSceneIndex > 0) {
         e.preventDefault();
         const prev = episode.scenes[selectedSceneIndex - 1].id;
@@ -1673,6 +1733,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     bumpFsHud,
     handleUndo,
     handleRedo,
+    focusedElement,
+    updateScene,
   ]);
 
   // ---- MICROPHONE RECORDING ----
@@ -2696,6 +2758,12 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 <button type="button" onClick={() => focusElement('background')} className="rounded px-2 py-1 text-[10px] text-white hover:bg-white/15">Tło</button>
               </div>}
               {dragGuide && <div className="pointer-events-none fixed z-[90] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#ffe600] bg-[#ffe600]/30 h-7 w-7 shadow-lg" style={{ left: dragGuide.x, top: dragGuide.y }} />}
+              {snapLines?.x !== null && snapLines?.x !== undefined && (
+                <div className="pointer-events-none absolute inset-y-0 z-[85] w-px bg-[#00d8ff]/70" style={{ left: `${snapLines.x * 100}%` }} />
+              )}
+              {snapLines?.y !== null && snapLines?.y !== undefined && (
+                <div className="pointer-events-none absolute inset-x-0 z-[85] h-px bg-[#00d8ff]/70" style={{ top: `${snapLines.y * 100}%` }} />
+              )}
               <canvas
                 ref={stageCanvasRef}
                 onContextMenu={(e) => { if (!isFullscreen && !isPlaying && selectedScene) { e.preventDefault(); setSceneMenu({ x: e.clientX, y: e.clientY, sceneId: selectedScene.id }); } }}
@@ -2746,16 +2814,34 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                   }
                   setDragGuide({ x: e.clientX, y: e.clientY });
                 }}
-                onPointerMove={(e) => { if (dragTargetRef.current?.pointerId === e.pointerId) setDragGuide({ x: e.clientX, y: e.clientY }); }}
+                onPointerMove={(e) => {
+                  if (dragTargetRef.current?.pointerId !== e.pointerId) return;
+                  setDragGuide({ x: e.clientX, y: e.clientY });
+                  // Podgląd przyciągania: pokazujemy linie, do których snapnie upuszczenie.
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  if (rect.width > 0 && rect.height > 0) {
+                    const snapped = snapStagePoint(
+                      (e.clientX - rect.left) / rect.width,
+                      (e.clientY - rect.top) / rect.height
+                    );
+                    setSnapLines({ x: snapped.verticalLine, y: snapped.horizontalLine });
+                  }
+                }}
                 onPointerUp={(e) => {
                   const drag = dragTargetRef.current;
                   if (!drag || drag.pointerId !== e.pointerId) return;
                   dragTargetRef.current = null;
                   setDragGuide(null);
+                  setSnapLines(null);
                   if (!selectedScene || drag.sceneId !== selectedScene.id || isPlaying || isFullscreen) return;
                   const rect = e.currentTarget.getBoundingClientRect();
-                  const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                  const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+                  // Przyciąganie do środka/trzecich części kadru i do podłóg.
+                  const snapped = snapStagePoint(
+                    (e.clientX - rect.left) / rect.width,
+                    (e.clientY - rect.top) / rect.height
+                  );
+                  const x = snapped.x;
+                  const y = snapped.y;
                   lastUndoPushRef.current = { ts: 0, key: '' };
                   if (drag.mode === 'extra') {
                     const next = [...selectedScene.extras];
@@ -2783,7 +2869,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                   } else if (drag.mode === 'speaker') updateScene(selectedScene.id, { speakerPosition: { x, y } });
                   else if (selectedScene.prop && (!selectedScene.prop.anchor || selectedScene.prop.anchor === 'free')) updateScene(selectedScene.id, { prop: { ...selectedScene.prop, x, y, anchor: 'free' } });
                 }}
-                onPointerCancel={() => { dragTargetRef.current = null; setDragGuide(null); }}
+                onPointerCancel={() => { dragTargetRef.current = null; setDragGuide(null); setSnapLines(null); }}
                 onDoubleClick={() => { if (stageEdit === 'none') toggleFullscreen(); }}
                 style={!isFullscreen && stageEdit !== 'none' ? { touchAction: 'none', cursor: 'crosshair' } : undefined}
                 className={
@@ -4703,6 +4789,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               {[
                 ['Spacja', 'Odtwórz / Pauza od bieżącej sceny'],
                 ['← / →', 'Poprzednia / następna scena'],
+                ['Shift + ← / → / ↑ / ↓', 'Przesuń zaznaczony element o 1% (Alt = 0.2%)'],
                 ['Ctrl + Z', 'Cofnij ostatnią zmianę (do 45 kroków)'],
                 ['Ctrl + Shift + Z', 'Ponów cofniętą zmianę'],
                 ['T', 'Otwórz tryb Telepromptera (szybkie nagrywanie)'],
