@@ -3243,6 +3243,46 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                       }}
                       className="w-full rounded-xl border border-[#2d3446] bg-[#181c25] p-2.5 text-sm leading-snug text-white focus:border-[#ffe600] focus:outline-none"
                     />
+                    {/* Napis jak element w CapCucie: położenie, skala, wejście. */}
+                    <div className="mt-1.5 space-y-1.5 rounded-xl border border-[#252a38] bg-[#161a24] p-2">
+                      <div className="flex items-center justify-between text-[10px] text-slate-400">
+                        <span className="font-bold uppercase tracking-wider">Napis na ekranie</span>
+                        {((selectedScene.textX ?? 0) !== 0 || (selectedScene.textY ?? 0) !== 0 || (selectedScene.textScale ?? 1) !== 1 || (selectedScene.textMotion ?? 'none') !== 'none') && (
+                          <button
+                            type="button"
+                            onClick={() => updateScene(selectedScene.id, { textX: undefined, textY: undefined, textScale: undefined, textMotion: undefined })}
+                            className="rounded border border-[#3a4152] px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:text-white cursor-pointer"
+                          >
+                            Reset
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <label className="text-[10px] text-slate-400">W bok: {((selectedScene.textX ?? 0) * 100).toFixed(0)}%
+                          <input type="range" min="-0.35" max="0.35" step="0.01" value={selectedScene.textX ?? 0} onChange={(e) => updateScene(selectedScene.id, { textX: Number(e.target.value) })} className="w-full" />
+                        </label>
+                        <label className="text-[10px] text-slate-400">W górę/dół: {((selectedScene.textY ?? 0) * 100).toFixed(0)}%
+                          <input type="range" min="-0.35" max="0.35" step="0.01" value={selectedScene.textY ?? 0} onChange={(e) => updateScene(selectedScene.id, { textY: Number(e.target.value) })} className="w-full" />
+                        </label>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <label className="text-[10px] text-slate-400">Wielkość: {(selectedScene.textScale ?? 1).toFixed(2)}×
+                          <input type="range" min="0.6" max="1.8" step="0.05" value={selectedScene.textScale ?? 1} onChange={(e) => updateScene(selectedScene.id, { textScale: Number(e.target.value) })} className="w-full" />
+                        </label>
+                        <label className="text-[10px] text-slate-400">Wejście
+                          <select
+                            value={selectedScene.textMotion ?? 'none'}
+                            onChange={(e) => updateScene(selectedScene.id, { textMotion: e.target.value as Scene['textMotion'] })}
+                            className="mt-1 w-full rounded bg-[#181c25] p-1.5 text-xs text-white"
+                          >
+                            <option value="none">Bez efektu</option>
+                            <option value="pop">Wskok</option>
+                            <option value="rise">Wjazd z dołu</option>
+                            <option value="fade">Płynne pojawienie</option>
+                          </select>
+                        </label>
+                      </div>
+                    </div>
                   </div>
 
                   <details className="rounded-xl border border-white/[.07] bg-white/[.02] p-3 text-xs text-slate-300">
@@ -3636,6 +3676,23 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                           />
                           Mówiący z tyłu (obsada zasłania go z przodu)
                         </label>
+                        {/* Okno obecności mówiącego. */}
+                        <div className="rounded-lg bg-[#101319] p-2">
+                          <div className="flex items-center justify-between text-[10px] text-slate-400">
+                            <span>Na scenie: {((selectedScene.speakerEnterAt ?? 0) * (estTimeline.segments[selectedSceneIndex]?.dur ?? 1)).toFixed(1)}s – {((selectedScene.speakerExitAt ?? 1) * (estTimeline.segments[selectedSceneIndex]?.dur ?? 1)).toFixed(1)}s</span>
+                            {(selectedScene.speakerEnterAt !== undefined || selectedScene.speakerExitAt !== undefined) && (
+                              <button type="button" onClick={() => updateScene(selectedScene.id, { speakerEnterAt: undefined, speakerExitAt: undefined })} className="rounded border border-[#3a4152] px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:text-white cursor-pointer">Cała scena</button>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <label className="text-[9.5px] text-slate-400">Wchodzi
+                              <input type="range" min="0" max="1" step="0.01" value={selectedScene.speakerEnterAt ?? 0} onChange={(e) => { const v = Number(e.target.value); updateScene(selectedScene.id, { speakerEnterAt: v, speakerExitAt: selectedScene.speakerExitAt === undefined ? undefined : Math.max(v + 0.01, selectedScene.speakerExitAt) }); }} className="w-full" />
+                            </label>
+                            <label className="text-[9.5px] text-slate-400">Znika
+                              <input type="range" min="0" max="1" step="0.01" value={selectedScene.speakerExitAt ?? 1} onChange={(e) => { const v = Number(e.target.value); updateScene(selectedScene.id, { speakerExitAt: v, speakerEnterAt: selectedScene.speakerEnterAt === undefined ? undefined : Math.min(selectedScene.speakerEnterAt, v - 0.01) }); }} className="w-full" />
+                            </label>
+                          </div>
+                        </div>
                         {/* Trasa mówiącego: własne klucze w czasie sceny. */}
                         <div className="rounded-lg bg-[#101319] p-2">
                           <div className="flex items-center justify-between text-[10px] text-slate-400">
@@ -3877,6 +3934,25 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                           <span className="mr-auto">Warstwa</span>
                           <button type="button" title="Cofnij za inne postacie" onClick={() => moveCastLayer(i, -1)} className="flex items-center gap-0.5 rounded border border-[#3a4152] px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:text-white cursor-pointer"><ArrowDown className="h-3 w-3" /> W tył</button>
                           <button type="button" title="Wysuń przed inne postacie" onClick={() => moveCastLayer(i, 1)} className="flex items-center gap-0.5 rounded border border-[#3a4152] px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:text-white cursor-pointer"><ArrowUp className="h-3 w-3" /> W przód</button>
+                        </div>
+                        {/* Okno obecności: kiedy postać wchodzi, a kiedy schodzi. */}
+                        <div className="rounded-lg bg-[#12151c] p-1.5">
+                          <div className="flex items-center justify-between text-[10px] text-slate-400">
+                            <span>
+                              Na scenie: {((ex.enterAt ?? 0) * (estTimeline.segments[selectedSceneIndex]?.dur ?? 1)).toFixed(1)}s – {((ex.exitAt ?? 1) * (estTimeline.segments[selectedSceneIndex]?.dur ?? 1)).toFixed(1)}s
+                            </span>
+                            {(ex.enterAt !== undefined || ex.exitAt !== undefined) && (
+                              <button type="button" onClick={() => { const next = [...selectedScene.extras]; next[i] = { ...ex, enterAt: undefined, exitAt: undefined }; updateScene(selectedScene.id, { extras: next }); }} className="rounded border border-[#3a4152] px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:text-white cursor-pointer">Cała scena</button>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <label className="text-[9.5px] text-slate-400">Wchodzi
+                              <input type="range" min="0" max="1" step="0.01" value={ex.enterAt ?? 0} onChange={(e) => { const v = Number(e.target.value); const next = [...selectedScene.extras]; next[i] = { ...ex, enterAt: v, exitAt: ex.exitAt === undefined ? undefined : Math.max(v + 0.01, ex.exitAt) }; updateScene(selectedScene.id, { extras: next }); }} className="w-full" />
+                            </label>
+                            <label className="text-[9.5px] text-slate-400">Znika
+                              <input type="range" min="0" max="1" step="0.01" value={ex.exitAt ?? 1} onChange={(e) => { const v = Number(e.target.value); const next = [...selectedScene.extras]; next[i] = { ...ex, exitAt: v, enterAt: ex.enterAt === undefined ? undefined : Math.min(ex.enterAt, v - 0.01) }; updateScene(selectedScene.id, { extras: next }); }} className="w-full" />
+                            </label>
+                          </div>
                         </div>
                         {/* Klucze: własna trasa postaci w czasie sceny. */}
                         <div className="rounded-lg bg-[#12151c] p-1.5">

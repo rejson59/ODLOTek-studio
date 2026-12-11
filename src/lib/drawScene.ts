@@ -104,6 +104,37 @@ export function sampleCastKeys(
   return { x: sorted[sorted.length - 1].x, y: sorted[sorted.length - 1].y };
 }
 
+/**
+ * Okno obecności postaci w scenie (udziały 0..1 długości sceny).
+ * Postać istnieje od `enterAt` do `exitAt`; brak wartości = cała scena.
+ */
+export function castPresenceWindow(
+  enterAt: number | undefined,
+  exitAt: number | undefined,
+  duration: number
+): { from: number; to: number } {
+  const dur = Math.max(0.2, duration);
+  const a = Math.max(0, Math.min(1, typeof enterAt === 'number' ? enterAt : 0));
+  const b = Math.max(0, Math.min(1, typeof exitAt === 'number' ? exitAt : 1));
+  const lo = Math.min(a, b);
+  const hi = Math.max(a, b);
+  return { from: lo * dur, to: hi * dur };
+}
+
+/** Czy postać jest w kadrze w danym momencie (czas sceny w sekundach). */
+export function isCastPresent(
+  enterAt: number | undefined,
+  exitAt: number | undefined,
+  time: number,
+  duration: number
+): boolean {
+  const { from, to } = castPresenceWindow(enterAt, exitAt, duration);
+  // Puste okno (enterAt === exitAt) traktujemy jak „cała scena”, żeby nie zniknęła
+  // postać, której twórca tylko musnął suwak.
+  if (to - from < 0.05) return true;
+  return time >= from - 1e-6 && time <= to + 1e-6;
+}
+
 function castMotionTransform(
   preset: SceneCastMember['motion'],
   time: number,
@@ -7627,11 +7658,12 @@ export function renderSceneFrame(
     scene.extras.forEach((ex, i) => {
       // Strefa klikania idzie za kluczami ruchu — inaczej przeciąganie łapie
       // miejsce, w którym postać była, a nie w którym jest.
+      if (!isCastPresent(ex.enterAt, ex.exitAt, sceneTime, speakDuration)) return;
       const keyed = sampleCastKeys(ex.keys, sceneTime, speakDuration);
       const free = keyed ? { x: keyed.x, y: keyed.y } : { x: ex.x, y: ex.y };
       if (!(spiderBeat && scene.speakerId === 'pajaczek-mietek' && ex.characterId === scene.speakerId)) addCharacter('extra', ex.characterId, ex.slot, ex.scale, i, free);
     });
-    if (scene.speakerId !== 'narrator') {
+    if (scene.speakerId !== 'narrator' && isCastPresent(scene.speakerEnterAt, scene.speakerExitAt, sceneTime, speakDuration)) {
       const speakerKeyed = sampleCastKeys(scene.speakerKeys, sceneTime, speakDuration);
       addCharacter('speaker', scene.speakerId, scene.speakerSlot, scene.speakerScale, undefined, speakerKeyed ? { x: speakerKeyed.x, y: speakerKeyed.y } : undefined);
     }
@@ -7647,7 +7679,12 @@ export function renderSceneFrame(
       addRect('prop', x - size / 2, y - size / 2, size, size);
     }
     // Text is drawn in screen space, after the camera transform.
-    if (scene.text.trim() && subtitleStyle !== 'none') regions.push({ kind: 'text', x: .05, y: aspect === '9:16' ? .72 : .80, width: .9, height: .18 });
+    if (scene.text.trim() && subtitleStyle !== 'none') {
+      const tx = scene.textX ?? 0;
+      const ty = scene.textY ?? 0;
+      const tw = Math.max(0.1, 0.9 * Math.max(0.4, Math.min(2.2, scene.textScale ?? 1)));
+      regions.push({ kind: 'text', x: Math.max(0, Math.min(1, .05 + tx)), y: Math.max(0, Math.min(1, (aspect === '9:16' ? .72 : .80) + ty)), width: Math.min(1, tw), height: Math.min(1, 0.18 * Math.max(0.4, scene.textScale ?? 1)) });
+    }
     if (scene.bannerText) regions.push({ kind: 'text', x: 0, y: 0, width: aspect === '9:16' ? 1 : .7, height: .12 });
     options.onHitRegions(regions);
   }
@@ -7672,6 +7709,9 @@ export function renderSceneFrame(
   const drawOneExtra = (ex: Scene['extras'][number], idx: number, behindCounter: boolean) => {
     const baseChar = characters.find((c) => c.id === ex.characterId);
     if (!baseChar) return;
+    // Okno obecności: postać wchodzi i schodzi dokładnie wtedy, kiedy chce twórca.
+    if (!isCastPresent(ex.enterAt, ex.exitAt, sceneTime, speakDuration)) return;
+    const castEnterSec = castPresenceWindow(ex.enterAt, ex.exitAt, speakDuration).from;
     const crowdScenes = ['mma-zuli-07-driver', 'sc-1796836747297', 'mma-zuli-08-target', 'mma-zuli-09-ring', 'sc-1796836822009', 'mma-zuli-10-survival', 'mma-zuli-11-knockout', 'sc-1796836905161', 'mma-zuli-12-silence', 'mma-zuli-13-crown'];
     // Notatka: „kilka RÓŻNYCH postaci meneli, a nie klonuj jednego”. Warianty
     // `mma-typ-z-kregu-b/-c/-d` też należą do ekipy, więc dostają własne
@@ -7761,7 +7801,7 @@ export function renderSceneFrame(
       hideFeet: ex.slot.startsWith('closeup-') || isBusSeat || Boolean(spiderTransform),
       hideShadow: hasFg || behindCounter || Boolean(spiderTransform) || Math.abs(tr.rotation) > 0.15,
       phaseOffset: (idx + 1) * 1.45,
-      entranceProgress: spiderTransform ? 1 : isPlaying ? Math.min(1, Math.max(0, (sceneTime - 0.03 * idx) / 0.22)) : 1,
+      entranceProgress: spiderTransform ? 1 : isPlaying ? Math.min(1, Math.max(0, (sceneTime - castEnterSec - 0.03 * idx) / 0.22)) : 1,
       depthBlurPx: isPeek && !behindCounter && !fastMode && !skipCharBlur ? 1.45 * rs : 0,
       dimAmount: isPeek ? (behindCounter ? 0.05 : fastMode || skipCharBlur ? 0.12 : 0.1) : ex.slot.startsWith('closeup-') ? 0 : 0.03,
     });
@@ -7960,6 +8000,8 @@ export function renderSceneFrame(
 
   const drawSpeakerBody = (behindCounter: boolean) => {
     if (!speaker) return;
+    if (!isCastPresent(scene.speakerEnterAt, scene.speakerExitAt, sceneTime, speakDuration)) return;
+    const speakerEnterSec = castPresenceWindow(scene.speakerEnterAt, scene.speakerExitAt, speakDuration).from;
     let tr = adjustSlot(scene.speakerSlot, speaker.id);
     const speakerKeyed = speaker.id === 'pajaczek-mietek' ? null : sampleCastKeys(scene.speakerKeys, sceneTime, speakDuration);
     if (speakerKeyed) {
@@ -7985,7 +8027,7 @@ export function renderSceneFrame(
       hideFeet: scene.speakerSlot.startsWith('closeup-'),
       hideShadow: Boolean(spiderSpeaker) || hasFg || behindCounter,
       phaseOffset: 0,
-      entranceProgress: spiderSpeaker ? 1 : entrance,
+      entranceProgress: spiderSpeaker ? 1 : isPlaying ? Math.min(1, Math.max(0, (sceneTime - speakerEnterSec) / 0.19)) : 1,
       handTargetOverride: actionHandTarget,
       puffCheeks: actionPuffCheeks,
     });
@@ -8268,6 +8310,7 @@ export function renderSceneFrame(
     orderedExtras.forEach((ex, idx) => {
       const ch = characters.find((c) => c.id === ex.characterId);
       if (!ch) return;
+      if (!isCastPresent(ex.enterAt, ex.exitAt, sceneTime, speakDuration)) return;
       const tr = adjustSlot(ex.slot, ch.id);
       const effS = tr.scale * ex.scale;
       sitters.push({ x: tr.x, scale: effS, char: ch, flipX: ex.flipX });
@@ -8290,7 +8333,7 @@ export function renderSceneFrame(
         dimAmount: 0.02,
       });
     });
-    if (speaker) {
+    if (speaker && isCastPresent(scene.speakerEnterAt, scene.speakerExitAt, sceneTime, speakDuration)) {
       const tr = adjustSlot(scene.speakerSlot, speaker.id);
       const spkScale = tr.scale * scene.speakerScale;
       sitters.push({ x: tr.x, scale: spkScale, char: speaker, flipX: scene.speakerFlipX });
@@ -8829,18 +8872,67 @@ export function renderSceneFrame(
   }
 
   // 7. Subtitles (cached offscreen per active word/page when previewCache is enabled — ~14–70× fewer text strokes!)
-  drawSubtitlesCached(
-    ctx,
-    scene,
-    speaker,
-    subtitleStyle,
-    w,
-    h,
-    aspect,
-    sceneTime,
-    speakDuration,
-    usePreviewCache
-  );
+  // Napis: własna pozycja, skala i wejście (CapCut-style). Gdy nic nie ustawione,
+  // rysujemy dokładnie tak jak wcześniej — zero zmian w istniejących odcinkach.
+  const textFxScale = Math.max(0.4, Math.min(2.2, scene.textScale ?? 1));
+  const textOffX = (scene.textX ?? 0) * w;
+  const textOffY = (scene.textY ?? 0) * h;
+  const textFx = scene.textMotion ?? 'none';
+  const textHasFx = textFx !== 'none' || textFxScale !== 1 || textOffX !== 0 || textOffY !== 0;
+  if (textHasFx) {
+    const p = isPlaying ? Math.min(1, Math.max(0, sceneTime / 0.3)) : 1;
+    const ease = 1 - Math.pow(1 - p, 3);
+    const popScale = textFx === 'pop' ? 0.72 + 0.28 * ease : 1;
+    const rise = textFx === 'rise' ? (1 - ease) * h * 0.07 : 0;
+    ctx.save();
+    if (textFx === 'fade' || textFx === 'rise') ctx.globalAlpha *= Math.max(0, Math.min(1, p));
+    // Pivot w pasie napisów, nie w środku kadru — powiększanie ma rosnąć w miejscu.
+    // Napisy siedzą przy dolnej krawędzi, więc pivot tuż nad nią: powiększanie
+    // rośnie w górę i nie ucina tekstu poza kadrem.
+    const pivotY = h * (aspect === '9:16' ? 0.94 : 0.965);
+    ctx.translate(w / 2 + textOffX, pivotY + textOffY + rise);
+    const s2 = textFxScale * popScale;
+    ctx.scale(s2, s2);
+    ctx.translate(-w / 2, -pivotY);
+    drawSubtitlesCached(
+      ctx,
+      scene,
+      speaker,
+      subtitleStyle,
+      w,
+      h,
+      aspect,
+      sceneTime,
+      speakDuration,
+      usePreviewCache
+    );
+    ctx.restore();
+    // Napis podniesiony do góry zabiera ze sobą przyciemnienie dołu kadru,
+    // więc doszywamy brakujący pas — inaczej widać twardą linię.
+    if (textOffY < -1) {
+      const gapTop = Math.max(0, pivotY + textOffY);
+      if (h - gapTop > 0.5) {
+        const gap = ctx.createLinearGradient(0, gapTop, 0, h);
+        gap.addColorStop(0, 'rgba(10,12,16,0.30)');
+        gap.addColorStop(1, 'rgba(10,12,16,0.62)');
+        ctx.fillStyle = gap;
+        ctx.fillRect(0, gapTop, w, h - gapTop);
+      }
+    }
+  } else {
+    drawSubtitlesCached(
+      ctx,
+      scene,
+      speaker,
+      subtitleStyle,
+      w,
+      h,
+      aspect,
+      sceneTime,
+      speakDuration,
+      usePreviewCache
+    );
+  }
 
   // 8. Subtle corner watermark — pre-baked transparent ODLOTek logo + soft shadow (zero per-frame shadowBlur cost!)
   ctx.save();
