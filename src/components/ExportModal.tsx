@@ -35,6 +35,7 @@ import {
   triggerTextDownload,
   type RangeSlice,
 } from '../lib/publishKit';
+import { altSubtitleFilename, buildAltSubtitleFile, resolveAltLanguage } from '../lib/altLanguage';
 import { exportEpisodeVideo, type ExportResult, type ExportThermalMode } from '../lib/videoExporter';
 import { TikTokPartsPanel } from './TikTokPartsPanel';
 import { TeaserMakerPanel } from './TeaserMakerPanel';
@@ -281,6 +282,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       format === 'vtt' ? 'text/vtt;charset=utf-8' : 'application/x-subrip;charset=utf-8'
     );
     if (!checklist.srt) toggleCheck('srt');
+  };
+
+  /** Napisy drugiej ścieżki językowej (#13) — te same czasy, inny tekst. */
+  const handleDownloadAltSubs = (format: 'srt' | 'vtt') => {
+    const content = buildAltSubtitleFile(episode, format);
+    if (!content) return;
+    triggerTextDownload(
+      altSubtitleFilename(episode.title, resolveAltLanguage(episode).code, format),
+      content,
+      format === 'vtt' ? 'text/vtt;charset=utf-8' : 'application/x-subrip;charset=utf-8'
+    );
   };
 
   const handleStart = async () => {
@@ -950,6 +962,16 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   >
                     .VTT
                   </button>
+                  {buildAltSubtitleFile(episode, 'srt') && (
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadAltSubs('srt')}
+                      title={`Napisy w drugiej ścieżce (${resolveAltLanguage(episode).label}) — te same czasy`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#00d8ff]/40 bg-[#00d8ff]/10 px-2.5 py-1.5 text-xs font-bold text-[#7ceeff] hover:bg-[#00d8ff]/20 transition cursor-pointer"
+                    >
+                      .SRT {resolveAltLanguage(episode).code.toUpperCase()}
+                    </button>
+                  )}
                 </div>
               </div>
 
