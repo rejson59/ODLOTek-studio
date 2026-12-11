@@ -22,6 +22,15 @@ import type {
   ThumbnailConfig,
   ThumbnailVerticalLayout,
 } from '../types/studio';
+import {
+  buildVariants,
+  describeResult,
+  loadResults,
+  makeVariantB,
+  persistResults,
+  recordResult,
+  type VariantResult,
+} from '../lib/thumbnailAB';
 
 interface ThumbnailTabProps {
   config: ThumbnailConfig;
@@ -322,6 +331,10 @@ export const ThumbnailTab: React.FC<ThumbnailTabProps> = ({ config, onChange, ch
   const miniCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [mobileSection, setMobileSection] = useState<MobileThumbSection>('text');
+  // A/B miniatur (#22): wariant B liczony z aktualnego configu, A zawsze wraca.
+  const [baseConfig, setBaseConfig] = useState<ThumbnailConfig | null>(null);
+  const [abResults, setAbResults] = useState(() => loadResults());
+  const abA = abResults.find((entry) => entry.result)?.result;
 
   const aspect: '16:9' | '9:16' = config.aspectRatio === '9:16' ? '9:16' : '16:9';
   const isVertical = aspect === '9:16';
@@ -431,6 +444,82 @@ export const ThumbnailTab: React.FC<ThumbnailTabProps> = ({ config, onChange, ch
 
   return (
     <div className="mx-auto max-w-[1440px] space-y-3 lg:space-y-5 p-3 lg:p-6">
+      {/* A/B miniatur (#22): dwa układy obok siebie, wynik zapisywany lokalnie. */}
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#2d3446] bg-[#14171e] px-3 py-2">
+        <span className="text-[10px] font-extrabold uppercase tracking-wide text-slate-400">Test A/B</span>
+        <button
+          type="button"
+          onClick={() => {
+            setBaseConfig(config);
+            onChange(makeVariantB(config));
+          }}
+          className="rounded-lg bg-[#00d8ff]/20 px-2.5 py-1 text-[11px] font-extrabold text-[#7ceeff] hover:bg-[#00d8ff]/30"
+        >
+          Zrób wariant B
+        </button>
+        <button
+          type="button"
+          disabled={!baseConfig}
+          onClick={() => {
+            if (!baseConfig) return;
+            onChange(baseConfig);
+            setBaseConfig(null);
+          }}
+          className="rounded-lg bg-[#232838] px-2.5 py-1 text-[11px] font-bold text-slate-300 hover:bg-[#2c3345] disabled:opacity-40"
+        >
+          Wróć do A
+        </button>
+        <span className="text-[10.5px] text-slate-500">
+          {baseConfig ? 'Podglądasz wariant B — A czeka w tle' : 'B: kontrast, tytuł po drugiej stronie, większa twarz'}
+        </span>
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          {(() => {
+            const variants = buildVariants(baseConfig ?? config);
+            return variants.map((variant) => (
+              <label key={variant.id} className="flex items-center gap-1 text-[10px] font-bold text-slate-400">
+                CTR {variant.label}
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={0.1}
+                  defaultValue={0}
+                  data-ab-ctr={variant.id}
+                  className="w-14 rounded border border-[#30394e] bg-[#0c1018] px-1 py-0.5 text-[10px] text-white"
+                />
+              </label>
+            ));
+          })()}
+          <button
+            type="button"
+            onClick={() => {
+              const read = (id: 'A' | 'B') => {
+                const input = document.querySelector<HTMLInputElement>(`input[data-ab-ctr="${id}"]`);
+                return Number(input?.value ?? 0);
+              };
+              const ctrA = read('A');
+              const ctrB = read('B');
+              if (!(ctrA > 0) && !(ctrB > 0)) return;
+              const result: VariantResult = {
+                winner: ctrB > ctrA ? 'B' : 'A',
+                winnerCtr: Math.max(ctrA, ctrB),
+                loserCtr: Math.min(ctrA, ctrB),
+                pickedAt: Date.now(),
+              };
+              const next = recordResult(abResults, 'thumbnail', result);
+              setAbResults(next);
+              persistResults(next);
+            }}
+            className="rounded-lg bg-[#ffe600] px-2 py-1 text-[10px] font-black text-[#101319] hover:bg-[#fff06b]"
+          >
+            Zapisz wynik
+          </button>
+        </div>
+        {abA && (
+          <p className="w-full text-[10px] font-bold text-emerald-300/90">Ostatni wynik: {describeResult(abA)}</p>
+        )}
+      </div>
+
       {/* Top title + format toggle + downloads */}
       <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
         <div>

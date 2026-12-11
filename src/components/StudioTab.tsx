@@ -1,4 +1,10 @@
 import {
+  applyReframePlan,
+  describeReframePlan,
+  planEpisodeReframe,
+  planSceneReframe,
+} from '../lib/autoReframe';
+import {
   ALT_LANGUAGES,
   altCoverage,
   altSubtitleFilename,
@@ -4142,6 +4148,42 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               {/* TAB 2: CHARACTERS & BACKGROUND */}
               {inspectorTab === 'scene' && (
                 <>
+                  {/* AUTO-REFRAMING 9:16 (#25): przestawienie kadru bez ręcznego klikania. */}
+                  <div className="space-y-1.5 rounded-xl border border-[#00d8ff]/25 bg-[#00d8ff]/5 p-2.5">
+                    <div className="flex items-center gap-2 text-[11px] font-extrabold text-[#7ceeff]">
+                      <Smartphone className="h-3.5 w-3.5" /> Kadr pod pion 9:16
+                    </div>
+                    <p className="text-[10.5px] leading-relaxed text-slate-400">
+                      {describeReframePlan({ plans: [planSceneReframe(selectedScene)], atRisk: [] })}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const plan = planSceneReframe(selectedScene);
+                          updateScene(selectedScene.id, plan.patch);
+                          showUndoToast(`📱 Kadr sceny dopasowany${plan.notes.length ? ` (${plan.notes.length} zmian)` : ''}`);
+                        }}
+                        className="rounded-lg bg-[#00d8ff] px-2 py-1 text-[10px] font-black text-[#101319] hover:bg-[#5ce7ff]"
+                      >
+                        Ta scena
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const plan = planEpisodeReframe(episode);
+                          const next = applyReframePlan(episode, plan);
+                          pushUndoSnapshot();
+                          onUpdateEpisode({ ...next, published: episode.published });
+                          showUndoToast(`📱 ${describeReframePlan(plan)}`);
+                        }}
+                        className="rounded-lg bg-[#232838] px-2 py-1 text-[10px] font-bold text-slate-200 hover:bg-[#2c3345]"
+                      >
+                        Cały odcinek
+                      </button>
+                    </div>
+                  </div>
+
                   {selectedScene.speakerId !== 'narrator' && (!focusedElement || focusedElement === 'speaker') && (
                     <>
                       <div className="space-y-2 rounded-xl border border-[#252a38] bg-[#161a24] p-3">
