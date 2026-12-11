@@ -2110,6 +2110,58 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     onDeleteEpisode(episode.id);
   };
 
+  /** Karta odcinka w bocznym panelu — wspólna dla listy roboczej i sekcji „Wydane”. */
+  const renderLibraryEpisode = (ep: Episode) => (
+              <div key={ep.id} className={`group flex items-center gap-1 rounded-xl border p-1.5 ${ep.id === episode.id ? 'border-[#ffe600]/40 bg-[#252a31]' : 'border-transparent hover:bg-white/[.04]'}`}>
+                <button type="button" onClick={() => { stopPlayback(); onSelectEpisode(ep.id); }} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-1 text-left" aria-current={ep.id === episode.id ? 'true' : undefined}>
+                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${ep.id === episode.id ? 'bg-[#ffe600] text-[#171912]' : 'bg-[#202633] text-slate-400'}`}><Film className="h-4 w-4" /></span>
+                  <span className="min-w-0"><span className="block truncate text-xs font-semibold text-slate-100">{ep.title}</span><span className="mt-1 flex items-center gap-1 text-[10px] text-slate-500">{ep.aspectRatio} · {ep.published ? 'Wydany' : `${ep.scenes.length} scen`}{ep.notes?.trim() ? <StickyNote className="h-2.5 w-2.5 text-[#ffe600]" aria-label="Ma notatki" /> : null}</span></span>
+                </button>
+                {/* Akcje odcinka — same ikony, pojawiają się po najechaniu
+                    (na dotyku zawsze widoczne). Komplet: shorts 9:16,
+                    notatki, duplikat, archiwum. Podpisy tylko w title/aria-label. */}
+                <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100 max-lg:opacity-100">
+                  <button
+                    type="button"
+                    onClick={() => { stopPlayback(); onSelectEpisode(ep.id); setExportTab('teaser'); setExportOpen(true); }}
+                    title="Wytnij short 9:16 (TikTok / Reels)"
+                    aria-label={`Wytnij short 9:16: ${ep.title}`}
+                    className="rounded-lg p-2 text-slate-500 hover:bg-[#ff3d1f]/15 hover:text-[#ff8a75] cursor-pointer"
+                  >
+                    <Scissors className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { stopPlayback(); onSelectEpisode(ep.id); setNotesEpisodeId(ep.id); }}
+                    title="Notatki do odcinka"
+                    aria-label={`Notatki: ${ep.title}`}
+                    className={`relative rounded-lg p-2 cursor-pointer hover:bg-white/10 ${ep.notes?.trim() ? 'text-[#ffe600]' : 'text-slate-500 hover:text-white'}`}
+                  >
+                    <StickyNote className="h-4 w-4" />
+                    {ep.notes?.trim() ? <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[#ffe600]" /> : null}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => duplicateEpisode(ep)}
+                    title="Duplikuj odcinek (sceny + notatki, nagrania współdzielone)"
+                    aria-label={`Duplikuj odcinek: ${ep.title}`}
+                    className="rounded-lg p-2 text-slate-500 hover:bg-white/10 hover:text-white cursor-pointer"
+                  >
+                    <CopyPlus className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateEpisode({ ...ep, published: !ep.published, updatedAt: Date.now() })}
+                    title={ep.published ? 'Przywróć do odcinków w pracy' : 'Oznacz jako wydany i ukryj'}
+                    aria-label={`${ep.published ? 'Przywróć' : 'Oznacz jako wydany'}: ${ep.title}`}
+                    className="rounded-lg p-2 text-slate-500 hover:bg-white/10 hover:text-white cursor-pointer"
+                  >
+                    {ep.published ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+  );
+
   return (
     <div className={`studio-workspace-enter ${studioMotion ? 'studio-motion-enabled' : 'studio-motion-disabled'} flex flex-1 min-h-0 flex-col overflow-hidden bg-[#0d0f13] pb-0`}>
       {deleteEpisodeDialog}
@@ -2136,11 +2188,20 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           }}
           className="compact-select min-w-0 flex-1 truncate rounded-lg border border-[#2d3446] bg-[#1b1f29] px-2 py-1.5 text-xs font-bold text-white focus:border-[#ffe600] focus:outline-none"
         >
-          {episodes.filter((ep) => showPublishedEpisodes || !ep.published || ep.id === episode.id).map((ep) => (
+          {episodes.filter((ep) => !ep.published).map((ep) => (
             <option key={ep.id} value={ep.id}>
               [{ep.aspectRatio}] {ep.title}
             </option>
           ))}
+          {episodes.some((ep) => ep.published) && (
+            <optgroup label="Wydane odcinki">
+              {episodes.filter((ep) => ep.published).map((ep) => (
+            <option key={ep.id} value={ep.id}>
+              [{ep.aspectRatio}] {ep.title}
+            </option>
+              ))}
+            </optgroup>
+          )}
         </select>
 
         <button
@@ -2219,7 +2280,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             <span className="studio-motion-test-track" aria-hidden="true"><span key={motionDemo} className={motionDemo && studioMotion ? 'studio-motion-test-dot is-playing' : 'studio-motion-test-dot'} /></span>
             <button type="button" role="switch" aria-checked={studioMotion} onClick={toggleStudioMotion} aria-label="Animacje interfejsu" title="Animacje interfejsu" className={`grid h-9 w-9 place-items-center rounded-lg ${studioMotion ? 'bg-[#ffe600] text-[#101319]' : 'bg-[#252b38] text-slate-300'}`}><Sparkles className="h-4 w-4" /></button>
           </div>
-          <button type="button" onClick={() => setShowPublishedEpisodes(v => !v)} aria-pressed={showPublishedEpisodes} aria-label={showPublishedEpisodes ? 'Ukryj wydane odcinki' : 'Pokaż wydane odcinki'} title={showPublishedEpisodes ? 'Ukryj wydane odcinki' : 'Pokaż wydane odcinki'} className="lg:hidden flex min-h-10 w-full items-center gap-2 rounded-lg bg-white/5 px-3 text-left text-xs text-slate-200"><Archive className="h-4 w-4" /><span className="ml-auto font-mono text-[10px] text-slate-500">{episodes.filter((ep) => ep.published).length}</span></button>
           <div className="flex items-center gap-2 pb-1"><span className="text-xs font-bold text-white">Format filmu</span>{(['16:9', '9:16'] as const).map((ar) => <button key={ar} type="button" onClick={() => patchEpisode({ aspectRatio: ar, subtitleStyle: ar === '9:16' && episode.subtitleStyle === 'classic' ? 'shorts-pop' : episode.subtitleStyle })} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${episode.aspectRatio === ar ? 'bg-[#ffe600] text-[#111]' : 'bg-[#252b38] text-slate-300'}`}>{ar}</button>)}</div>
           <div className="grid grid-cols-2 gap-2">
             <div>
@@ -2297,61 +2357,30 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             <FolderOpen className="h-4 w-4 text-slate-500" />
           </div>
           <div className="flex-1 space-y-1 overflow-y-auto p-2">
-            {episodes.filter((ep) => !ep.published || showPublishedEpisodes).map((ep) => (
-              <div key={ep.id} className={`group flex items-center gap-1 rounded-xl border p-1.5 ${ep.id === episode.id ? 'border-[#ffe600]/40 bg-[#252a31]' : 'border-transparent hover:bg-white/[.04]'}`}>
-                <button type="button" onClick={() => { stopPlayback(); onSelectEpisode(ep.id); }} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-1 text-left" aria-current={ep.id === episode.id ? 'true' : undefined}>
-                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${ep.id === episode.id ? 'bg-[#ffe600] text-[#171912]' : 'bg-[#202633] text-slate-400'}`}><Film className="h-4 w-4" /></span>
-                  <span className="min-w-0"><span className="block truncate text-xs font-semibold text-slate-100">{ep.title}</span><span className="mt-1 flex items-center gap-1 text-[10px] text-slate-500">{ep.aspectRatio} · {ep.published ? 'Wydany' : `${ep.scenes.length} scen`}{ep.notes?.trim() ? <StickyNote className="h-2.5 w-2.5 text-[#ffe600]" aria-label="Ma notatki" /> : null}</span></span>
+            {episodes.filter((ep) => !ep.published).map((ep) => renderLibraryEpisode(ep))}
+            {episodes.every((ep) => ep.published) && <p className="px-3 py-4 text-xs leading-relaxed text-slate-500">Brak odcinków w pracy. Wydane znajdziesz w sekcji poniżej.</p>}
+
+            {episodes.some((ep) => ep.published) && (
+              <div className="mt-2 border-t border-[#252a34] pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPublishedEpisodes((v) => !v)}
+                  aria-expanded={showPublishedEpisodes}
+                  className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[11px] font-black uppercase tracking-wide text-slate-400 hover:bg-white/5 hover:text-white"
+                >
+                  <Archive className="h-3.5 w-3.5" />
+                  Wydane
+                  <span className="rounded-full bg-white/5 px-1.5 py-0.5 font-mono text-[10px] font-normal">{episodes.filter((ep) => ep.published).length}</span>
+                  <span className="ml-auto text-[10px] font-normal normal-case text-slate-500">{showPublishedEpisodes ? 'Zwiń' : 'Rozwiń'}</span>
                 </button>
-                {/* Akcje odcinka — same ikony, pojawiają się po najechaniu
-                    (na dotyku zawsze widoczne). Komplet: shorts 9:16,
-                    notatki, duplikat, archiwum. Podpisy tylko w title/aria-label. */}
-                <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100 max-lg:opacity-100">
-                  <button
-                    type="button"
-                    onClick={() => { stopPlayback(); onSelectEpisode(ep.id); setExportTab('teaser'); setExportOpen(true); }}
-                    title="Wytnij short 9:16 (TikTok / Reels)"
-                    aria-label={`Wytnij short 9:16: ${ep.title}`}
-                    className="rounded-lg p-2 text-slate-500 hover:bg-[#ff3d1f]/15 hover:text-[#ff8a75] cursor-pointer"
-                  >
-                    <Scissors className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { stopPlayback(); onSelectEpisode(ep.id); setNotesEpisodeId(ep.id); }}
-                    title="Notatki do odcinka"
-                    aria-label={`Notatki: ${ep.title}`}
-                    className={`relative rounded-lg p-2 cursor-pointer hover:bg-white/10 ${ep.notes?.trim() ? 'text-[#ffe600]' : 'text-slate-500 hover:text-white'}`}
-                  >
-                    <StickyNote className="h-4 w-4" />
-                    {ep.notes?.trim() ? <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[#ffe600]" /> : null}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => duplicateEpisode(ep)}
-                    title="Duplikuj odcinek (sceny + notatki, nagrania współdzielone)"
-                    aria-label={`Duplikuj odcinek: ${ep.title}`}
-                    className="rounded-lg p-2 text-slate-500 hover:bg-white/10 hover:text-white cursor-pointer"
-                  >
-                    <CopyPlus className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onUpdateEpisode({ ...ep, published: !ep.published, updatedAt: Date.now() })}
-                    title={ep.published ? 'Przywróć do odcinków w pracy' : 'Oznacz jako wydany i ukryj'}
-                    aria-label={`${ep.published ? 'Przywróć' : 'Oznacz jako wydany'}: ${ep.title}`}
-                    className="rounded-lg p-2 text-slate-500 hover:bg-white/10 hover:text-white cursor-pointer"
-                  >
-                    {ep.published ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
-                  </button>
-                </div>
+                {showPublishedEpisodes && (
+                  <div className="space-y-1 pt-1">{episodes.filter((ep) => ep.published).map((ep) => renderLibraryEpisode(ep))}</div>
+                )}
               </div>
-            ))}
-            {episodes.every((ep) => ep.published) && !showPublishedEpisodes && <p className="px-3 py-4 text-xs leading-relaxed text-slate-500">Brak odcinków w pracy. Wydane znajdziesz poniżej.</p>}
+            )}
           </div>
           <div className="border-t border-[#252a34] p-3">
-            {episode.published && !showPublishedEpisodes && <p className="mb-2 text-[10px] text-slate-500">Otwarty odcinek jest oznaczony jako wydany.</p>}
-            <button type="button" onClick={() => setShowPublishedEpisodes((v) => !v)} aria-pressed={showPublishedEpisodes} aria-label={showPublishedEpisodes ? 'Ukryj wydane odcinki' : 'Pokaż wydane odcinki'} title={showPublishedEpisodes ? 'Ukryj wydane odcinki' : 'Pokaż wydane odcinki'} className={`flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs transition ${showPublishedEpisodes ? 'bg-[#ffe600]/10 text-[#ffe600]' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}><Archive className="h-4 w-4" /><span className="ml-auto font-mono text-[10px] text-slate-500">{episodes.filter((ep) => ep.published).length}</span></button>
+            {episode.published && <p className="text-[10px] text-slate-500">Otwarty odcinek jest oznaczony jako wydany — znajdziesz go w sekcji „Wydane”.</p>}
           </div>
         </aside>
         {!isFullscreen && <MobileStoryboard episode={episode} characters={characters} selectedId={selectedSceneId} expanded={mobileStoryboardOpen} templatesOpen={sceneTemplatesOpen} onToggle={() => setMobileStoryboardOpen(v => !v)} onSelect={(id) => { selectSceneAndSnap(id); if (isPlaying) startPlayback('episode', id); }} onOptions={(scene, x, y) => setSceneMenu({ sceneId: scene.id, x, y })} onAdd={() => addSceneAfter()} onTemplates={() => setSceneTemplatesOpen(v => !v)} onTemplate={(kind) => { addSceneTemplate(kind); setMobilePanelOpen(true); setMobileMoreOpen(false); }} onNarrator={() => { addNarratorCardAfter(); setSceneTemplatesOpen(false); }} />}
