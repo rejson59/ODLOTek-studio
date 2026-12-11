@@ -1309,6 +1309,30 @@ Weryfikacja: `node scripts/test-cast-keyframes.mjs` (nowy, `npm test` → 27/27)
 clamp, środek trasy, sortowanie nieuporządkowanych kluczy, interpolacja obrotu,
 klatki `tmp/keys-*.png` (postać idzie 0.14 → 0.88, mówiący wraca na środek).
 
+### 2026-12-11 (11) — okno obecności postaci i sterowanie napisem (etap 6)
+
+**Obecność:** `SceneCastMember.enterAt` / `exitAt` oraz `Scene.speakerEnterAt` /
+`speakerExitAt` — udział w długości sceny (0..1). `isCastPresent()` i
+`castPresenceWindow()` (eksport z `drawScene.ts`) decydują, czy postać w ogóle
+jest rysowana; animacja wejścia startuje od `enterAt`, nie od zera sceny.
+Puste okno (`enterAt === exitAt`) traktujemy jak „cała scena”, żeby muśnięcie
+suwaka nie chowało postaci. Obsada, mówiący, ławka w parku i strefy klikania
+wszystkie respektują okno.
+
+**Napis:** `Scene.textX` / `textY` (udział kadru), `textScale` (0.6..1.8),
+`textMotion` (`none|pop|rise|fade`).
+- Rysowanie: transform wokół pivota tuż nad dolną krawędzią
+  (`0.965h` dla 16:9, `0.94h` dla 9:16) — powiększanie rośnie w górę i nie ucina
+  tekstu; pivot w środku kadru wypychał napis za dolną krawędź (sprawdzone na PNG).
+- Gdy napis idzie w górę, zabiera ze sobą przyciemnienie dołu kadru, więc
+  doszywamy brakujący pas gradientu — bez tego widać twardą linię.
+- Strefa klikania napisu (`hitRegions`) przesuwa się i skaluje razem z napisem.
+- Domyślne wartości (0/0/1/`none`) nie zmieniają klatki — starsze odcinki bez zmian.
+
+Weryfikacja: `scripts/test-cast-presence.mjs` i `scripts/test-text-effects.mjs`
+(`npm test` → 29/29), `typecheck` czysty, `vite build` OK,
+klatki `tmp/text-default|scale14|up|right.png`.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).

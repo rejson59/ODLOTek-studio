@@ -264,6 +264,10 @@ export interface SceneCastMember {
   z?: number;
   /** Własna trasa: klucze pozycji w czasie sceny. Nadpisuje x/y z panelu. */
   keys?: CastKeyframe[];
+  /** Wejście na scenę: udział w długości sceny (0..1). Gdy brak — postać jest od startu. */
+  enterAt?: number;
+  /** Zejście ze sceny (0..1). Gdy brak — postać zostaje do końca. */
+  exitAt?: number;
 }
 
 export type PropAnchor = 'surface' | 'hand' | 'badge' | 'free';
@@ -292,6 +296,13 @@ export interface Scene {
   id: string;
   speakerId: string;         // characterId or 'narrator'
   text: string;
+  /** Przesunięcie napisu względem domyślnego miejsca (udział szerokości/wysokości kadru). */
+  textX?: number;
+  textY?: number;
+  /** Skala napisu (1 = domyślna). */
+  textScale?: number;
+  /** Wejście napisu: wskok, wjazd z dołu, płynne pojawienie. */
+  textMotion?: 'none' | 'pop' | 'rise' | 'fade';
   emotion: Emotion;
   armPose: ArmPose;
   speakerSlot: StageSlot;
@@ -303,6 +314,9 @@ export interface Scene {
   speakerBehindExtras?: boolean;
   /** Własna trasa mówiącego (te same klucze co u obsady). */
   speakerKeys?: CastKeyframe[];
+  /** Okno obecności mówiącego w scenie (0..1 długości sceny). */
+  speakerEnterAt?: number;
+  speakerExitAt?: number;
   /** Optional entrance and exit for the main speaker. */
   motion?: SceneMotion;
   extras: SceneCastMember[]; // 0..2 listeners on stage
