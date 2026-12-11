@@ -1144,6 +1144,34 @@ tokenów nie może zależeć od `STUDIO_PASSWORD`.**
   (plus edytor przy bloku). Wszystko, co „wyskakuje”, musi zniknąć po akcji.
 - Rewizja bazy 708 = 0 notatek w autobusie, 1 w pajączku (niezrealizowana).
 
+### 2026-12-11 (3) — notatki z autobusu + podział dubli z telepromptera
+
+**Notatki (wszystkie 6 zrealizowane):**
+- `01-intro` i `02-rule` — tryb narratora (`speakerId: 'narrator'`, bez awatara
+  i lip syncu). Tytuł planszy rysowany w górnym-lewym bloku, gdy w kadrze stoją
+  postacie (wcześniej leciał przez środek i zasłaniał twarz).
+- `03-monarch` — promienie światła kręciły się na środku kadru („świeciło obok
+  ziomka”). Źródło przesunięte za króla (`cx = .69w`), kurz też nad nim.
+- `06-circle` — usunięte dryfujące sylwetki z tła; krąg to 4 różne menele
+  w obsadzie + pierścień na podłodze.
+- `07-driver` — bez bójki (tylko mierzenie wzrokiem), kamera robi najazd w tłum;
+  bitwa zaczyna się w następnej scenie.
+- `16-rollo` — czterech meneli z kebabem zamiast jednego.
+- Nowe warianty postaci w `presets.ts`: `mma-typ-z-kregu-b/-c/-d` (inne ubranie,
+  czapka, broda, wzrost) — „nie klonuj jednego menela”.
+
+**Głos z telepromptera:**
+- `splitContinuousNarration` nie tnie już „w oczekiwanej sekundzie”, gdy nie ma
+  tam pauzy. Robi **programowanie dynamiczne po wykrytych ciszeniach** (koszt =
+  odległość od oczekiwanej granicy minus premia za długą pauzę), a gdy pauz brak
+  — tnie w **najcichszej klatce** wokół oczekiwanej pozycji. Efekt: granice
+  zawsze w ciszy, żadna scena nie zaczyna się w połowie słowa.
+- Nowy przycisk w teleprompterze **„Przebuduj podział dubli”**
+  (`rebuildTakeFromExisting`): skleja istniejące klipy odcinka w jeden dubel
+  (`concatAudioBuffers`), liczy granice od nowa i podmienia wszystkie klipy
+  jednym zapisem. Stare pliki są usuwane, jeśli nie używa ich inna scena.
+  Wymaga klipów w IndexedDB (to samo urządzenie, na którym nagrywano).
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).

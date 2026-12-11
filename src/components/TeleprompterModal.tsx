@@ -19,6 +19,7 @@ import {
   RAW_MIC_STORAGE_KEY,
   audioBufferToWavBlob,
   computeWaveformBars,
+  concatAudioBuffers,
   decodeBlobToAudioBuffer,
   detectSpeechBounds,
   getAudioContext,
@@ -92,6 +93,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
   const [isFinalizing, setIsFinalizing] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [isApplyingContinuousTake, setIsApplyingContinuousTake] = useState(false);
+  const [isRebuildingTake, setIsRebuildingTake] = useState(false);
   const [continuousTakeSummary, setContinuousTakeSummary] = useState<string | null>(null);
   const [useCountdown, setUseCountdown] = useState(false);
   const [rawMicMode, setRawMicMode] = useState<boolean>(() => {
@@ -220,6 +222,34 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
     };
   }, [stopRecording, stopPreviewAudio]);
 
+  /**
+   * „Przebuduj podział dubli”: nagrania per scena powstały przez pocięcie
+   * jednego nagrania z telepromptera, więc po sklejeniu w kolejności odcinka
+   * odtwarzają oryginalny dubel. Dzięki temu można policzyć granice od nowa —
+   * już po realnych pauzach — i podmienić wszystkie klipy jednym zapisem.
+   */
+  const rebuildTakeFromExisting = useCallback(async () => {
+    setIsRebuildingTake(true);
+    setError(null);
+    try {
+      const recorded = episode.scenes.filter((item): item is Scene & { audioId: string } => Boolean(item.audioId));
+      if (recorded.length < 2) throw new Error('Potrzebne są co najmniej dwa nagrane fragmenty, żeby cokolwiek przebudować.');
+      const buffers: AudioBuffer[] = [];
+      for (const item of recorded) {
+        const blob = await loadAudioBlob(item.audioId);
+        if (!blob) throw new Error(`Brak pliku nagrania dla sceny „${item.text.slice(0, 40)}…”. Otwórz odcinek tam, gdzie nagrywałeś, albo pobierz nagrania z chmury.`);
+        buffers.push(await decodeBlobToAudioBuffer(blob));
+      }
+      const merged = concatAudioBuffers(buffers);
+      setLastSpoken(recorded.length - 1);
+      setPendingTake({ blob: audioBufferToWavBlob(merged), scenes: recorded, markers: [] });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Nie udało się skleić nagrań odcinka.');
+    } finally {
+      setIsRebuildingTake(false);
+    }
+  }, [episode.scenes]);
+
   const applyContinuousTake = useCallback(
     async (buffer: AudioBuffer, targetScenes: Scene[], cuts: number[]) => {
       if (
@@ -270,6 +300,15 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
         }
         // One episode update prevents stale React state from dropping all but the final scene in a 24-clip import.
         onApplyContinuousTake(patches);
+        // Stare klipy po przebudowie podziału nie mogą zostać w chmurze jako
+        // śmieci — usuwamy te, których nie używa już żadna inna scena.
+        patches.forEach(({ sceneId }) => {
+          const previous = episode.scenes.find((item) => item.id === sceneId)?.audioId;
+          if (!previous) return;
+          if (episode.scenes.some((item) => item.id !== sceneId && item.audioId === previous)) return;
+          void removeAudioBlob(previous).catch(() => {});
+          onAudioDeleted?.(previous);
+        });
         applied = true;
         savedAudio.forEach(({ audioId, blob: savedBlob }) => onAudioSaved?.(audioId, savedBlob));
         setCurrentSceneId(targetScenes[targetScenes.length - 1]?.id ?? '');
@@ -737,6 +776,22 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                 <label className="text-xs text-slate-400">Do sceny<select aria-label="Ostatnia planowana scena" disabled={isRecording || isStarting || isFinalizing || countdown !== null || !!pendingTake || isApplyingContinuousTake} value={rangeEnd} onChange={e => setRangeEnd(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-[#344052] bg-[#1a202b] px-3 py-2 text-sm text-white disabled:opacity-50">{episode.scenes.map((item, i) => i >= rangeStart && <option key={item.id} value={i}>{i + 1}. {item.text.slice(0, 55)}</option>)}</select></label>
               </div>
               <p className="mt-2 text-xs text-slate-400">Naciśnij Stop, kiedy chcesz. Po nagraniu wskażesz ostatnią przeczytaną scenę przed zapisem.</p>
+            </div>
+          )}
+          {!pendingTake && !isRecording && !isApplyingContinuousTake && episode.scenes.filter((item) => item.audioId).length > 1 && (
+            <div className="rounded-2xl border border-[#30394b] bg-[#121720] p-4">
+              <strong className="block text-sm text-white">Głos pocięty krzywo?</strong>
+              <p className="mt-1 text-xs text-slate-400">
+                Skleja wszystkie nagrania odcinka w jeden dubel, liczy granice scen od nowa (po realnych pauzach) i podmienia klipy jednym zapisem.
+              </p>
+              <button
+                type="button"
+                disabled={isRebuildingTake}
+                onClick={() => void rebuildTakeFromExisting()}
+                className="mt-2 rounded-xl border border-[#00d8ff]/50 bg-[#00d8ff]/15 px-3 py-2 text-xs font-bold text-[#7ceeff] disabled:opacity-50"
+              >
+                {isRebuildingTake ? 'Sklejam nagrania…' : 'Przebuduj podział dubli'}
+              </button>
             </div>
           )}
           {pendingTake && (
