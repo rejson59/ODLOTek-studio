@@ -7576,12 +7576,23 @@ export function renderSceneFrame(
     const baseChar = characters.find((c) => c.id === ex.characterId);
     if (!baseChar) return;
     const crowdScenes = ['mma-zuli-07-driver', 'sc-1796836747297', 'mma-zuli-08-target', 'mma-zuli-09-ring', 'sc-1796836822009', 'mma-zuli-10-survival', 'mma-zuli-11-knockout', 'sc-1796836905161', 'mma-zuli-12-silence', 'mma-zuli-13-crown'];
-    const isCrowd = crowdScenes.includes(scene.id) && idx < 4 && ex.characterId === 'mma-typ-z-kregu';
-    const colors = ['#536050', '#76533b', '#464b67', '#734854'];
-    const hats = ['#493c32', '#58614b', '#3d3857', '#473c2e'];
+    // Notatka: „kilka RÓŻNYCH postaci meneli, a nie klonuj jednego”. Warianty
+    // `mma-typ-z-kregu-b/-c/-d` też należą do ekipy, więc dostają własne
+    // kolory ubrań i czapek, a nie domyślny strój.
+    const isCrowd = crowdScenes.includes(scene.id) && idx < 5 && ex.characterId.startsWith('mma-typ-z-kregu');
+    const colors = ['#536050', '#76533b', '#464b67', '#734854', '#41556b'];
+    const hats = ['#493c32', '#58614b', '#3d3857', '#473c2e', '#544a3a'];
     const ch = isCrowd ? { ...baseChar, outfitColor: colors[idx], headgearColor: hats[idx], outfitAccent: '#a79b84' } : baseChar;
     let tr = adjustSlot(ex.slot, ch.id);
-    if (isCrowd) {
+    if (isCrowd && scene.id === 'mma-zuli-06-circle') {
+      // Krąg czytany z boku: dwie postacie bliżej (większe, niżej), dwie dalej
+      // (mniejsze, wyżej) i jedna w środku za nimi. To daje pierścień, a nie rząd.
+      const ring: Array<[number, number]> = [
+        [.16, .752], [.31, .790], [.50, .744], [.69, .790], [.84, .752],
+      ];
+      const [px, py] = ring[idx % ring.length];
+      tr = { ...tr, x: w * px, y: h * py, rotation: (idx % 2 ? .02 : -.02) };
+    } else if (isCrowd) {
       const bow = scene.id === 'mma-zuli-13-crown' ? easeInOut((sceneTime / Math.max(.4, speakDuration) - .15) / .28) : 0;
       const startX = [.11,.27,.76,.91][idx];
       tr = { ...tr, x: w * (startX + (idx < 2 ? 1 : -1) * .035 * bow), y: h * (h > w ? .755 : .79), scale: tr.scale * .82, rotation: .32 * bow };

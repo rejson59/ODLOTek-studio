@@ -1172,6 +1172,21 @@ tokenów nie może zależeć od `STUDIO_PASSWORD`.**
   jednym zapisem. Stare pliki są usuwane, jeśli nie używa ich inna scena.
   Wymaga klipów w IndexedDB (to samo urządzenie, na którym nagrywano).
 
+### 2026-12-11 (4) — notatki przywrócone i domknięte
+
+- **Nie usuwamy notatek twórcy z bazy**, dopóki sam o to nie poprosi wprost.
+  Rewizja 742 przywróciła 7 notatek z auto-zapisu 738 (snapshot
+  `odlotek_workspace_snapshots`), rewizja 743 ustawia `speakerId: 'narrator'`
+  w scenach 1 i 2 (tryb narratora jest teraz także w danych, nie tylko
+  w reżyserii) i odtwarza pełny tekst notatki 16-rollo (auto-zapis uciął go
+  w połowie zdania).
+- **06-circle**: menel warianty `-b/-c/-d` są częścią ekipy także w warstwie
+  rysowania (`isCrowd` po prefiksie `mma-typ-z-kregu`), a scena dostaje
+  własne pozycje w pierścieniu (dwie postacie bliżej, dwie dalej, jedna
+  w środku) — wcześniej stały w jednym rzędzie.
+- **07-driver**: kierowca wrócił do kadru (środek tłumu, garda), ale nadal bez
+  ciosów — bitwa jest w następnej scenie.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).

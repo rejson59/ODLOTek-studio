@@ -37,7 +37,10 @@ assert.equal(directMmaZuliScene(scene('sc-1796836536746'),1,4).background,'room-
 const circle = directMmaZuliScene(scene('mma-zuli-06-circle'),1,4).extras;
 assert(circle.length >= 4, 'circle must hold a whole crew, not two clones');
 assert(new Set(circle.map((member) => member.characterId)).size >= 3, 'circle must use different menel designs');
-assert.equal(directMmaZuliScene(scene('mma-zuli-07-driver'),2,4).extras.some((member) => member.characterId === 'mma-kierowca-nocny'), false);
+// 07: bitwy nie ma, ale kierowca stoi w środku tłumu — scena ma sens fabularny.
+const driverShot = directMmaZuliScene(scene('mma-zuli-07-driver'),2,4);
+assert(driverShot.extras.some((member) => member.characterId === 'mma-kierowca-nocny'), 'driver must be visible inside the crowd');
+assert(driverShot.extras.every((member) => member.armPose !== 'jab'), 'no punches before the next scene');
 assert(directMmaZuliScene(scene('mma-zuli-16-rollo'),1,4).extras.length >= 4, 'rollo needs more menels');
 assert.equal(directMmaZuliScene(scene('mma-zuli-13-crown'),0,4).extras.at(-1).characterId,'mma-spioch');
 assert.equal(directMmaZuliScene(scene('mma-zuli-13-crown'),3,4).extras.at(-1).characterId,'mma-spioch-korona');
