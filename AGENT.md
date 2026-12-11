@@ -362,6 +362,45 @@ Przed powiedzeniem „gotowe" sprawdź **wszystkie** punkty:
 
 ## 5. STAN PRACY (aktualizuj na końcu każdej sesji)
 
+### Sesja 2026-12-11 (c.d.) — nagrania w końcu nadążają za tekstem
+
+**Zgłoszenie:** „w niektórych momentach nie jest to zbyt dobrze zsynchronizowane”.
+
+**Co było nie tak (trzy osobne rozjazdy, wszystkie realne):**
+
+1. **`durationSec` liczone z tekstu, nie z nagrania.** `shotDuration()` szacuje
+   ≈2,65 słowa/s. Po nagraniu własnego głosu ujęcie nadal miało długość z tekstu —
+   przy nagraniu dłuższym o 2 s wszystko, co czytało `durationSec`, mówiło inny czas
+   niż głos. Teraz: `src/lib/sceneTiming.ts` jest **jedynym źródłem prawdy**
+   (`computeSpeakSeconds`, `computeRecordedSpeechSeconds`), `audioEngine.getEffectiveSpeakDuration`
+   tylko go re-eksportuje, a `fitSceneDurationsToRecordings` ustawia `durationSec`
+   z przyciętego nagrania i tempa (`speed`). Migracja jest **idempotentna**
+   i uruchamia się przy wczytaniu projektu, więc naprawia też istniejące odcinki.
+2. **Zapis nagrania nie aktualizował długości ujęcia.** `beginMicCapture` zapisywał
+   `audioDurationSec`, przycięcia i waveform, ale `durationSec` zostawał z tekstu.
+   Dziś zapis ustawia też `durationSec = (trimEnd − trimStart) / speed`.
+3. **`publishKit.getSceneSpeakSec` liczyło z surowego pliku** (`audioDurationSec`),
+   bez przycięć i tempa — propozycje Shortów i czasy w paczce publikacji były inne
+   niż to, co realnie leci. Teraz liczy przez `computeSpeakSeconds`.
+4. **Napisy w stylu `classic` dzieliły strony po liczbie znaków.** Strona kończąca
+   się przecinkiem mijała szybciej niż lektor mówił, strona z kropką uciekała.
+   Waga strony = długość słów **+ oddech na interpunkcji** (jak w `shorts-pop`).
+5. **Auto-trim ucinał słowa.** Marginesy `detectSpeechBounds` 0,06/0,11 s → 0,12/0,20 s.
+   Przy szybkim mówieniu gubiona była pierwsza spółgłoska i ostatnia sylaba.
+
+**Reżyseria MMA idzie teraz za zdaniem, nie za ujęciem.** `directMmaZuliScene`
+dostaje `time` i `duration`, więc obraz zmienia się w środku długiej kwestii:
+`02-rule` pasażer zasypia w połowie zdania, `03-monarch` gest dopiero na „został
+monarchą”, `04-sleep` najpierw siada, potem odpływa, `05-wakeup` ma trzy beaty
+(zdziwienie → dezorientacja → facepalm), `07-driver` bójka startuje na „naparza się”,
+`11-knockout` wymiana rośnie i kierowca dostaje minę po nokaucie, `12-silence`
+szok → niedowierzanie, `13-crown` ekipa kłania się w pas. Beaty w warstwie
+`drawMmaZuliBusLife` też biorą **realny czas ujęcia** (wcześniej iskry nokautu
+liczyły z `scene.durationSec`, czyli mogły wybuchać przed „BUM!”).
+
+Testy: nowy `scripts/test-scene-timing.mjs` (przycięcie + tempo + idempotencja
+migracji) — razem **24/24** w `npm test`.
+
 ### Sesja 2026-12-11 — menu ⋮ nad paskami, „życie” w MMA, porządki w notatkach
 
 **1. Menu „⋮” na telefonie (zgłoszenie ze screenem: „te ikony zasłaniają 3 kropkowe menu”).**
