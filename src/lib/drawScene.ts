@@ -4448,6 +4448,19 @@ function drawMmaShotSetDressing(ctx: CanvasRenderingContext2D, scene: Scene, w: 
  * wisi kurz, a każde ujęcie z puentą ma własny, czytelny beat.
  * Dotyczy wyłącznie `mma-zuli-*` — inne odcinki zostają nietknięte.
  */
+/**
+ * Sceny wstawione ręcznie w studiu mają id `sc-<timestamp>`, ale należą do tego
+ * samego odcinka MMA. Twórca zgłosił, że wyglądają „goło” na tle reszty
+ * („użyj też tego tła co tutaj w każdym”). Dlatego scenografię busa, warstwę
+ * reżyserii i rekwizyty włączamy po obsadzie, nie tylko po prefiksie id.
+ */
+function isMmaBusShot(scene: Scene): boolean {
+  if (scene.background !== 'room-bus-night' && scene.background !== 'room-bus-morning') return false;
+  if (scene.id.startsWith('mma')) return true;
+  const cast = [scene.speakerId, ...(scene.extras ?? []).map((ex) => ex.characterId)];
+  return cast.some((id) => typeof id === 'string' && id.startsWith('mma-'));
+}
+
 function drawMmaZuliBusLife(
   ctx: CanvasRenderingContext2D,
   scene: Scene,
@@ -4457,7 +4470,7 @@ function drawMmaZuliBusLife(
   layer: 'behind' | 'front',
   playDuration = 0
 ) {
-  if (!scene.id.startsWith('mma-zuli-')) return;
+  if (!scene.id.startsWith('mma-zuli-') && !isMmaBusShot(scene)) return;
   const id = scene.id;
   const unit = Math.min(w, h) / 720;
   const isVert = h > w;
@@ -4757,7 +4770,7 @@ function drawMmaDirectionLayer(
   layer: 'behind' | 'front',
   playDuration = 0
 ) {
-  if (!scene.id.startsWith('mma')) return;
+  if (!scene.id.startsWith('mma') && !isMmaBusShot(scene)) return;
   const id = scene.id;
   const isVert = h > w;
   const floorY = h * (isVert ? 0.765 : 0.81);
@@ -4798,6 +4811,52 @@ function drawMmaDirectionLayer(
     ctx.save();
     drawMmaShotSetDressing(ctx, scene, w, h, time);
     drawMmaZuliBusLife(ctx, scene, w, h, time, 'behind', playDuration);
+
+    if (id === 'mma-zuli-06-circle') {
+      // Notatka: „4–5 meneli (potargane ubrania, puszka w ręku) ustawionych
+      // w okrąg, a nie rozrzuconych”. Dwóch stoi w kadrze po bokach (obsada),
+      // trzech domyka pierścień w głębi — razem pięć osób w jednym kręgu.
+      const ring: Array<[number, number, number]> = isVert
+        ? [[.13, .655, .140], [.87, .655, .140], [.50, .585, .150]]
+        : [[.13, .665, .150], [.87, .665, .150], [.50, .590, .158]];
+      ring.forEach(([rx, ry, size], index) => {
+        crowdFigure(w * rx, h * ry, Math.min(w, h) * size, index % 2 ? '#4a3a2e' : '#3b4456');
+        // Potargane ubranie: dwa nacięcia na dole sylwetki.
+        ctx.save();
+        ctx.fillStyle = 'rgba(10, 14, 20, 0.55)';
+        const hemY = h * ry - Math.min(w, h) * size * .18;
+        [-.16, .10].forEach((dx) => {
+          ctx.beginPath();
+          ctx.moveTo(w * rx + dx * Math.min(w, h) * size, hemY);
+          ctx.lineTo(w * rx + (dx + .07) * Math.min(w, h) * size, hemY + Math.min(w, h) * size * .10);
+          ctx.lineTo(w * rx + (dx + .015) * Math.min(w, h) * size, hemY + Math.min(w, h) * size * .09);
+          ctx.closePath();
+          ctx.fill();
+        });
+        ctx.restore();
+      });
+      // Puszka w dłoni środkowego menela — czytelny rekwizyt „złomiarza”.
+      const canX = w * ring[2][0] + Math.min(w, h) * .105;
+      const canY = h * ring[2][1] - Math.min(w, h) * .150;
+      const canW = Math.max(10, Math.min(w, h) * .026);
+      const canH = canW * 1.7;
+      ctx.save();
+      ctx.fillStyle = '#e7e5dc';
+      ctx.strokeStyle = '#1a222c';
+      ctx.lineWidth = Math.max(1.4, 2 * unit);
+      ctx.beginPath(); ctx.roundRect(canX, canY, canW, canH, canW * .22); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#b12528';
+      ctx.fillRect(canX, canY + canH * .34, canW, canH * .22);
+      ctx.restore();
+      // Pierścień na podłodze domyka kompozycję.
+      ctx.save();
+      ctx.strokeStyle = 'rgba(242, 191, 32, 0.42)';
+      ctx.lineWidth = Math.max(1.6, 2.4 * unit);
+      ctx.beginPath();
+      ctx.ellipse(w * .5, floorY - h * .008, w * (isVert ? .24 : .21), h * .045, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
     if (id === 'mma04-impreza') {
       // Small warm sway lines make the return from the party read as tipsy and unsteady — no text, no purple marker dot.
       ctx.save();
@@ -6783,7 +6842,7 @@ function drawMmaKebabStreetScenery(ctx: CanvasRenderingContext2D, w: number, h: 
  * and gives the aisle a near plane—the same depth grammar used by Sushi's booth/table foreground.
  */
 function drawMmaBusForeground(ctx: CanvasRenderingContext2D, scene: Scene, w: number, h: number, time: number) {
-  if (!scene.id.startsWith('mma') || (scene.background !== 'room-bus-night' && scene.background !== 'room-bus-morning')) return;
+  if (!isMmaBusShot(scene)) return;
   if (scene.id === 'mma05-odpływa') return; // This shot already owns a dedicated foreground seat cushion in its direction layer.
   const isVert = h > w;
   const unit = Math.min(w, h) / 720;
@@ -6866,12 +6925,15 @@ export function getSpiderStoryBeat(sceneId: string, time: number, w: number, h: 
   else if (returnIds.includes(sceneId)) towardFace = 1 - easeInOut(time / 1.12);
   else if (cornerIds.includes(sceneId)) towardFace = 0;
   else return null;
-  const scale = man.scale * 0.25;
-  const faceX = man.x + 66 * man.scale;
+  // Notatka twórcy: „pajączka nie widać”. Wcześniejsza skala 0.25 dawała
+  // ~20 px na 960 px kadru i pająk ginął przy policzku mężczyzny. Zostawiamy
+  // go przy twarzy, ale większego i odsuniętego na zewnątrz sylwetki.
+  const scale = man.scale * 0.42;
+  const faceX = man.x + 96 * man.scale;
   // Spider's drawing origin is at its feet; its body centre is above that origin.
   const faceY = man.y - 248 * man.heightScale * 0.68 * man.scale + 52 * 1.08 * scale * 0.9;
-  const cornerX = w * 0.88;
-  const cornerY = h * 0.16;
+  const cornerX = w * 0.84;
+  const cornerY = h * 0.19;
   const x = cornerX + (faceX - cornerX) * towardFace;
   const y = cornerY + (faceY - cornerY) * towardFace;
   return { x, y, scale, anchorX: x };
@@ -6996,6 +7058,18 @@ export function renderSceneFrame(
     // Czytelne w ruchu, niewidoczne jako „trzęsienie” — a kadr nigdy nie stoi.
     camX += Math.sin(sceneTime * 1.9 + 0.7) * w * 0.0045;
     camY += Math.sin(sceneTime * 2.7 + 2.1) * h * 0.0045;
+  }
+
+  // Notatka: „zbliżenie kamery na ten okrąg” — 07-driver wjeżdża na krąg
+  // meneli, zamiast trzymać całą szerokość autobusu.
+  if (scene.id === 'mma-zuli-07-driver') {
+    const push = Math.max(0, Math.min(1, sceneTime / 1.5));
+    const z = 1 + .20 * (push * push * (3 - 2 * push));
+    const ringX = w * .5;
+    const ringY = h * .60;
+    camX += w * .5 - w / 2 - z * (ringX - w / 2);
+    camY += h * .5 - h / 2 - z * (ringY - h / 2);
+    zoom *= z;
   }
 
   // A zoom-out made the spider visibly shrink during each return despite a fixed body scale.
@@ -7245,21 +7319,34 @@ export function renderSceneFrame(
     // Choreography for the split creator edit, with clear approach before the grab.
     const zuliProgress = Math.max(0, Math.min(1, sceneTime / Math.max(.4, speakDuration)));
     if (scene.id === 'sc-1796836536746' && charId === 'mma-spioch') rotation = -.10 * easeInOut(zuliProgress / .4);
+    // Notatka: „zbliżenie na ziomka i pokazanie, że zasypia” — głowa opada
+    // dopiero wtedy, gdy reżyseria zamyka mu oczy (42% zdania).
+    if (scene.id === 'sc-1796836485754' && charId === 'mma-spioch') {
+      const nod = easeInOut((zuliProgress - .42) / .34);
+      rotation = -.13 * nod;
+      y += h * .012 * nod;
+    }
     if (scene.id === 'sc-1796836591785' && charId === 'mma-spioch') {
       x += Math.sin(zuliProgress * Math.PI * 2) * w * .035;
       rotation = Math.sin(zuliProgress * Math.PI * 2) * .08;
     }
     if (scene.id === 'mma-zuli-09-ring' && charId === 'mma-typ-z-kregu' && slot === 'right') x -= w * .12 * zuliProgress;
     if (scene.id === 'sc-1796836822009') {
+      // Notatka: „pociągnąć go i rzucić przed kierowcę, a nie tak mniej niż metr”.
+      // Menel ciągnie go przez cały kadr (0.24 szerokości), a nie tylko drgnie.
       const pull = easeInOut(zuliProgress);
-      if (charId === 'mma-spioch') { x = w * (.55 - .10 * pull); rotation = -.12 * Math.sin(pull * Math.PI); }
-      if (charId === 'mma-typ-z-kregu' && slot === 'right') x = w * (.67 - .10 * pull);
+      if (charId === 'mma-spioch') {
+        x = w * (.56 - .21 * pull);
+        rotation = -.16 * Math.sin(pull * Math.PI);
+        y += h * .01 * Math.sin(pull * Math.PI);
+      }
+      if (charId === 'mma-typ-z-kregu' && slot === 'right') x = w * (.70 - .12 * pull);
     }
     if (scene.id === 'sc-1796836747297' || scene.id === 'mma-zuli-11-knockout') {
       const isMainFighter = (charId === 'mma-spioch' || charId === 'mma-typ-z-kregu') && slot === 'left';
       const isDriver = charId === 'mma-kierowca-nocny';
       const exchange = Math.sin(sceneTime * 5.2);
-      if (isMainFighter) { x = w * (.43 + Math.max(0, exchange) * .035); rotation = exchange * .045; }
+      if (isMainFighter) { x = w * (.40 + Math.max(0, exchange) * .035); rotation = exchange * .045; }
       if (isDriver) {
         const pose = getMmaDriverKnockoutPose(scene.id, sceneTime, speakDuration);
         if (pose) {
@@ -7491,7 +7578,7 @@ export function renderSceneFrame(
   const drawOneExtra = (ex: Scene['extras'][number], idx: number, behindCounter: boolean) => {
     const baseChar = characters.find((c) => c.id === ex.characterId);
     if (!baseChar) return;
-    const crowdScenes = ['mma-zuli-06-circle', 'mma-zuli-07-driver', 'sc-1796836747297', 'mma-zuli-08-target', 'mma-zuli-09-ring', 'sc-1796836822009', 'mma-zuli-10-survival', 'mma-zuli-11-knockout', 'sc-1796836905161', 'mma-zuli-12-silence', 'mma-zuli-13-crown'];
+    const crowdScenes = ['mma-zuli-07-driver', 'sc-1796836747297', 'mma-zuli-08-target', 'mma-zuli-09-ring', 'sc-1796836822009', 'mma-zuli-10-survival', 'mma-zuli-11-knockout', 'sc-1796836905161', 'mma-zuli-12-silence', 'mma-zuli-13-crown'];
     const isCrowd = crowdScenes.includes(scene.id) && idx < 4 && ex.characterId === 'mma-typ-z-kregu';
     const colors = ['#536050', '#76533b', '#464b67', '#734854'];
     const hats = ['#493c32', '#58614b', '#3d3857', '#473c2e'];
@@ -7501,6 +7588,20 @@ export function renderSceneFrame(
       const bow = scene.id === 'mma-zuli-13-crown' ? easeInOut((sceneTime / Math.max(.4, speakDuration) - .15) / .28) : 0;
       const startX = [.11,.27,.76,.91][idx];
       tr = { ...tr, x: w * (startX + (idx < 2 ? 1 : -1) * .035 * bow), y: h * (h > w ? .755 : .79), scale: tr.scale * .82, rotation: .32 * bow };
+      // Notatka: „jeden z nich podchodzi i nakłada mu koronę na głowę” — menel
+      // z prawej idzie do środka w pierwszej połowie ujęcia, a po koronacji
+      // cofa się, zamiast tylko stać i się kłaniać.
+      if (scene.id === 'mma-zuli-13-crown' && idx === 2) {
+        const walk = easeInOut(Math.min(1, (sceneTime / Math.max(.4, speakDuration)) / .62));
+        const back = easeInOut(Math.max(0, Math.min(1, ((sceneTime / Math.max(.4, speakDuration)) - .78) / .22)));
+        tr = {
+          ...tr,
+          // Zatrzymuje się OBOK bohatera (nie za nim), więc gest koronacji widać.
+          x: w * (.76 - .12 * walk + .04 * back),
+          y: h * (h > w ? .755 : .79) - h * .012 * Math.sin(walk * Math.PI),
+          rotation: .10 * Math.sin(walk * Math.PI) - .10 * back,
+        };
+      }
     }
     const isPeek = ex.slot.startsWith('peek-');
     const isBusSeat = Boolean(ex.seated && (scene.background === 'room-bus-night' || scene.background === 'room-bus-morning'));
@@ -7545,6 +7646,33 @@ export function renderSceneFrame(
       depthBlurPx: isPeek && !behindCounter && !fastMode && !skipCharBlur ? 1.45 * rs : 0,
       dimAmount: isPeek ? (behindCounter ? 0.05 : fastMode || skipCharBlur ? 0.12 : 0.1) : ex.slot.startsWith('closeup-') ? 0 : 0.03,
     });
+    // Notatka: „dodaj animację, że ziomek patrzy na zegarek”. Ziomek jest tu
+    // obsadą (mówi narrator), więc tarczę doliczamy do jego podniesionej dłoni.
+    if (!isCrowd && scene.id === 'sc-1796836536746' && ch.id === 'mma-spioch') {
+      const watchHand = getCharacterHandPosition(ch, {
+        x: visualX, y: visualY, scale: visualScale,
+        emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
+        armPose: getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose),
+        flipX: ex.flipX, rotation: tr.rotation, time: sceneTime, phaseOffset: (idx + 1) * 1.45,
+      });
+      const u = Math.min(w, h) / 720;
+      const dial = 26 * u;
+      ctx.save();
+      ctx.translate(watchHand.x, watchHand.y);
+      ctx.rotate(-.15);
+      ctx.fillStyle = '#17212b'; ctx.strokeStyle = '#090d13'; ctx.lineWidth = Math.max(2.4, 3.4 * u);
+      ctx.beginPath(); ctx.roundRect(-dial * 1.2, -dial * .8, dial * 2.4, dial * 1.6, dial * .3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#a8edce';
+      ctx.beginPath(); ctx.roundRect(-dial, -dial * .62, dial * 2, dial * 1.24, dial * .22); ctx.fill();
+      // Wskazówki na 6:00 — dokładnie ta godzina, o której budzi się bohater.
+      ctx.strokeStyle = '#102c25'; ctx.lineWidth = Math.max(1.6, 2.2 * u); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, dial * .46); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -dial * .30); ctx.stroke();
+      ctx.fillStyle = '#102c25'; ctx.font = `bold ${Math.round(13 * u)}px sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('06:00', 0, dial * .05);
+      ctx.restore();
+    }
     if (isCrowd && idx === 1) {
       const hand = getCharacterHandPosition(ch, { x: visualX, y: visualY, scale: visualScale, emotion: ex.emotion, armPose: ex.armPose, flipX: idx >= 2, rotation: tr.rotation, time: sceneTime, phaseOffset: (idx + 1) * 1.45 });
       const u = Math.min(w, h) / 720;
@@ -8073,8 +8201,11 @@ export function renderSceneFrame(
     });
     // Day three is narrated, not spoken by the man, but the submitted plot says he arrives carrying the shovel.
     // Put that object in the on-stage extra's hand before the spider descends to ask the repeated question.
-    if (scene.background === 'room-spider-door' && scene.speakerId !== 'spider-mezczyzna' && scene.prop?.id === 'lopata' && scene.prop.anchor === 'hand') {
-      drawExtraHandProp('spider-mezczyzna', scene.prop, -0.018);
+    // Notatka twórcy: „2 łopaty — on ma wejść przez drzwi z łopatą”. Rekwizyt
+    // trafia do rąk mężczyzny i NIE jest rysowany drugi raz w dłoni mówcy.
+    const shovelInManHand = scene.background === 'room-spider-door' && scene.speakerId !== 'spider-mezczyzna' && scene.prop?.id === 'lopata' && scene.prop.anchor === 'hand';
+    if (shovelInManHand) {
+      drawExtraHandProp('spider-mezczyzna', scene.prop!, -0.018);
     }
     if (speaker) {
       drawSpeakerBody(false);
@@ -8100,7 +8231,7 @@ export function renderSceneFrame(
         drawProp(ctx, { id: 'bilet-ulgowy', x: h > w ? 0.49 : 0.515, y: h > w ? 0.79 : 0.80, scale: h > w ? 0.56 : 0.62, rotation: -6, stickerOutline: false, anchor: 'free' }, w, h, sceneTime, fastMode, { contactShadow: true, surfaceBottomPx: h * (h > w ? 0.805 : 0.816) });
       }
       // During dip-and-eat, draw the dipping chopsticks OVER the grounded soy bowl inside step 3c!
-      if (propAction !== 'dip-and-eat' && !(spiderBeat && speaker.id === 'pajaczek-mietek' && activeProp?.id === 'lopata')) {
+      if (propAction !== 'dip-and-eat' && !shovelInManHand && !(spiderBeat && speaker.id === 'pajaczek-mietek' && activeProp?.id === 'lopata')) {
         drawSpeakerHandProp();
       }
     } else if (scene.bannerText) {

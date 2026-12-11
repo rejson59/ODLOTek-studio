@@ -2472,7 +2472,8 @@ function drawCardboardCrownAdornment(
   H: number,
   strokeW: number,
   strokeColor: string,
-  branded = false
+  branded = false,
+  mirrored = false
 ) {
   if (char.headAdornment !== 'cardboard-crown') return;
   const isBuff = char.bodyShape === 'buff';
@@ -2506,21 +2507,26 @@ function drawCardboardCrownAdornment(
     ctx.stroke();
   });
   if (branded) {
+    // Etykieta korony: kartonowy pasek + napis „TYSKIE” + puszka.
+    //
+    // Poprzednia wersja odwracała oś X **zawsze**, więc postać rysowana bez
+    // lustra (np. zbliżenie w `sc-1796836953106`) dostawała napis „EKSIYT” —
+    // dokładnie to zgłosił twórca („napis jest odwrócony”). Teraz lustro
+    // zdejmujemy tylko wtedy, gdy cała postać jest odbita (`mirrored`).
     ctx.fillStyle = '#eee0bd'; ctx.fillRect(-hw * .48, topY + 18, hw * .96, 24);
-    // Napis rysujemy LOKALNIE bez odbicia. Cała postać może być flipX (np. druga
-    // połowa tłumu), ale wtedy „TYSKIE” czytało się jako „EKSIYT” — a to
-    // najczęściej rozpoznawalny element żartu z monarchą. Zdejmujemy lustro
-    // tylko na czas tekstu, żeby literały zawsze były czytelne.
     ctx.save();
-    ctx.scale(-1, 1);
+    if (mirrored) ctx.scale(-1, 1);
     ctx.fillStyle = '#a32128'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = 'bold 12px sans-serif';
-    // Po odwróceniu osi X współrzędna musi być zanegowana, inaczej napis
-    // uciekłby poza koronę.
-    ctx.fillText('TYSKIE', hw * .08, topY + 30, hw * .65);
+    // Napis siedzi nad lewą częścią paska, a puszka na prawym końcu — wcześniej
+    // stała na „T” i zjadała pierwszą literę („YSKIE”).
+    const labelCx = hw * (mirrored ? .02 : .02);
+    ctx.fillText('TYSKIE', labelCx, topY + 30, hw * .56);
+    const canW = Math.max(9, hw * .14);
+    const canX = hw * .34;
     ctx.fillStyle = '#e4e3dc'; ctx.strokeStyle = '#7c3031'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.roundRect(-hw * .27, topY + 21, 11, 17, 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#b12528'; ctx.fillRect(-hw * .27, topY + 27, 11, 5);
+    ctx.beginPath(); ctx.roundRect(canX, topY + 21, canW, 17, 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#b12528'; ctx.fillRect(canX, topY + 27, canW, 5);
     ctx.restore();
   }
   ctx.restore();
@@ -2885,7 +2891,7 @@ export function drawCharacter(
 
   // 5. Headgear / Hair plus explicitly unbranded story adornments.
   drawHeadgear(ctx, char, baseW, baseH, strokeW, strokeColor, flipX);
-  drawCardboardCrownAdornment(ctx, char, baseW, baseH, strokeW, strokeColor, opts.brandedCardboardCrown);
+  drawCardboardCrownAdornment(ctx, char, baseW, baseH, strokeW, strokeColor, opts.brandedCardboardCrown, Boolean(opts.flipX));
 
   if (opts.bruisedEye) {
     ctx.fillStyle = 'rgba(87, 44, 115, .43)';

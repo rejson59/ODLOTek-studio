@@ -21,6 +21,11 @@ for (const id of ['sc-1796836485754','sc-1796836536746','sc-1796836591785','mma-
 const knockoutEnd = getMmaDriverKnockoutPose('mma-zuli-11-knockout', 6.3, 6.3);
 const fallStart = getMmaDriverKnockoutPose('sc-1796836905161', 0, 3.6);
 assert.deepEqual(knockoutEnd, fallStart, 'driver should not jump back upright across the cut');
+// Notatka twórcy: kierowca ma się PRZEWRÓCIĆ NA ZIEMIĘ, a nie latać w powietrzu.
+// yOffset rośnie w dół (dodatni), a obrót idzie w stronę leżenia na plecach.
+const fallEnd = getMmaDriverKnockoutPose('sc-1796836905161', 3.6, 3.6);
+assert(fallEnd.yOffset > fallStart.yOffset, 'fall must move DOWN to the floor, never up');
+assert(fallEnd.rotation < fallStart.rotation && fallEnd.rotation <= -1.35, 'fall must end lying on the floor');
 const credit = {...scene('mma-zuli-17-credit'), text:'I tak właśnie zdobywa się szacunek na dzielni! Dzięki za historię Jajasamuraja2137!'};
 const thankStart = credit.text.toLocaleLowerCase('pl').indexOf('dzięki') / credit.text.length;
 assert.notEqual(directMmaZuliScene(credit, 4 * (thankStart - .01), 4).emotion, 'laugh');
@@ -28,7 +33,7 @@ assert.equal(directMmaZuliScene(credit, 4 * (thankStart + .01), 4).emotion, 'lau
 assert.equal(directMmaZuliScene(scene('sc-1796836485754'),0,4).extras[0].eyesClosed,false);
 assert.equal(directMmaZuliScene(scene('sc-1796836485754'),3,4).extras[0].eyesClosed,true);
 assert.equal(directMmaZuliScene(scene('sc-1796836536746'),1,4).background,'room-bus-morning');
-assert.equal(directMmaZuliScene(scene('mma-zuli-06-circle'),1,4).extras.length,4);
+assert.equal(directMmaZuliScene(scene('mma-zuli-06-circle'),1,4).extras.length,2);
 assert.equal(directMmaZuliScene(scene('mma-zuli-13-crown'),0,4).extras.at(-1).characterId,'mma-spioch');
 assert.equal(directMmaZuliScene(scene('mma-zuli-13-crown'),3,4).extras.at(-1).characterId,'mma-spioch-korona');
 assert.equal(directMmaZuliScene(scene('mma-zuli-17-credit'),3,4).emotion,'laugh');
