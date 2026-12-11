@@ -1,14 +1,14 @@
 import crypto from 'node:crypto';
-import { readJsonBody, sendJson, verifySessionAsync } from '../auth.js';
-import { decryptSecretJson, encryptSecretJson } from '../crypto.js';
-import { getSupabaseConfig, isSupabaseConfigured, supabaseRest } from '../supabase.js';
+import { readJsonBody, sendJson, verifySessionAsync } from '../_lib/auth.js';
+import { decryptSecretJson, encryptSecretJson } from '../_lib/crypto.js';
+import { getSupabaseConfig, isSupabaseConfigured, supabaseRest } from '../_lib/supabase.js';
 import {
   getOAuthAppConfig,
   getOAuthCallbackUrl,
   getOAuthConfigSummary,
   PLATFORMS,
   saveOAuthAppConfig,
-} from '../socialSync.js';
+} from '../_lib/socialSync.js';
 
 const MEDIA_BUCKET = 'odlotek-media';
 const ALLOWED_KINDS = new Set(['video', 'short', 'part', 'teaser', 'reel']);

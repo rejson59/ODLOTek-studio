@@ -197,7 +197,7 @@ Pełne DDL w **`supabase/schema.sql`**. Tabele: `odlotek_workspace`, `odlotek_wo
 2. **Migracje `applyRev*` w `App.tsx` działają na danych właściciela i w chmurze.**
    Nie zmieniaj zachowania; nie podnoś `CURRENT_POLISH_REV` bez powodu.
 
-3. **Dwie listy wycofanych odcinków** (`src/lib/episodePolicy.ts` i `api/_lib/adminHandlers/workspace.js`)
+3. **Dwie listy wycofanych odcinków** (`src/lib/episodePolicy.ts` i `api/admin/workspace.js`)
    kiedyś się rozjechały. Teraz `api/` importuje wspólny moduł — nie duplikuj list.
 
 4. **Klucz AES (`api/_lib/crypto.js`) nie może zależeć od `STUDIO_PASSWORD`** —
@@ -208,7 +208,7 @@ Pełne DDL w **`supabase/schema.sql`**. Tabele: `odlotek_workspace`, `odlotek_wo
    Używaj `x-vercel-ip` / ostatniego wpisu XFF. Inaczej rate-limit i `ip_hash` są do obejścia.
 
 6. **Limity:** audio 4,2 MB, workspace 3,8 MB (limit ciała żądania Vercel 4,5 MB).
-   Zmiana limitu wymaga zmiany w **3 miejscach** (`cloudSync.ts`, `api/_lib/adminHandlers/audio.js`, `api/_lib/adminHandlers/workspace.js`) + copy w UI.
+   Zmiana limitu wymaga zmiany w **3 miejscach** (`cloudSync.ts`, `api/admin/audio.js`, `api/admin/workspace.js`) + copy w UI.
 
 7. **`allowedHosts: true`** w `vite.config.ts` jest **potrzebne** pod preview w Arena. Nie usuwaj.
 
@@ -341,21 +341,27 @@ Pełne DDL w **`supabase/schema.sql`**. Tabele: `odlotek_workspace`, `odlotek_wo
        w kilkudziesięciu kawałkach — `hasMore: true` to normalne).
     **Nigdy nie ogłaszaj „nie wdrożone” na podstawie jednego fetcha.**
 
-22. **LIMIT 12 FUNKCJI SERWERLESS (plan Hobby) — panel admina to JEDEN plik.**
+22. **LIMIT 12 FUNKCJI SERWERLESS (plan Hobby) — 12/12, nie 13.**
     Sprawdzone 2026-12-11: deploy `aea262f` padł z
     `exceeded_serverless_functions_per_deployment` („No more than 12
-    Serverless Functions…”), bo `api/` miało **13** plików. Objaw w UI:
-    commit jest na `main`, `list_deployments` pokazuje `state: ERROR`
-    **tylko w podglądzie gałęzi**, a produkcja dalej serwuje stary build.
-    Rozwiązanie (2026-12-11): sześć handlerów panelu przeniesione do
-    `api/_lib/adminHandlers/` (katalog z `_` **nie jest** routowany),
-    a jeden plik `api/admin/[endpoint].js` kieruje ruch. Adresy publiczne
-    bez zmian. Parametr trasy to **`endpoint`**, nie `action` — wszystkie
-    endpointy panelu używają własnego `?action=` i nie mogą go nadpisywać.
-    **Zanim dodasz nowy plik w `api/`:** policz funkcje. Dziś jest **8/12**,
-    a `scripts/test-admin-router.mjs` wywali test, gdy przekroczysz limit.
-    Nowy endpoint dopisz do dispatchera (albo do `api/_lib/`) zamiast
-    tworzyć kolejny plik w `api/admin/`.
+    Serverless Functions…”), bo `api/` miało **13** plików. Objaw: commit
+    jest na `main`, `list_deployments` pokazuje `state: ERROR`, a produkcja
+    dalej serwuje stary build (bez żadnego błędu w UI).
+    **Czego NIE robić:** plik z nawiasami (`api/admin/[endpoint].js` jako
+    dispatcher) **nie działa** w tym projekcie — Vercel buduje funkcję,
+    ale jej nie dopasowuje i żądanie spada do SPA (`/(.*)` → `/index.html`).
+    Skutek widziany na produkcji: `GET /api/admin/workspace` zwracał HTML
+    landingu, a `PUT` (zapis w chmurze) → **HTTP 405 Method Not Allowed**.
+    Sprawdzone 2026-12-11 i wycofane (PR #56).
+    **Co działa:** każdy endpoint = osobny plik w `api/`, a mieścimy się
+    w limicie, bo `/api/capabilities` to **plik statyczny**
+    (`public/capabilities.json` + rewrite w `vercel.json`) i nie liczy się
+    jako funkcja. Dziś **12/12** — dodanie kolejnego pliku w `api/`
+    przekroczy limit, więc nowa funkcja musi powstać przez scalenie
+    z istniejącą (wzór: rewrite w `vercel.json`, jak dla
+    `/api/tiktok/callback`) albo przez statyczny plik.
+    `scripts/test-api-surface.mjs` pilnuje limitu i tego, żeby w `api/`
+    nie było plików z nawiasami.
 
 ---
 
@@ -673,7 +679,7 @@ Teraz jedna akcja: potwierdzenie „Odrzuć i usuń” → DELETE. Status
 - DB: `odlotek_stories.sort_order integer` (migracja WYKONANA na
   produkcji, projekt `hzbqzfimtroixnldzjeq`) + indeks
   `(sort_order asc nulls last)`; zsynchronizowane w `supabase/schema.sql`,
-- `api/_lib/adminHandlers/stories.js`: `sortOrder` w PATCH (walidacja int, `null` =
+- `api/admin/stories.js`: `sortOrder` w PATCH (walidacja int, `null` =
   automat), `sort_order` w SELECT, order `sort_order.asc.nullslast,created_at.desc`,
 - `api/_lib/publicStories.js`: `sortByStatusPriority` stawia wiersze
   z ręcznym numerem PRZED automatycznymi; bez numeru stara reguła

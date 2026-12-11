@@ -1,12 +1,12 @@
-import { verifySessionAsync } from '../auth.js';
+import { verifySessionAsync } from '../_lib/auth.js';
 import {
   createOAuthState,
   createPkcePair,
   decryptSecretJson,
   encryptSecretJson,
   verifyOAuthState,
-} from '../crypto.js';
-import { isSupabaseConfigured, supabaseRest } from '../supabase.js';
+} from '../_lib/crypto.js';
+import { isSupabaseConfigured, supabaseRest } from '../_lib/supabase.js';
 import {
   getOAuthAppConfig,
   getOAuthCallbackUrl,
@@ -14,7 +14,7 @@ import {
   syncInstagramAccount,
   syncTikTokAccount,
   syncYouTubeAccount,
-} from '../socialSync.js';
+} from '../_lib/socialSync.js';
 
 function redirect(res, location) {
   res.statusCode = 302;

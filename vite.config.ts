@@ -92,7 +92,7 @@ function localFfmpegPlugin(): Plugin {
             res.end(JSON.stringify({ snapshots: mem.snaps.map(({ payload: _p, ...meta }) => meta), localDev: true }));
             return;
           }
-          // Kształt wiersza musi odpowiadać 1:1 temu, co zwraca api/_lib/adminHandlers/workspace.js
+          // Kształt wiersza musi odpowiadać 1:1 temu, co zwraca api/admin/workspace.js
           // (snake_case) — inaczej dev czyta `activeEpisodeId` tam, gdzie produkcja
           // ma `active_episode_id`, i zachowuje się inaczej niż na Vercelu.
           res.end(JSON.stringify({ exists: Boolean(mem.row), workspace: mem.row, localDev: true }));
