@@ -81,6 +81,7 @@ import {
   Download,
   Film,
   Gauge,
+  HelpCircle,
   History,
   ImagePlus,
   Image,
@@ -105,6 +106,7 @@ import {
   Radio,
   Redo2,
   RotateCcw,
+  Scan,
   Scissors,
   Search,
   Settings2,
@@ -217,6 +219,11 @@ import { SceneNoteModal } from './SceneNoteModal';
 import { applySceneTemplate, SCENE_TEMPLATES } from '../lib/sceneTemplates';
 import { auditEpisode } from '../lib/episodeQa';
 import { auditRetention, describeRetentionScore } from '../lib/retention';
+import { buildSceneLipEnvelope, describeEnvelope, sceneEnvelope } from '../lib/lipSync';
+import { cycleFocus, describeFocus, focusRect, sceneFocusTargets, veilStyle } from '../lib/elementIsolation';
+import HelpCenter, { type HelpTab } from './HelpCenter';
+import { hasUnseenChanges, loadChangelogSeen } from '../lib/changelog';
+import { loadTutorialState, shouldAutoStart } from '../lib/onboarding';
 import { snapStagePoint } from '../lib/stageSnapping';
 import {
   addStagingPreset,
@@ -409,7 +416,21 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const [notesEpisodeId, setNotesEpisodeId] = useState<string | null>(null);
   const [teleprompterOpen, setTeleprompterOpen] = useState(false);
   const [teleprompterStartId, setTeleprompterStartId] = useState<string | undefined>(undefined);
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // Centrum pomocy: przewodnik + skróty + „co nowego” (#pomoc).
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [helpTab, setHelpTab] = useState<HelpTab>('guide');
+  const [hasNews, setHasNews] = useState(() => hasUnseenChanges(loadChangelogSeen()));
+  // Izolacja elementu (#7): przyciemnienie wszystkiego poza wybranym elementem.
+  const [isolateMode, setIsolateMode] = useState(false);
+  const [lipSyncBusy, setLipSyncBusy] = useState(false);
+
+  // Przewodnik startuje raz — przy pierwszym wejściu albo po nowej wersji tutorialu.
+  useEffect(() => {
+    if (shouldAutoStart(loadTutorialState())) {
+      setHelpTab('guide');
+      setHelpOpen(true);
+    }
+  }, []);
   /** Paleta poleceń (#29) — Ctrl/Cmd+K. */
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
@@ -1754,11 +1775,13 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     nextUnrecorded: () => void;
     copyStaging: () => void;
     pasteStaging: () => void;
+    lipSync: () => void;
   }>({
     addScene: () => {},
     duplicateSelected: () => {},
     deleteSelected: () => {},
     toggleRec: () => {},
+    lipSync: () => {},
     nextUnrecorded: () => {},
     copyStaging: () => {},
     pasteStaging: () => {},
@@ -1818,9 +1841,9 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           setPaletteOpen(false);
           return;
         }
-        if (shortcutsOpen) {
+        if (helpOpen) {
           e.preventDefault();
-          setShortcutsOpen(false);
+          setHelpOpen(false);
         } else if (isFullscreenRef.current) {
           e.preventDefault();
           exitFullscreen();
@@ -1850,9 +1873,24 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       } else if (e.code === 'KeyR' && !mod && !e.altKey && selectedScene) {
         e.preventDefault();
         shortcutActionsRef.current.toggleRec();
+      } else if (mod && e.code === 'KeyL' && selectedScene) {
+        // Ctrl+L: auto lip-sync dla bieżącej sceny.
+        e.preventDefault();
+        shortcutActionsRef.current.lipSync();
+      } else if (e.code === 'KeyI' && !mod && !e.altKey) {
+        // I: izolacja elementu, Shift+I: kolejny element sceny.
+        e.preventDefault();
+        if (e.shiftKey) {
+          if (!selectedScene) return;
+          setIsolateMode(true);
+          setFocusedElement((prev) => cycleFocus(sceneFocusTargets(selectedScene), prev));
+        } else {
+          setIsolateMode((v) => !v);
+        }
       } else if (e.key === '?' && !mod && !e.altKey) {
         e.preventDefault();
-        setShortcutsOpen((v) => !v);
+        setHelpTab('shortcuts');
+        setHelpOpen((v) => !v);
       } else if (e.shiftKey && (e.code === 'Delete' || e.code === 'Backspace') && selectedScene && episode.scenes.length > 1) {
         e.preventDefault();
         shortcutActionsRef.current.deleteSelected();
@@ -1943,7 +1981,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     selectSceneAndSnap,
     exportOpen,
     teleprompterOpen,
-    shortcutsOpen,
+    helpOpen,
     toggleFullscreen,
     exitFullscreen,
     selectedScene,
@@ -2426,6 +2464,21 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     showUndoToast('Usunięto scenę (Ctrl+Z aby cofnąć)');
   };
 
+  /** Auto lip-sync (#14): krzywa ust z nagrania (albo tekstu) zapisana przy scenie. */
+  const handleAutoLipSync = useCallback(() => {
+    const scene = selectedScene;
+    if (!scene) return;
+    const built = buildSceneLipEnvelope(scene);
+    if (!built) {
+      showUndoToast('Ta scena nie ma ani nagrania, ani tekstu — nie ma z czego liczyć ust.');
+      return;
+    }
+    updateScene(scene.id, { audioLipEnvelope: built.frames });
+    setLipSyncBusy(false);
+    const envelope = sceneEnvelope({ ...scene, audioLipEnvelope: built.frames });
+    showUndoToast(`👄 Lip-sync gotowy — ${describeEnvelope(envelope)}`);
+  }, [selectedScene, updateScene, showUndoToast]);
+
   shortcutActionsRef.current = {
     addScene: addSceneAfter,
     duplicateSelected: () => { if (selectedScene) duplicateScene(selectedScene); },
@@ -2434,6 +2487,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     nextUnrecorded: () => goNextUnrecorded(),
     copyStaging: copyStagingToClipboard,
     pasteStaging: pasteStagingClipboard,
+    lipSync: handleAutoLipSync,
   };
 
   // PALETA POLECEŃ (#29): lista z aktualnymi stanami + wykonanie polecenia.
@@ -2498,7 +2552,11 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       case 'episode.picker': stopPlayback(); setEpisodePickerOpen(true); break;
       case 'app.undo': handleUndo(); break;
       case 'app.redo': handleRedo(); break;
-      case 'app.shortcuts': setShortcutsOpen(true); break;
+      case 'scene.lipSync': handleAutoLipSync(); break;
+      case 'scene.isolate': setIsolateMode((value) => !value); break;
+      case 'app.shortcuts': setHelpTab('shortcuts'); setHelpOpen(true); break;
+      case 'app.changelog': setHelpTab('changelog'); setHelpOpen(true); break;
+      case 'app.tutorial': setHelpTab('guide'); setHelpOpen(true); break;
       default: break;
     }
   };
@@ -2802,6 +2860,17 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
         <button
           type="button"
+          onClick={() => { stopPlayback(); setHelpTab(hasNews ? 'changelog' : 'guide'); setHelpOpen(true); }}
+          aria-label="Pomoc: przewodnik, skróty, co nowego"
+          title={hasNews ? 'Pomoc — jest coś nowego' : 'Pomoc: przewodnik, skróty, co nowego'}
+          className="relative grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#232838] text-slate-200 active:scale-95 transition cursor-pointer"
+        >
+          <HelpCircle className="h-4 w-4" />
+          {hasNews && <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-[#ffe600]" />}
+        </button>
+
+        <button
+          type="button"
           onClick={() => { stopPlayback(); setQaOpen(true); }}
           aria-label="Kontrola jakości"
           title="Kontrola jakości przed eksportem"
@@ -3086,8 +3155,35 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 {selectedScene.prop && selectedScene.prop.id !== 'none' && <button type="button" onClick={() => focusElement('prop')} className="rounded px-2 py-1 text-[10px] text-white hover:bg-white/15">Rekwizyt</button>}
                 <button type="button" onClick={() => focusElement('text')} className="rounded px-2 py-1 text-[10px] text-white hover:bg-white/15">Tekst</button>
                 <button type="button" onClick={() => focusElement('background')} className="rounded px-2 py-1 text-[10px] text-white hover:bg-white/15">Tło</button>
+                <button
+                  type="button"
+                  onClick={() => setIsolateMode((value) => !value)}
+                  aria-pressed={isolateMode}
+                  title="Izolacja elementu (I) — przyciemnij wszystko poza zaznaczonym"
+                  className={`ml-1 flex items-center gap-1 rounded px-2 py-1 text-[10px] font-bold ${isolateMode ? 'bg-[#ffe600] text-[#101319]' : 'text-slate-300 hover:bg-white/15'}`}
+                >
+                  <Scan className="h-3 w-3" /> Izolacja
+                </button>
               </div>}
               {dragGuide && <div className="pointer-events-none fixed z-[90] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#ffe600] bg-[#ffe600]/30 h-7 w-7 shadow-lg" style={{ left: dragGuide.x, top: dragGuide.y }} />}
+              {isolateMode && focusedElement && !isFullscreen && (() => {
+                const rect = focusRect(hitRegionsRef.current, focusedElement);
+                if (!rect) return null;
+                const style = veilStyle(rect);
+                const name = focusedElement.startsWith('extra-')
+                  ? characters.find((c) => c.id === selectedScene?.extras[Number(focusedElement.slice(6))]?.characterId)?.name
+                  : focusedElement === 'speaker'
+                    ? characters.find((c) => c.id === selectedScene?.speakerId)?.name
+                    : undefined;
+                return (
+                  <div className="pointer-events-none absolute z-[86]" style={{ ...style, boxShadow: '0 0 0 9999px rgba(6,8,12,0.7)' }}>
+                    <div className="absolute inset-0 rounded-lg border-2 border-[#ffe600]/80" />
+                    <span className="absolute -top-6 left-0 whitespace-nowrap rounded bg-[#ffe600] px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide text-[#101319]">
+                      Izolacja: {describeFocus(focusedElement, name)}
+                    </span>
+                  </div>
+                );
+              })()}
               {snapLines?.x !== null && snapLines?.x !== undefined && (
                 <div className="pointer-events-none absolute inset-y-0 z-[85] w-px bg-[#00d8ff]/70" style={{ left: `${snapLines.x * 100}%` }} />
               )}
@@ -4039,6 +4135,14 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                               title="Automatycznie przytnij pustą ciszę na początku i końcu tego nagrania"
                             >
                               <Scissors className="h-3 w-3" /> Cisza
+                            </button>
+                            <button
+                              onClick={handleAutoLipSync}
+                              disabled={lipSyncBusy}
+                              className="flex items-center gap-0.5 rounded bg-[#1e2330] px-1.5 py-0.5 text-slate-200 hover:bg-[#2a3245] hover:text-[#00d8ff] cursor-pointer disabled:opacity-50"
+                              title="Auto lip-sync (Ctrl+L): przelicz krzywą ruchu ust z nagrania"
+                            >
+                              <Scan className="h-3 w-3" /> Usta
                             </button>
                             <button
                               onClick={() => handleDownloadProcessedWav()}
@@ -5737,62 +5841,15 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         </div>
       )}
 
-      {shortcutsOpen && (
-        <div
-          onClick={() => setShortcutsOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl border border-[#2d3548] bg-[#141822] p-5 shadow-2xl space-y-3"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-black text-white flex items-center gap-2">
-                <Keyboard className="h-4 w-4 text-[#ffe600]" />
-                Skróty klawiszowe PC
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShortcutsOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="grid grid-cols-1 gap-1.5 text-xs">
-              {[
-                ['Ctrl / Cmd + K', 'Paleta poleceń — wpisz, co chcesz zrobić'],
-                ['Spacja', 'Odtwórz / Pauza od bieżącej sceny'],
-                ['← / →', 'Poprzednia / następna scena'],
-                ['Shift + ← / → / ↑ / ↓', 'Przesuń zaznaczony element o 1% (Alt = 0.2%)'],
-                ['Ctrl + Shift + C', 'Kopiuj ustawienie obsady z tej sceny'],
-                ['Ctrl + Shift + V', 'Wklej ustawienie obsady do tej sceny'],
-                ['Ctrl + Z', 'Cofnij ostatnią zmianę (do 45 kroków)'],
-                ['Ctrl + Shift + Z', 'Ponów cofniętą zmianę'],
-                ['T', 'Otwórz tryb Telepromptera (szybkie nagrywanie)'],
-                ['R', 'Nagraj / Stop mikrofon dla wybranej sceny'],
-                ['N', 'Dodaj nową scenę po aktywnej'],
-                ['Shift + N', 'Skocz do następnej sceny bez nagrania'],
-                ['D', 'Duplikuj aktywną scenę'],
-                ['Shift + Delete', 'Usuń aktywną scenę (można cofnąć Ctrl+Z)'],
-                ['F', 'Pełny ekran (Esc zamyka)'],
-                ['Kółko myszy', 'Przewijanie poziome na timeline (Ctrl + kółko = zoom)'],
-                ['?', 'Pokaż / ukryj tę listę skrótów'],
-              ].map(([k, desc]) => (
-                <div
-                  key={k}
-                  className="flex items-center justify-between gap-3 rounded-lg bg-[#10131b] px-3 py-1.5 border border-[#202636]"
-                >
-                  <span className="text-slate-300">{desc}</span>
-                  <kbd className="shrink-0 rounded-md border border-[#313a50] bg-[#1c2231] px-2 py-0.5 font-mono text-[10.5px] font-bold text-[#ffe600]">
-                    {k}
-                  </kbd>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+      <HelpCenter
+        open={helpOpen}
+        initialTab={helpTab}
+        autoStart
+        onClose={() => {
+          setHelpOpen(false);
+          setHasNews(hasUnseenChanges(loadChangelogSeen()));
+        }}
+      />
 
       {/* NOTATKI DO ODCINKA — lekki modal, ta sama estetyka co reszta studia.
           `collabNote` przy scenie zostaje osobno (notatka do konkretnego ujęcia),

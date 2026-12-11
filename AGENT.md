@@ -1658,6 +1658,42 @@ Z listy 30: **#21 retencja YouTube**, **#26 biblioteka publikacji**.
 Weryfikacja: `scripts/test-retention.mjs` + `scripts/test-publish-library.mjs`
 → **53/53**, `npm run typecheck` czysto, `npx vite build` OK.
 
+### 2026-12-11 (27) — auto lip-sync, izolacja elementu i centrum pomocy
+
+Z listy 30: **#14 auto lip-sync**, **#7 izolacja elementu**. Dodatkowo na życzenie:
+**opcjonalny przewodnik**, **lista skrótów** i **„Co nowego”**.
+
+- `src/lib/lipSync.ts` (#14): krzywa ust z waveformy nagrania
+  (`envelopeFromWaveform`, interpolacja słupków + atak 0,55 / powrót 0,30 → mowa,
+  nie migający pysk) albo z tekstu (`envelopeFromText`, deterministyczna — te same
+  słowa = ten sam ruch). 30 fps (`LIP_FPS`), limit `MAX_LIP_FRAMES` 3600.
+  `sceneEnvelope` wybiera źródło, `trimmedDuration` respektuje przycięcie,
+  `buildSceneLipEnvelope` daje gotową krzywą do zapisu w `scene.audioLipEnvelope`,
+  `envelopeMatches` sprawdza zgodność z długością nagrania. UI: przycisk **„Usta”**
+  w panelu nagrania + skrót **Ctrl+L** + polecenie w palecie; eksporter
+  (`videoExporter`) używa zapisanej krzywej zamiast liczyć z tekstu.
+- `src/lib/elementIsolation.ts` (#7): `focusRect` (ostatni narysowany element
+  wygrywa, przycinanie do kadru), `padRect`/`ensureUsable` (min. 8% kadru na chwyt),
+  `veilStyle` (procenty do `box-shadow: 0 0 0 9999px`), `cycleFocus`,
+  `sceneFocusTargets`. UI: przycisk **„Izolacja”** w pasku elementów i skrót **I**
+  (Shift+I = kolejny element) — welon przyciemnia wszystko poza zaznaczonym.
+- `src/lib/shortcuts.ts`: jedno źródło listy skrótów (`SHORTCUTS`, 21 wpisów,
+  5 grup), `filterShortcuts`, `groupShortcuts`, `countShortcuts`.
+- `src/lib/changelog.ts`: `CHANGELOG` (4 wpisy) + `unseenChangelog`,
+  `hasUnseenChanges`, `loadChangelogSeen`/`persistChangelogSeen`
+  (`odlotek.changelogSeen.v1`), `formatChangelogDate` („11 grudnia 2026”).
+- `src/lib/onboarding.ts`: 6-krokowy przewodnik (`TUTORIAL_STEPS`),
+  `TUTORIAL_VERSION = 1`, stan w `odlotek.tutorial.v1`, `shouldAutoStart`
+  (nowa wersja = pokaż ponownie), `stepIndex`, `tutorialProgress`.
+- `src/components/HelpCenter.tsx`: jeden modal z trzema zakładkami
+  (**Przewodnik / Skróty / Co nowego**), wyszukiwarka skrótów, znacznik „nowe”
+  przy nieprzeczytanych wpisach. Otwierany z „?” , z przycisku **Pomoc** (kropka,
+  gdy są nowości) i z palety (`app.shortcuts`, `app.changelog`, `app.tutorial`).
+  Stary modal skrótów usunięty — lista żyje teraz w jednym miejscu.
+
+Weryfikacja: `scripts/test-lip-sync.mjs`, `scripts/test-element-isolation.mjs`,
+`scripts/test-help-center.mjs` → **56/56**, typecheck czysto, `vite build` OK.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
