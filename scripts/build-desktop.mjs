@@ -44,6 +44,7 @@ rmSync(appDir, { recursive: true, force: true });
 mkdirSync(path.join(appDir, 'dist'), { recursive: true });
 cpSync(path.join(root, 'dist'), path.join(appDir, 'dist'), { recursive: true });
 cpSync(path.join(desktopDir, 'main.cjs'), path.join(appDir, 'main.cjs'));
+cpSync(path.join(desktopDir, 'preload.cjs'), path.join(appDir, 'preload.cjs'));
 cpSync(path.join(desktopDir, 'server.cjs'), path.join(appDir, 'server.cjs'));
 cpSync(path.join(desktopDir, 'version.cjs'), path.join(appDir, 'version.cjs'));
 cpSync(path.join(desktopDir, 'splash.html'), path.join(appDir, 'splash.html'));

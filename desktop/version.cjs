@@ -114,6 +114,97 @@ function parseShellManifest(raw) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Zoom interfejsu — „wygodne dla oczu”. Trzymany w tym samym miejscu co reszta
+// logiki powłoki, bo menu, skróty i przycisk w studiu muszą liczyć identycznie.
+// ---------------------------------------------------------------------------
+
+const ZOOM_MIN = 0.6;
+const ZOOM_MAX = 2;
+const ZOOM_STEP = 0.1;
+
+/** 0.6–2.0, zaokrąglone do 2 miejsc; śmieci → 100% (lepiej za dużo niż zniknąć). */
+function clampZoom(factor) {
+  const n = Number(factor);
+  if (!Number.isFinite(n) || n <= 0) return 1;
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number(n.toFixed(2))));
+}
+
+/** Nowy zoom po akcji: 'in' | 'out' | 'reset'. Nieznana akcja = bez zmian. */
+function nextZoomFactor(current, action) {
+  const base = clampZoom(current);
+  if (action === 'reset') return 1;
+  if (action === 'in') return clampZoom(base + ZOOM_STEP);
+  if (action === 'out') return clampZoom(base - ZOOM_STEP);
+  return base;
+}
+
+/** „przed chwilą” / „5 min temu” — do podpisu pod przyciskiem aktualizacji. */
+function formatAgo(ms) {
+  const value = Number(ms);
+  if (!Number.isFinite(value) || value < 0) return 'przed chwilą';
+  const minutes = Math.floor(value / 60000);
+  if (minutes < 1) return 'przed chwilą';
+  if (minutes < 60) return `${minutes} min temu`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} godz. temu`;
+  return 'dawno';
+}
+
+/**
+ * Jeden opis stanu aktualizacji dla przycisku w studiu i dla menu.
+ * Czysta funkcja — dzięki temu testy nie potrzebują Electrona.
+ */
+function describeShellUpdate({
+  appVersion = '0.0.0',
+  latest = null,
+  checking = false,
+  error = null,
+  checkedAt = 0,
+  now = Date.now(),
+} = {}) {
+  if (checking) {
+    return { tone: 'checking', label: 'Sprawdzam aktualizacje…', detail: 'Chwilka — pytam serwer.' };
+  }
+  if (error) {
+    return {
+      tone: 'error',
+      label: 'Nie udało się sprawdzić',
+      detail: String(error).slice(0, 160),
+    };
+  }
+  if (latest && isNewerVersion(latest.version, appVersion)) {
+    return {
+      tone: 'update',
+      label: `Nowa wersja aplikacji ${latest.version}`,
+      detail: latest.notes || 'Instalator podmienia starą wersję w miejscu. Dane i logowanie zostają.',
+    };
+  }
+  if (!checkedAt) {
+    return {
+      tone: 'idle',
+      label: 'Aktualizacje',
+      detail: 'Studio i tak aktualizuje się samo. Ten przycisk sprawdza samą aplikację.',
+    };
+  }
+  return {
+    tone: 'ok',
+    label: `Masz najnowszą wersję (${appVersion})`,
+    detail: `Sprawdzono ${formatAgo(now - checkedAt)}.`,
+  };
+}
+
+/**
+ * Czy powiadomić o danej wersji instalatora. Bez tego każdy check (start,
+ * powrót do okna, ręczne kliknięcie) wyrzucałby to samo powiadomienie.
+ */
+function shouldAnnounceShellVersion(version, announced = []) {
+  const v = String(version || '').trim();
+  if (!v) return false;
+  if (!Array.isArray(announced)) return true;
+  return !announced.includes(v);
+}
+
 module.exports = {
   stampFromHtml,
   readLocalStamp,
@@ -122,4 +213,12 @@ module.exports = {
   shouldRefreshFromRemote,
   isNewerVersion,
   parseShellManifest,
+  clampZoom,
+  nextZoomFactor,
+  formatAgo,
+  describeShellUpdate,
+  shouldAnnounceShellVersion,
+  ZOOM_MIN,
+  ZOOM_MAX,
+  ZOOM_STEP,
 };
