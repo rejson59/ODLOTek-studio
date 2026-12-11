@@ -215,7 +215,7 @@ export type BuiltinPropId =
   | 'giant-sushi'
   | 'lopata';
 
-export type BgmId = 'none' | 'elevator' | 'lofi' | 'detective' | 'chaos' | 'drama';
+export type BgmId = 'none' | 'custom' | 'elevator' | 'lofi' | 'detective' | 'chaos' | 'drama';
 
 export type StageSlot = 'left' | 'center' | 'right' | 'closeup-left' | 'closeup-right' | 'closeup-center' | 'peek-left' | 'peek-right';
 

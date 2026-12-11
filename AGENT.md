@@ -1724,6 +1724,47 @@ tytuł do „Naj…”.
 Weryfikacja: `scripts/test-transcript-import.mjs`, `scripts/test-scene-variants.mjs`
 → **58/58**, typecheck czysto, `vite build` OK.
 
+### 2026-12-11 (29) — podkład muzyczny z duckingiem, grupy postaci
+
+Z listy 30: **#11 ducking muzyki**, **#8 grupy postaci**. To domyka listę.
+
+**Uwaga o wdrożeniach:** produkcja Vercel stoi na `3ff01ce` (PR #37). Deploymenty
+z commitów bota (`odlotek-agent`) są odrzucane przez `COMMIT_AUTHOR_REQUIRED`
+(Vercel wymaga, żeby autor commita był członkiem teamu), a dzienny limit planu
+(100 deploymentów) został wyczerpany — `create_deployment` zwraca 402. Dlatego
+ta paczka **nie jest jeszcze wypchnięta**; commit czeka lokalnie. Kolejne commity
+robić bez `-c user.name=odlotek-agent` (repo ma już `rejson59`).
+
+- `src/lib/ducking.ts` (#11): czysta matematyka gainu bez WebAudio.
+  `normalizeIntervals` (scalanie przerw ≤ 0,25 s), `buildDuckCurve`
+  (krok 10 ms, atak 120 ms / powrót 400 ms, domyślnie −18 dB),
+  `gainAt`, `applyDuckToChannel` (mnożenie próbek), `mixMusicIntoChannels`
+  (zapętlenie podkładu do długości odcinka + ducking), `describeDuckCurve`,
+  presety `subtelny / standard / mocny`.
+- `src/lib/musicBedHelpers.ts` + `src/lib/musicBed.ts`: podkład trzymany jako blob
+  w IndexedDB pod `bgm-<episodeId>` (limit 20 MB, walidacja typu i rozmiaru),
+  `loadMusicBedForMix` dekoduje go do `AudioBuffer` przy eksporcie.
+  `BgmId` dostał wartość `'custom'` (wgrany plik); `bgmVolume`/`bgmDucking`
+  wreszcie coś robią.
+- `audioEngine.mixFullEpisodeAudio`: nowa opcja `mixOpts.music` — buduje odstępy
+  mowy z `speakDurationSec` scen i dokleja podkład (z/bez duckingu) przed
+  limiterem. Wywołania w `videoExporter` i eksporcie z `StudioTab` przekazują
+  `await loadMusicBedForMix(episode)`; brak pliku = miks czysto głosowy, bez zmian.
+- UI (StudioTab → ustawienia odcinka): karta **„Podkład muzyczny”** — wgraj /
+  zmień / usuń plik, głośność 0–100%, przełącznik duckingu, podpis co wejdzie
+  do eksportu.
+- `src/lib/castGroups.ts` (#8): `captureCastGroup` (mówiący + obsada z minami,
+  miejscami i swobodnym x/y), `applyCastGroup` (patch sceny), `addCastGroup`
+  (nadpisanie po nazwie, limit 10 grup × 8 postaci), `groupMatchesScene`,
+  `describeCastGroup`, `loadCastGroups`/`persistCastGroups`
+  (`odlotek.castGroups.v1`).
+- UI (panel obsady): sekcja **„Grupy postaci”** — zapisz skład, kliknij grupę,
+  żeby wstawić ją do sceny (blokada przy `locked`), aktywna grupa podświetlona,
+  opis „Ryszard + Zbyszek, Menel”.
+
+Weryfikacja: `scripts/test-ducking.mjs`, `scripts/test-music-bed.mjs`,
+`scripts/test-cast-groups.mjs` → **61/61**, typecheck czysto, `vite build` OK.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).

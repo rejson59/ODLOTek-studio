@@ -1,4 +1,5 @@
 import { computeSpeakSeconds } from './sceneTiming';
+import { mixMusicIntoChannels } from './ducking';
 import { normalizeLoudnessInPlace } from './loudness';
 import type { CharacterConfig, Episode, Scene, VoiceEffectSettings } from '../types/studio';
 import { loadAudioBlob } from './audioStore';
@@ -1171,6 +1172,8 @@ export async function mixFullEpisodeAudio(
     rewindInsert?: { afterIndex: number; durationSec: number };
     /** Cel głośności całego mixu (LUFS). `null` wyłącza wyrównywanie. */
     targetLufs?: number | null;
+    /** Podkład muzyczny (#11) — doklejany z duckingiem pod mowę. */
+    music?: { buffer: AudioBuffer; volume: number; ducking: boolean };
   }
 ): Promise<AudioBuffer> {
   const scenesDur = resolvedScenes.reduce((acc, s) => acc + s.totalDurationSec, 0);
@@ -1193,6 +1196,39 @@ export async function mixFullEpisodeAudio(
     if (res.voiceBuffer) mixIntoChannels(dstChannels, sampleRate, res.voiceBuffer, cursor, 1.0);
     cursor += res.totalDurationSec;
     if (rewindDur > 0 && mixOpts?.rewindInsert?.afterIndex === i) cursor += rewindDur;
+  }
+
+  // Podkład muzyczny (#11): zapętlony do długości odcinka, ściszany pod mowę.
+  if (mixOpts?.music && mixOpts.music.volume > 0) {
+    const speech: Array<{ start: number; end: number }> = [];
+    let mark = introDur;
+    for (let i = 0; i < episode.scenes.length; i += 1) {
+      const res = resolvedScenes[i];
+      const speak = Math.min(res.totalDurationSec, res.speakDurationSec);
+      if (speak > 0.05) speech.push({ start: mark, end: mark + speak });
+      mark += res.totalDurationSec;
+      if (rewindDur > 0 && mixOpts.rewindInsert?.afterIndex === i) mark += rewindDur;
+    }
+    const musicChannels: Float32Array[] = [];
+    for (let c = 0; c < channels; c += 1) {
+      musicChannels.push(new Float32Array(totalSamples));
+    }
+    mixMusicIntoChannels(
+      musicChannels,
+      sampleRate,
+      Array.from({ length: mixOpts.music.buffer.numberOfChannels }, (_, c) =>
+        mixOpts.music!.buffer.getChannelData(c)
+      ),
+      mixOpts.music.buffer.sampleRate,
+      speech,
+      mixOpts.music.volume,
+      mixOpts.music.ducking
+    );
+    for (let c = 0; c < channels; c += 1) {
+      const target = dstChannels[c];
+      const bed = musicChannels[c];
+      for (let i = 0; i < totalSamples; i += 1) target[i] += bed[i];
+    }
   }
 
   // Gentle soft limiter only on samples exceeding 0.96 so playback never clips harshly

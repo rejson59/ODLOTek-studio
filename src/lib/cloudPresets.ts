@@ -23,6 +23,14 @@ export interface CloudPresetState extends Partial<CloudPresetBundle> {
 
 export const CLOUD_PRESETS_ENDPOINT = '/api/presets';
 
+/**
+ * Aplikacja desktopowa serwuje UI lokalnie, a `/api/*` proxuje do produkcji —
+ * więc gdy wdrożenie jest zaległe (404), komunikat ma powiedzieć wprost,
+ * że to nie użytkownik zepsuł, tylko serwer jeszcze nie ma tej funkcji.
+ */
+const NOT_DEPLOYED_HINT =
+  'Serwer nie zna jeszcze presetów w chmurze (wdrożenie jest zaległe). Presety działają lokalnie — spróbuj ponownie po aktualizacji serwera.';
+
 /** Scala listy po `id`: lokalne mają pierwszeństwo, zdalne dokładamy na koniec. */
 export function mergeById<T extends { id: string }>(local: T[], remote: T[]): T[] {
   const seen = new Set(local.map((item) => item.id));
@@ -98,6 +106,7 @@ export async function fetchCloudPresets(): Promise<CloudPresetState> {
   });
   const json = await readJson(res);
   if (res.status === 401) throw new Error('Zaloguj się do studia, żeby pobrać presety z chmury.');
+  if (res.status === 404) throw new Error(NOT_DEPLOYED_HINT);
   if (!res.ok) throw new Error(String(json.error ?? `Błąd ${res.status}`));
   return {
     updatedAt: typeof json.updatedAt === 'string' ? json.updatedAt : null,
@@ -117,6 +126,7 @@ export async function saveCloudPresets(bundle: CloudPresetBundle): Promise<Cloud
   });
   const json = await readJson(res);
   if (res.status === 401) throw new Error('Zaloguj się do studia, żeby zapisać presety w chmurze.');
+  if (res.status === 404) throw new Error(NOT_DEPLOYED_HINT);
   if (!res.ok) throw new Error(String(json.error ?? `Błąd ${res.status}`));
   const counts = (json.counts ?? {}) as Partial<CloudSyncSummary>;
   return {

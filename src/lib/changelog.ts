@@ -18,6 +18,16 @@ export const CHANGELOG_SEEN_KEY = 'odlotek.changelogSeen.v1';
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-11-muzyka-grupy',
+    date: '2026-12-11',
+    title: 'Podkład muzyczny z duckingiem i grupy postaci',
+    items: [
+      'Możesz wgrać własny podkład (mp3/wav) do odcinka i ustawić głośność.',
+      'Ducking: muzyka automatycznie schodzi −18 dB pod mową i wraca po kwestii.',
+      'Grupy postaci: zapisz skład sceny (kto + miny + miejsca) i wstawiaj go jednym klikiem.',
+    ],
+  },
+  {
     id: '2026-12-11-menu-asr-warianty',
     date: '2026-12-11',
     title: 'Menu „⋯” na kartach odcinków, napisy z ASR i warianty A/B',

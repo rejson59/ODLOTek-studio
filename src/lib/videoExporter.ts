@@ -9,6 +9,7 @@ import {
 } from './audioEngine';
 import { preloadCustomImage, preloadStaticImage } from './audioStore';
 import { LIP_FPS } from './lipSync';
+import { loadMusicBedForMix } from './musicBed';
 import {
   clearBackgroundCache,
   CLIFFHANGER_DURATION_SEC,
@@ -1184,6 +1185,8 @@ export async function exportEpisodeVideo(
     const extras: InternalTimelineExtras = { rewindWindow, thumbCanvas };
 
     opts.onProgress?.(16, 'Przygotowywanie ścieżki głosu...');
+    // Podkład muzyczny (#11) — jeśli odcinek go ma; inaczej miks zostaje głosowy.
+    const music = await loadMusicBedForMix(episode);
     const mixedAudio = await mixFullEpisodeAudio(
       episode,
       resolved,
@@ -1196,6 +1199,7 @@ export async function exportEpisodeVideo(
         rewindInsert: rewindWindow && opts.rewindInsert
           ? { afterIndex: opts.rewindInsert.afterIndex, durationSec: REWIND_CARD_DURATION_SEC }
           : undefined,
+        music,
       }
     );
 
