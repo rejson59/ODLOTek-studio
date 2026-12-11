@@ -1,4 +1,13 @@
 import {
+  ALT_LANGUAGES,
+  altCoverage,
+  altSubtitleFilename,
+  buildAltSubtitleFile,
+  nextUntranslatedSceneId,
+  resolveAltLanguage,
+  withAltText,
+} from '../lib/altLanguage';
+import {
   addSnapshot,
   createSnapshot,
   describeDiff,
@@ -3572,6 +3581,65 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                       }}
                       className="w-full rounded-xl border border-[#2d3446] bg-[#181c25] p-2.5 text-sm leading-snug text-white focus:border-[#ffe600] focus:outline-none"
                     />
+                    {/* DRUGA ŚCIEŻKA JĘZYKOWA (#13): tłumaczenie tej kwestii. */}
+                    <details className="mt-1.5 rounded-xl border border-[#252a38] bg-[#161a24] p-2">
+                      <summary className="flex cursor-pointer items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        🌍 Druga ścieżka ({resolveAltLanguage(episode).label})
+                        <span className="ml-auto font-mono text-[10px] text-slate-500">{altCoverage(episode.scenes).translated}/{altCoverage(episode.scenes).total}</span>
+                      </summary>
+                      <div className="mt-1.5 space-y-1.5">
+                        <select
+                          value={resolveAltLanguage(episode).code}
+                          onChange={(e) => patchEpisode({ altLanguageCode: e.target.value })}
+                          aria-label="Język drugiej ścieżki"
+                          className="w-full rounded-lg border border-[#35405a] bg-[#101319] p-1.5 text-[11px] text-white"
+                        >
+                          {ALT_LANGUAGES.map((lang) => (
+                            <option key={lang.code} value={lang.code}>{lang.label} ({lang.code})</option>
+                          ))}
+                        </select>
+                        <textarea
+                          rows={2}
+                          value={selectedScene.textAlt ?? ''}
+                          onChange={(e) => updateScene(selectedScene.id, withAltText(selectedScene, e.target.value))}
+                          placeholder={`Tłumaczenie po ${resolveAltLanguage(episode).label.toLocaleLowerCase('pl-PL')} — puste zostawia scenę bez napisów`}
+                          aria-label="Tłumaczenie kwestii"
+                          className="w-full rounded-lg border border-[#2d3446] bg-[#101319] p-2 text-[11px] leading-snug text-white placeholder:text-slate-600 focus:border-[#00d8ff] focus:outline-none"
+                        />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextId = nextUntranslatedSceneId(episode.scenes, selectedSceneIndex + 1);
+                              if (!nextId) { showUndoToast('✓ Wszystkie kwestie przetłumaczone'); return; }
+                              selectSceneAndSnap(nextId);
+                            }}
+                            className="rounded-lg bg-[#232838] px-2 py-1 text-[10px] font-bold text-[#00d8ff] hover:bg-[#2c3345]"
+                          >
+                            Następna bez tłumaczenia
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const content = buildAltSubtitleFile(episode, 'srt');
+                              if (!content) { showUndoToast('Brak tłumaczeń — nie ma czego pobrać'); return; }
+                              const blob = new Blob([content], { type: 'application/x-subrip;charset=utf-8' });
+                              const url = URL.createObjectURL(blob);
+                              const a = document.createElement('a');
+                              a.href = url;
+                              a.download = altSubtitleFilename(episode.title, resolveAltLanguage(episode).code, 'srt');
+                              a.click();
+                              URL.revokeObjectURL(url);
+                              showUndoToast('⬇️ Pobrano napisy drugiej ścieżki');
+                            }}
+                            className="rounded-lg bg-[#232838] px-2 py-1 text-[10px] font-bold text-[#ffe600] hover:bg-[#2c3345]"
+                          >
+                            Pobierz .SRT
+                          </button>
+                        </div>
+                      </div>
+                    </details>
+
                     {/* Napis jak element w CapCucie: położenie, skala, wejście. */}
                     <div className="mt-1.5 space-y-1.5 rounded-xl border border-[#252a38] bg-[#161a24] p-2">
                       <div className="flex items-center justify-between text-[10px] text-slate-400">

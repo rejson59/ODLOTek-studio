@@ -4,6 +4,7 @@ import {
   ArchiveRestore,
   CalendarDays,
   CheckCircle2,
+  ListOrdered,
   ChevronRight,
   Copy,
   MoreHorizontal,
@@ -30,6 +31,20 @@ import { blobToDataUrl, dataUrlToBlob, loadAudioBlob, saveAudioBlob } from '../l
 import { parseScriptToScenes } from '../lib/scriptParser';
 import { removeRetiredDemoEpisodes } from '../lib/episodePolicy';
 import { generateTitlesForEpisode, titleScore, describeTitle } from '../lib/titleLab';
+import {
+  addJob,
+  createJob,
+  formatJobLabel,
+  groupByEpisode,
+  loadQueue,
+  moveJob,
+  nextJob,
+  persistQueue,
+  queueStats,
+  removeJob,
+  setJobStatus,
+  type ExportJob,
+} from '../lib/exportQueue';
 import {
   createSlot,
   DEFAULT_PUBLISH_TIME,
@@ -133,6 +148,24 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
   const [slotDate, setSlotDate] = useState<string>('');
   const [slotTime, setSlotTime] = useState<string>(DEFAULT_PUBLISH_TIME);
   const [slotPlatforms, setSlotPlatforms] = useState<PublishPlatform[]>(['shorts']);
+
+  // Kolejka eksportów (#24) — co jeszcze wyjechać z odcinków.
+  const [queue, setQueue] = useState<ExportJob[]>(() => loadQueue());
+  const commitQueue = (next: ExportJob[]) => {
+    setQueue(next);
+    persistQueue(next);
+  };
+  const enqueueExport = (episode: Episode, format: 'mp4' | 'wav' | 'srt' = 'mp4') => {
+    const job = createJob({ episodeId: episode.id, title: episode.title, format, aspect: episode.aspectRatio });
+    if (!job) return;
+    const next = addJob(queue, job);
+    if (next.length === queue.length) {
+      setStatusMsg('Ten odcinek już czeka w kolejce w tym formacie.');
+      return;
+    }
+    commitQueue(next);
+    setStatusMsg(`Dodano do kolejki: ${episode.title} · ${formatJobLabel(job)}`);
+  };
 
   const commitSlots = (next: PublishSlot[]) => {
     setSlots(next);
@@ -620,6 +653,7 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
               { label: 'Otwórz w studiu', icon: <Play />, action: () => { openEpisode(target.id); close(); } },
               { label: 'Zmień tytuł…', icon: <Pencil />, action: () => { setRenameTarget({ episodeId: target.id, value: target.title }); close(); } },
               { label: 'Duplikuj odcinek', icon: <Copy />, action: () => duplicateEpisode(target.id), hint: 'z nagraniami' },
+              { label: 'Dodaj do kolejki eksportów', icon: <Download />, action: () => { enqueueExport(target); close(); }, hint: 'MP4' },
               { label: target.published ? 'Przywróć do pracy' : 'Oznacz jako wydany', icon: target.published ? <ArchiveRestore /> : <Archive />, action: () => { onChangeEpisodes(episodes.map((item) => item.id === target.id ? { ...item, published: !item.published, updatedAt: Date.now() } : item)); close(); } },
               { label: 'Usuń odcinek', icon: <Trash2 />, danger: true, disabled: episodes.length <= 1, hint: 'nieodwracalne', action: () => { close(); void deleteEpisode(target.id); } },
             ]}
@@ -885,6 +919,99 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
             </button>
           </div>
         </section>
+
+      {/* KOLEJKA EKSPORTÓW (#24) — co jeszcze wyjechać z odcinków. */}
+      <section className="overflow-hidden rounded-3xl border border-[#30384b] bg-[#11151e]">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#293145] p-4 sm:p-5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#00d8ff]/15 text-[#00d8ff]"><ListOrdered className="h-4 w-4" /></span>
+          <div className="min-w-0">
+            <h2 className="text-base font-black text-white">Kolejka eksportów</h2>
+            <p className="text-xs text-slate-500">Co jeszcze ma wyjechać — kolejnność, formaty, status.</p>
+          </div>
+          <div className="ml-auto flex flex-wrap items-center gap-1 text-[10px] font-bold">
+            <span className="rounded-full bg-[#0d1119] px-2 py-0.5 text-slate-400">Czeka: <span className="text-[#00d8ff]">{queueStats(queue).queued}</span></span>
+            <span className="rounded-full bg-[#0d1119] px-2 py-0.5 text-slate-400">Gotowe: <span className="text-emerald-400">{queueStats(queue).done}</span></span>
+            {queueStats(queue).error > 0 && <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-red-300">Błędy: {queueStats(queue).error}</span>}
+          </div>
+        </div>
+        <div className="space-y-3 p-4 sm:p-5">
+          {queue.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-[#35405a] bg-[#0d1119] px-4 py-6 text-center text-xs text-slate-500">
+              Pusto. W menu odcinka (⋯) wybierz „Dodaj do kolejki eksportów”.
+            </p>
+          ) : (
+            <>
+              {(() => {
+                const next = nextJob(queue);
+                const nextEpisode = next ? episodes.find((ep) => ep.id === next.episodeId) : null;
+                return next && nextEpisode ? (
+                  <button
+                    type="button"
+                    onClick={() => { openEpisode(nextEpisode.id); onOpenStudio(); }}
+                    className="flex w-full flex-wrap items-center gap-2 rounded-2xl border border-[#00d8ff]/40 bg-[#00d8ff]/10 px-3 py-2 text-left hover:bg-[#00d8ff]/15"
+                  >
+                    <span className="text-[10px] font-black uppercase tracking-wide text-[#7ceeff]">Następne</span>
+                    <span className="min-w-0 flex-1 truncate text-xs font-bold text-white">{next.title}</span>
+                    <span className="font-mono text-[10px] text-slate-400">{formatJobLabel(next)}</span>
+                    <span className="rounded-lg bg-[#00d8ff] px-2 py-1 text-[10px] font-black text-[#101319]">Otwórz studio</span>
+                  </button>
+                ) : null;
+              })()}
+              <div className="space-y-2">
+                {groupByEpisode(queue).map((group) => (
+                  <div key={group.episodeId} className="rounded-2xl border border-[#252c3d] bg-[#0d1119] p-3">
+                    <p className="mb-1.5 truncate text-[11px] font-black text-white">{group.title}</p>
+                    <div className="space-y-1">
+                      {group.jobs.map((job) => (
+                        <div key={job.id} className="flex flex-wrap items-center gap-1.5 rounded-lg bg-[#121724] px-2 py-1.5">
+                          <span className="font-mono text-[10px] font-bold text-slate-300">{formatJobLabel(job)}</span>
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-black ${
+                              job.status === 'done'
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : job.status === 'running'
+                                ? 'bg-[#00d8ff]/20 text-[#7ceeff]'
+                                : job.status === 'error'
+                                ? 'bg-red-500/20 text-red-300'
+                                : 'bg-[#1b2231] text-slate-400'
+                            }`}
+                          >
+                            {job.status === 'done' ? 'gotowe' : job.status === 'running' ? 'eksportuje' : job.status === 'error' ? 'błąd' : 'w kolejce'}
+                          </span>
+                          <span className="ml-auto flex items-center gap-1">
+                            <button type="button" onClick={() => commitQueue(moveJob(queue, job.id, -1))} title="Wyżej w kolejce" className="rounded bg-[#1b2231] px-1.5 py-0.5 text-[10px] font-bold text-slate-400 hover:text-white">↑</button>
+                            <button type="button" onClick={() => commitQueue(moveJob(queue, job.id, 1))} title="Niżej w kolejce" className="rounded bg-[#1b2231] px-1.5 py-0.5 text-[10px] font-bold text-slate-400 hover:text-white">↓</button>
+                            <button
+                              type="button"
+                              onClick={() => commitQueue(setJobStatus(queue, job.id, job.status === 'done' ? 'queued' : 'done'))}
+                              title={job.status === 'done' ? 'Wróć do kolejki' : 'Oznacz jako wyeksportowane'}
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-black ${job.status === 'done' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-[#1b2231] text-slate-400 hover:text-white'}`}
+                            >
+                              ✓
+                            </button>
+                            <button type="button" onClick={() => commitQueue(removeJob(queue, job.id))} title="Usuń z kolejki" className="rounded p-0.5 text-slate-600 hover:bg-red-500/15 hover:text-red-400">
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {queueStats(queue).done > 0 && (
+                <button
+                  type="button"
+                  onClick={() => commitQueue(queue.filter((job) => job.status !== 'done'))}
+                  className="text-[10px] font-bold text-slate-500 hover:text-white"
+                >
+                  Wyczyść ukończone
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </section>
 
       {/* KALENDARZ PUBLIKACJI (#20) — kiedy co wychodzi i na jakich platformach. */}
       <section className="overflow-hidden rounded-3xl border border-[#30384b] bg-[#11151e]">

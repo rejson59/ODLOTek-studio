@@ -1532,6 +1532,28 @@ Z listy 30: **#10 głośność LUFS −14**, **#27 PWA offline**.
 
 Weryfikacja: `scripts/test-loudness.mjs`, `scripts/test-pwa-offline.mjs` → 43/43.
 
+### 2026-12-11 (21) — druga ścieżka językowa i kolejka eksportów
+
+Z listy 30: **#13 druga ścieżka językowa**, **#24 kolejka eksportów**.
+
+- **`src/lib/altLanguage.ts`** + `Scene.textAlt`, `Episode.altLanguageCode`:
+  języki `en | de | uk | cs`, `withAltText` (spacje przycięte, puste → `undefined`),
+  `altCoverage` (liczy tylko sceny z własnym tekstem), `buildAltCues` (czasy z
+  `buildSceneTimings`, więc te same co w odcinku), `buildAltSubtitleFile` (.srt/.vtt
+  z zawijaniem `wrapAltCaption`), `altSubtitleFilename` (slug + kod języka),
+  `nextUntranslatedSceneId`. UI: zwijany blok „Druga ścieżka” pod tekstem sceny
+  (wybór języka, pole tłumaczenia, skok do następnej bez tłumaczenia, pobranie .SRT).
+  `ExportModal` dostaje przycisk `.SRT <kod>` tylko gdy są tłumaczenia.
+- **`src/lib/exportQueue.ts`** (klucz `odlotek.exportQueue.v1`): zadania
+  `{episodeId, title, format: mp4|wav|srt, aspect, status: queued|running|done|error}`,
+  `addJob` nie dubluje odcinka+formatu dopóki nie jest „gotowe”, `setJobStatus`,
+  `nextJob` (queued lub error do powtórzenia), `moveJob`, `queueStats`,
+  `groupByEpisode`, `orphanJobs`, limit 60. UI w Odcinkach: sekcja „Kolejka
+  eksportów” z następnym zadaniem (otwiera studio), statusami, kolejnością ↑↓,
+  ✓ i czyszczeniem ukończonych; wpis w menu odcinka „Dodaj do kolejki eksportów”.
+
+Weryfikacja: `scripts/test-alt-language.mjs`, `scripts/test-export-queue.mjs` → 45/45.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
