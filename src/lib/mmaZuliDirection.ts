@@ -41,14 +41,18 @@ export function directMmaZuliScene(original: Scene, time: number, duration: numb
   });
   switch (id) {
     case 'mma-zuli-01-intro':
-      // Notatka: „Tutaj mam być w trybie narratora” — prowadzący mówi z offu,
-      // a w kadrze zostaje tylko śpiący ziomek (bez awatara i bez lip syncu).
+      // Notatka: „Tutaj mam być w trybie narratora”. W tym studiu narrator to
+      // ODLOTek w kadrze (tak wygląda sushi): mówi on, a ziomek tylko śpi
+      // w tle i NIE dostaje lip syncu. Wcześniej schowałem awatara całkowicie
+      // i twórca słusznie nie widział siebie w „trybie narratora”.
       return {
         ...original,
-        speakerId: 'narrator',
-        emotion: 'chill',
+        speakerId: 'odlotek',
+        speakerSlot: 'left',
+        speakerScale: .78,
+        emotion: 'ironic',
         armPose: 'rest',
-        extras: [cast('mma-spioch', 'right', 'tired', 'rest', .84, true)],
+        extras: [cast('mma-spioch', 'right', 'tired', 'rest', .52, true)],
       };
     case 'sc-1796836485754': {
       // „zbliżenie na ziomka i pokazanie że zasypia” — kamera trzyma twarz,
@@ -61,28 +65,33 @@ export function directMmaZuliScene(original: Scene, time: number, duration: numb
       // ('hold'), a tarcza zegarka z godziną rysuje się w warstwie busa.
       return staged([hero('center', 'confused', 'hold', 1)], { background: 'room-bus-morning' });
     case 'sc-1796836591785':
-      // „to ja mam mówić jako narrator, a ziomek ma mój lip sync” → narrator
-      // mówi z offu (bez ruchu ust), a ziomek tylko się rozgląda.
+      // „to ja mam mówić jako narrator, a ziomek ma mój lip sync” → mówi
+      // ODLOTek (narrator w kadrze, jak w sushi), a ziomek tylko się rozgląda
+      // i nie dostaje ruchu ust.
       return {
         ...original,
-        speakerId: 'narrator',
+        speakerId: 'odlotek',
         emotion: 'chill',
         armPose: 'rest',
-        speakerSlot: 'peek-left',
-        extras: [hero('center', 'suspicious', 'rest', .96)],
+        speakerSlot: 'left',
+        speakerScale: .76,
+        extras: [hero('right', 'suspicious', 'rest', .74)],
       };
     case 'mma-zuli-02-rule': {
       // Notatka: „Tutaj też jeszcze mam być w trybie narratora”. Narrator mówi
       // z offu (bez awatara i bez lip syncu), a pasażer z tyłu zamyka oczy
       // w połowie zdania — obraz idzie razem z tekstem.
       const asleep = time > duration * .45;
+      // To samo co scena 1: narrator = ODLOTek z lip syncem, pasażer w tle
+      // zamyka oczy w połowie zdania.
       return {
         ...original,
-        speakerId: 'narrator',
-        emotion: 'chill',
-        armPose: 'rest',
-        speakerSlot: 'peek-left',
-        extras: [{ ...cast('mma-spioch', 'right', asleep ? 'tired' : 'deadpan', 'rest', .84, true), eyesClosed: asleep }],
+        speakerId: 'odlotek',
+        speakerSlot: 'left',
+        speakerScale: .78,
+        emotion: 'suspicious',
+        armPose: 'point',
+        extras: [{ ...cast('mma-spioch', 'right', asleep ? 'tired' : 'deadpan', 'rest', .52, true), eyesClosed: asleep }],
       };
     }
     case 'mma-zuli-03-monarch': {

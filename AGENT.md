@@ -1187,6 +1187,19 @@ tokenów nie może zależeć od `STUDIO_PASSWORD`.**
 - **07-driver**: kierowca wrócił do kadru (środek tłumu, garda), ale nadal bez
   ciosów — bitwa jest w następnej scenie.
 
+### 2026-12-11 (5) — „tryb narratora” = ODLOTek w kadrze (jak w sushi)
+
+- **Definicja z produkcji:** w dobrym odcinku (sushi) `speakerId` to zawsze
+  `odlotek` — narrator jest POSTACIĄ w kadrze (slot `left` / `closeup-center`),
+  mówi z lip syncem, a postacie historii stoją w tle. Sceny bez mówcy
+  (sam `bannerText`) to plansze — wtedy tytuł idzie jako wielki napis.
+- Dlatego w autobusie sceny 1, 2 i `sc-1796836591785` mają **`speakerId:
+  'odlotek'`** + `speakerSlot: 'left'` + `speakerScale ≈ .78`; ziomek jest
+  wtedy obsadą (`extras`, bez lip syncu). Wcześniejsze ustawienie
+  `speakerId: 'narrator'` chowało awatara i twórca „nie był w trybie narratora”.
+- Tytuł odcinka przy mówcy rysuje się jako **żółta pigułka u góry** (jak
+  „ODCINEK #1 • ŚLISKIE SUSHI”), a nie wielki napis przez środek kadru.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
