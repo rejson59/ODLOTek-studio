@@ -1351,84 +1351,89 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
             >
               <MoreVertical className="h-4 w-4" />
             </button>
-            {mobileMenuOpen && (
-              <>
-                <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setMobileMenuOpen(false)}
-                />
-                <div className="absolute right-0 top-10 z-50 max-h-[min(75dvh,620px)] w-52 overflow-y-auto rounded-xl border border-[#2d3548] bg-[#141822] p-1.5 shadow-2xl shadow-black/60">
-                  <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wide text-slate-500">Przejdź do</p>
-                  {navItems.map(({ id, mobileLabel, icon: Icon, alertCount }) => <button key={id} type="button" onClick={() => { setMobileMenuOpen(false); setTab(id); }} className="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left text-xs font-bold text-slate-200 hover:bg-[#1e2433]"><Icon className="h-4 w-4 text-[#ffe600]" />{mobileLabel}{alertCount ? <span className="ml-auto rounded bg-red-500 px-1.5 py-0.5 text-white">{alertCount}</span> : null}</button>)}
-                  <div className="my-1 border-t border-[#252c3d]" />
-                  <a
-                    href="/panel"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-bold text-[#7cecff] hover:bg-[#1e2433]"
-                  >
-                    <BarChart3 className="h-4 w-4" />
-                    Panel statystyk
-                  </a>
-                  <a
-                    href="/panel#szablony"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-bold text-slate-200 hover:bg-[#1e2433]"
-                  >
-                    <FileText className="h-4 w-4 text-[#ffe600]" />
-                    Opisy i szablony
-                  </a>
-                  <a
-                    href="/"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-bold text-slate-200 hover:bg-[#1e2433]"
-                  >
-                    <ExternalLink className="h-4 w-4 text-slate-400" />
-                    Strona publiczna
-                  </a>
-                  <div className="my-1 border-t border-[#252c3d]" />
-                  {!localDev && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMobileMenuOpen(false);
-                        setPasswordModalOpen(true);
-                      }}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-bold text-slate-200 hover:bg-[#1e2433] cursor-pointer"
-                    >
-                      <KeyRound className="h-4 w-4 text-[#ffe600]" />
-                      Zmień hasło
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      handleResetDefaults();
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-bold text-slate-300 hover:bg-[#1e2433] cursor-pointer"
-                  >
-                    <RotateCcw className="h-4 w-4 text-slate-400" />
-                    Przywróć domyślne
-                  </button>
-                  {onLogout && !localDev && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMobileMenuOpen(false);
-                        onLogout();
-                      }}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-bold text-[#ff7b66] hover:bg-[#ff3d1f]/15 cursor-pointer"
-                    >
-                      <LogOut className="h-4 w-4" />
-                      Wyloguj się
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
           </div>
         </div>
       </header>
+
+      {/* Menu „⋮” na telefonie żyje POZA nagłówkiem. Nagłówek ma z-30, więc menu
+          w nim rysowało się pod dolnymi paskami (z-44/45) i ostatnie pozycje
+          chowały się za paskiem narzędzi sceny. Tutaj to zwykła warstwa nad
+          wszystkim, a wysokość kończy się NAD dolnymi paskami — nic nie ucina.
+          Kategorii nie powtarzamy: górny pasek działów jest widoczny zawsze. */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-[95] lg:hidden">
+          <div className="absolute inset-0 bg-black/55" onClick={() => setMobileMenuOpen(false)} />
+          <div
+            role="menu"
+            aria-label="Więcej opcji"
+            className="absolute right-2 top-[52px] w-60 max-h-[calc(100dvh-52px-var(--mobile-bottom-h,8px)-20px)] overflow-y-auto overscroll-contain rounded-xl border border-[#2d3548] bg-[#141822] p-1.5 shadow-2xl shadow-black/70"
+          >
+            <a
+              href="/panel"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-xs font-bold text-[#7cecff] hover:bg-[#1e2433]"
+            >
+              <BarChart3 className="h-4 w-4" />
+              Panel statystyk
+            </a>
+            <a
+              href="/panel#szablony"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-xs font-bold text-slate-200 hover:bg-[#1e2433]"
+            >
+              <FileText className="h-4 w-4 text-[#ffe600]" />
+              Opisy i szablony
+            </a>
+            <a
+              href="/"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-xs font-bold text-slate-200 hover:bg-[#1e2433]"
+            >
+              <ExternalLink className="h-4 w-4 text-slate-400" />
+              Strona publiczna
+            </a>
+            <div className="my-1 border-t border-[#252c3d]" />
+            {!localDev && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setPasswordModalOpen(true);
+                }}
+                className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-xs font-bold text-slate-200 hover:bg-[#1e2433] cursor-pointer"
+              >
+                <KeyRound className="h-4 w-4 text-[#ffe600]" />
+                Zmień hasło
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                handleResetDefaults();
+              }}
+              className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-xs font-bold text-slate-300 hover:bg-[#1e2433] cursor-pointer"
+            >
+              <RotateCcw className="h-4 w-4 text-slate-400" />
+              Przywróć domyślne
+            </button>
+            {onLogout && !localDev && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onLogout();
+                }}
+                className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-xs font-bold text-[#ff7b66] hover:bg-[#ff3d1f]/15 cursor-pointer"
+              >
+                <LogOut className="h-4 w-4" />
+                Wyloguj się
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
 
       {/* KATEGORIE na telefonie — na górze, pod nagłówkiem (jak zakładki na PC).
           Wcześniej siedziały na dole i trzeba było sięgać do samego dołu ekranu,
