@@ -1129,6 +1129,21 @@ tokenów nie może zależeć od `STUDIO_PASSWORD`.**
   17 MMA + 2 pajączka); zostaje tylko `spider-lopata-08-man-yes`, bo wymaga
   nowej scenki i nagrania — decyzja właściciela.
 
+### 2026-12-11 (2) — notatki = bloki na ścieżce, edycja w miejscu
+
+- **Ścieżka notatek jest zawsze widoczna** (`notesTrackVisible = !collapsed`),
+  a w niej **blok przy każdej scenie** — ta sama pozycja i szerokość co klip
+  sceny i blok głosu. Blok z notatką: fioletowy z treścią (`line-clamp-2`).
+  Blok pusty: kreskowany z „+” i podpisem „notatka”. Trzecia kolumna opisów
+  dostała ikonę `StickyNote`, żeby rzędy były wyrównane.
+- Klik w blok = **popover z edytorem notatki przy bloku** (`fixed`, Enter
+  zapisuje, Esc zamyka, „Wyczyść” usuwa). Nie ma już panelu listy notatek
+  ani auto-otwierania czegokolwiek — usunięte `notesAutoOpened`,
+  `openNotesSignal` otwiera teraz edytor pierwszej notatki.
+- Reguła: **notatki nie mają własnego panelu.** Jedyne miejsce to blok na osi
+  (plus edytor przy bloku). Wszystko, co „wyskakuje”, musi zniknąć po akcji.
+- Rewizja bazy 708 = 0 notatek w autobusie, 1 w pajączku (niezrealizowana).
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
