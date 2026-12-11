@@ -1,4 +1,13 @@
 import {
+  buildStudioCommands,
+  groupMatches,
+  loadRecents,
+  moveSelection,
+  persistRecents,
+  pushRecent,
+  searchCommands,
+} from '../lib/commandPalette';
+import {
   applyReframePlan,
   describeReframePlan,
   planEpisodeReframe,
@@ -87,6 +96,7 @@ import {
   Redo2,
   RotateCcw,
   Scissors,
+  Search,
   Settings2,
   ShieldCheck,
   StickyNote,
@@ -388,6 +398,11 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const [teleprompterOpen, setTeleprompterOpen] = useState(false);
   const [teleprompterStartId, setTeleprompterStartId] = useState<string | undefined>(undefined);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  /** Paleta poleceń (#29) — Ctrl/Cmd+K. */
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteQuery, setPaletteQuery] = useState('');
+  const [paletteIndex, setPaletteIndex] = useState(0);
+  const [paletteRecents, setPaletteRecents] = useState<string[]>(() => loadRecents());
   const [undoToast, setUndoToast] = useState<string | null>(null);
   const [historyCounts, setHistoryCounts] = useState<{ undo: number; redo: number }>({ undo: 0, redo: 0 });
 
@@ -1744,9 +1759,27 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         return;
       }
 
+      // Ctrl/Cmd+K: paleta poleceń — działa też w polach tekstowych.
+      if (mod && e.code === 'KeyK') {
+        e.preventDefault();
+        setPaletteOpen((open) => {
+          if (!open) {
+            setPaletteQuery('');
+            setPaletteIndex(0);
+          }
+          return !open;
+        });
+        return;
+      }
+
       if (inField) return;
 
       if (e.code === 'Escape') {
+        if (paletteOpen) {
+          e.preventDefault();
+          setPaletteOpen(false);
+          return;
+        }
         if (shortcutsOpen) {
           e.preventDefault();
           setShortcutsOpen(false);
@@ -2363,6 +2396,73 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     nextUnrecorded: () => goNextUnrecorded(),
     copyStaging: copyStagingToClipboard,
     pasteStaging: pasteStagingClipboard,
+  };
+
+  // PALETA POLECEŃ (#29): lista z aktualnymi stanami + wykonanie polecenia.
+  const paletteCommands = useMemo(() => {
+    const base = buildStudioCommands();
+    return base.map((command) => {
+      if (command.id === 'scene.delete') return { ...command, disabled: !selectedScene || episode.scenes.length <= 1 || isSceneLocked(selectedScene) };
+      if (command.id === 'scene.duplicate') return { ...command, disabled: !selectedScene };
+      if (command.id === 'scene.lock') return { ...command, disabled: !selectedScene };
+      if (command.id === 'scene.record') return { ...command, disabled: !selectedScene };
+      if (command.id === 'scene.copyStaging') return { ...command, disabled: !selectedScene };
+      if (command.id === 'scene.pasteStaging') return { ...command, disabled: !selectedScene || !hasStagingClipboard };
+      if (command.id === 'scene.reframe') return { ...command, disabled: !selectedScene };
+      if (command.id === 'playback.scene') return { ...command, disabled: !selectedScene };
+      if (command.id === 'app.undo') return { ...command, disabled: historyCounts.undo === 0 };
+      if (command.id === 'app.redo') return { ...command, disabled: historyCounts.redo === 0 };
+      return command;
+    });
+  }, [episode.scenes.length, hasStagingClipboard, historyCounts.undo, historyCounts.redo, selectedScene]);
+
+  const paletteMatches = useMemo(
+    () => searchCommands(paletteCommands, paletteQuery, { recents: paletteRecents, limit: 12 }),
+    [paletteCommands, paletteQuery, paletteRecents]
+  );
+  const paletteGroups = useMemo(() => groupMatches(paletteMatches), [paletteMatches]);
+
+  const runPaletteCommand = (id: string) => {
+    setPaletteOpen(false);
+    setPaletteRecents((prev) => {
+      const next = pushRecent(prev, id);
+      persistRecents(next);
+      return next;
+    });
+    switch (id) {
+      case 'scene.add': addSceneAfter(); break;
+      case 'scene.duplicate': if (selectedScene) duplicateScene(selectedScene); break;
+      case 'scene.delete': if (selectedScene) deleteScene(selectedScene); break;
+      case 'scene.lock': if (selectedScene) updateScene(selectedScene.id, { locked: isSceneLocked(selectedScene) ? undefined : true }); break;
+      case 'scene.nextUnrecorded': goNextUnrecorded(); break;
+      case 'scene.record': handleToggleRecord(); break;
+      case 'scene.copyStaging': copyStagingToClipboard(); break;
+      case 'scene.pasteStaging': pasteStagingClipboard(); break;
+      case 'scene.reframe':
+        if (selectedScene) {
+          const plan = planSceneReframe(selectedScene);
+          updateScene(selectedScene.id, plan.patch);
+          showUndoToast('📱 Kadr dopasowany do pionu');
+        }
+        break;
+      case 'view.tab.voice': setInspectorTab('voice'); setMobileSheetTab('voice'); setMobilePanelOpen(true); setTabletInspectorOpen(true); break;
+      case 'view.tab.scene': setInspectorTab('scene'); setMobileSheetTab('scene'); setMobilePanelOpen(true); setTabletInspectorOpen(true); break;
+      case 'view.tab.motion': setInspectorTab('motion'); setMobileSheetTab('motion'); setMobilePanelOpen(true); setTabletInspectorOpen(true); break;
+      case 'view.tab.background': setInspectorTab('background'); setMobileSheetTab('background'); setMobilePanelOpen(true); setTabletInspectorOpen(true); break;
+      case 'view.tab.fx': setInspectorTab('fx'); setMobileSheetTab('fx'); setMobilePanelOpen(true); setTabletInspectorOpen(true); break;
+      case 'view.tab.props': setInspectorTab('props'); setMobileSheetTab('props'); setMobilePanelOpen(true); setTabletInspectorOpen(true); break;
+      case 'playback.toggle': if (isPlaying) stopPlayback(false); else resumeOrPlayEpisode(); break;
+      case 'playback.scene': if (selectedScene) startPlayback('episode', selectedScene.id); break;
+      case 'episode.export': stopPlayback(); setExportOpen(true); break;
+      case 'episode.qa': stopPlayback(); setQaOpen(true); break;
+      case 'episode.history': stopPlayback(); setHistoryOpen(true); break;
+      case 'episode.teleprompter': stopPlayback(); setTeleprompterStartId(selectedScene?.id); setTeleprompterOpen(true); break;
+      case 'episode.picker': stopPlayback(); setEpisodePickerOpen(true); break;
+      case 'app.undo': handleUndo(); break;
+      case 'app.redo': handleRedo(); break;
+      case 'app.shortcuts': setShortcutsOpen(true); break;
+      default: break;
+    }
   };
 
   const handleUploadCustomBg = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -5220,6 +5320,84 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         />
       )}
 
+      {/* PALETA POLECEŃ (#29) — Ctrl/Cmd+K. */}
+      {paletteOpen && (
+        <div
+          onClick={() => setPaletteOpen(false)}
+          className="fixed inset-0 z-[60] flex items-start justify-center bg-black/70 p-4 pt-[12vh] backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Paleta poleceń"
+            className="w-full max-w-lg overflow-hidden rounded-2xl border border-[#2b3244] bg-[#12161f] shadow-2xl"
+          >
+            <div className="flex items-center gap-2 border-b border-[#252c3d] px-3 py-2">
+              <Search className="h-4 w-4 shrink-0 text-slate-500" />
+              <input
+                autoFocus
+                value={paletteQuery}
+                onChange={(e) => { setPaletteQuery(e.target.value); setPaletteIndex(0); }}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setPaletteIndex((index) => moveSelection(index, 1, paletteMatches.length));
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setPaletteIndex((index) => moveSelection(index, -1, paletteMatches.length));
+                  } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const pick = paletteMatches[paletteIndex]?.command;
+                    if (pick && !pick.disabled) runPaletteCommand(pick.id);
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setPaletteOpen(false);
+                  }
+                }}
+                placeholder="Co chcesz zrobić? np. zablokuj scenę, eksport, pion"
+                aria-label="Szukaj polecenia"
+                className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-white placeholder:text-slate-600 focus:outline-none"
+              />
+              <kbd className="shrink-0 rounded bg-[#1b2231] px-1.5 py-0.5 font-mono text-[10px] text-slate-400">Esc</kbd>
+            </div>
+            <div className="max-h-[55vh] overflow-y-auto p-1.5">
+              {paletteMatches.length === 0 ? (
+                <p className="px-3 py-6 text-center text-xs text-slate-500">Nic nie pasuje. Spróbuj „scena”, „głos”, „eksport”.</p>
+              ) : (
+                paletteGroups.map((group) => (
+                  <div key={group.group} className="mb-1">
+                    <p className="px-2 py-1 text-[9.5px] font-black uppercase tracking-wide text-slate-600">{group.group}</p>
+                    {group.items.map((match) => {
+                      const index = paletteMatches.indexOf(match);
+                      return (
+                        <button
+                          key={match.command.id}
+                          type="button"
+                          disabled={match.command.disabled}
+                          onMouseEnter={() => setPaletteIndex(index)}
+                          onClick={() => runPaletteCommand(match.command.id)}
+                          className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition ${
+                            index === paletteIndex ? 'bg-[#232838] text-white' : 'text-slate-300 hover:bg-[#1b2231]'
+                          } ${match.command.disabled ? 'opacity-40' : ''}`}
+                        >
+                          <span className="min-w-0 flex-1 truncate text-xs font-semibold">{match.command.label}</span>
+                          {match.command.hint && <span className="shrink-0 text-[10px] text-slate-500">{match.command.hint}</span>}
+                          {match.command.shortcut && (
+                            <span className="shrink-0 rounded bg-[#0d1119] px-1.5 py-0.5 font-mono text-[9.5px] text-slate-500">{match.command.shortcut}</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))
+              )}
+            </div>
+            <p className="border-t border-[#252c3d] px-3 py-1.5 text-[10px] text-slate-600">↑↓ wybór · Enter uruchamia · Ctrl+K zamyka</p>
+          </div>
+        </div>
+      )}
+
       {/* HISTORIA WERSJI (#15) — migawki odcinka, przywracanie jednym klikiem. */}
       {historyOpen && (
         <div
@@ -5400,6 +5578,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             </div>
             <div className="grid grid-cols-1 gap-1.5 text-xs">
               {[
+                ['Ctrl / Cmd + K', 'Paleta poleceń — wpisz, co chcesz zrobić'],
                 ['Spacja', 'Odtwórz / Pauza od bieżącej sceny'],
                 ['← / →', 'Poprzednia / następna scena'],
                 ['Shift + ← / → / ↑ / ↓', 'Przesuń zaznaczony element o 1% (Alt = 0.2%)'],

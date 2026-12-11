@@ -1573,6 +1573,23 @@ Z listy 30: **#25 auto-reframing 9:16**, **#22 A/B miniatur**.
 
 Weryfikacja: `scripts/test-auto-reframe.mjs`, `scripts/test-thumbnail-ab.mjs` → 47/47.
 
+### 2026-12-11 (23) — paleta poleceń Ctrl+K
+
+Z listy 30: **#29 paleta poleceń**.
+
+- **`src/lib/commandPalette.ts`**: `normalizeCommandText` (bez ogonków, `ł→l`),
+  `scoreCommand` (identyczne 100 → prefiks 90 → początek wyrazu 80 → zawiera 60 →
+  synonim 50 → grupa 40 → substring 30 → subsequencja), `searchCommands`
+  (premia za ostatnio używane, limit, opcjonalne pomijanie wyłączonych),
+  `groupMatches`, `moveSelection` (zawijanie), `pushRecent`/`load`/`persist`
+  (`odlotek.commandRecents.v1`, 8 pozycji), `buildStudioCommands()` — 25 poleceń
+  w grupach Scena / Nagranie / Widok / Odtwarzanie / Odcinek / Edycja / Pomoc.
+- UI w studiu: `Ctrl/Cmd+K` (działa też w polach tekstowych), modal z wyszukiwaniem,
+  ↑↓ + Enter, Esc zamyka, wyłączone polecenia wyszarzone (np. „Usuń scenę” bez sceny
+  albo przy kłódce), ostatnio używane lądują wyżej. Wpis w liście skrótów.
+
+Weryfikacja: `scripts/test-command-palette.mjs` → 48/48.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
