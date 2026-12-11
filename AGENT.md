@@ -431,9 +431,9 @@ przepływie studia. Nie zmieniano treści ani nagrań dotychczasowych produkcji.
 
 Weryfikacja: `npm run typecheck`, `npm run build` i `npm test` — **73/73 testy**.
 Build pokazuje ostrzeżenie o istniejącym chunku ponad 500 kB; build kończy się
-sukcesem. W tej sesji nie wykonywano commita/pusha/deployu; obowiązującą gałęzią
-pracy jest `arena/85c6d625-odlotek-studio`, a dalsze operacje zdalne muszą jej
-pozostać wierne.
+sukcesem. Zmiany zapisano w commicie `a21953c` i wypchnięto na bieżącą gałąź
+`arena/85c6d625-odlotek-studio`. Nie wykonywano deployu production; dalsze
+operacje zdalne muszą pozostać na tej gałęzi.
 
 ### Sesja 2026-12-10 — notatki `collabNote` ze scen zrealizowane w kodzie
 
