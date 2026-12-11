@@ -2057,6 +2057,19 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   return (
     <div className={`studio-workspace-enter ${studioMotion ? 'studio-motion-enabled' : 'studio-motion-disabled'} flex flex-1 min-h-0 flex-col overflow-hidden bg-[#0d0f13] pb-0`}>
       {deleteEpisodeDialog}
+      {/* KATEGORIE (działy aplikacji) na górze — jak zakładki w wersji desktopowej. */}
+              {!isFullscreen && mobileNav && mobileNav.length > 0 && onNavigate && (
+                <AppDock
+                  entries={mobileNav}
+                  activeId="studio"
+                  onSelect={(id) => {
+                    setMobilePanelOpen(false);
+                    setMobileMoreOpen(false);
+                    setMobileStoryboardOpen(false);
+                    onNavigate(id);
+                  }}
+                />
+              )}
       {/* MOBILE COMPACT 1-ROW TOOLBAR */}
       <div className="mobile-project-bar flex lg:hidden items-center gap-1.5 border-b border-[#242936] bg-[#13161d] px-2.5 py-1.5 shrink-0">
         <select
@@ -2138,12 +2151,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           ) : null}
         </button>
       </div>
-
-      {/* KATEGORIE NA GÓRZE — jak w wersji desktopowej. Wcześniej ten pasek
-          siedział nad dolną nawigacją i razem z nią tworzył dwa rzędy ikon. */}
-      {!isFullscreen && (
-<MobileEditorDock activeTab={mobileSheetTab} panelOpen={mobilePanelOpen} moreOpen={mobileMoreOpen} storyboardOpen={mobileStoryboardOpen} onScenes={() => { if (mobilePanelOpen || mobileMoreOpen) { setMobilePanelOpen(false); setMobileMoreOpen(false); setMobileStoryboardOpen(true); } else setMobileStoryboardOpen(v => !v); }} onTab={(id) => { setMobileMoreOpen(false); setFocusedElement(null); if (mobilePanelOpen && mobileSheetTab === id) setMobilePanelOpen(false); else { setInspectorTab(id); setMobileSheetTab(id); setMobilePanelOpen(true); setMobilePanelExpanded(false); } }} onMore={() => { setMobilePanelOpen(false); setMobileMoreOpen(v => !v); }} />
-      )}
 
       {/* MOBILE EXPANDABLE EPISODE SETTINGS DRAWER */}
       <div className={`studio-settings-drawer ${mobileSettingsOpen ? 'is-open' : ''}`} aria-hidden={!mobileSettingsOpen} inert={!mobileSettingsOpen}>
@@ -2820,6 +2827,9 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 </button>
               )}
             </div>
+          )}
+          {!isFullscreen && (
+            <MobileEditorDock activeTab={mobileSheetTab} panelOpen={mobilePanelOpen} moreOpen={mobileMoreOpen} storyboardOpen={mobileStoryboardOpen} onScenes={() => { if (mobilePanelOpen || mobileMoreOpen) { setMobilePanelOpen(false); setMobileMoreOpen(false); setMobileStoryboardOpen(true); } else setMobileStoryboardOpen(v => !v); }} onTab={(id) => { setMobileMoreOpen(false); setFocusedElement(null); if (mobilePanelOpen && mobileSheetTab === id) setMobilePanelOpen(false); else { setInspectorTab(id); setMobileSheetTab(id); setMobilePanelOpen(true); setMobilePanelExpanded(false); } }} onMore={() => { setMobilePanelOpen(false); setMobileMoreOpen(v => !v); }} />
           )}
         </>}
 
@@ -3764,19 +3774,6 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           )}
         </aside>
       </div>
-              {!isFullscreen && mobileNav && mobileNav.length > 0 && onNavigate && (
-                <AppDock
-                  entries={mobileNav}
-                  activeId="studio"
-                  onSelect={(id) => {
-                    setMobilePanelOpen(false);
-                    setMobileMoreOpen(false);
-                    setMobileStoryboardOpen(false);
-                    onNavigate(id);
-                  }}
-                />
-              )}
-
       {/* DESKTOP CAPCUT-STYLE BOTTOM MULTI-TRACK TIMELINE */}
       {!isFullscreen && (
         <DesktopTimeline

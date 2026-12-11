@@ -1430,6 +1430,20 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
         </div>
       </header>
 
+      {/* KATEGORIE na telefonie — na górze, pod nagłówkiem (jak zakładki na PC).
+          Wcześniej siedziały na dole i trzeba było sięgać do samego dołu ekranu,
+          a w studiu dublowały się z paskiem narzędzi sceny. */}
+      {!isStudio && (
+        <AppDock
+          entries={navItems.map(({ id, label, icon, alertCount }) => ({ id, label, icon, alertCount }))}
+          activeId={tab}
+          onSelect={(id) => {
+            setTab(id);
+            if (id !== 'studio') window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      )}
+
       {/* Private creator reminder: TikTok rename unlock on 2026-12-12 (never shown on public /) */}
       <TikTokRenameReminder
         branding={branding}
@@ -1517,19 +1531,6 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           />
         )}
       </main>
-
-      {/* Dolny pasek działów na telefonie — ten sam komponent co w studiu,
-          bez podpisów (ikony mówią same, nazwy w aria-label/title). */}
-      {!isStudio && (
-        <AppDock
-          entries={navItems.map(({ id, label, icon, alertCount }) => ({ id, label, icon, alertCount }))}
-          activeId={tab}
-          onSelect={(id) => {
-            setTab(id);
-            if (id !== 'studio') window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-        />
-      )}
       <ChangePasswordModal
         open={passwordModalOpen}
         onClose={() => setPasswordModalOpen(false)}

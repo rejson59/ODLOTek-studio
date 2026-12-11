@@ -81,7 +81,7 @@ textarea {
 @media (max-width: 1023px) {
   .studio-shell { --mobile-dock-h: 44px; }
 }
-.mobile-main-pad { padding-bottom: calc(var(--mobile-dock-h) + env(safe-area-inset-bottom, 0px) + 8px); }
+.mobile-main-pad { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); }
 
 /* Styled range inputs (larger touch target on phones!) */
 input[type="range"] {
@@ -595,18 +595,18 @@ html {
   .studio-edit-shell {
     /* --mobile-dock-h przychodzi z .studio-shell (44px na telefonie) */
 
-    --mobile-tool-h: 46px;   /* pasek kategorii sceny — teraz NA GÓRZE */
-    /* Na dole został już tylko pasek działów, więc panele (inspektor, „Więcej”)
-       kończą się tuż nad nim, a nie 46 px wyżej „na zapas”. */
-    --mobile-bottom-h: calc(var(--mobile-dock-h) + env(safe-area-inset-bottom, 0px));
+    --mobile-tool-h: 46px;   /* pasek narzędzi sceny — na dole */
+    /* U góry siedzą KATEGORIE (działy), na dole pasek narzędzi sceny, więc
+       panele (inspektor, „Więcej”) kończą się nad paskiem narzędzi. */
+    --mobile-bottom-h: calc(var(--mobile-tool-h) + env(safe-area-inset-bottom, 0px));
   }
-  /* Kategorie sceny (Sceny / Tekst i głos / Postacie / Tło / Więcej) — jeden rząd
-     na górze, pod paskiem projektu, jak w studiu na komputerze. Aktywna kategoria
-     dostaje żółtą kreskę pod ikoną, a nie ciężkie żółte tło. */
+  /* Narzędzia sceny (Sceny / Tekst i głos / Postacie / Tło / Więcej) — jeden rząd
+     na dole, nad paskiem działów. Aktywne narzędzie dostaje żółtą kreskę pod ikoną,
+     a nie ciężkie żółte tło. */
   .mobile-editor-dock {
     position: relative; z-index: 44; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 2px; flex: 0 0 auto; height: var(--mobile-tool-h); padding: 0 6px;
-    border-bottom: 1px solid #262d3b; background: linear-gradient(180deg, #141a25, #10141b);
+    border-top: 1px solid #262d3b; background: linear-gradient(0deg, #141a25, #10141b);
   }
   .mobile-editor-dock button { position: relative; border-radius: 10px; }
   .mobile-editor-dock button[aria-pressed='true']::after {
@@ -616,10 +616,10 @@ html {
   /* Pasek działów (Studio / Postacie / Miniatury / Branding / Pasty / Historie) —
      na telefonie na samym dole, pod narzędziami sceny. Bez podpisów, jak dok:
      nazwy zostają w aria-label i title. */
-  .mobile-app-dock { flex: 0 0 auto; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); height: var(--mobile-dock-h); border-top: 1px solid #2a3040; background: #0c0f15; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .mobile-app-dock { position: relative; z-index: 45; flex: 0 0 auto; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); height: var(--mobile-dock-h); border-bottom: 1px solid #232a38; background: #0c0f15; }
   .mobile-app-dock button { display: grid; place-items: center; position: relative; color: #94a3b8; }
   .mobile-app-dock button.is-active { color: #ffe600; }
-  .mobile-app-dock button.is-active::before { content: ''; position: absolute; top: 0; width: 26px; height: 2px; border-radius: 999px; background: #ffe600; }
+  .mobile-app-dock button.is-active::before { content: ''; position: absolute; bottom: 0; width: 26px; height: 2px; border-radius: 999px; background: #ffe600; }
   .studio-tablet-inspector { position: absolute; z-index: 42; left: 0; right: 0; bottom: var(--mobile-bottom-h); height: min(67%, 620px); min-height: 0; overflow: hidden; border: 1px solid #354056; border-bottom: 0; border-radius: 18px 18px 0 0; background: #111722; box-shadow: 0 -10px 35px #0009; }
   .studio-tablet-inspector.mobile-panel-expanded { height: calc(100% - var(--mobile-bottom-h)); max-height: none; }
   .studio-inspector-reveal { overscroll-behavior: contain; padding-bottom: 36px; }
