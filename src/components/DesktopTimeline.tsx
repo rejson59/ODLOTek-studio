@@ -11,6 +11,7 @@ import {
   Crosshair,
   Film,
   LayoutTemplate,
+  Lock,
   MessageSquareText,
   Mic,
   Plus,
@@ -688,6 +689,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
                   <span className="font-mono text-[#ffe600]">#{index + 1}</span>
                   <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: character?.tagColor || '#a855f7' }} />
                   <span className="truncate">{character?.name || 'Plansza'}</span>
+                  {scene.locked && <Lock className="h-2.5 w-2.5 shrink-0 text-[#ffe600]" aria-label="Zablokowana" />}
                   <span className="ml-auto shrink-0 font-mono text-slate-500">{scene.durationSec.toFixed(1)}s</span>
                 </span>
                 <span className="mt-0.5 block truncate text-[9px] text-slate-400">{scene.text}</span>
@@ -866,6 +868,9 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
                         <span className="truncate font-bold text-slate-200">
                           {isNarratorIntertitle ? 'Plansza' : char?.name || sc.speakerId}
                         </span>
+                        {sc.locked && (
+                          <Lock className="h-2.5 w-2.5 shrink-0 text-[#ffe600]" aria-label="Scena zablokowana" />
+                        )}
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         {hasNote && (

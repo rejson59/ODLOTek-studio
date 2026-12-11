@@ -347,6 +347,11 @@ export interface Scene {
   voiceNote?: string;        // director acting cue shown in Studio teleprompter (not burned into video)
   collabNote?: string;       // creator collaboration note synced to Supabase (for agent/review)
   muteBgm?: boolean;         // sudden dramatic silence — drops BGM to 0 during this scene!
+  /**
+   * Kłódka sceny: zamraża całą scenę (tekst, głos, obsadę, tło, kamerę, czasy).
+   * Render się nie zmienia — blokada działa tylko na edycję w studiu.
+   */
+  locked?: boolean;
 }
 
 export interface Episode {
