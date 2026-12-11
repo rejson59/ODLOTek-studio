@@ -22,6 +22,7 @@ import {
   Image,
   Package,
   Keyboard,
+  Library,
   ListVideo,
   Maximize2,
   MessageSquareText,
@@ -125,6 +126,9 @@ import { DesktopTimeline, type TimelineLayout } from './DesktopTimeline';
 import { TeleprompterModal } from './TeleprompterModal';
 import { AppDock, type AppDockEntry } from './AppDock';
 import { useConfirm } from './ConfirmDialog';
+import { GeneralRecordingsModal } from './GeneralRecordingsModal';
+import { SceneNoteModal } from './SceneNoteModal';
+import { addGeneralRecording, type GeneralRecording } from '../lib/generalRecordings';
 
 interface StudioTabProps {
   episodes: Episode[];
@@ -280,6 +284,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   // ekranie telefonu. Otwiera się jednym dotknięciem z doku albo z nagłówka.
   const [mobileStoryboardOpen, setMobileStoryboardOpen] = useState(false);
   const { confirm: confirmDeleteEpisode, dialog: deleteEpisodeDialog } = useConfirm();
+  const [generalRecsOpen, setGeneralRecsOpen] = useState(false);
+  const [noteSceneId, setNoteSceneId] = useState<string | null>(null);
   const [mobilePanelExpanded, setMobilePanelExpanded] = useState(false);
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
   const [storyboardOpen, setStoryboardOpen] = useState(true);
@@ -2031,6 +2037,56 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   };
 
   /**
+   * Bank nagrań ogólnych: zapis nagrania ze sceny (bez kopiowania pliku —
+   * w banku trzymamy ten sam `audioId`) i wstawienie nagrania do sceny.
+   */
+  const saveSceneRecordingToPool = useCallback(async (scene: Scene) => {
+    if (!scene.audioId) return;
+    let durationSec = scene.audioDurationSec || 0;
+    try {
+      if (!durationSec) {
+        const blob = await loadAudioBlob(scene.audioId);
+        if (blob) durationSec = (await decodeBlobToAudioBuffer(blob)).duration;
+      }
+    } catch {
+      durationSec = scene.audioDurationSec || 0;
+    }
+    const index = episode.scenes.indexOf(scene) + 1;
+    const snippet = (scene.text || '').trim().slice(0, 28);
+    addGeneralRecording({
+      audioId: scene.audioId,
+      label: `Scena ${index}${snippet ? ` — ${snippet}` : ''}`,
+      durationSec,
+      source: 'scene',
+    });
+    showUndoToast('Zapisano w nagraniach ogólnych');
+  }, [episode.scenes, showUndoToast]);
+
+  const assignGeneralRecording = useCallback(async (rec: GeneralRecording) => {
+    const scene = selectedScene;
+    if (!scene) {
+      showUndoToast('Najpierw wybierz scenę');
+      return;
+    }
+    let waveform: number[] | undefined;
+    try {
+      const blob = await loadAudioBlob(rec.audioId);
+      if (blob) waveform = computeWaveformBars(await decodeBlobToAudioBuffer(blob), 48);
+    } catch {
+      waveform = undefined;
+    }
+    updateScene(scene.id, {
+      audioId: rec.audioId,
+      audioDurationSec: rec.durationSec || scene.audioDurationSec,
+      audioTrimStart: 0,
+      audioTrimEnd: 0,
+      audioWaveform: waveform,
+    });
+    showUndoToast(`Wstawiono do sceny ${selectedSceneIndex + 1} (Ctrl+Z aby cofnąć)`);
+    setGeneralRecsOpen(false);
+  }, [selectedScene, selectedSceneIndex, showUndoToast, updateScene]);
+
+  /**
    * Usunięcie całego odcinka: potwierdzenie z liczbą nagrań, które znikną,
    * i blokada, gdy to ostatni odcinek (studia nie da się zostawić pustego).
    */
@@ -2801,6 +2857,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                   [isPlaying && playMode === 'scene' ? 'Stop' : 'Scena', Play, () => { setMobileMoreOpen(false); if (isPlaying && playMode === 'scene') stopPlayback(false); else startPlayback('scene'); }],
                   ['Od nowa', RotateCcw, () => { setMobileMoreOpen(false); startPlayback('episode', undefined, 0); }],
                   [`Podgląd ${liteMode ? 'lekki' : 'HD'}`, Gauge, toggleLiteMode],
+                  ['Nagrania', Library, () => { setMobileMoreOpen(false); setGeneralRecsOpen(true); }],
                   ['Odcinek', Settings2, () => { setMobileMoreOpen(false); setMobileSettingsOpen(v => !v); }],
                 ] as const).map(([label, Icon, action]) => (
                   <button
@@ -3827,6 +3884,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           { label: 'Przytnij ciszę', icon: <Scissors />, disabled: !scene.audioId, action: () => { void handleAutoTrimCurrentScene(scene); } },
           { label: 'Przywróć pełne nagranie', icon: <RotateCcw />, disabled: !scene.audioId || !(scene.audioTrimStart || scene.audioTrimEnd), action: () => updateScene(scene.id, { audioTrimStart: 0, audioTrimEnd: 0 }) },
           { label: 'Pobierz głos jako WAV', icon: <Download />, disabled: !scene.audioId, action: () => { void handleDownloadProcessedWav(scene).catch(() => showUndoToast('Nie udało się pobrać nagrania')); } },
+          { label: 'Zapisz do nagrań ogólnych', icon: <Library />, disabled: !scene.audioId, action: () => { void saveSceneRecordingToPool(scene); } },
           { label: 'Usuń głos ze sceny', icon: <Trash2 />, danger: true, disabled: !scene.audioId, hint: 'Ctrl+Z', action: () => { if (previewSceneId === scene.id) stopVoicePreview(); updateScene(scene.id, { audioId: undefined, audioDurationSec: undefined, audioTrimStart: 0, audioTrimEnd: 0, audioWaveform: undefined }); showUndoToast('Usunięto głos ze sceny (Ctrl+Z aby cofnąć)'); } },
         ]} />;
       })()}
@@ -3846,6 +3904,9 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           { label: 'Duplikuj scenę', icon: <Copy />, action: () => duplicateScene(scene), hint: 'bez nagrania' },
           { label: 'Przesuń w lewo', icon: <ArrowUp />, disabled: idx === 0, action: () => reorderScene(idx, idx - 1) },
           { label: 'Przesuń w prawo', icon: <ArrowDown />, disabled: idx === episode.scenes.length - 1, action: () => reorderScene(idx, idx + 1) },
+          { label: scene.collabNote?.trim() ? 'Edytuj notatkę sceny…' : 'Dodaj notatkę do sceny…', icon: <StickyNote />, action: () => { selectSceneAndSnap(scene.id); setNoteSceneId(scene.id); } },
+          { label: 'Usuń notatkę sceny', icon: <Trash2 />, danger: true, disabled: !scene.collabNote?.trim(), hint: 'Ctrl+Z', action: () => updateScene(scene.id, { collabNote: undefined }) },
+          { label: 'Nagrania ogólne…', icon: <Library />, action: () => { selectSceneAndSnap(scene.id); setGeneralRecsOpen(true); } },
           { label: 'Usuń scenę', icon: <Trash2 />, danger: true, disabled: episode.scenes.length <= 1, action: () => deleteScene(scene), hint: 'Ctrl+Z' },
         ]} />;
       })()}
@@ -3856,6 +3917,33 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           {undoToast}
         </div>
       )}
+
+      {(() => {
+        const scene = noteSceneId ? episode.scenes.find((item) => item.id === noteSceneId) : null;
+        if (!scene) return null;
+        const index = episode.scenes.indexOf(scene) + 1;
+        return (
+          <SceneNoteModal
+            open
+            sceneLabel={`Scena ${index}`}
+            initialNote={scene.collabNote}
+            onClose={() => setNoteSceneId(null)}
+            onSave={(note) => {
+              updateScene(scene.id, { collabNote: note || undefined });
+              showUndoToast(note ? 'Zapisano notatkę sceny' : 'Usunięto notatkę sceny (Ctrl+Z aby cofnąć)');
+              setNoteSceneId(null);
+            }}
+          />
+        );
+      })()}
+
+      <GeneralRecordingsModal
+        open={generalRecsOpen}
+        onClose={() => setGeneralRecsOpen(false)}
+        onAssign={assignGeneralRecording}
+        onUploaded={onAudioSaved}
+        sceneLabel={selectedScene ? `Scena ${selectedSceneIndex + 1}` : undefined}
+      />
 
       {/* Batch Voice Teleprompter Modal */}
       {teleprompterOpen && (
