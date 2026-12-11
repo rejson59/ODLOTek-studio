@@ -436,6 +436,9 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
 
   const sceneTrackH = compactHeight ? 'h-[48px]' : 'h-[78px]';
   const voiceTrackH = compactHeight ? 'h-[18px]' : 'h-[27px]';
+  // Ścieżka notatek to osobny, niski wiersz pod głosem — nie panel na pół ekranu.
+  const notesTrackH = compactHeight ? 'h-[20px]' : 'h-[26px]';
+  const notesTrackVisible = !collapsed && notesScenes.length > 0;
 
   return (
     <section
@@ -458,7 +461,7 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
       /* Jeden pasek narzędzi zamiast dwóch — dok jest niższy o ~30 px,
          więc podgląd sceny rośnie. Wartości przeliczone: pasek 34 px
          + linijka 22 px + ścieżka scen 78/48 px + ścieżka głosu 27/18 px. */
-      style={{ '--timeline-height': `${(collapsed ? 88 : (compactHeight ? 128 : 168) - (showVoice ? 0 : compactHeight ? 18 : 27)) + (showTemplates ? 48 : 0) + (notesOpen && !collapsed ? 150 : 0) + (episodeNoteOpen && !collapsed ? 104 : 0)}px` } as React.CSSProperties}
+      style={{ '--timeline-height': `${(collapsed ? 88 : (compactHeight ? 128 : 168) - (showVoice ? 0 : compactHeight ? 18 : 27)) + (notesTrackVisible ? (compactHeight ? 20 : 26) : 0) + (showTemplates ? 48 : 0) + (notesOpen && !collapsed ? 150 : 0) + (episodeNoteOpen && !collapsed ? 104 : 0)}px` } as React.CSSProperties}
       className={`studio-timeline-dock hidden lg:flex flex-col shrink-0 border-t-2 border-[#262c3b] bg-[#0e1117] select-none ${collapsed ? 'studio-timeline-is-collapsed' : ''}`}
     >
       {/* Pasek narzędzi osi czasu — SAME IKONY (zasada 5 z AGENT.md:
@@ -1036,24 +1039,8 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
                       {sc.text || <span className="italic text-slate-500">(pusta)</span>}
                     </p>
 
-                    {/* Notatka sceny NA KLIPIE, nie tylko w panelu. Twórca dwa
-                        razy pisał „nie widzę notatek na timeline”, bo wcześniej
-                        był tu tylko 10-px ikonowy bąbelek w nagłówku. Teraz klip
-                        z notatką ma fioletowy pasek z treścią. */}
-                    {hasNote && (
-                      <div
-                        title={`Notatka: ${sc.collabNote}`}
-                        className={`mt-auto flex items-start gap-1 border-t border-violet-400/40 bg-violet-500/15 px-1.5 py-[3px] text-[9px] leading-[1.15] text-violet-100 ${
-                          compactHeight ? 'truncate' : ''
-                        }`}
-                      >
-                        <StickyNote className="mt-[1px] h-2.5 w-2.5 shrink-0 text-violet-300" />
-                        <span className={compactHeight ? 'truncate' : 'line-clamp-2'}>{sc.collabNote}</span>
-                      </div>
-                    )}
-
                     {/* Footer chip (emotion + narrator indicator) */}
-                    {!compactHeight && !hasNote && (
+                    {!compactHeight && (
                       <div className="mt-auto flex items-center justify-between px-1.5 pb-1 text-[8.5px] text-slate-400">
                         <span className="truncate">
                           {emo?.badge ? `${emo.badge} ` : ''}
@@ -1144,6 +1131,36 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
                 );
               })}
             </div></div></div>
+
+            {/* ---- TRACK 3: NOTATKI DO SCEN ----
+                 Notatka leży na osi czasu jak głos: niski wiersz z chipami przy
+                 scenach, do których należy. Wcześniej jedynym miejscem był panel
+                 zajmujący pół ekranu — twórca słusznie tego nie chciał. */}
+            {notesTrackVisible && (
+              <div className={`relative ${notesTrackH} border-b border-[#1b202d] bg-[#120f1a]`}>
+                {layout.blocks.map((b) => {
+                  if (b.kind !== 'scene' || !b.scene) return null;
+                  const sc = b.scene;
+                  const note = sc.collabNote?.trim();
+                  if (!note) return null;
+                  const idx = episode.scenes.findIndex((x) => x.id === sc.id);
+                  return (
+                    <button
+                      key={sc.id}
+                      type="button"
+                      onClick={() => onSelectScene(sc.id)}
+                      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setTimelineMenu(null); onSceneContextMenu(sc.id, e.clientX, e.clientY); }}
+                      title={`Notatka do sceny ${idx + 1}: ${note}`}
+                      style={{ left: `${b.leftPx + 1.5}px`, width: `${Math.max(38, b.widthPx - 3)}px` }}
+                      className="absolute top-[2px] bottom-[2px] z-10 flex items-start gap-1 overflow-hidden rounded border border-violet-400/60 bg-violet-500/25 px-1 py-[2px] text-left text-violet-50 transition hover:bg-violet-500/40 cursor-pointer"
+                    >
+                      <StickyNote className="mt-[1px] h-2.5 w-2.5 shrink-0 text-violet-300" />
+                      <span className={`text-[9px] font-semibold leading-[1.1] ${compactHeight ? 'truncate' : 'line-clamp-2'}`}>{note}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {/* ---- LIVE PLAYHEAD NEEDLE (positioned directly via DOM ref — zero React re-renders!) ---- */}
             <div
