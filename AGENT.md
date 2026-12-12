@@ -1991,6 +1991,22 @@ obraz: skala, grunt, rekwizyty, animacje i warstwy.
   klatki, scale ≥ 1,2” (wcześniej wymagała wejścia w 3/4 ujęcia).
 - `scripts/test-krakow-episode.mjs`: okno bębnów liczone z nowym najazdem kamery.
 
+**Poprawka po obejrzeniu klatki (scena 3, „trzecia ręka”):** doklejona dłoń z
+`drawPocketReveal` (warstwa scenografii, inny odcień skóry, wielkości połowy
+bohatera) czytała się jak trzecia ręka zasłaniająca twarz, a monety — jak gąbki.
+Teraz scenę trzyma **własna ręka bohatera**: `krakowPocketReach()` w `drawScene.ts`
+podaje cel dłoni do `drawCharacter` (`handTargetOverride`), więc rysuje ją ta sama
+funkcja co resztę ciała (do kieszeni → kopanie w kieszeni → monety w bok).
+Kieszeń (mieszek + warga) i monety dorysowuje `drawKrakowPocketCoins()` PO
+postaci — warga kieszeni leży na nadgarstku, więc ręka naprawdę „wchodzi”
+do środka. Monety to zdjęcia rysowane **bez zgniatania** (`paintKrakowPhoto`,
+szerokość ≈ 0,44 szerokości postaci), nie małe rozmazane placki.
+
+**Pułapka (nowa):** `handTargetOverride` trzyma **prawą** rękę i liczy łokieć
+`max(bark, cel) + 0,34*hw` — cel położony wyżej niż bark (np. „na wysokość
+twarzy”) prowadzi rękaw przez twarz. Cele dla dłoni trzymaj na wysokości
+bioder/brzucha i wysuwaj je w bok, nie przed mimikę.
+
 **Pułapka (nowa):** warstwy `drawKrakowSetBack/Front` są rysowane w transformacji
 kamery (`applyCamera(0.9 / 1.0)`), więc pozycje „na oko” w ułamkach `w/h` latają
 razem z zoomem. Rękę/kiesięć/uchwyt trzeba liczyć z geometrii obiektu (jak

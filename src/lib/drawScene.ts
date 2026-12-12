@@ -28,6 +28,7 @@ import {
   drawKrakowSetFront,
   isKrakowScene,
   KRAKOW_PROP_METRICS,
+  paintKrakowPhoto,
 } from './monteCassino';
 
 export const INTRO_DURATION_SEC = 1.65;
@@ -7101,6 +7102,139 @@ function drawSpiderStoryThread(ctx: CanvasRenderingContext2D, beat: SpiderStoryB
 // ============================================================
 // RENDER SINGLE SCENE FRAME (3-layer 2.5D parallax: BG -> Characters -> Foreground!)
 // ============================================================
+/**
+ * Kraków 03 — bohater sięga **własną** ręką do kieszeni i wyciąga monety.
+ *
+ * Wcześniej scena miała doklejone przedramię i dłoń rysowane w warstwie
+ * scenografii: wychodziła z tego trzecia ręka (i w innym odcieniu skóry),
+ * która zasłaniała twarz. Teraz cel dłoni podajemy do `drawCharacter`
+ * (`handTargetOverride`), więc rysuje ją ta sama funkcja, co resztę ciała.
+ *
+ * Współrzędne są lokalne (0,0 = stopy postaci, jednostka = piksel przy skali 1).
+ */
+function krakowPocketReach(t: number, char: CharacterConfig) {
+  const W = 196 * char.widthScale;
+  const H = 248 * char.heightScale;
+  const hw = W / 2;
+  const smooth = (a: number, b: number, v: number) => {
+    const x = Math.max(0, Math.min(1, (v - a) / Math.max(0.0001, b - a)));
+    return x * x * (3 - 2 * x);
+  };
+  // Kieszeń przy bocznym szwie spodni (po stronie ręki z `handTargetOverride`).
+  const pocketX = hw * 0.6;
+  const pocketY = -H * 0.165;
+  const reach = smooth(0.02, 0.2, t);
+  const dig = Math.sin(Math.max(0, Math.min(1, (t - 0.16) / 0.14)) * Math.PI) * hw * 0.07;
+  const lift = smooth(0.3, 0.5, t);
+  const idleX = hw * 1.06;
+  const idleY = -H * 0.2;
+  let lx = idleX + (pocketX + dig - idleX) * reach;
+  let ly = idleY + (pocketY - idleY) * reach;
+  // Ręka wyjeżdża z monetami W BOK (nie przed twarz) — na tle nocnego nieba
+  // błyszczące monety są czytelne, a dłoń nie zasłania mimiki.
+  lx += (hw * 1.52 - lx) * lift;
+  ly += (-H * 0.235 - ly) * lift;
+  return { lx, ly, lift, pocketX, pocketY, bringFront: true };
+}
+
+/**
+ * Kieszeń + monety w dłoni. Rysowane PO postaci, bo kieszeń musi leżeć
+ * na jej spodniach, a monety w dłoni — przed tułowiem.
+ */
+function drawKrakowPocketCoins(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  char: CharacterConfig,
+  opts: Parameters<typeof getCharacterHandPosition>[1],
+  reach: { lift: number; pocketX: number; pocketY: number },
+  flipX: boolean
+) {
+  const u = Math.min(w, h) / 720;
+  const sign = flipX ? -1 : 1;
+  const scale = opts.scale ?? 1;
+  // 1. Kieszeń: rozcięcie + szew na udzie.
+  const px = opts.x + sign * reach.pocketX * scale;
+  const py = opts.y + reach.pocketY * scale;
+  const k = 34 * u * Math.max(0.8, scale);
+  const pocketW = k * 1.7;
+  const pocketH = k * 0.9;
+  const lipH = Math.max(4, k * 0.26);
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(sign * -0.08);
+  ctx.lineJoin = 'round';
+  // Kieszeń: ciemniejszy mieszek + jasna warga. Warga idzie PO dłoni, więc
+  // ręka naprawdę znika w kieszeni, zamiast leżeć na spodniach.
+  const pouch = () => {
+    ctx.beginPath();
+    ctx.roundRect(-pocketW / 2, -lipH * 0.4, pocketW, pocketH, [lipH * 0.4, lipH * 0.4, pocketW * 0.26, pocketW * 0.26]);
+    ctx.fillStyle = 'rgba(20,24,30,0.35)';
+    ctx.fill();
+  };
+  pouch();
+  ctx.beginPath();
+  ctx.roundRect(-pocketW / 2, -lipH * 0.9, pocketW, lipH, lipH * 0.5);
+  ctx.fillStyle = '#aab0ba';
+  ctx.fill();
+  ctx.strokeStyle = '#0e1014';
+  ctx.lineWidth = Math.max(2, k * 0.09);
+  ctx.stroke();
+  // Nity w narożnikach wargi — czytają się jako kieszeń spodni.
+  ctx.fillStyle = 'rgba(14,20,26,0.5)';
+  for (const dx of [-pocketW * 0.32, pocketW * 0.32]) {
+    ctx.beginPath();
+    ctx.arc(dx, -lipH * 0.4, Math.max(1.4, k * 0.05), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 2. Monety w dłoni — dopiero gdy ręka wychodzi z kieszeni.
+  const show = Math.max(0, Math.min(1, (reach.lift - 0.08) / 0.5));
+  if (show <= 0.01) return;
+  const hand = getCharacterHandPosition(char, opts);
+  const handR = 11 * scale;
+  const coinW = Math.max(26 * u, 196 * char.widthScale * 0.44 * scale);
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, show * 1.5);
+  const drift = Math.sin((opts.time ?? 0) * 1.7) * handR * 0.08;
+  const painted = paintKrakowPhoto(
+    ctx,
+    '/assets/krakow/moneta-2zl.png',
+    hand.x + sign * handR * 0.75,
+    hand.y - handR * 1.35 + drift,
+    coinW,
+    sign * -0.16
+  );
+  paintKrakowPhoto(
+    ctx,
+    '/assets/krakow/moneta-50gr.png',
+    hand.x - sign * handR * 1.15,
+    hand.y - handR * 2.05 + drift * 0.6,
+    coinW * 0.78,
+    sign * 0.24
+  );
+  if (!painted) {
+    // Zapas: dwa czyste, bimetaliczne krążki (żadnych „gąbek”).
+    const drawCoin = (cx: number, cy: number, r: number, ring: string, ringEdge: string, core: string) => {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = ring;
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.5, r * 0.16);
+      ctx.strokeStyle = ringEdge;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.66, 0, Math.PI * 2);
+      ctx.fillStyle = core;
+      ctx.fill();
+    };
+    drawCoin(hand.x + sign * handR * 0.75, hand.y - handR * 1.35, coinW * 0.5, '#e8c46a', '#b8902f', '#e6e9ec');
+    drawCoin(hand.x - sign * handR * 1.15, hand.y - handR * 2.05, coinW * 0.39, '#dfe3e8', '#9aa3ad', '#dfe3e8');
+  }
+  ctx.restore();
+}
+
 export function renderSceneFrame(
   ctx: CanvasRenderingContext2D,
   scene: Scene,
@@ -7845,6 +7979,11 @@ export function renderSceneFrame(
     // `y` to punkt styku stóp z podłogą, więc skalowanie wokół niego
     // powiększa postać „w górę”, nie odrywając jej od podłoża.
     const visualYBoosted = visualY;
+    // Kraków 03: dłoń bohatera naprawdę sięga do JEGO kieszeni (jedna ręka, nie trzy).
+    const pocketReach =
+      scene.id === 'krakow-03-kieszen' && ch.id === 'krakow-andrzej'
+        ? krakowPocketReach(Math.max(0, Math.min(1, sceneTime / Math.max(0.5, dur))), ch)
+        : null;
     if (spiderTransform) drawSpiderStoryThread(ctx, spiderTransform, ch, w, h, sceneTime, (idx + 1) * 1.45, narratedSpiderQuestion && mouthOpen > 0.08, ex.emotion);
     drawCharacter(ctx, ch, {
       x: visualX,
@@ -7871,7 +8010,30 @@ export function renderSceneFrame(
       entranceProgress: spiderTransform ? 1 : isPlaying ? Math.min(1, Math.max(0, (sceneTime - castEnterSec - 0.03 * idx) / 0.22)) : 1,
       depthBlurPx: isPeek && !behindCounter && !fastMode && !skipCharBlur ? 1.45 * rs : 0,
       dimAmount: isPeek ? (behindCounter ? 0.05 : fastMode || skipCharBlur ? 0.12 : 0.1) : ex.slot.startsWith('closeup-') ? 0 : 0.03,
+      handTargetOverride: pocketReach ?? undefined,
     });
+    if (pocketReach) {
+      drawKrakowPocketCoins(
+        ctx,
+        w,
+        h,
+        ch,
+        {
+          x: visualX,
+          y: visualY,
+          scale: visualScale,
+          emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
+          armPose: getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose),
+          flipX: ex.flipX,
+          rotation: tr.rotation + motion.rotation,
+          time: sceneTime,
+          phaseOffset: (idx + 1) * 1.45,
+          handTargetOverride: pocketReach,
+        },
+        pocketReach,
+        Boolean(ex.flipX)
+      );
+    }
     // Notatka: „dodaj animację, że ziomek patrzy na zegarek”. Ziomek jest tu
     // obsadą (mówi narrator), więc tarczę doliczamy do jego podniesionej dłoni.
     if (!isCrowd && scene.id === 'sc-1796836536746' && ch.id === 'mma-spioch') {

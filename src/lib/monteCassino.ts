@@ -106,6 +106,25 @@ function drawPhoto(ctx: CanvasRenderingContext2D, img: HTMLImageElement, cx: num
   ctx.restore();
 }
 
+/**
+ * Maluje zdjęciowy rekwizyt (z gotowym tłem alfa) w punkcie środka.
+ * Zwraca `false`, gdy obrazek nie jest jeszcze wczytany — wtedy wołający
+ * rysuje zapasową wersję wektorową.
+ */
+export function paintKrakowPhoto(
+  ctx: CanvasRenderingContext2D,
+  src: string,
+  cx: number,
+  cy: number,
+  width: number,
+  rotation = 0
+): boolean {
+  const img = getKrakowPhoto(src);
+  if (!photoReady(img)) return false;
+  drawPhoto(ctx, img!, cx, cy, width, rotation);
+  return true;
+}
+
 function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number | number[]) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
@@ -1740,9 +1759,9 @@ export function drawKrakowSetFront(
     case 'krakow-19-andrzej':
       drawAmbientMotes(ctx, w, h, u, time, 0.55, 1.7);
       break;
-    // S3 — ręka sięga do kieszeni i wyciąga dwie prawdziwe monety.
+    // S3 — dłoń bohatera (rysowana RAZEM z jego ciałem w drawScene) nurkuje
+    // w kieszeni i wyciąga dwie prawdziwe monety. Tutaj tylko błyski.
     case 'krakow-03-kieszen':
-      drawPocketReveal(ctx, w, h, u, time, t);
       drawSparkles(ctx, w, h, u, time);
       break;
     // S6 — dłoń naprawdę trzyma gałkę wajchy (liczone z geometrii automatu).
@@ -3198,8 +3217,9 @@ function drawCoinToss(ctx: CanvasRenderingContext2D, w: number, h: number, u: nu
   ctx.translate(x, y);
   if (photoReady(gold)) {
     const flip = Math.cos(spin);
-    ctx.scale(Math.max(0.14, Math.abs(flip)), 1);
-    drawPhoto(ctx, gold!, 0, 0, u * 0.115, Math.sin(spin) * 0.3);
+    // Moneta nie może zniknąć w połowie obrotu (0,14 czytało się jak rozmaz).
+    ctx.scale(Math.max(0.3, Math.abs(flip)), 1);
+    drawPhoto(ctx, gold!, 0, 0, u * 0.15, Math.sin(spin) * 0.3);
   } else {
     ctx.scale(Math.cos(spin) || 0.2, 1);
     ctx.beginPath();
@@ -3520,103 +3540,7 @@ function drawLeverGrip(
   ctx.restore();
 }
 
-/**
- * Scena 3: zbliżenie na Andrzeja przy kasynie i rękę, która sięga do kieszeni
- * spodni i wyciąga z niej dwie prawdziwe monety (2 zł + 50 gr).
- *
- * Rysowane w warstwie PRZED obsadą, ale już na tle ulicy — dzięki temu kadr jest
- * ten sam co w scenie 2 (właściciel: „zachowaj to samo kadrowanie kasyna”).
- */
-function drawPocketReveal(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number, t: number) {
-  const pocketX = w * 0.545;
-  const pocketY = h * 0.755;
-  const k = u * 0.86;
 
-  // Kieszeń spodni: rozcięcie + szew, rysowane na sylwetce bohatera.
-  ctx.save();
-  ctx.translate(pocketX, pocketY);
-  ctx.rotate(-0.12);
-  ctx.beginPath();
-  ctx.moveTo(-k * 0.16, -k * 0.02);
-  ctx.quadraticCurveTo(0, k * 0.05, k * 0.16, -k * 0.02);
-  ctx.strokeStyle = 'rgba(14,16,20,0.85)';
-  ctx.lineWidth = Math.max(3, k * 0.016);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(-k * 0.15, k * 0.035);
-  ctx.quadraticCurveTo(0, k * 0.1, k * 0.15, k * 0.035);
-  ctx.strokeStyle = 'rgba(14,16,20,0.35)';
-  ctx.lineWidth = Math.max(2, k * 0.008);
-  ctx.stroke();
-  ctx.restore();
-
-  // Ręka: wchodzi z dołu, nurkuje w kieszeni, wyciąga monety.
-  const dig = easeInOut(clamp01(lerp01(t, 0.04, 0.34)));
-  const pull = easeOut(clamp01(lerp01(t, 0.4, 0.72)));
-  const hx = lerp(w * 0.86, pocketX + k * 0.02, dig) + pull * w * 0.085;
-  const hy = lerp(h * 1.24, pocketY + k * 0.06, dig) - pull * h * 0.075;
-  const handAngle = -0.35 + dig * 0.5 - pull * 0.55;
-
-  ctx.save();
-  ctx.translate(hx, hy);
-  ctx.rotate(handAngle);
-  // Przedramię / rękaw
-  ctx.beginPath();
-  ctx.moveTo(-k * 0.1, k * 0.05);
-  ctx.lineTo(k * 0.1, k * 0.05);
-  ctx.lineTo(k * 0.16, k * 0.72);
-  ctx.lineTo(-k * 0.16, k * 0.72);
-  ctx.closePath();
-  ctx.fillStyle = '#8f959f';
-  fillStroke(ctx, '#8f959f', k * 0.014);
-  // Mankiet
-  ctx.beginPath();
-  ctx.roundRect(-k * 0.115, k * 0.015, k * 0.23, k * 0.075, k * 0.02);
-  ctx.fillStyle = '#a9aeb8';
-  fillStroke(ctx, '#a9aeb8', k * 0.012);
-  // Dłoń
-  ctx.beginPath();
-  ctx.roundRect(-k * 0.105, -k * 0.1, k * 0.21, k * 0.16, k * 0.06);
-  ctx.fillStyle = '#f2bb8f';
-  fillStroke(ctx, '#f2bb8f', k * 0.014);
-  // Palce
-  for (let i = 0; i < 4; i++) {
-    const fx = -k * 0.072 + i * k * 0.048;
-    const curl = pull * 0.25;
-    ctx.save();
-    ctx.translate(fx, -k * 0.085);
-    ctx.rotate((i - 1.5) * 0.05 - curl);
-    ctx.beginPath();
-    ctx.roundRect(-k * 0.021, -k * 0.105, k * 0.042, k * 0.115, k * 0.021);
-    ctx.fillStyle = '#f2bb8f';
-    fillStroke(ctx, '#f2bb8f', k * 0.012);
-    ctx.restore();
-  }
-  // Kciuk
-  ctx.save();
-  ctx.translate(-k * 0.098, -k * 0.015);
-  ctx.rotate(0.85);
-  ctx.beginPath();
-  ctx.roundRect(-k * 0.023, -k * 0.085, k * 0.046, k * 0.1, k * 0.023);
-  ctx.fillStyle = '#f2bb8f';
-  fillStroke(ctx, '#f2bb8f', k * 0.012);
-  ctx.restore();
-
-  // Monety — zdjęcia (2 zł i 50 gr), widoczne dopiero po wyciągnięciu z kieszeni.
-  const show = clamp01(lerp01(t, 0.46, 0.6));
-  if (show > 0) {
-    const gold = getKrakowPhoto('/assets/krakow/moneta-2zl.png');
-    const silver = getKrakowPhoto('/assets/krakow/moneta-50gr.png');
-    ctx.save();
-    ctx.globalAlpha = show;
-    ctx.translate(0, -k * 0.135);
-    ctx.rotate(-0.1 + Math.sin(time * 2) * 0.03);
-    if (photoReady(gold)) drawPhoto(ctx, gold!, k * 0.015, k * 0.025, k * 0.235, -0.18);
-    if (photoReady(silver)) drawPhoto(ctx, silver!, k * 0.155, -k * 0.06, k * 0.15, 0.24);
-    ctx.restore();
-  }
-  ctx.restore();
-}
 
 /** Czerwony dywan wyjazdowy odrzutowca (scena 12) — leży na płycie Rynku. */
 function drawRedCarpet(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number, t: number) {

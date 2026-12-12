@@ -269,9 +269,11 @@ export function createKrakowMonteCassinoEpisode(): Episode {
           actor(KRAKOW_ANDRZEJ, 'center', {
             emotion: 'serious',
             armPose: 'rest',
+            // Stopy na chodniku; w 9:16 kadr i tak zbiera go od pasa w górę,
+            // więc monety lądują nad napisami, a nie pod nimi.
             x: 0.45,
-            y: 0.9,
-            scale: 1.15,
+            y: 0.855,
+            scale: 1.0,
           }),
         ],
         pauseAfterSec: 0.28,
