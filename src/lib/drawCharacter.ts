@@ -25,7 +25,7 @@ export interface DrawCharacterOptions {
   /** Additional world-space body rotation in radians; keeps action beats (for example a controlled knockout fall) physically staged. */
   rotation?: number;
   /** Optional custom right-hand local target (in character local coords: origin at feet, top at -250*heightScale) for keyframed actions */
-  handTargetOverride?: { lx: number; ly: number; bringFront?: boolean };
+  handTargetOverride?: { lx: number; ly: number; bringFront?: boolean; elbow?: { lx: number; ly: number } };
   /** 0..1 cute puffed cheeks for chewing / stuffing huge sushi! */
   puffCheeks?: number;
   /** Small details used by the creator-directed bus story only. */
@@ -1663,7 +1663,7 @@ function drawArms(
   time: number,
   isSpeaking: boolean,
   mouthOpen = 0,
-  handTargetOverride?: { lx: number; ly: number; bringFront?: boolean },
+  handTargetOverride?: { lx: number; ly: number; bringFront?: boolean; elbow?: { lx: number; ly: number } },
   onlySide?: 'left' | 'right'
 ) {
   if (char.bodyShape === 'cat-mask') return;
@@ -1861,8 +1861,9 @@ function drawArms(
     const tx = handTargetOverride.lx;
     const ty = handTargetOverride.ly;
     // Natural outward-and-down elbow bend so the arm arcs smoothly toward face or table!
-    const elbowX = Math.max(shX, tx) + hw * 0.34;
-    const elbowY = Math.max(shY, ty) + (ty < shY ? 18 : 6);
+    // Wołający może podać własny łokieć (np. chwyt wajchy po lewej stronie ciała).
+    const elbowX = handTargetOverride.elbow?.lx ?? Math.max(shX, tx) + hw * 0.34;
+    const elbowY = handTargetOverride.elbow?.ly ?? Math.max(shY, ty) + (ty < shY ? 18 : 6);
     if (onlySide !== 'right') {
       drawStub(-shX, ay + 8, -hw * (isJacked ? 1.18 : 1.08), ay + 36, -hw * (isJacked ? 1.26 : 1.08), ay + 12);
     }

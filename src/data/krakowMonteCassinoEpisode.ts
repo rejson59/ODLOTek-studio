@@ -345,14 +345,16 @@ export function createKrakowMonteCassinoEpisode(): Episode {
             emotion: 'angry',
             armPose: 'hold',
             flipX: true,
-            scale: 0.75,
-            x: 0.79,
+            scale: 0.8,
+            // Stoi PRZY automacie — ręka ma tylko sięgnąć do gałki, nie
+            // rozciągać się przez pół kadru jak drąg.
+            x: 0.72,
             y: 0.83,
             keys: [
-              { t: 0, x: 0.79, y: 0.83, rotation: 0 },
-              { t: 0.42, x: 0.77, y: 0.83, rotation: -12 },
-              { t: 0.66, x: 0.785, y: 0.83, rotation: -3 },
-              { t: 1, x: 0.79, y: 0.83, rotation: 0 },
+              { t: 0, x: 0.72, y: 0.83, rotation: 0 },
+              { t: 0.42, x: 0.71, y: 0.83, rotation: -8 },
+              { t: 0.66, x: 0.715, y: 0.83, rotation: -2 },
+              { t: 1, x: 0.72, y: 0.83, rotation: 0 },
             ],
           }),
         ],
@@ -368,6 +370,18 @@ export function createKrakowMonteCassinoEpisode(): Episode {
         background: 'room-kasyno',
         camera: 'slow-zoom',
         speakerId: 'narrator',
+        // Bohater ZOSTAJE w kadrze — stoi dokładnie tam, gdzie w scenie 6,
+        // zamiast znikać, gdy kamera najedzie na bębny.
+        extras: [
+          actor(KRAKOW_ANDRZEJ, 'left', {
+            emotion: 'sad',
+            armPose: 'rest',
+            flipX: true,
+            scale: 0.8,
+            x: 0.72,
+            y: 0.83,
+          }),
+        ],
         pauseAfterSec: 0.4,
       }),
 
@@ -378,15 +392,20 @@ export function createKrakowMonteCassinoEpisode(): Episode {
         voiceNote:
           'Zupełnie bez emocji, jakbyś opisywał pomnik. Pauza po „jak wryty” — twarz Andrzeja ma mówić sama.',
         background: 'room-kasyno',
-        camera: 'punch-zoom',
+        // powolne odjechanie kamery — kadr nie może stać jak slajd
+        camera: 'slow-zoom',
         speakerId: 'narrator',
         extras: [
-          actor(KRAKOW_ANDRZEJ, 'center', {
+          actor(KRAKOW_ANDRZEJ, 'left', {
+            // Ta sama pozycja, co w 6 i 7a — bohater nie „teleportuje się” w bok.
             emotion: 'serious',
             armPose: 'rest',
+            flipX: true,
             scale: 0.8,
-            x: 0.4,
-            y: 0.84,
+            x: 0.72,
+            y: 0.83,
+            // „Stał jak wryty” — ale nie martwy: oddech i drżenie powieki.
+            motion: 'float',
           }),
         ],
         pauseAfterSec: 0.5,

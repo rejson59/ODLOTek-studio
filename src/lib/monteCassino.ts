@@ -1642,30 +1642,27 @@ export function drawKrakowSetBack(
     // S5 — Andrzej podchodzi do jednorękiego bandyty.
     case 'krakow-05-podchodzi':
       drawSlotMachine(ctx, w, h, u, time, t, {
-        cx: 0.52,
-        baseY: 0.83,
-        scale: 0.94,
+        ...krakowSlotLayout(w, h),
         mode: 'insert',
         dim: 1,
       });
       break;
     // S6 — szarpnięcie wajchą; automat podskakuje (hop siedzi w drawSlotMachine).
     case 'krakow-06-wajcha':
-      drawSlotMachine(ctx, w, h, u, time, t, { cx: 0.52, baseY: 0.83, scale: 0.94, mode: 'pull' });
+      drawSlotMachine(ctx, w, h, u, time, t, { ...krakowSlotLayout(w, h), mode: 'pull' });
       break;
     // S7a — wolne pchnięcie kamery: automat rośnie, kadr kończy na cytrynach.
     case 'krakow-07a-cytryny':
       // Automat stoi nieruchomo — najazd robi kamera (`krakow-07a-cytryny`
       // w drawScene). Wcześniej skalował się sam automat i Andrzej z niego
       // „uciekał” (zgłoszenie właściciela).
-      drawSlotMachine(ctx, w, h, u, time, t, { cx: 0.52, baseY: 0.83, scale: 0.94, mode: 'land' });
+      drawSlotMachine(ctx, w, h, u, time, t, { ...krakowSlotLayout(w, h), mode: 'land' });
       break;
     // S7b — Andrzej gapi się w PUSTY ekran (bez komunikatu).
     case 'krakow-07b-wryty':
       drawSlotMachine(ctx, w, h, u, time, t, {
-        cx: 0.74,
-        baseY: 0.84,
-        scale: 0.9,
+        // To samo miejsce co w 6 i 7a — bohater nie „teleportuje się” między ujęciami.
+        ...krakowSlotLayout(w, h),
         mode: 'lost',
         dim: 0.92,
         screen: 'blank',
@@ -1755,6 +1752,10 @@ export function drawKrakowSetFront(
       drawAmbientMotes(ctx, w, h, u, time, 0.5);
       drawSparkles(ctx, w, h, u, time);
       break;
+    // S7b — „stoi jak wryty”: migoczący martwy ekran + kurz w świetle lamp.
+    case 'krakow-07b-wryty':
+      drawAmbientMotes(ctx, w, h, u, time, 0.45, 1.2);
+      break;
     // S19 — krótka karta narratora: kurz musi być gęstszy, żeby kadr żył.
     case 'krakow-19-andrzej':
       drawAmbientMotes(ctx, w, h, u, time, 0.55, 1.7);
@@ -1764,15 +1765,10 @@ export function drawKrakowSetFront(
     case 'krakow-03-kieszen':
       drawSparkles(ctx, w, h, u, time);
       break;
-    // S6 — dłoń naprawdę trzyma gałkę wajchy (liczone z geometrii automatu).
+    // S6 — ramię rysuje drawCharacter (handTargetOverride) i dochodzi do gałki;
+    // tutaj dokładamy tylko pięść na gałce (ten sam punkt co ramię).
     case 'krakow-06-wajcha':
-      drawLeverGrip(ctx, w, h, u, t, {
-        cx: 0.52,
-        baseY: 0.83,
-        scale: 0.94,
-        anchorX: 0.735,
-        anchorY: 0.64,
-      });
+      drawLeverFist(ctx, w, h, u, t);
       break;
     // S7a — błysk automatu i komunikat „Spróbuj ponownie, frajerze”.
     case 'krakow-07a-cytryny':
@@ -1910,7 +1906,9 @@ function drawSlotMachine(
   ctx.font = `900 ${Math.round(cw * 0.14)}px "Space Grotesk", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('KASYNO', cx, topY + ch * 0.03 + marqH * 0.52);
+  // Na automacie nie powtarzamy neonu z tła (dwa razy „KASYNO” w jednym kadrze
+  // czytało się jak błąd) — markiza to klasyczne „777”.
+  ctx.fillText('7 7 7', cx, topY + ch * 0.03 + marqH * 0.52);
 
   // Żarówki wokół markizy (mrugają)
   const bulbs = 7;
@@ -2223,11 +2221,12 @@ function drawCoinInsert(ctx: CanvasRenderingContext2D, w: number, h: number, u: 
 
 /** Błysk i iskry po zatrzymaniu bębnów na cytrynach. */
 function drawWinFlash(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number, t: number) {
-  const start = 0.52;
-  const p = lerp01(t, start, start + 0.18);
+  const start = 0.54;
+  // Krótki błysk (0,05 ujęcia ≈ 0,3 s), nie biała zasłona na pół sceny.
+  const p = lerp01(t, start, start + 0.05);
   if (p > 0 && p < 1) {
     ctx.save();
-    ctx.globalAlpha = (1 - p) * 0.5;
+    ctx.globalAlpha = (1 - p) * 0.26;
     ctx.fillStyle = '#fff3b0';
     ctx.fillRect(0, 0, w, h);
     ctx.restore();
@@ -2236,9 +2235,10 @@ function drawWinFlash(ctx: CanvasRenderingContext2D, w: number, h: number, u: nu
   if (t > start) {
     for (let i = 0; i < 10; i++) {
       const ang = (i / 10) * TAU + time * 0.9;
-      const rad = u * (0.16 + 0.05 * Math.sin(time * 3 + i));
-      const sx = w * 0.63 + Math.cos(ang) * rad;
-      const sy = h * 0.55 + Math.sin(ang) * rad * 0.6;
+      // Iskry krążą wokół EKRANU automatu, nie po twarzy bohatera.
+      const rad = u * (0.115 + 0.03 * Math.sin(time * 3 + i));
+      const sx = w * 0.52 + Math.cos(ang) * rad;
+      const sy = h * 0.55 + Math.sin(ang) * rad * 0.55;
       const blink = 0.5 + 0.5 * Math.sin(time * 7 + i * 1.7);
       ctx.save();
       ctx.globalAlpha = 0.35 + 0.45 * blink;
@@ -3471,73 +3471,89 @@ function drawBelfryCollapse(ctx: CanvasRenderingContext2D, w: number, h: number,
 }
 
 /**
- * Scena 6: prawdziwy chwyt wajchy. Ramię Andrzeja jest liczone z TEJ SAMEJ
- * geometrii co wajcha w `drawSlotMachine` (pivot, długość ramienia, kąt), więc
- * dłoń siedzi na gałce przez całe szarpnięcie — wcześniej wajcha jechała w
- * prawo, a bohater przechylał się w lewo (zgłoszenie właściciela).
+ * Pięść na gałce wajchy. Rysowana TU, bo gałka żyje w tej warstwie; ramię
+ * dochodzi do niej z warstwy obsady (handTargetOverride), więc dłoń trafia
+ * w to samo miejsce, co gałka — bez doklejania „trzeciej ręki”.
  */
-function drawLeverGrip(
-  ctx: CanvasRenderingContext2D,
+function drawLeverFist(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, t: number) {
+  const knob = krakowLeverKnob(w, h, u, t, krakowSlotLayout(w, h));
+  const r = knob.cw * 0.075;
+  const fx = knob.x;
+  const fy = knob.y + r * 0.55;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  // Nadgarstek łączący pięść z ramieniem
+  ctx.strokeStyle = '#e8a97c';
+  ctx.lineWidth = r * 1.35;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(fx + r * 0.15, fy + r * 0.9);
+  ctx.lineTo(fx + r * 0.5, fy + r * 1.9);
+  ctx.stroke();
+  // Pięść
+  ctx.beginPath();
+  ctx.ellipse(fx, fy, r * 1.06, r * 0.96, -0.15, 0, TAU);
+  fillStroke(ctx, '#f2bb8f', Math.max(3, r * 0.22));
+  // Kostki
+  ctx.strokeStyle = 'rgba(14,16,20,0.5)';
+  ctx.lineWidth = Math.max(2, r * 0.14);
+  for (let i = -1; i <= 1; i++) {
+    ctx.beginPath();
+    ctx.arc(fx + i * r * 0.44, fy - r * 0.1, r * 0.34, -0.4, 1.2);
+    ctx.stroke();
+  }
+  // Kciuk nad gałką — czyta się jako zaciśnięty chwyt
+  ctx.beginPath();
+  ctx.ellipse(fx - r * 0.15, fy - r * 0.92, r * 0.55, r * 0.3, -0.25, 0, TAU);
+  fillStroke(ctx, '#f2bb8f', Math.max(2.5, r * 0.18));
+  ctx.restore();
+}
+
+/**
+ * Układ jednorękiego bandyty dla scen 5/6/7a/7b.
+ * W 9:16 kadr jest wąski — automat musi zejść w lewo i zmaleć, żeby obok
+ * niego zmieścił się bohater (inaczej zasłania ekran z komunikatem).
+ */
+export function krakowSlotLayout(w: number, h: number) {
+  return h > w
+    ? { cx: 0.32, baseY: 0.845, scale: 0.66 }
+    : { cx: 0.52, baseY: 0.83, scale: 0.94 };
+}
+
+/**
+ * Scena 6: pozycja gałki wajchy w układzie scenografii (przed kamerą).
+ * Liczona z TEJ SAMEJ geometrii co wajcha w `drawSlotMachine` (pivot, długość
+ * ramienia, kąt), więc dłoń bohatera naprawdę siedzi na gałce przez całe
+ * szarpnięcie — wcześniej wajcha jechała w prawo, a ręka rysowana osobno.
+ */
+export function krakowLeverKnob(
   w: number,
   h: number,
   u: number,
   t: number,
-  opts: { cx: number; baseY: number; scale: number; anchorX: number; anchorY: number }
+  opts: { cx: number; baseY: number; scale: number }
 ) {
   const cw = u * 0.34 * opts.scale;
   const ch = cw * 1.72;
   const baseY = h * opts.baseY;
   const leverX = w * opts.cx + cw * 0.5;
   const pivotY = baseY - ch * 0.46;
-  const armLen = ch * 0.2;
   const pullDown = easeOut(lerp01(t, 0.16, 0.4));
   const springBack = easeInOut(lerp01(t, 0.62, 0.92));
   const angle = lerp(-0.28, 1.15, pullDown) - lerp(0, 1.43, springBack);
+  const r = ch * 0.2 + cw * 0.02;
+  // Automat podskakuje po szarpnięciu — gałka (i ręka) musi podskoczyć razem z nim.
   const hop = Math.sin(clamp01((t - 0.32) / 0.2) * Math.PI) * ch * 0.06;
-  const knobFromPivot = armLen + cw * 0.02;
-  const kx = leverX + Math.sin(angle) * knobFromPivot;
-  const ky = pivotY + hop * (hop > 0.4 ? -1 : 0) - Math.cos(angle) * knobFromPivot;
-  const sx = w * opts.anchorX;
-  const sy = h * opts.anchorY;
-  const ink = '#0e1014';
-  const fist = Math.max(9, h * 0.03);
-  const fy = ky + fist * 0.42;
-
-  // Ramię: od barku do gałki, z lekkim zgięciem w łokciu.
-  const mx = (sx + kx) / 2;
-  const my = (sy + ky) / 2 + Math.abs(kx - sx) * 0.22;
-  const lw = Math.max(7, h * 0.03);
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = lw + Math.max(4, h * 0.009);
-  ctx.beginPath();
-  ctx.moveTo(sx, sy);
-  ctx.quadraticCurveTo(mx, my, kx, fy);
-  ctx.stroke();
-  ctx.strokeStyle = '#8f959f';
-  ctx.lineWidth = lw;
-  ctx.beginPath();
-  ctx.moveTo(sx, sy);
-  ctx.quadraticCurveTo(mx, my, kx, fy);
-  ctx.stroke();
-  // Dłoń zaciśnięta na gałce (gałka wystaje nad nią — inaczej chwyt nie czytelny)
-  ctx.beginPath();
-  ctx.arc(kx, fy, fist, 0, TAU);
-  fillStroke(ctx, '#f2bb8f', Math.max(3, h * 0.008));
-  ctx.strokeStyle = 'rgba(14,16,20,0.55)';
-  ctx.lineWidth = Math.max(2, fist * 0.16);
-  for (let i = -1; i <= 1; i++) {
-    ctx.beginPath();
-    ctx.arc(kx + i * fist * 0.42, fy, fist * 0.4, -0.5, 0.9);
-    ctx.stroke();
-  }
-  // Kciuk z drugiej strony gałki
-  ctx.beginPath();
-  ctx.ellipse(kx - fist * 0.05, fy - fist * 0.85, fist * 0.62, fist * 0.34, -0.2, 0, TAU);
-  fillStroke(ctx, '#f2bb8f', Math.max(3, h * 0.007));
-  ctx.restore();
+  return {
+    x: leverX + Math.sin(angle) * r,
+    y: pivotY - Math.cos(angle) * r - hop,
+    radius: cw * 0.058,
+    cw,
+    ch,
+    pivotX: leverX,
+    pivotY,
+    angle,
+  };
 }
 
 

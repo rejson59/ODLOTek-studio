@@ -28,6 +28,8 @@ import {
   drawKrakowSetFront,
   isKrakowScene,
   KRAKOW_PROP_METRICS,
+  krakowLeverKnob,
+  krakowSlotLayout,
   paintKrakowPhoto,
 } from './monteCassino';
 
@@ -7103,6 +7105,63 @@ function drawSpiderStoryThread(ctx: CanvasRenderingContext2D, beat: SpiderStoryB
 // RENDER SINGLE SCENE FRAME (3-layer 2.5D parallax: BG -> Characters -> Foreground!)
 // ============================================================
 /**
+ * Scena 6 — chwyt wajchy WŁASNĄ ręką bohatera.
+ *
+ * Gałka żyje w warstwie scenografii (paralaksa 0,9) i jeździ z kamerą, więc
+ * przeliczamy jej pozycję na piksele kadru, a potem na układ lokalny postaci.
+ * `drawCharacter` rysuje wtedy rękę od barku do gałki, a nie doklejone
+ * przedramię z innego zestawu kolorów.
+ */
+function krakowLeverGrabLocal(
+  sceneId: string,
+  charId: string,
+  w: number,
+  h: number,
+  dur: number,
+  sceneTime: number,
+  layerCam: { zoom: number; camX: number; camY: number },
+  visual: { x: number; y: number; scale: number; rotation: number; flipX: boolean }
+) {
+  if (sceneId !== 'krakow-06-wajcha' || charId !== 'krakow-andrzej') return null;
+  const knob = krakowLeverKnob(
+    w,
+    h,
+    Math.min(w, h),
+    Math.min(1, sceneTime / Math.max(0.4, dur)),
+    krakowSlotLayout(w, h)
+  );
+  // Ta sama transformacja, co `applyCamera(0.9)` w warstwie scenografii.
+  const { zoom, camX, camY } = layerCam;
+  const z = zoom === 1 && camX === 0 && camY === 0 ? 1 : Math.max(zoom, 1 + (zoom - 1) * 0.9 + 0.025);
+  const screenX = w / 2 + (knob.x - w / 2) * z + camX * 0.9;
+  const screenY = h / 2 + (knob.y - h / 2) * z + camY * 0.9;
+  // Świat -> lokalnie: odjęcie pozycji, obrót w drugą stronę, podział przez skalę.
+  const dx = screenX - visual.x;
+  const dy = screenY - visual.y;
+  const a = -visual.rotation;
+  const rx = dx * Math.cos(a) - dy * Math.sin(a);
+  const ry = dx * Math.sin(a) + dy * Math.cos(a);
+  const sgn = visual.flipX ? -1 : 1;
+  const lx = (rx / visual.scale) * sgn;
+  const ly = ry / visual.scale;
+  // Łokieć: w połowie drogi bark -> gałka, lekko w dół (naturalne zgięcie).
+  // Wcześniej stał na sztywno z boku i ramię okrążało twarz.
+  const H = 248 * 0.94;
+  const hw = (196 * 0.95) / 2;
+  const shLx = hw * 0.82;
+  const shLy = -H * 0.36 + 2;
+  return {
+    reach: {
+      lx,
+      ly,
+      bringFront: true,
+      elbow: { lx: (shLx + lx) / 2 + hw * 0.1 * sgn, ly: (shLy + ly) / 2 + H * 0.06 },
+    },
+    knobRadius: knob.radius,
+  };
+}
+
+/**
  * Kraków 03 — bohater sięga **własną** ręką do kieszeni i wyciąga monety.
  *
  * Wcześniej scena miała doklejone przedramię i dłoń rysowane w warstwie
@@ -7198,21 +7257,23 @@ function drawKrakowPocketCoins(
   ctx.save();
   ctx.globalAlpha = Math.min(1, show * 1.5);
   const drift = Math.sin((opts.time ?? 0) * 1.7) * handR * 0.08;
-  const painted = paintKrakowPhoto(
-    ctx,
-    '/assets/krakow/moneta-2zl.png',
-    hand.x + sign * handR * 0.75,
-    hand.y - handR * 1.35 + drift,
-    coinW,
-    sign * -0.16
-  );
+  // Najpierw 50 gr (z tyłu), na wierzchu dwuzłotówka — narrator mówi
+  // „dwa złote i pięćdziesiąt groszy”, więc dwuzłotówka ma być czytelna.
   paintKrakowPhoto(
     ctx,
     '/assets/krakow/moneta-50gr.png',
-    hand.x - sign * handR * 1.15,
-    hand.y - handR * 2.05 + drift * 0.6,
-    coinW * 0.78,
-    sign * 0.24
+    hand.x - sign * handR * 1.45,
+    hand.y - handR * 2.2 + drift * 0.6,
+    coinW * 0.8,
+    sign * 0.26
+  );
+  const painted = paintKrakowPhoto(
+    ctx,
+    '/assets/krakow/moneta-2zl.png',
+    hand.x + sign * handR * 0.55,
+    hand.y - handR * 1.15 + drift,
+    coinW,
+    sign * -0.14
   );
   if (!painted) {
     // Zapas: dwa czyste, bimetaliczne krążki (żadnych „gąbek”).
@@ -7229,8 +7290,8 @@ function drawKrakowPocketCoins(
       ctx.fillStyle = core;
       ctx.fill();
     };
-    drawCoin(hand.x + sign * handR * 0.75, hand.y - handR * 1.35, coinW * 0.5, '#e8c46a', '#b8902f', '#e6e9ec');
-    drawCoin(hand.x - sign * handR * 1.15, hand.y - handR * 2.05, coinW * 0.39, '#dfe3e8', '#9aa3ad', '#dfe3e8');
+    drawCoin(hand.x - sign * handR * 1.0, hand.y - handR * 1.9, coinW * 0.4, '#e8c46a', '#b8902f', '#e8c46a');
+    drawCoin(hand.x + sign * handR * 0.7, hand.y - handR * 1.25, coinW * 0.5, '#e8c46a', '#b8902f', '#e6e9ec');
   }
   ctx.restore();
 }
@@ -7337,9 +7398,10 @@ export function renderSceneFrame(
   // Automat stoi w miejscu, a kadr najeżdża na okno bębnów i na koniec wpada
   // na cytryny i napis „Spróbuj ponownie, frajerze”.
   if (scene.id === 'krakow-07a-cytryny') {
+    // Delikatne pchnięcie: bębny rosną, ale Andrzej stoi w kadrze po prawej.
     const push = Math.max(0, Math.min(1, sceneTime / Math.max(1.4, dur * 0.85)));
-    const z = 1 + 0.62 * (push * push * (3 - 2 * push));
-    const focusX = w * 0.52;
+    const z = 1 + 0.26 * (push * push * (3 - 2 * push));
+    const focusX = w * 0.56;
     const focusY = h * 0.5;
     camX += w * 0.5 - w / 2 - z * (focusX - w / 2);
     camY += h * 0.5 - h / 2 - z * (focusY - h / 2);
@@ -7979,16 +8041,42 @@ export function renderSceneFrame(
     // `y` to punkt styku stóp z podłogą, więc skalowanie wokół niego
     // powiększa postać „w górę”, nie odrywając jej od podłoża.
     const visualYBoosted = visualY;
+    // Sceny z automatem: w 9:16 automat schodzi w lewo (`krakowSlotLayout`),
+    // więc bohater też przesuwa się do środka, a nie wisieć na krawędzi.
+    const slotPairVert =
+      h > w &&
+      ch.id === 'krakow-andrzej' &&
+      (scene.id === 'krakow-06-wajcha' || scene.id === 'krakow-07a-cytryny' || scene.id === 'krakow-07b-wryty');
+    const putX = slotPairVert ? w * 0.64 : visualX;
+    const putScale = slotPairVert ? visualScale * 0.92 : visualScale;
     // Kraków 03: dłoń bohatera naprawdę sięga do JEGO kieszeni (jedna ręka, nie trzy).
     const pocketReach =
       scene.id === 'krakow-03-kieszen' && ch.id === 'krakow-andrzej'
         ? krakowPocketReach(Math.max(0, Math.min(1, sceneTime / Math.max(0.5, dur))), ch)
         : null;
+    // Kraków 06: ta sama sztuczka — dłoń na gałce wajchy, rysowana przez
+    // drawCharacter (wcześniej osobne przedramię czytało się jak ramię robota).
+    const leverGrab = krakowLeverGrabLocal(
+      scene.id,
+      ch.id,
+      w,
+      h,
+      dur,
+      sceneTime,
+      { zoom, camX, camY },
+      {
+        x: putX,
+        y: visualY,
+        scale: putScale,
+        rotation: tr.rotation + motion.rotation + (((keyRotationDeg ?? ex.rotation) ?? 0) * Math.PI) / 180,
+        flipX: Boolean(ex.flipX),
+      }
+    );
     if (spiderTransform) drawSpiderStoryThread(ctx, spiderTransform, ch, w, h, sceneTime, (idx + 1) * 1.45, narratedSpiderQuestion && mouthOpen > 0.08, ex.emotion);
     drawCharacter(ctx, ch, {
-      x: visualX,
+      x: putX,
       y: visualY,
-      scale: visualScale,
+      scale: putScale,
       rotation: spiderTransform ? 0 : tr.rotation + motion.rotation + (((keyRotationDeg ?? ex.rotation) ?? 0) * Math.PI) / 180,
       emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
       armPose: isCrowd ? ex.armPose : getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose),
@@ -8010,7 +8098,7 @@ export function renderSceneFrame(
       entranceProgress: spiderTransform ? 1 : isPlaying ? Math.min(1, Math.max(0, (sceneTime - castEnterSec - 0.03 * idx) / 0.22)) : 1,
       depthBlurPx: isPeek && !behindCounter && !fastMode && !skipCharBlur ? 1.45 * rs : 0,
       dimAmount: isPeek ? (behindCounter ? 0.05 : fastMode || skipCharBlur ? 0.12 : 0.1) : ex.slot.startsWith('closeup-') ? 0 : 0.03,
-      handTargetOverride: pocketReach ?? undefined,
+      handTargetOverride: pocketReach ?? leverGrab?.reach,
     });
     if (pocketReach) {
       drawKrakowPocketCoins(

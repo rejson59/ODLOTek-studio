@@ -2020,6 +2020,53 @@ Weryfikacja po tej rundzie: `npm run typecheck` czysto, `npm test` **82/82**,
 `audit:krakow` i `audit:mma` bez błędów, `tmp/dbg-qa.mjs` 0 błędów / 0 ostrzeżeń,
 `npx vite build` OK (ostrzeżenie tylko o rozmiarze chunku).
 
+### 2026-12-11 (34) — monety zgodne z oryginałem, chwyt wajchy i ciągłość scen 6–7
+
+Powód: właściciel zwrócił uwagę, że „2 zł i 50 gr nie wyglądają jak prawdziwe
+polskie monety”, scena 6 wymaga naprawy, a w 7 Andrzej znika zamiast stać tam,
+gdzie w 6.
+
+- **Monety przepisane od zera** (`tmp/assets-src/coin-*‑v2.png` → `tmp/make-props.mjs`
+  → `public/assets/krakow/`): 2 zł = **bimetal, złoty otok + srebrny rdzeń**
+  („2 ZŁ”, „DWA ZŁOTE”, orzełek, 2023), 50 gr = **cała złota** („50 GROSZY”,
+  orzełek), 5 zł = **srebrny otok + złoty rdzeń** („PIĘĆ ZŁOTYCH”, 2021).
+  Poprzednie zdjęcia miały 50 gr w srebrze i 5 zł w całości złote — to była
+  przyczyna „nie tak wyglądają”.
+- **Wycinanie tła** (`make-props.mjs`): flood fill tylko bardzo jasnych pikseli
+  (próg 38 zamiast 74) — wcześniejszy próg zjadał srebrny otok monety 5 zł
+  („PIĘĆ ZŁOTYCH” było przezroczyste).
+- **Scena 6**: ramię rysuje `drawCharacter` (`handTargetOverride` + nowy
+  opcjonalny `elbow`), a `krakowLeverKnob()` w `monteCassino.ts` liczy gałkę
+  z TEJ SAMEJ geometrii co `drawSlotMachine` (włącznie z podskokiem automatu).
+  Pięść na gałce dorysowuje `drawLeverFist()` w warstwie scenografii — trafia
+  dokładnie w koniec ramienia. Stary `drawLeverGrip` (osobne, szare ramię
+  „robota”) usunięty.
+- **Scena 7a**: Andrzej **zostaje w kadrze** — najazd kamery zmniejszony
+  z 1,62 do 1,26 i przesunięty na 0,56 szerokości; na ekranie automatu świeci
+  się „SPRÓBUJ PONOWNIE, FRAJERZE”. Błysk po przegranej skrócony z 0,18 do 0,05
+  ujęcia i przygaszony (wcześniej zalewał pół sceny bielą), iskry krążą wokół
+  ekranu, a nie po twarzy bohatera.
+- **Scena 7b**: automat wraca na to samo miejsce co w 6/7a (`cx 0.52`), bohater
+  na `x 0.72` — koniec „teleportacji”. Kadr żyje: `slow-zoom`, `motion: 'float'`,
+  kurz w świetle lamp (audyt wyłapał 134 statyczne klatki).
+- **Markiza automatu**: „7 7 7” zamiast „KASYNO” — nie powtarza neonu z tła.
+- **9:16**: `krakowSlotLayout(w,h)` — w pionie automat schodzi na `cx 0.32`
+  i maleje do 0,66, a bohater przesuwa się na 0,64, więc ekran z komunikatem
+  i twarz bohatera mieszczą się obok siebie.
+
+**Pułapka (nowa):** geometrię rekwizytu w warstwie scenografii (paralaksa 0,9)
+trzeba przeliczyć na piksele kadru (`z = max(zoom, 1+(zoom-1)*0.9+0.025)`,
+`cam*0.9`), zanim poda się ją jako cel dłoni w warstwie obsady (1,0) — inaczej
+ręka „trafia” obok gałki o kilka–kilkanaście pikseli.
+
+**Pułapka (nowa):** `handTargetOverride` domyślnie wygina łokieć
+`max(bark, cel) + 0,34hw`; przy celu po lewej stronie ciała ramię okrąża twarz.
+Podaj `elbow` (środek bark–dłoń + lekko w dół).
+
+Weryfikacja: `npm run typecheck` czysto, `npm test` **82/82**, `audit:krakow`
+24 ujęcia × 2 formaty bez martwych klatek, `audit:mma` bez regresji,
+`tmp/dbg-qa.mjs` 0 błędów / 0 ostrzeżeń, `npx vite build` OK.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
