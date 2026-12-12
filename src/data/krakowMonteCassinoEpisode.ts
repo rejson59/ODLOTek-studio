@@ -275,7 +275,7 @@ export function createKrakowMonteCassinoEpisode(): Episode {
             emotion: 'serious',
             armPose: 'rest',
             // Stopy na chodniku, który po zbliżeniu tła leży na 0,705 wysokości.
-            x: 0.31,
+            x: 0.35,
             y: 0.767,
             scale: 0.62,
           }),

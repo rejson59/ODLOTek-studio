@@ -7568,7 +7568,8 @@ export function renderSceneFrame(
       scene.customBgColor,
       scene.customBgImageId,
       shouldBlurBg,
-      fastMode
+      fastMode,
+      scene.bgZoom ?? 1
     );
   } else if (shouldBlurBg) {
     // Extra tiny overscan hides Gaussian blur edge feathering on static closeups!
@@ -7576,10 +7577,10 @@ export function renderSceneFrame(
     ctx.scale(1.035, 1.035);
     ctx.translate(-w / 2, -h / 2);
     withSafeBlur(ctx, 2.8, w, h, () => {
-      drawBackground(ctx, scene.background, w, h, sceneTime, scene.customBgColor, scene.customBgImageId);
+      drawBackground(ctx, scene.background, w, h, sceneTime, scene.customBgColor, scene.customBgImageId, scene.bgZoom ?? 1);
     });
   } else {
-    drawBackground(ctx, scene.background, w, h, sceneTime, scene.customBgColor, scene.customBgImageId);
+    drawBackground(ctx, scene.background, w, h, sceneTime, scene.customBgColor, scene.customBgImageId, scene.bgZoom ?? 1);
   }
   ctx.restore();
 
