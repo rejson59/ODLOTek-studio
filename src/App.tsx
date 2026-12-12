@@ -67,7 +67,7 @@ const STORAGE_KEYS = {
   polishRev: 'odlotek_v1_polish_rev',
 };
 
-const CURRENT_POLISH_REV = 31;
+const CURRENT_POLISH_REV = 32;
 const RETIRED_MMA_CAST_IDS = new Set([
   'mma-ziomek', 'mma-ziomek-crowned', 'mma-kierowca', 'mma-menel-1',
   'mma-maks', 'mma-trenerka-nela', 'mma-dawid',
@@ -344,6 +344,49 @@ function applyRev31KrakowScript(
       changed = true;
     });
   return { episodes: nextEpisodes, characters: nextCharacters, changed };
+}
+
+/**
+ * Rev 32: runda QA wizualnej odcinka krakowskiego.
+ *
+ * Poprawki (skala i grunt bohaterów, zdjęciowe monety i bułka, chód „kaczką”,
+ * chwyt wajchy, najazd kamerą zamiast skalowania automatu, dziesięć ekip w tle,
+ * waląca się wieża hejnalisty, broda LeBrona bez „uśmiechu”, ręka na uchwycie
+ * bramy, zamiana stron w finale) siedzą w kodzie scen, więc wersja z biblioteki
+ * musi zostać podmieniona. Jak w Rev 31 — tylko odcinek krakowski, tylko gdy
+ * różni się od świeżej wersji; nagrania, cięcia i notatki zostają.
+ */
+function applyRev32KrakowQa(
+  episodes: Episode[],
+  characters: CharacterConfig[],
+  mergedIds: Set<string> = new Set()
+) {
+  const base = applyRev31KrakowScript(episodes, characters, mergedIds);
+  const directed = createKrakowMonteCassinoEpisode();
+  let nextEpisodes = base.episodes;
+  const index = nextEpisodes.findIndex((episode) => episode.id === directed.id);
+  if (mergedIds.has(`ep:${directed.id}`) || index < 0) {
+    return { episodes: nextEpisodes, characters: base.characters, changed: base.changed };
+  }
+  const current = nextEpisodes[index];
+  const sameScenes =
+    current.scenes.length === directed.scenes.length &&
+    current.scenes.every((scene, i) => {
+      const fresh = directed.scenes[i];
+      return (
+        scene.id === fresh.id &&
+        scene.text === fresh.text &&
+        scene.background === fresh.background &&
+        scene.camera === fresh.camera &&
+        JSON.stringify(scene.extras ?? []) === JSON.stringify(fresh.extras ?? [])
+      );
+    });
+  if (sameScenes) {
+    return { episodes: nextEpisodes, characters: base.characters, changed: base.changed };
+  }
+  nextEpisodes = [...nextEpisodes];
+  nextEpisodes[index] = { ...directed, updatedAt: Date.now() };
+  return { episodes: nextEpisodes, characters: base.characters, changed: true };
 }
 
 /** One-time non-destructive Rev 14 upgrade: swap casual friendly 'laugh' (XD) smiles to new 'smile' (:D), keeping su50 mega-laugh XD and NEVER touching user recordings/pitch/text! */
@@ -729,9 +772,10 @@ function loadMergedInitialState() {
   // Rev 29 poprawia reżyserię „Co jest najszybsze?” (bez nadpisywania nagrań).
   // Rev 30 dokłada odcinek krakowski wraz z nową obsadą.
   // Rev 31 podmienia go na wersję 1:1 ze scenariuszem właściciela (24 ujęcia).
+  // Rev 32 dokłada poprawki z rundy QA wizualnej (skala, grunt, zdjęciowe rekwizyty).
   // Later user deletions remain respected because this runs only while crossing the revision boundary.
   const rev27Library = prevPolishRev < CURRENT_POLISH_REV
-    ? applyRev31KrakowScript(mergedEpisodes, baseCharacters, mergedSeen)
+    ? applyRev32KrakowQa(mergedEpisodes, baseCharacters, mergedSeen)
     : { episodes: mergedEpisodes, characters: baseCharacters };
   // Czas ujęcia z nagrania, nie z tekstu: `durationSec` wyliczone z liczby słów
   // rozjeżdżało się z realnym głosem twórcy (napisy i cięcia przyspieszały).
@@ -903,7 +947,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
           // Rev 29 poprawia reżyserię „Co jest najszybsze?” (bez nadpisywania nagrań).
           // Existing unrelated episodes and recordings stay intact.
           const libraryRefresh = remotePolishRev < CURRENT_POLISH_REV
-            ? applyRev31KrakowScript(remoteEpisodes, remoteCharacters)
+            ? applyRev32KrakowQa(remoteEpisodes, remoteCharacters)
             : { episodes: remoteEpisodes, characters: remoteCharacters, changed: false };
           remoteEpisodes = libraryRefresh.episodes;
           remoteCharacters = libraryRefresh.characters;

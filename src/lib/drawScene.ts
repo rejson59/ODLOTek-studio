@@ -140,7 +140,11 @@ export function isCastPresent(
   // Puste okno (enterAt === exitAt) traktujemy jak „cała scena”, żeby nie zniknęła
   // postać, której twórca tylko musnął suwak.
   if (to - from < 0.05) return true;
-  return time >= from - 1e-6 && time <= to + 1e-6;
+  // Ogon: postać bez własnego `exitAt` zostaje w kadrze także w ostatnich
+  // klatkach (pauza po kwestii) — wcześniej znikała przed cięciem, co zgłaszał
+  // właściciel. Jawne `exitAt` nadal działa co do klatki.
+  const tail = typeof exitAt === 'number' ? 0 : Math.max(0.32, duration * 0.05);
+  return time >= from - 1e-6 && time <= to + tail + 1e-6;
 }
 
 function castMotionTransform(
@@ -175,6 +179,17 @@ function castMotionTransform(
       return { dx: 0, dy: 0, scale: 1 + Math.sin(t * 3.1) * 0.03, rotation: 0 };
     case 'spin-in':
       return { dx: 0, dy: 0, scale: 0.7 + 0.3 * ease, rotation: (1 - ease) * -Math.PI * 0.6 };
+    // Chód „kaczką”: całe ciało przechyla się na boki i podskakuje — dokładnie to,
+    // o co prosił właściciel („kołysanie na boki, kończyny bez zmian”).
+    case 'waddle': {
+      const swing = Math.sin(t * 5.6);
+      return {
+        dx: swing * 0.0075,
+        dy: -Math.abs(Math.cos(t * 5.6)) * 0.007,
+        scale: 1 + Math.sin(t * 11.2) * 0.012,
+        rotation: swing * 0.085,
+      };
+    }
     default:
       return { dx: 0, dy: 0, scale: 1, rotation: 0 };
   }
@@ -7184,6 +7199,19 @@ export function renderSceneFrame(
     camY += Math.sin(sceneTime * 2.7 + 2.1) * h * 0.0045;
   }
 
+  // Kraków 7a: „wolne zbliżenie na bębny” robi KAMERA, nie skala automatu.
+  // Automat stoi w miejscu, a kadr najeżdża na okno bębnów i na koniec wpada
+  // na cytryny i napis „Spróbuj ponownie, frajerze”.
+  if (scene.id === 'krakow-07a-cytryny') {
+    const push = Math.max(0, Math.min(1, sceneTime / Math.max(1.4, dur * 0.85)));
+    const z = 1 + 0.62 * (push * push * (3 - 2 * push));
+    const focusX = w * 0.52;
+    const focusY = h * 0.5;
+    camX += w * 0.5 - w / 2 - z * (focusX - w / 2);
+    camY += h * 0.5 - h / 2 - z * (focusY - h / 2);
+    zoom *= z;
+  }
+
   // Notatka: „zbliżenie kamery na ten okrąg” — 07-driver wjeżdża na krąg
   // meneli, zamiast trzymać całą szerokość autobusu.
   if (scene.id === 'mma-zuli-07-driver') {
@@ -7367,7 +7395,7 @@ export function renderSceneFrame(
   // These MMA props belong to story characters or the floor rather than to narrator ODLOTek's generic prop lane.
   // They are rendered below via exact cast/floor anchors, preserving the creator's original scene record untouched.
   const hasDirectedMmaProp = ['mma06-zegarek', 'mma17-bilet-po-kontroli', 'mma22-rollo', 'mma23-szacunek'].includes(scene.id);
-  const activeProp = scene.prop && scene.prop.id !== 'none' && !hasDirectedMmaProp && isCastPresent(scene.propEnterAt, scene.propExitAt, sceneTime, speakDuration) ? scene.prop : null;
+  const activeProp = scene.prop && scene.prop.id !== 'none' && !hasDirectedMmaProp && isCastPresent(scene.propEnterAt, scene.propExitAt, sceneTime, dur) ? scene.prop : null;
   const propAnchor: PropAnchor = activeProp?.anchor ?? 'free';
   const hasCenterFloatingProp =
     aspect === '16:9' &&
@@ -7697,12 +7725,12 @@ export function renderSceneFrame(
     scene.extras.forEach((ex, i) => {
       // Strefa klikania idzie za kluczami ruchu — inaczej przeciąganie łapie
       // miejsce, w którym postać była, a nie w którym jest.
-      if (!isCastPresent(ex.enterAt, ex.exitAt, sceneTime, speakDuration)) return;
+      if (!isCastPresent(ex.enterAt, ex.exitAt, sceneTime, dur)) return;
       const keyed = sampleCastKeys(ex.keys, sceneTime, speakDuration);
       const free = keyed ? { x: keyed.x, y: keyed.y } : { x: ex.x, y: ex.y };
       if (!(spiderBeat && scene.speakerId === 'pajaczek-mietek' && ex.characterId === scene.speakerId)) addCharacter('extra', ex.characterId, ex.slot, ex.scale, i, free);
     });
-    if (scene.speakerId !== 'narrator' && isCastPresent(scene.speakerEnterAt, scene.speakerExitAt, sceneTime, speakDuration)) {
+    if (scene.speakerId !== 'narrator' && isCastPresent(scene.speakerEnterAt, scene.speakerExitAt, sceneTime, dur)) {
       const speakerKeyed = sampleCastKeys(scene.speakerKeys, sceneTime, speakDuration);
       addCharacter('speaker', scene.speakerId, scene.speakerSlot, scene.speakerScale, undefined, speakerKeyed ? { x: speakerKeyed.x, y: speakerKeyed.y } : undefined);
     }
@@ -7749,7 +7777,7 @@ export function renderSceneFrame(
     const baseChar = characters.find((c) => c.id === ex.characterId);
     if (!baseChar) return;
     // Okno obecności: postać wchodzi i schodzi dokładnie wtedy, kiedy chce twórca.
-    if (!isCastPresent(ex.enterAt, ex.exitAt, sceneTime, speakDuration)) return;
+    if (!isCastPresent(ex.enterAt, ex.exitAt, sceneTime, dur)) return;
     const castEnterSec = castPresenceWindow(ex.enterAt, ex.exitAt, speakDuration).from;
     const crowdScenes = ['mma-zuli-07-driver', 'sc-1796836747297', 'mma-zuli-08-target', 'mma-zuli-09-ring', 'sc-1796836822009', 'mma-zuli-10-survival', 'mma-zuli-11-knockout', 'sc-1796836905161', 'mma-zuli-12-silence', 'mma-zuli-13-crown'];
     // Notatka: „kilka RÓŻNYCH postaci meneli, a nie klonuj jednego”. Warianty
@@ -8039,7 +8067,7 @@ export function renderSceneFrame(
 
   const drawSpeakerBody = (behindCounter: boolean) => {
     if (!speaker) return;
-    if (!isCastPresent(scene.speakerEnterAt, scene.speakerExitAt, sceneTime, speakDuration)) return;
+    if (!isCastPresent(scene.speakerEnterAt, scene.speakerExitAt, sceneTime, dur)) return;
     const speakerEnterSec = castPresenceWindow(scene.speakerEnterAt, scene.speakerExitAt, speakDuration).from;
     let tr = adjustSlot(scene.speakerSlot, speaker.id);
     const speakerKeyed = speaker.id === 'pajaczek-mietek' ? null : sampleCastKeys(scene.speakerKeys, sceneTime, speakDuration);
@@ -8349,7 +8377,7 @@ export function renderSceneFrame(
     orderedExtras.forEach((ex, idx) => {
       const ch = characters.find((c) => c.id === ex.characterId);
       if (!ch) return;
-      if (!isCastPresent(ex.enterAt, ex.exitAt, sceneTime, speakDuration)) return;
+      if (!isCastPresent(ex.enterAt, ex.exitAt, sceneTime, dur)) return;
       const tr = adjustSlot(ex.slot, ch.id);
       const effS = tr.scale * ex.scale;
       sitters.push({ x: tr.x, scale: effS, char: ch, flipX: ex.flipX });
@@ -8372,7 +8400,7 @@ export function renderSceneFrame(
         dimAmount: 0.02,
       });
     });
-    if (speaker && isCastPresent(scene.speakerEnterAt, scene.speakerExitAt, sceneTime, speakDuration)) {
+    if (speaker && isCastPresent(scene.speakerEnterAt, scene.speakerExitAt, sceneTime, dur)) {
       const tr = adjustSlot(scene.speakerSlot, speaker.id);
       const spkScale = tr.scale * scene.speakerScale;
       sitters.push({ x: tr.x, scale: spkScale, char: speaker, flipX: scene.speakerFlipX });

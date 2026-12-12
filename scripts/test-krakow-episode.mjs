@@ -247,14 +247,16 @@ test('kraków: bębny automatu kręcą się i stają na cytrynach, a ekran mówi
   const stopped = renderFrame(scene, scene.durationSec * 0.9);
   const spinData = pixels(spin.ctx, w, h);
   const stoppedData = pixels(stopped.ctx, w, h);
-  const reelBox = { x0: 0.5, x1: 0.82, y0: 0.15, y1: 0.45 };
+  // Okno bębnów liczone z geometrii automatu + najazdu kamery (scena 7a pcha
+  // kamerę, więc bębny jadą w stronę środka kadru).
+  const reelBox = { x0: 0.38, x1: 0.66, y0: 0.34, y1: 0.64 };
   assert.ok(diffBox(spinData, stoppedData, w, h, reelBox) > 10, 'bębny muszą się zmienić po zatrzymaniu');
   // Trzy cytryny na bębnach = złote piksele w okienku bębnów.
   const spinGold = countGold(spinData, w, h, reelBox);
   const stoppedGold = countGold(stoppedData, w, h, reelBox);
   assert.ok(stoppedGold > 400, `brak cytryn na bębnach (${stoppedGold} złotych px)`);
   // Ekran automatu zmienia komunikat: „KRĘĆ!” → „SPRÓBUJ PONOWNIE, FRAJERZE”.
-  const screenBox = { x0: 0.5, x1: 0.8, y0: 0.42, y1: 0.68 };
+  const screenBox = { x0: 0.38, x1: 0.68, y0: 0.62, y1: 0.86 };
   assert.ok(diffBox(spinData, stoppedData, w, h, screenBox) > 10, 'ekran automatu musi zmienić komunikat');
   assert.ok(spinGold > 120, `w trakcie kręcenia bębny też są złote (${spinGold} px)`);
 });

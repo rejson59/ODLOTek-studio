@@ -1934,6 +1934,76 @@ bramki martwych ujęć (`audit:krakow`) — trzeba `punch-zoom` i gęstszego kur
 **Pułapka (nowa):** postacie stojące „w górze” (LeBron na murze) muszą mieć realne
 podłoże rysowane w warstwie za obsadą — inaczej lewitują. Stąd `drawGateBalcony`.
 
+### 2026-12-11 (33) — runda QA wizualnej odcinka krakowskiego (24 ujęcia bez zmian tekstu)
+
+Powód: właściciel obejrzał gotowy odcinek i przysłał listę wad do ujęć (plus cztery
+zrzuty ekranu). Tekst i kolejność 24 ujęć **zostają dosłowne** — zmienia się tylko
+obraz: skala, grunt, rekwizyty, animacje i warstwy.
+
+- **Zdjęciowe rekwizyty.** Monety (2 zł, 50 gr, 5 zł) i „pół bułki z serem” to teraz
+  prawdziwe zdjęcia z odciętym tłem: `public/assets/krakow/*.png` (skrypt obróbki:
+  `tmp/make-props.mjs` — flood fill od krawędzi + dylatacja jasnych, mało nasyconych
+  pikseli, potem crop i 512 px). W kodzie: `getKrakowPhoto` / `drawPhoto` /
+  `preloadKrakowPhotos` w `monteCassino.ts`; gdy obrazek się nie wczyta, leci stara
+  wersja wektorowa (eksport i audyty nie pokazują dziury). Skrypty node podają gotowe
+  obrazki przez `setKrakowPhotoResolver` (w przeglądarce ładują się same).
+- **Grunt i skala.** Tła mają realne linie gruntu: `room-kasyno-street` 0,845h,
+  `room-kasyno` 0,78h, rynek 0,82h, klasztor 0,84h. Postacie stoją na nich (`y` =
+  stopy), a nie „w powietrzu”. Jeden stosunek bohater↔automat w całym kasynie
+  (automat `scale 0.94`, Andrzej `0.75`), Andrzej w scenie 2 ma 0,32 (niższy od
+  drzwi kasyna), LeBron w 12/17 jest normalnym/olbrzymim człowiekiem, nie budynkiem.
+- **Nowa animacja `motion: 'waddle'`** (`castMotionTransform` w `drawScene.ts`) —
+  całe ciało kołysze się na boki; użyta w scenach 5, 15, 17.
+- **Chwyt wajchy** (`drawLeverGrip`): ramię liczone z TEJ SAMEJ geometrii co wajcha
+  (`pivot`, `armLen`, kąt z `drawSlotMachine`), więc dłoń siedzi na gałce przez całe
+  szarpnięcie; wcześniej wajcha jechała w prawo, a Andrzej przechylał się w lewo.
+- **Kamera zamiast skali.** W 7a automat stoi, a kadr najeżdża na bębny
+  (dopisek `krakow-07a-cytryny` w `drawScene.ts`, zoom 1,62 na okno bębnów).
+- **10 ekip w tle** (`drawCrewFleet`): busy 1/10…10/10 + ludzie w kamizelkach,
+  rysowane w warstwie ZA obsadą (wcześniej 4 busy stały przed kadrem).
+- **Nowy gag w 15** (`drawBelfryCollapse`): wieża hejnalisty łamie się, górna część
+  odlatuje, hejnalista (osobna postać z kluczami) wypada z kadru.
+- **Tło hejnału**: rząd trójkątów („zęby”) zastąpiony kamienicami z dachami i oknami.
+- **Gołębie** (`drawPigeon`): korpus, głowa, dziób, oko, ogon, nogi, skrzydła w locie —
+  wcześniej dwie kulki czytały się jak „małe domki”.
+- **Broda LeBrona**: kształt zmieniony na półksiężyc na żuchwie + bokobrody + wąs,
+  a usta rysowane kolorem twarzy (`mStroke = char.bodyColor`), nie bielą — biała
+  kreska na czarnej brodzie czytała się jak wielki uśmiech.
+- **Habit patrona**: jasny (`#fbfaf6`) z złotym sznurem i łańcuchem — kontrast do
+  ciemnej skóry i do kremowego muru (wcześniej postać była jednym brązowym kleksem).
+- **Scena 3** to zbliżenie przy kasynie: `drawPocketReveal` rysuje kieszeń, dłoń
+  wchodzącą w spód i dwie prawdziwe monety (warstwa PRZED obsadą, bo inaczej dłoń
+  znikała za bohaterem).
+- **Scena 21**: Andrzej jest zmęczony (`emotion: 'tired'`), stoi i trzyma mosiężny
+  uchwyt bramy (`drawGateGrip`), zamiast „latać” z rękami w górze.
+- **Finał 23**: biedny Andrzej po LEWEJ, zastępca w garniturze po PRAWEJ + tabliczka
+  „ZASTĘPCA” nad nim (`drawDeputyPlaque`, cx 0,7w).
+- **Obecność obsady**: `isCastPresent` liczy się teraz do `dur` (mowa + pauza), a nie
+  do końca mowy, i ma „ogon” 0,32 s dla postaci bez własnego `exitAt` — koniec
+  znikania bohaterów przed cięciem.
+- **Wydajność**: kurz/iskry rysowane w trzech wiązkach zamiast 18 osobnych filli;
+  najcięższe w benchu headless są `18-patron` (~41 ms) i `23-final` (~18 ms) —
+  w podglądzie tło jest cache'owane (`previewCache`), więc realny koszt to obsada.
+- `App.tsx`: `CURRENT_POLISH_REV = 32` + `applyRev32KrakowQa` — podmienia odcinek
+  w bibliotece tylko wtedy, gdy różni się od świeżej wersji (nagrania i cięcia
+  twórcy zostają).
+- `scripts/mma-motion-audit.mjs`: reguła dla 17 zmieniona na „gigant od pierwszej
+  klatki, scale ≥ 1,2” (wcześniej wymagała wejścia w 3/4 ujęcia).
+- `scripts/test-krakow-episode.mjs`: okno bębnów liczone z nowym najazdem kamery.
+
+**Pułapka (nowa):** warstwy `drawKrakowSetBack/Front` są rysowane w transformacji
+kamery (`applyCamera(0.9 / 1.0)`), więc pozycje „na oko” w ułamkach `w/h` latają
+razem z zoomem. Rękę/kiesięć/uchwyt trzeba liczyć z geometrii obiektu (jak
+`drawLeverGrip`), a nie z osobnych stałych.
+
+**Pułapka (nowa):** `image` w `@napi-rs/canvas` ładuje się asynchronicznie — skrypty
+renderujące muszą podać gotowe obrazki przez `setKrakowPhotoResolver`, inaczej testy
+widzą fallback wektorowy i „nie ma zdjęć w kadrze”.
+
+Weryfikacja po tej rundzie: `npm run typecheck` czysto, `npm test` **82/82**,
+`audit:krakow` i `audit:mma` bez błędów, `tmp/dbg-qa.mjs` 0 błędów / 0 ostrzeżeń,
+`npx vite build` OK (ostrzeżenie tylko o rozmiarze chunku).
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).

@@ -212,11 +212,15 @@ const krakowStoryChecks = episodeKey === 'krakow' ? (() => {
   if (deathStare?.prop || deathStare?.bannerText) {
     throw new Error('krakow-07b-wryty must stay a clean close-up (no pinned prop, no banner).');
   }
-  // LeBron w scenie 17 rośnie na „dwumetrowym pakerze z NBA” — ma wejść w 3/4 ujęcia.
+  // LeBron w scenie 17 jest gigantem — i jest w kadrze od pierwszej klatki
+  // (właściciel: postacie nie mogą wjeżdżać dopiero pod koniec ujęcia i znikać).
   const giant = sceneById.get('krakow-17-paker');
-  const lebronExtra = giant?.extras?.find((extra) => extra.characterId === 'krakow-lebron-habit');
-  if (!lebronExtra || typeof lebronExtra.enterAt !== 'number' || lebronExtra.enterAt < 0.6) {
-    throw new Error('krakow-17-paker must bring the giant LeBron in on the „dwumetrowy paker” line.');
+  const lebronExtra = giant?.extras?.find((extra) => extra.characterId === 'krakow-lebron');
+  if (!lebronExtra || !(lebronExtra.scale >= 1.2)) {
+    throw new Error('krakow-17-paker must show the giant LeBron (scale >= 1.2).');
+  }
+  if (typeof lebronExtra.enterAt === 'number' && lebronExtra.enterAt > 0.01) {
+    throw new Error('krakow-17-paker: giant LeBron must be present from the first frame.');
   }
   // Scena 23: tabliczka „ZASTĘPCA” jest rysowana proceduralnie, więc postać
   // awansowanego Andrzeja musi być w kadrze, a biedny Andrzej po drugiej stronie.

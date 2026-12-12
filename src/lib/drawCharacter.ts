@@ -1071,9 +1071,32 @@ function drawFace(
     ctx.fill();
     ctx.globalAlpha = 1;
   } else if (char.facialHair === 'beard') {
+    // Broda rysowana jako PÓŁksiężyc na żuchwie + bokobrody + wąs. Stara wersja
+    // była pełnym półkolem pod ustami i czytała się jak otwarta gęba („wielki
+    // uśmiech” — zgłoszenie właściciela).
+    const bw = faceW * 0.36;
     ctx.fillStyle = strokeColor;
     ctx.beginPath();
-    ctx.arc(0, mouthY + 3, faceW * 0.27, 0.1, Math.PI - 0.1);
+    ctx.moveTo(-bw, mouthY + 12);
+    ctx.quadraticCurveTo(-bw, mouthY + 34, 0, mouthY + 40);
+    ctx.quadraticCurveTo(bw, mouthY + 34, bw, mouthY + 12);
+    ctx.quadraticCurveTo(0, mouthY + 22, -bw, mouthY + 12);
+    ctx.closePath();
+    ctx.fill();
+    // Bokobrody — łączą brodę z linią włosów po bokach twarzy.
+    for (const dir of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(dir * (faceW * 0.3), mouthY - faceW * 0.12);
+      ctx.quadraticCurveTo(dir * (faceW * 0.42), mouthY + 4, dir * (faceW * 0.31), mouthY + 16);
+      ctx.quadraticCurveTo(dir * (faceW * 0.26), mouthY + 4, dir * (faceW * 0.22), mouthY - faceW * 0.1);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Wąs nad ustami
+    ctx.beginPath();
+    ctx.moveTo(-faceW * 0.21, mouthY - 9);
+    ctx.quadraticCurveTo(0, mouthY - 15, faceW * 0.21, mouthY - 9);
+    ctx.quadraticCurveTo(0, mouthY - 2, -faceW * 0.21, mouthY - 9);
     ctx.closePath();
     ctx.fill();
   }
@@ -1172,7 +1195,9 @@ function drawFace(
 
   // ---- MOUTH + AUTOMATIC 4-STAGE LIP-SYNC ----
   const my = char.facialHair === 'mustache' ? mouthY + 9 : mouthY;
-  const mStroke = char.facialHair === 'beard' ? '#ffffff' : strokeColor;
+  // Usta na brodzie rysujemy kolorem twarzy (nie bielą!): biała kreska na
+  // czarnej brodzie czytała się jak wielki uśmiech — błąd zgłoszony przez właściciela.
+  const mStroke = char.facialHair === 'beard' ? char.bodyColor : strokeColor;
   ctx.strokeStyle = mStroke;
   ctx.fillStyle = mStroke;
   ctx.lineWidth = Math.max(4.5, strokeW * 0.42);

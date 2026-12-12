@@ -248,7 +248,9 @@ export type CastMotionPreset =
   | 'bob'
   | 'shake'
   | 'pulse'
-  | 'spin-in';
+  | 'spin-in'
+  /** Chód: całe ciało kołysze się na boki (postać idzie, kończyny bez zmian). */
+  | 'waddle';
 
 /** Punkt trasy postaci w czasie sceny (t = 0..1 długości sceny). */
 export interface CastKeyframe {
