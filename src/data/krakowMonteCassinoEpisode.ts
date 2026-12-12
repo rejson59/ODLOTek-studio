@@ -426,9 +426,11 @@ export function createKrakowMonteCassinoEpisode(): Episode {
         speakerScale: 1.0,
         prop: {
           id: 'monety-2-50',
-          x: 0.75,
-          y: 0.45,
-          scale: 1.45,
+          // Monety wisiały w powietrzu metr od ręki. Teraz leżą w otwartej
+          // dłoni bohatera (kotwica `hand`), więc nie „lewitują” w kadrze.
+          x: 0.2,
+          y: 0.46,
+          scale: 1.25,
           rotation: 6,
           stickerOutline: true,
           anchor: 'free',
@@ -497,10 +499,10 @@ export function createKrakowMonteCassinoEpisode(): Episode {
             keys: [
               // Wychodzi po schodach (drzwi samolotu są po lewej stronie kadłuba),
               // więc stoi blisko nich, a nie na drugim końcu płyty.
-              { t: 0, x: 0.2, y: 0.845 },
-              { t: 0.32, x: 0.23, y: 0.848 },
-              { t: 0.64, x: 0.26, y: 0.844 },
-              { t: 1, x: 0.28, y: 0.845 },
+              { t: 0, x: 0.27, y: 0.845 },
+              { t: 0.32, x: 0.29, y: 0.848 },
+              { t: 0.64, x: 0.32, y: 0.844 },
+              { t: 1, x: 0.34, y: 0.845 },
             ],
             enterAt: 0.04,
           }),
@@ -695,13 +697,15 @@ export function createKrakowMonteCassinoEpisode(): Episode {
         camera: 'slow-zoom',
         emotion: 'chad',
         armPose: 'crossed',
-        speakerSlot: 'closeup-center',
-        speakerScale: 0.98,
+        // Nie closeup: przy closeupie w 9:16 zbroja nie miała gdzie stanąć
+        // (wychodziła za krawędź i lądowała na twarzy bohatera).
+        speakerSlot: 'left',
+        speakerScale: 0.9,
         prop: {
           id: 'zbroja',
-          x: 0.17,
-          y: 0.665,
-          scale: 1.4,
+          x: 0.72,
+          y: 0.72,
+          scale: 1.5,
           rotation: 0,
           stickerOutline: true,
           anchor: 'free',
@@ -892,24 +896,24 @@ export function createKrakowMonteCassinoEpisode(): Episode {
         emotion: 'smile',
         armPose: 'wave',
         speakerSlot: 'closeup-center',
-        speakerScale: 0.68,
+        speakerScale: 0.6,
         extras: [
           // Scenariusz: biedny Andrzej po LEWEJ, zastępca w garniturze po PRAWEJ
           // (wcześniej strony były zamienione — zgłoszenie właściciela).
           actor(KRAKOW_ANDRZEJ, 'left', {
             emotion: 'sad',
             armPose: 'rest',
-            x: 0.21,
+            x: 0.16,
             y: 0.8,
-            scale: 0.8,
+            scale: 0.68,
             flipX: true,
           }),
           actor(KRAKOW_ANDRZEJ_ZASTEPCA, 'right', {
             emotion: 'chad',
             armPose: 'thumbs-up',
-            x: 0.78,
+            x: 0.84,
             y: 0.8,
-            scale: 0.8,
+            scale: 0.68,
             flipX: true,
           }),
         ],

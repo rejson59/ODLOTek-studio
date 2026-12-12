@@ -1037,6 +1037,40 @@ function drawMontecassino(
     ctx.fill();
   }
 
+  // Spoiny kamienne — goła, gładka elewacja czytała się jak karton.
+  ctx.strokeStyle = 'rgba(120, 104, 78, 0.18)';
+  ctx.lineWidth = sw * 0.7;
+  for (let r = 1; r <= 4; r++) {
+    const ly = wallTop + (wallH * r) / 5;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.1, ly);
+    ctx.lineTo(w * 0.9, ly);
+    ctx.stroke();
+  }
+
+  // Drugi rząd okien — niżej i po bokach bramy. Górny rząd chował się za
+  // balkonem, więc elewacja była prawie pusta.
+  for (let i = 0; i < 8; i++) {
+    const wx = w * (0.17 + i * 0.09);
+    if (Math.abs(wx - w * 0.5) < w * 0.12) continue;
+    const top = wallTop + wallH * 0.46;
+    const wh = wallH * 0.13;
+    ctx.fillStyle = 'rgba(60, 48, 32, 0.5)';
+    ctx.beginPath();
+    ctx.moveTo(wx - u * 0.02, top + wh);
+    ctx.lineTo(wx - u * 0.02, top + u * 0.02);
+    ctx.quadraticCurveTo(wx, top - u * 0.014, wx + u * 0.02, top + u * 0.02);
+    ctx.lineTo(wx + u * 0.02, top + wh);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(120, 104, 78, 0.5)';
+    ctx.lineWidth = sw * 0.6;
+    ctx.stroke();
+    // Parapet pod oknem
+    ctx.fillStyle = '#e2d7bf';
+    ctx.fillRect(wx - u * 0.026, top + wh, u * 0.052, u * 0.012);
+  }
+
   // Bruk placu + kramy z pamiątkami
   ctx.fillStyle = '#cdbfa5';
   ctx.fillRect(0, groundY, w, h - groundY);
@@ -2272,8 +2306,12 @@ function drawJet(
     alpha?: number;
   }
 ) {
-  const len = u * 0.62 * opts.scale;
-  const cx = w * opts.cx;
+  // W 9:16 `u` = szerokość kadru, więc samolot w skali 1,7 rozciągał się na
+  // 105% szerokości i czytał jak biała belka. Długość kadłuba trzymamy w
+  // proporcji do szerokości, a środek wciągamy do kadru.
+  const len = Math.min(u * 0.62 * opts.scale, w * 0.64);
+  const halfSpan = len * 0.58;
+  const cx = Math.max(halfSpan + w * 0.02, Math.min(w - halfSpan - w * 0.02, w * opts.cx));
   const by = h * opts.baseY + (opts.yOffset ?? 0);
   ctx.save();
   ctx.globalAlpha = opts.alpha ?? 1;
@@ -3517,7 +3555,7 @@ function drawLeverFist(ctx: CanvasRenderingContext2D, w: number, h: number, u: n
  */
 export function krakowSlotLayout(w: number, h: number) {
   return h > w
-    ? { cx: 0.32, baseY: 0.845, scale: 0.66 }
+    ? { cx: 0.42, baseY: 0.86, scale: 0.78 }
     : { cx: 0.52, baseY: 0.83, scale: 0.94 };
 }
 
@@ -3694,49 +3732,111 @@ function drawDebris(ctx: CanvasRenderingContext2D, w: number, h: number, u: numb
  * wyżej od Andrzeja, który wrzeszczy z dołu.
  */
 function drawGateBalcony(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number) {
-  const bx = w * 0.3;
-  const bw = w * 0.44;
+  const bx = w * 0.315;
+  const bw = w * 0.37;
   const topY = h * 0.44;
-  const th = h * 0.03;
+  const th = h * 0.042; // grubsza płyta — cienka „deska” czytała się jak listwa
+
+  // Wnęka drzwi, z których patron wyszedł na balkon. Bez niej płyta wisiała
+  // na gołej, płaskiej ścianie i wyglądała jak przyklejona deska.
+  const dx = w * 0.45;
+  const dw = u * 0.14;
+  const dTop = topY - h * 0.15;
+  ctx.beginPath();
+  ctx.moveTo(dx - dw / 2, topY + th * 0.4);
+  ctx.lineTo(dx - dw / 2, dTop);
+  ctx.quadraticCurveTo(dx, dTop - dw * 0.5, dx + dw / 2, dTop);
+  ctx.lineTo(dx + dw / 2, topY + th * 0.4);
+  ctx.closePath();
+  ctx.fillStyle = '#453a2c';
+  fillStroke(ctx, '#453a2c', u * 0.011);
+  // Ciepłe światło w głębi wnęki
+  const glow = ctx.createLinearGradient(0, dTop, 0, topY);
+  glow.addColorStop(0, 'rgba(255, 226, 150, 0.6)');
+  glow.addColorStop(1, 'rgba(255, 226, 150, 0.1)');
+  ctx.beginPath();
+  ctx.moveTo(dx - dw * 0.3, topY);
+  ctx.lineTo(dx - dw * 0.3, dTop + dw * 0.2);
+  ctx.quadraticCurveTo(dx, dTop - dw * 0.16, dx + dw * 0.3, dTop + dw * 0.2);
+  ctx.lineTo(dx + dw * 0.3, topY);
+  ctx.closePath();
+  ctx.fillStyle = glow;
+  ctx.fill();
+  // Framuga
+  ctx.strokeStyle = '#e6dcc6';
+  ctx.lineWidth = u * 0.012;
+  ctx.beginPath();
+  ctx.moveTo(dx - dw * 0.56, topY);
+  ctx.lineTo(dx - dw * 0.56, dTop + dw * 0.1);
+  ctx.quadraticCurveTo(dx, dTop - dw * 0.48, dx + dw * 0.56, dTop + dw * 0.1);
+  ctx.lineTo(dx + dw * 0.56, topY);
+  ctx.stroke();
+
   // Cień pod balkonem (na elewacji)
   ctx.save();
   ctx.globalAlpha = 0.22;
   ctx.fillStyle = '#0e1014';
   ctx.beginPath();
-  ctx.rect(bx + u * 0.02, topY + th, bw - u * 0.04, h * 0.02);
+  ctx.rect(bx + u * 0.02, topY + th, bw - u * 0.04, h * 0.022);
   ctx.fill();
   ctx.restore();
-  // Wsporniki
+
+  // Wsporniki — łukowe konsole zamiast trójkątów
   for (let i = 0; i < 3; i++) {
     const cx0 = bx + bw * (0.18 + i * 0.32);
     ctx.beginPath();
-    ctx.moveTo(cx0 - u * 0.028, topY + th);
-    ctx.lineTo(cx0 + u * 0.028, topY + th);
-    ctx.lineTo(cx0, topY + th + u * 0.04);
+    ctx.moveTo(cx0 - u * 0.03, topY + th);
+    ctx.quadraticCurveTo(cx0, topY + th + u * 0.075, cx0 + u * 0.03, topY + th);
     ctx.closePath();
-    ctx.fillStyle = '#c9bfa8';
-    fillStroke(ctx, '#c9bfa8', u * 0.008);
+    fillStroke(ctx, '#cfc3a9', u * 0.008);
   }
+
   // Płyta balkonu
   ctx.beginPath();
-  ctx.roundRect(bx, topY, bw, th, u * 0.006);
+  ctx.roundRect(bx, topY, bw, th, u * 0.005);
   ctx.fillStyle = '#ded4bd';
   fillStroke(ctx, '#ded4bd', u * 0.011);
-  // Gzyms + szczeliny płyt
+  // Gzyms
   ctx.beginPath();
-  ctx.rect(bx, topY - u * 0.012, bw, u * 0.014);
-  ctx.fillStyle = '#f0e7d2';
-  fillStroke(ctx, '#f0e7d2', u * 0.008);
-  ctx.strokeStyle = 'rgba(14,16,20,0.25)';
+  ctx.rect(bx - u * 0.006, topY - u * 0.014, bw + u * 0.012, u * 0.016);
+  ctx.fillStyle = '#f4ecd8';
+  fillStroke(ctx, '#f4ecd8', u * 0.008);
+  // Szczeliny płyt
+  ctx.strokeStyle = 'rgba(14,16,20,0.22)';
   ctx.lineWidth = u * 0.004;
-  for (let i = 1; i < 6; i++) {
-    const x = bx + (bw * i) / 6;
+  for (let i = 1; i < 5; i++) {
+    const x = bx + (bw * i) / 5;
     ctx.beginPath();
     ctx.moveTo(x, topY);
     ctx.lineTo(x, topY + th);
     ctx.stroke();
   }
-  // Życie na balkonie: delikatny cień przesuwa się po płycie (nic nie stoi jak deska)
+
+  // Balustrada na skrzydłach płyty (środek wolny — tam stoi patron)
+  const railY = topY - u * 0.062;
+  const wings: Array<[number, number]> = [
+    [bx + u * 0.012, bx + bw * 0.26],
+    [bx + bw * 0.74, bx + bw - u * 0.012],
+  ];
+  for (const [x0, x1] of wings) {
+    // Tralki
+    for (let i = 0; i < 4; i++) {
+      const px = x0 + ((x1 - x0) * (i + 0.5)) / 4;
+      ctx.beginPath();
+      ctx.moveTo(px - u * 0.007, topY);
+      ctx.lineTo(px - u * 0.007, railY + u * 0.008);
+      ctx.quadraticCurveTo(px, railY - u * 0.004, px + u * 0.007, railY + u * 0.008);
+      ctx.lineTo(px + u * 0.007, topY);
+      ctx.closePath();
+      fillStroke(ctx, '#e9e0ca', u * 0.006);
+    }
+    // Pochwyt
+    ctx.beginPath();
+    ctx.roundRect(x0 - u * 0.01, railY, x1 - x0 + u * 0.02, u * 0.016, u * 0.008);
+    fillStroke(ctx, '#f4ecd8', u * 0.008);
+  }
+
+  // Delikatny cień przesuwa się po płycie (nic nie stoi jak deska)
   const sway = Math.sin(time * 0.6) * 0.5 + 0.5;
   ctx.save();
   ctx.globalAlpha = 0.1;
@@ -3809,19 +3909,24 @@ function drawSplitPanels(ctx: CanvasRenderingContext2D, w: number, h: number, u:
 
 /** Tabliczka „ZASTĘPCA” przy awansowanym Andrzeju (scena 23). */
 function drawDeputyPlaque(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number) {
-  const cx = w * 0.7;
-  const cy = h * 0.42 + Math.sin(time * 2.1) * h * 0.008;
-  const pw = Math.min(u * 0.42, w * 0.34);
+  // Tabliczka wisi NAD awansowanym Andrzejem, a wodzidło naprawdę kończy się
+  // na jego głowie — wcześniej przerywana kreska urywała się w powietrzu.
+  const cx = w * 0.8;
+  const cy = h * 0.3 + Math.sin(time * 2.1) * h * 0.008;
+  const pw = Math.min(u * 0.42, w * 0.33);
   const ph = pw * 0.3;
-  // Linia wskazująca na bohatera
+  // Tabliczka wisi na pręcie z góry kadru — wodzidło do postaci kończyło się
+  // w powietrzu i wyglądało jak urwany sznurek.
   ctx.strokeStyle = '#12141a';
-  ctx.lineWidth = u * 0.007;
-  ctx.setLineDash([u * 0.012, u * 0.01]);
+  ctx.lineWidth = u * 0.008;
   ctx.beginPath();
-  ctx.moveTo(cx, cy + ph * 0.4);
-  ctx.lineTo(cx - pw * 0.08, h * 0.66);
+  ctx.moveTo(cx, cy - ph * 0.3);
+  ctx.lineTo(cx, -u * 0.02);
   ctx.stroke();
-  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.arc(cx, cy - ph * 0.3, u * 0.014, 0, TAU);
+  ctx.fillStyle = '#12141a';
+  ctx.fill();
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(-0.07);

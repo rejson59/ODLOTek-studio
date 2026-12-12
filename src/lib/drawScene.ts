@@ -5164,10 +5164,12 @@ function drawOverlay(ctx: CanvasRenderingContext2D, overlay: Scene['overlay'], w
     const seed = Math.floor(time * 9);
     const count = 34;
     const outer = Math.hypot(w, h) * 0.65;
-    ctx.strokeStyle = 'rgba(14,16,20,0.38)';
+    // Lżejsze kreski: przy 0,38 i promieniu wewnętrznym 0,37·min wyglądały jak
+    // rysy na obiektywie przecinające twarz bohatera.
+    ctx.strokeStyle = 'rgba(14,16,20,0.29)';
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + ((seed * 17 + i * 31) % 10) * 0.015;
-      const inner = Math.min(w, h) * (0.37 + ((i * 13 + seed) % 7) * 0.032);
+      const inner = Math.min(w, h) * (0.47 + ((i * 13 + seed) % 7) * 0.03);
       ctx.lineWidth = 2.5 + ((i + seed) % 4) * 1.4;
       ctx.beginPath();
       ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
@@ -7394,6 +7396,15 @@ export function renderSceneFrame(
     camY += Math.sin(sceneTime * 2.7 + 2.1) * h * 0.0045;
   }
 
+  // 9:16 — odcinki „plenerowe” dostają ciaśniejszy kadr: w pionie kadr 16:9
+  // zostawiał pół ekranu pustego nieba, a postacie stały pod napisami.
+  // Skalujemy CAŁĄ scenę (tło + scenografia + obsada), więc stopy nie odlatują
+  // od linii gruntu.
+  if (aspect === '9:16' && isKrakowScene(scene) && !scene.speakerSlot.startsWith('closeup-')) {
+    zoom *= 1.15;
+    camY -= h * 0.045;
+  }
+
   // Kraków 7a: „wolne zbliżenie na bębny” robi KAMERA, nie skala automatu.
   // Automat stoi w miejscu, a kadr najeżdża na okno bębnów i na koniec wpada
   // na cytryny i napis „Spróbuj ponownie, frajerze”.
@@ -8047,7 +8058,7 @@ export function renderSceneFrame(
       h > w &&
       ch.id === 'krakow-andrzej' &&
       (scene.id === 'krakow-06-wajcha' || scene.id === 'krakow-07a-cytryny' || scene.id === 'krakow-07b-wryty');
-    const putX = slotPairVert ? w * 0.64 : visualX;
+    const putX = slotPairVert ? w * 0.7 : visualX;
     const putScale = slotPairVert ? visualScale * 0.92 : visualScale;
     // Kraków 03: dłoń bohatera naprawdę sięga do JEGO kieszeni (jedna ręka, nie trzy).
     const pocketReach =

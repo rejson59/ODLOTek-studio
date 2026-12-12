@@ -2067,6 +2067,40 @@ Weryfikacja: `npm run typecheck` czysto, `npm test` **82/82**, `audit:krakow`
 24 ujęcia × 2 formaty bez martwych klatek, `audit:mma` bez regresji,
 `tmp/dbg-qa.mjs` 0 błędów / 0 ostrzeżeń, `npx vite build` OK.
 
+### 2026-12-11 (36) — druga runda po arkuszach: 9:16, samoloty, balkon, zbroja
+
+Powód: „dalej jest wiele błędów wizualnych”. Tym razem przegląd wszystkich
+12 arkuszy (6 × 16:9 i 6 × 9:16) klatka po klatce, w pełnej rozdzielczości.
+
+- **9:16 — kamera krakowska**: `zoom *= 1,15`, `camY -= 0,045h` dla scen bez
+  `closeup-*`; automat slotu w pionie `{cx 0,42, baseY 0,86, scale 0,78}`,
+  para `putX = w*0,7`. Bohater i maszyna mieszczą się w kadrze razem z napisami
+  (1,28 przesuwało neon KASYNO za krawędź — sprawdzone sondą pikseli).
+- **9:16 — samoloty**: `drawJet` dostaje limit długości `min(u*0,62*scale, w*0,64)`
+  i wciąganie środka do kadru. W pionie `u = szerokość`, więc kadłub w skali 1,7
+  zajmował 105% szerokości i czytał się jako biała belka. Teraz widać okna,
+  kokpit i skrzydło.
+- **Balkon (S21–S22)**: płyta grubsza, wsporniki łukowe, tralki na skrzydłach
+  i wnęka drzwi z ciepłym światłem w elewacji. Wcześniej płyta była cienką
+  „deską” przyklejoną do gołej ściany.
+- **Elewacja klasztoru**: spoiny kamienne + drugi rząd okien po bokach bramy
+  (górny rząd chował się za balkonem, ściana była prawie biała).
+- **S23**: `ZASTĘPCA` wisiała na przerywanej kresce urywającej się w powietrzu —
+  teraz tabliczka wisi na pręcie z góry kadru; postacie rozsunięte
+  (0,16 / 0,5 / 0,84, skala 0,68 i 0,6) zamiast ściśniętej trójki.
+- **S8**: monety wisiały metr od ręki i nachodziły na twarz — przeniesione
+  w puste pole (0,2 / 0,46).
+- **S16**: zbroja przy `closeup-center` nie miała gdzie stanąć w pionie
+  (ucinana krawędzią, lądowała na twarzy). Scena przestawiona na `left` + zbroja
+  jako rekwizyt na podłodze (0,72 / 0,72 / 1,5). Czyta się jak rycerz w świetle
+  lamp LED, a nie jak tarcza.
+- **S11**: LeBron stał na krawędzi kadru w pionie — klucze +0,07 w prawo.
+- **speed-lines**: alfa 0,38 → 0,29 i promień wewnętrzny 0,37 → 0,47·min;
+  kreski wyglądały jak rysy na obiektywie przecinające twarz.
+- Weryfikacja: `tsc` czysto, `npm test` **82/82**, `audit:krakow` 0/48 martwych,
+  `audit:mma` bez regresji, `dbg-qa` 0 błędów / 0 ostrzeżeń, `vite build` OK.
+  Arkusze: `npm run preview:scenes -- --both`.
+
 ### 2026-12-11 (35) — podgląd CAŁEGO odcinka + poprawki z arkuszy kontaktowych
 
 Powód: „jest jeszcze dużo takich błędów, nie mógłbyś zrobić kodu, żebyś mógł
