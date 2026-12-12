@@ -1675,9 +1675,9 @@ export function drawKrakowSetBack(
     // S11 — najpierw schody, potem kamera podjeżdża do twarzy LeBrona.
     case 'krakow-11-lebron':
       drawJet(ctx, w, h, u, {
-        cx: 0.32,
-        baseY: 0.8,
-        scale: lerp(0.86, 1.0, easeOut(t)),
+        cx: 0.38,
+        baseY: 0.84,
+        scale: lerp(1.45, 1.75, easeOut(t)),
         stairs: easeOut(lerp01(t, 0, 0.4)),
         doorOpen: 1,
         time,
@@ -1685,7 +1685,7 @@ export function drawKrakowSetBack(
       break;
     // S12 — LeBron schodzi po czerwonym dywanie i krzywi się na Rynek.
     case 'krakow-12-rynek-bida':
-      drawJet(ctx, w, h, u, { cx: 0.22, baseY: 0.78, scale: 0.8, stairs: 1, doorOpen: 1, time });
+      drawJet(ctx, w, h, u, { cx: 0.24, baseY: 0.82, scale: 1.6, stairs: 1, doorOpen: 1, time });
       drawRedCarpet(ctx, w, h, u, time, t);
       break;
     // S13 — busy ekip wyburzeniowych czekają pod odrzutowcem.
@@ -2418,8 +2418,9 @@ function drawLandingJet(ctx: CanvasRenderingContext2D, w: number, h: number, u: 
   ctx.restore();
   drawJet(ctx, w, h, u, {
     cx: 0.5,
-    baseY: 0.72,
-    scale: 1.02,
+    baseY: 0.74,
+    // Skala wobec ludzi: kadłub biznesjeta jest ~1,5× wyższy od przechodnia.
+    scale: 1.7,
     stairs: lerp01(t, 0.72, 0.95),
     doorOpen: lerp01(t, 0.7, 0.9),
     time,
@@ -3561,12 +3562,14 @@ export function krakowLeverKnob(
 /** Czerwony dywan wyjazdowy odrzutowca (scena 12) — leży na płycie Rynku. */
 function drawRedCarpet(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number, t: number) {
   const grow = easeOut(lerp01(t, 0, 0.45));
-  const topY = h * 0.72;
-  const botY = h * 1.02;
-  const topL = w * 0.3;
-  const topR = w * 0.44;
-  const botL = lerp(w * 0.3, w * 0.04, grow);
-  const botR = lerp(w * 0.44, w * 0.66, grow);
+  // Czerwony chodnik od drzwi samolotu do miejsca, w którym stoi LeBron.
+  // Wcześniej był wielkim czerwonym klinem wychodzącym z jego stóp („zjeżdżalnia”).
+  const topY = h * 0.795;
+  const botY = h * 1.04;
+  const topL = w * 0.29;
+  const topR = w * 0.4;
+  const botL = lerp(w * 0.29, w * 0.16, grow);
+  const botR = lerp(w * 0.4, w * 0.86, grow);
   ctx.beginPath();
   ctx.moveTo(topL, topY);
   ctx.lineTo(topR, topY);

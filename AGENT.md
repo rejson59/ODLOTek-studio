@@ -2067,6 +2067,35 @@ Weryfikacja: `npm run typecheck` czysto, `npm test` **82/82**, `audit:krakow`
 24 ujęcia × 2 formaty bez martwych klatek, `audit:mma` bez regresji,
 `tmp/dbg-qa.mjs` 0 błędów / 0 ostrzeżeń, `npx vite build` OK.
 
+### 2026-12-11 (35) — podgląd CAŁEGO odcinka + poprawki z arkuszy kontaktowych
+
+Powód: „jest jeszcze dużo takich błędów, nie mógłbyś zrobić kodu, żebyś mógł
+wizualnie zobaczyć każdą scenę?” — audyt liczy piksele, ale nie widzi, że ręka
+nie trzyma wajchy albo że bohater jest mniejszy od drzwi.
+
+- **Nowe narzędzie `scripts/scene-preview.mjs`** (`npm run preview:scenes`):
+  renderuje KAŻDE ujęcie odcinka w 3 momentach (14% / 48% / 82% długości),
+  składa arkusze kontaktowe (4 ujęcia × 3 klatki) i pisze galerię
+  `tmp/scene-preview/index.html`. Opcje: `--vertical`, `--both`, `--only=<id>`,
+  `--frames=N`. Wszystko w jednym bundlu esbuild — cały odcinek w ~6 s.
+- Poprawki znalezione wzrokiem (same arkusze, bez zgłoszeń właściciela):
+  - **S2**: Andrzej był mikroskopijny przy kasynie (0,32 → 0,44).
+  - **S5**: szedł W automat i zasłaniał go — teraz zatrzymuje się OBOK (`x 0,76`).
+  - **S9**: był ucięty lewą krawędzią — klucze przesunięte o +0,12.
+  - **S10/S11/S12**: kadłub samolotu był niższy od człowieka; skala 1,7×
+    (`len = u*0,62*scale`), LeBron 0,5–0,56 i stoi przy schodach (S11).
+  - **S12**: czerwony dywan był klinem „zjeżdżalnią” z jego stóp → wąski chodnik
+    od drzwi samolotu.
+  - **S17**: gigant ucinany czubkiem głowy (1,25 → 1,1); próg w
+    `mma-motion-audit.mjs` zmieniony na `scale >= 1,05`.
+- Weryfikacja: typecheck czysto, `npm test` **82/82**, `audit:krakow` bez
+  martwych klatek (0/48), `audit:mma` bez regresji, `dbg-qa` 0/0,
+  `vite build` OK.
+
+**Jak z tego korzystać:** po każdej zmianie w scenach odpal
+`npm run preview:scenes -- --both` i przejrzyj arkusze — to najszybszy sposób
+wyłapania „bohater za mały / zasłania rekwizyt / ucięty krawędzią”.
+
 ## 6. DOSTĘPY (bez sekretów w tym pliku!)
 - GitHub: `rejson59/ODLOTek-studio` (repo prywatne, branch `main`).
 - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).

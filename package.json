@@ -24,7 +24,8 @@
     "audit:salary": "node scripts/mma-motion-audit.mjs --episode=salary",
     "audit:krakow": "node scripts/mma-motion-audit.mjs --episode=krakow",
     "cli": "node scripts/odlotek-cli.mjs",
-    "desktop:prepare": "node scripts/build-desktop.mjs --prepare-only"
+    "desktop:prepare": "node scripts/build-desktop.mjs --prepare-only",
+    "preview:scenes": "node scripts/scene-preview.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.487.0",

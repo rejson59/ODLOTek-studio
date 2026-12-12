@@ -216,8 +216,10 @@ const krakowStoryChecks = episodeKey === 'krakow' ? (() => {
   // (właściciel: postacie nie mogą wjeżdżać dopiero pod koniec ujęcia i znikać).
   const giant = sceneById.get('krakow-17-paker');
   const lebronExtra = giant?.extras?.find((extra) => extra.characterId === 'krakow-lebron');
-  if (!lebronExtra || !(lebronExtra.scale >= 1.2)) {
-    throw new Error('krakow-17-paker must show the giant LeBron (scale >= 1.2).');
+  // Próg 1,05: gigant ma być wyraźnie większy od ludzi obok, ale nie może
+  // wychodzić czubkiem głowy za górną krawędź kadru (przy 1,25 był ucinany).
+  if (!lebronExtra || !(lebronExtra.scale >= 1.05)) {
+    throw new Error('krakow-17-paker must show the giant LeBron (scale >= 1.05).');
   }
   if (typeof lebronExtra.enterAt === 'number' && lebronExtra.enterAt > 0.01) {
     throw new Error('krakow-17-paker: giant LeBron must be present from the first frame.');
