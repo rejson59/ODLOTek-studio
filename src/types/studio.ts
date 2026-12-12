@@ -352,6 +352,13 @@ export interface Scene {
   background: BackgroundId;
   customBgColor?: string;
   customBgImageId?: string;
+  /**
+   * Kamera bliżej scenografii (`1` = bez zmian). Skaluje TYLKO tło wokół
+   * dolnej krawędzi kadru, więc postać stojąca na ziemi zostaje na swoim
+   * miejscu, a budynek „podjeżdża” do widza — zbliżenie bez robienia
+   * z bohatera wielkoluda na tle kamienicy.
+   */
+  bgZoom?: number;
   camera: CameraMove;
   overlay: OverlayEffect;
   prop?: SceneProp;

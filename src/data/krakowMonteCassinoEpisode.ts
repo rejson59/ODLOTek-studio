@@ -127,6 +127,8 @@ type AuthoredShot = {
   text: string;
   voiceNote: string;
   background: BackgroundId;
+  /** Kamera bliżej scenografii (`1` = bez zmian) — patrz `Scene.bgZoom`. */
+  bgZoom?: number;
   camera: CameraMove;
   speakerId?: string;
   emotion?: Emotion;
@@ -157,6 +159,7 @@ const makeShot = (shot: AuthoredShot): Scene => ({
   speakerScale: shot.speakerScale ?? 0.5,
   extras: shot.extras ?? [],
   background: shot.background,
+  ...(shot.bgZoom !== undefined ? { bgZoom: shot.bgZoom } : {}),
   camera: shot.camera,
   overlay: shot.overlay ?? 'none',
   ...(shot.prop ? { prop: shot.prop } : {}),
@@ -260,20 +263,21 @@ export function createKrakowMonteCassinoEpisode(): Episode {
         text: 'W kieszeni miał całe dwa złote i pięćdziesiąt groszy,',
         voiceNote:
           'Cicho i rzeczowo, jak wyliczanka. Ręka z monetami wchodzi w kadr — pauza po „groszy”, żeby monety zabrzmiały w głowie widza.',
-        // To samo kadrowanie kasyna co w scenie 2 — tylko ciaśniej na Andrzeju,
-        // bo ma się zmieścić ręka sięgająca do kieszeni.
+        // To samo kadrowanie kasyna co w scenie 2, ale KAMERA podjeżdża do
+        // fasady (`bgZoom`), a nie postać rośnie. Wcześniej Andrzej w skali 1,0
+        // na tle kamienicy wyglądał jak wielkolud wielkości budynku.
         background: 'room-kasyno-street',
+        bgZoom: 1.5,
         camera: 'punch-zoom',
         speakerId: 'narrator',
         extras: [
           actor(KRAKOW_ANDRZEJ, 'center', {
             emotion: 'serious',
             armPose: 'rest',
-            // Stopy na chodniku; w 9:16 kadr i tak zbiera go od pasa w górę,
-            // więc monety lądują nad napisami, a nie pod nimi.
-            x: 0.45,
-            y: 0.855,
-            scale: 1.0,
+            // Stopy na chodniku, który po zbliżeniu tła leży na 0,705 wysokości.
+            x: 0.31,
+            y: 0.767,
+            scale: 0.62,
           }),
         ],
         pauseAfterSec: 0.28,
@@ -317,7 +321,7 @@ export function createKrakowMonteCassinoEpisode(): Episode {
             emotion: 'serious',
             armPose: 'rest',
             // Skala dobrana do automatu (0.94): bohater jest NIŻSZY od maszyny.
-            scale: 0.75,
+            scale: 0.9,
             x: 0.2,
             y: 0.83,
             motion: 'waddle',
@@ -345,16 +349,16 @@ export function createKrakowMonteCassinoEpisode(): Episode {
             emotion: 'angry',
             armPose: 'hold',
             flipX: true,
-            scale: 0.8,
-            // Stoi PRZY automacie — ręka ma tylko sięgnąć do gałki, nie
-            // rozciągać się przez pół kadru jak drąg.
-            x: 0.72,
+            scale: 0.9,
+            // Stoi tak, żeby GAŁKA wajchy była widoczna obok jego sylwetki.
+            // Wcześniej gałka lądowała pod jego ciałem i ręka chwytała nic.
+            x: 0.78,
             y: 0.83,
             keys: [
-              { t: 0, x: 0.72, y: 0.83, rotation: 0 },
-              { t: 0.42, x: 0.71, y: 0.83, rotation: -8 },
-              { t: 0.66, x: 0.715, y: 0.83, rotation: -2 },
-              { t: 1, x: 0.72, y: 0.83, rotation: 0 },
+              { t: 0, x: 0.78, y: 0.83, rotation: 0 },
+              { t: 0.42, x: 0.77, y: 0.83, rotation: -8 },
+              { t: 0.66, x: 0.775, y: 0.83, rotation: -2 },
+              { t: 1, x: 0.78, y: 0.83, rotation: 0 },
             ],
           }),
         ],
@@ -377,8 +381,8 @@ export function createKrakowMonteCassinoEpisode(): Episode {
             emotion: 'sad',
             armPose: 'rest',
             flipX: true,
-            scale: 0.8,
-            x: 0.72,
+            scale: 0.9,
+            x: 0.78,
             y: 0.83,
           }),
         ],
@@ -401,8 +405,8 @@ export function createKrakowMonteCassinoEpisode(): Episode {
             emotion: 'serious',
             armPose: 'rest',
             flipX: true,
-            scale: 0.8,
-            x: 0.72,
+            scale: 0.9,
+            x: 0.78,
             y: 0.83,
             // „Stał jak wryty” — ale nie martwy: oddech i drżenie powieki.
             motion: 'float',

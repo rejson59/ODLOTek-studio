@@ -155,7 +155,8 @@ export function drawKrakowBackground(
   bg: BackgroundId,
   w: number,
   h: number,
-  time: number
+  time: number,
+  zoom = 1
 ): boolean {
   if (!bg.startsWith('room-kasyno') && !bg.startsWith('room-rynek') && bg !== 'room-hejnal-tower' && bg !== 'room-montecassino') {
     return false;
@@ -165,6 +166,14 @@ export function drawKrakowBackground(
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  // Zbliżenie scenografii (scena 3): skalujemy TYLKO tło, wokół dolnej
+  // krawędzi kadru — horyzont zostaje na miejscu, budynek rośnie, a postać
+  // przestaje wyglądać jak wielkolud przy kamienicy.
+  if (zoom !== 1) {
+    ctx.translate(w / 2, h);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-w / 2, -h);
+  }
 
   if (bg === 'room-kasyno-street') {
     drawKasynoStreet(ctx, w, h, u, sw, time);
@@ -1801,9 +1810,8 @@ export function drawKrakowSetFront(
       break;
     // S6 — ramię rysuje drawCharacter (handTargetOverride) i dochodzi do gałki;
     // tutaj dokładamy tylko pięść na gałce (ten sam punkt co ramię).
-    case 'krakow-06-wajcha':
-      drawLeverFist(ctx, w, h, u, t);
-      break;
+    // Scena 6: pięść na gałce rysuje drawCharacter (handTargetOverride).
+    // Doklejona tutaj druga dłoń w innym odcieniu skóry była „trzecią ręką”.
     // S7a — błysk automatu i komunikat „Spróbuj ponownie, frajerze”.
     case 'krakow-07a-cytryny':
       drawWinFlash(ctx, w, h, u, time, t);
@@ -2119,9 +2127,11 @@ function drawSlotMachine(
   } else if (opts.mode === 'land') {
     leverAngle = 1.1 - 1.38 * easeInOut(lerp01(t, 0.02, 0.2));
   }
-  const armLen = ch * 0.2;
+  // Ramię wajchy krótsze, a zawias niżej — gałka musi wypadać na wysokości
+  // barku gracza, nie nad jego kapeluszem (inaczej ręka rysuje się przez twarz).
+  const armLen = ch * 0.12;
   ctx.save();
-  ctx.translate(leverX, baseY - ch * 0.46);
+  ctx.translate(leverX, baseY - ch * 0.24);
   ctx.rotate(leverAngle);
   ctx.strokeStyle = INK;
   ctx.lineWidth = cw * 0.075;
@@ -2147,7 +2157,7 @@ function drawSlotMachine(
 
   // Zawias wajchy
   ctx.beginPath();
-  ctx.arc(leverX, baseY - ch * 0.46, cw * 0.042, 0, TAU);
+  ctx.arc(leverX, baseY - ch * 0.24, cw * 0.042, 0, TAU);
   ctx.fillStyle = '#8d98a6';
   fillStroke(ctx, '#8d98a6', cw * 0.016);
   ctx.restore();
@@ -3510,45 +3520,6 @@ function drawBelfryCollapse(ctx: CanvasRenderingContext2D, w: number, h: number,
 }
 
 /**
- * Pięść na gałce wajchy. Rysowana TU, bo gałka żyje w tej warstwie; ramię
- * dochodzi do niej z warstwy obsady (handTargetOverride), więc dłoń trafia
- * w to samo miejsce, co gałka — bez doklejania „trzeciej ręki”.
- */
-function drawLeverFist(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, t: number) {
-  const knob = krakowLeverKnob(w, h, u, t, krakowSlotLayout(w, h));
-  const r = knob.cw * 0.075;
-  const fx = knob.x;
-  const fy = knob.y + r * 0.55;
-  ctx.save();
-  ctx.lineJoin = 'round';
-  // Nadgarstek łączący pięść z ramieniem
-  ctx.strokeStyle = '#e8a97c';
-  ctx.lineWidth = r * 1.35;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(fx + r * 0.15, fy + r * 0.9);
-  ctx.lineTo(fx + r * 0.5, fy + r * 1.9);
-  ctx.stroke();
-  // Pięść
-  ctx.beginPath();
-  ctx.ellipse(fx, fy, r * 1.06, r * 0.96, -0.15, 0, TAU);
-  fillStroke(ctx, '#f2bb8f', Math.max(3, r * 0.22));
-  // Kostki
-  ctx.strokeStyle = 'rgba(14,16,20,0.5)';
-  ctx.lineWidth = Math.max(2, r * 0.14);
-  for (let i = -1; i <= 1; i++) {
-    ctx.beginPath();
-    ctx.arc(fx + i * r * 0.44, fy - r * 0.1, r * 0.34, -0.4, 1.2);
-    ctx.stroke();
-  }
-  // Kciuk nad gałką — czyta się jako zaciśnięty chwyt
-  ctx.beginPath();
-  ctx.ellipse(fx - r * 0.15, fy - r * 0.92, r * 0.55, r * 0.3, -0.25, 0, TAU);
-  fillStroke(ctx, '#f2bb8f', Math.max(2.5, r * 0.18));
-  ctx.restore();
-}
-
-/**
  * Układ jednorękiego bandyty dla scen 5/6/7a/7b.
  * W 9:16 kadr jest wąski — automat musi zejść w lewo i zmaleć, żeby obok
  * niego zmieścił się bohater (inaczej zasłania ekran z komunikatem).
@@ -3576,11 +3547,11 @@ export function krakowLeverKnob(
   const ch = cw * 1.72;
   const baseY = h * opts.baseY;
   const leverX = w * opts.cx + cw * 0.5;
-  const pivotY = baseY - ch * 0.46;
+  const pivotY = baseY - ch * 0.24;
   const pullDown = easeOut(lerp01(t, 0.16, 0.4));
   const springBack = easeInOut(lerp01(t, 0.62, 0.92));
   const angle = lerp(-0.28, 1.15, pullDown) - lerp(0, 1.43, springBack);
-  const r = ch * 0.2 + cw * 0.02;
+  const r = ch * 0.12 + cw * 0.02;
   // Automat podskakuje po szarpnięciu — gałka (i ręka) musi podskoczyć razem z nim.
   const hop = Math.sin(clamp01((t - 0.32) / 0.2) * Math.PI) * ch * 0.06;
   return {

@@ -2067,6 +2067,32 @@ Weryfikacja: `npm run typecheck` czysto, `npm test` **82/82**, `audit:krakow`
 24 ujęcia × 2 formaty bez martwych klatek, `audit:mma` bez regresji,
 `tmp/dbg-qa.mjs` 0 błędów / 0 ostrzeżeń, `npx vite build` OK.
 
+### 2026-12-11 (37) — zbliżenie scenografii (S3), koniec „drugiej ręki” (S6), wajcha na wysokości dłoni
+
+Powód (właściciel): „3 — andrzej znowu jest wielkości budynku zamiast kamera
+przybliżona; 6 — jest druga ręka w powietrzu”.
+
+- **Nowe pole sceny `bgZoom`** (+ plumb w `drawBackground`, `drawBackgroundCached`,
+  `drawKrakowBackground`, warstwy setu). Skaluje TYLKO scenografię wokół dolnej
+  krawędzi kadru, więc horyzont zostaje na miejscu, budynek rośnie, a postać nie
+  zmienia rozmiaru. Cache tła dostał `z…` w kluczu, żeby zbliżenie nie
+  przeciekało do innych ujęć z tym samym tłem.
+- **S3**: `bgZoom 1,5`, Andrzej `0,62` na `y 0,767` — wreszcie „kamera bliżej”,
+  a nie wielkolud przy kamienicy. Monety i kieszeń dalej rysuje `drawCharacter`
+  (jedna ręka).
+- **S6 — druga ręka**: usunięta funkcja `drawLeverFist`, która doklejała do
+  gałki dłoń w innym odcieniu skóry ( ręka bohatera jest rysowana przez
+  `handTargetOverride`). Zostało to, co ginęło: **gałka była pod jego ciałem**
+  (check sondą pikseli + krzyżykiem na klatce), więc ręka „chwytała nic”.
+  - zawias wajchy `ch*0,46 → ch*0,24`, ramię `ch*0,20 → ch*0,12`
+    (w `drawSlotMachine` i `krakowLeverKnob` — jedna geometria),
+  - Andrzej w S6/7a/7b przesunięty `0,72 → 0,78`, skala `0,8 → 0,9` (S5: `0,75 → 0,9`),
+    żeby gałka wychodziła obok jego sylwetki, na wysokości barku.
+- Sprawdzone przy okazji i **nie** wymagało zmian: S9 (puszka HARNAŚ leci po
+  kopnięciu z cieniem i iskrami — czyta się poprawnie w pełnej rozdzielczości).
+- Weryfikacja: `tsc` czysto, `npm test` 82/82, `audit:krakow` 0 martwych,
+  `audit:mma` bez regresji, `dbg-qa` 0/0, `vite build` OK.
+
 ### 2026-12-11 (36) — druga runda po arkuszach: 9:16, samoloty, balkon, zbroja
 
 Powód: „dalej jest wiele błędów wizualnych”. Tym razem przegląd wszystkich

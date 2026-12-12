@@ -294,11 +294,12 @@ function drawBackgroundCached(
   customColor: string | undefined,
   customImageId: string | undefined,
   blurred: boolean,
-  fastMode: boolean
+  fastMode: boolean,
+  bgZoom = 1
 ) {
   // Custom uploaded images may finish loading asynchronously; skip caching if not loaded yet
   if (bg === 'custom' && customImageId && !getCachedImage(customImageId)) {
-    drawBackground(ctx, bg, w, h, time, customColor, customImageId);
+    drawBackground(ctx, bg, w, h, time, customColor, customImageId, bgZoom);
     return;
   }
 
@@ -310,7 +311,7 @@ function drawBackgroundCached(
   }
 
   const bucket = getBgTimeBucket(bg, time, fastMode);
-  const key = `${bg}|${customColor ?? ''}|${customImageId ?? ''}|${blurred ? 'b' : 's'}`;
+  const key = `${bg}|${customColor ?? ''}|${customImageId ?? ''}|${blurred ? 'b' : 's'}|z${bgZoom}`;
   let entry = bgLayerCache.get(key);
 
   if (!entry || entry.timeBucket !== bucket) {
@@ -329,7 +330,7 @@ function drawBackgroundCached(
     }
     const octx = canvas.getContext('2d');
     if (!octx) {
-      drawBackground(ctx, bg, w, h, time, customColor, customImageId);
+      drawBackground(ctx, bg, w, h, time, customColor, customImageId, bgZoom);
       return;
     }
 
@@ -339,7 +340,7 @@ function drawBackgroundCached(
     const skipInnerBlur = blurred || fastMode;
     if (skipInnerBlur) bypassSafeBlurDepth++;
     try {
-      drawBackground(octx, bg, targetW, targetH, quantizedTime, customColor, customImageId);
+      drawBackground(octx, bg, targetW, targetH, quantizedTime, customColor, customImageId, bgZoom);
     } finally {
       if (skipInnerBlur) bypassSafeBlurDepth--;
     }
@@ -570,7 +571,8 @@ export function drawBackground(
   h: number,
   time: number,
   customColor?: string,
-  customBgImageId?: string
+  customBgImageId?: string,
+  bgZoom = 1
 ) {
   const solids: Partial<Record<BackgroundId, string>> = {
     // Replaced harsh blinding white with sleek eye-friendly Studio Navy Slate so white ODLOTek & yellow subs POP!
@@ -659,7 +661,7 @@ export function drawBackground(
 
   // Odcinek krakowski (Rev 30): kasyno, Rynek Główny, wieża Mariacka i klasztor
   // Monte Cassino rysuje osobny moduł — `drawBackground` tylko deleguje.
-  if (drawKrakowBackground(ctx, bg, w, h, time)) return;
+  if (drawKrakowBackground(ctx, bg, w, h, time, bgZoom)) return;
 
   const floorY = h * 0.78;
   const stroke = '#0e1014';
@@ -7537,8 +7539,18 @@ export function renderSceneFrame(
       scene.background === 'room-bus-night' || scene.background === 'room-bus-morning'
     ))
   );
+  // Kamera bliżej scenografii (`scene.bgZoom`): skalujemy tylko tło, wokół
+  // dolnej krawędzi kadru — postać zostaje na swoim miejscu, budynek rośnie.
+  const applyBgZoom = () => {
+    const z = scene.bgZoom ?? 1;
+    if (z === 1) return;
+    ctx.translate(w / 2, h);
+    ctx.scale(z, z);
+    ctx.translate(-w / 2, -h);
+  };
   ctx.save();
   applyCamera(0.76);
+  applyBgZoom();
   if (hasMmaAuthoredSet) {
     drawMmaScenicBackdrop(ctx, scene, w, h, sceneTime);
   } else if (usePreviewCache) {
@@ -7577,6 +7589,7 @@ export function renderSceneFrame(
   if (isKrakowScene(scene)) {
     ctx.save();
     applyCamera(0.9);
+    applyBgZoom();
     drawKrakowSetBack(ctx, scene, w, h, sceneTime, dur);
     ctx.restore();
   }
@@ -9209,6 +9222,7 @@ export function renderSceneFrame(
   if (isKrakowScene(scene)) {
     ctx.save();
     applyCamera(1.0);
+    applyBgZoom();
     drawKrakowSetFront(ctx, scene, w, h, sceneTime, dur);
     ctx.restore();
   }
