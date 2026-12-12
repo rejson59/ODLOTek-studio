@@ -2067,6 +2067,33 @@ Weryfikacja: `npm run typecheck` czysto, `npm test` **82/82**, `audit:krakow`
 24 ujęcia × 2 formaty bez martwych klatek, `audit:mma` bez regresji,
 `tmp/dbg-qa.mjs` 0 błędów / 0 ostrzeżeń, `npx vite build` OK.
 
+### 2026-12-11 (38) — przegląd klatka po klatce: podwozie samolotów, dywan, busy, plan, wrota
+
+Powód: „dalej jest wiele błędów, oglądaj te sceny wszystkie po kolei dokładnie”.
+Tym razem każda klatka oglądana w pełnej rozdzielczości (960×540), nie na
+arkuszu kontaktowym.
+
+- **S10/S11/S12/S13 — samolot**: `drawJet` dostał `gear`. Kadłub podnosi się
+  o wysokość goleni, a koła stoją na bruku Rynku (`baseY = 0,82`, wcześniej
+  0,74/0,84 → samolot albo wisiał 40 px nad płytą, albo był w nią wkopany).
+  Trzy koła: dwa główne + przednie.
+- **S10 — gołębie**: były rysowane w warstwie PRZED scenografią, więc siedziały
+  na kadłubie jak naklejki. Przeniesione za samolot.
+- **S11**: LeBron stał przed kadłubem, obok drzwi (po poprawce pionu z 9:16
+  przesunął się w prawo). Wrócił na schody pod drzwiami (`x 0,17–0,20`).
+- **S12 — czerwony dywan**: był klinem „do kamery”, zaczynał się 100 px obok
+  drzwi i chował pod napisami. Teraz płaski pas z perspektywą od drzwi
+  (`x 0,19`) do stóp LeBrona (`x 0,76`), ze złotymi lamówkami i bieżnikiem.
+- **S13 — busy ekip**: miały ~47 px i wyglądały jak zabawki obok 330-px LeBrona
+  (skala `u/540·0,28`). Teraz `w/960·(0,58/0,45)` → ~100 px, dwie linie na bruku.
+- **S15 — plany architektoniczne**: sticker wisiał 55 px nad dłonią LeBrona;
+  opuszczony na `y 0,66`, dolny róg dotyka dłoni.
+- **S21/S22 — wrota klasztoru**: były płaskim brązowym łukiem. Teraz skrzydła
+  z desek, dwie żelazne sztaby z ćwiekami, kamienny portal, cień w głębi
+  i ciepłe światło w szparze.
+- Weryfikacja: `tsc` czysto, `npm test` 82/82, `audit:krakow` 0 martwych,
+  `audit:mma` bez regresji, `dbg-qa` 0/0, `vite build` OK.
+
 ### 2026-12-11 (37) — zbliżenie scenografii (S3), koniec „drugiej ręki” (S6), wajcha na wysokości dłoni
 
 Powód (właściciel): „3 — andrzej znowu jest wielkości budynku zamiast kamera

@@ -1005,15 +1005,70 @@ function drawMontecassino(
   ctx.lineTo(w * 0.5 + gateW / 2, groundY);
   ctx.closePath();
   fillStroke(ctx, '#3c3126', sw * 1.3);
-  // Ciepłe światło w bramie
-  ctx.fillStyle = 'rgba(255, 214, 120, 0.45)';
+  // Skrzydła wrót: deski, okucia i ćwieki — wcześniej brama była płaskim
+  // brązowym łukiem i nie czytała się jako wrota klasztoru.
+  const doorTop = groundY - gateH * 0.86;
+  const doorW = gateW * 0.72;
+  const doorX = w * 0.5 - doorW / 2;
+  ctx.save();
   ctx.beginPath();
-  ctx.moveTo(w * 0.5 - gateW * 0.34, groundY);
-  ctx.lineTo(w * 0.5 - gateW * 0.34, groundY - gateH * 0.82);
-  ctx.quadraticCurveTo(w * 0.5, groundY - gateH * 1.2, w * 0.5 + gateW * 0.34, groundY - gateH * 0.82);
-  ctx.lineTo(w * 0.5 + gateW * 0.34, groundY);
+  ctx.moveTo(doorX, groundY);
+  ctx.lineTo(doorX, doorTop);
+  ctx.quadraticCurveTo(w * 0.5, doorTop - doorW * 0.34, doorX + doorW, doorTop);
+  ctx.lineTo(doorX + doorW, groundY);
   ctx.closePath();
-  ctx.fill();
+  ctx.clip();
+  // Deski
+  const planks = 6;
+  for (let i = 0; i < planks; i++) {
+    const px = doorX + (doorW * i) / planks;
+    ctx.fillStyle = i % 2 ? '#43362a' : '#3b2f24';
+    ctx.fillRect(px, doorTop - doorW * 0.4, doorW / planks + 0.5, groundY - doorTop + doorW * 0.4);
+    ctx.strokeStyle = 'rgba(20, 14, 8, 0.55)';
+    ctx.lineWidth = sw * 0.6;
+    ctx.beginPath();
+    ctx.moveTo(px, doorTop - doorW * 0.4);
+    ctx.lineTo(px, groundY);
+    ctx.stroke();
+  }
+  // Okucia: dwie poziome sztaby + ćwieki
+  ctx.strokeStyle = '#6b6f78';
+  ctx.lineWidth = u * 0.014;
+  for (const fy of [0.3, 0.66]) {
+    const yy = doorTop + (groundY - doorTop) * fy;
+    ctx.beginPath();
+    ctx.moveTo(doorX, yy);
+    ctx.lineTo(doorX + doorW, yy);
+    ctx.stroke();
+    ctx.fillStyle = '#8d949f';
+    for (let i = 0; i < 5; i++) {
+      ctx.beginPath();
+      ctx.arc(doorX + doorW * (0.1 + i * 0.2), yy, u * 0.006, 0, TAU);
+      ctx.fill();
+    }
+  }
+  // Szczelina między skrzydłami + cień w głębi u góry
+  ctx.fillStyle = 'rgba(10, 8, 6, 0.5)';
+  ctx.fillRect(w * 0.5 - u * 0.004, doorTop - doorW * 0.3, u * 0.008, groundY - doorTop + doorW * 0.3);
+  const innerShade = ctx.createLinearGradient(0, doorTop - doorW * 0.3, 0, groundY);
+  innerShade.addColorStop(0, 'rgba(10, 8, 6, 0.55)');
+  innerShade.addColorStop(0.55, 'rgba(10, 8, 6, 0.12)');
+  innerShade.addColorStop(1, 'rgba(10, 8, 6, 0)');
+  ctx.fillStyle = innerShade;
+  ctx.fillRect(doorX, doorTop - doorW * 0.4, doorW, groundY - doorTop + doorW * 0.4);
+  // Ciepłe światło w szparze (ktoś w środku pali świece)
+  ctx.fillStyle = 'rgba(255, 214, 120, 0.5)';
+  ctx.fillRect(w * 0.5 - u * 0.002, doorTop, u * 0.004, groundY - doorTop);
+  ctx.restore();
+  // Kamienny portal wokół wrót
+  ctx.strokeStyle = '#cfc3a9';
+  ctx.lineWidth = u * 0.016;
+  ctx.beginPath();
+  ctx.moveTo(doorX - u * 0.012, groundY);
+  ctx.lineTo(doorX - u * 0.012, doorTop);
+  ctx.quadraticCurveTo(w * 0.5, doorTop - doorW * 0.42, doorX + doorW + u * 0.012, doorTop);
+  ctx.lineTo(doorX + doorW + u * 0.012, groundY);
+  ctx.stroke();
 
   // Uchwyt (kołatka) na lewym skrzydle bramy — Andrzej łapie go w scenie 21.
   const handleX = w * 0.5 - gateW * 0.3;
@@ -1713,27 +1768,29 @@ export function drawKrakowSetBack(
       break;
     // S10 — prywatny odrzutowiec ląduje na Rynku.
     case 'krakow-10-ladowanie':
+      drawPigeonsScatter(ctx, w, h, u, t, time);
       drawLandingJet(ctx, w, h, u, time, t);
       break;
     // S11 — najpierw schody, potem kamera podjeżdża do twarzy LeBrona.
     case 'krakow-11-lebron':
       drawJet(ctx, w, h, u, {
         cx: 0.38,
-        baseY: 0.84,
+        baseY: 0.82,
         scale: lerp(1.45, 1.75, easeOut(t)),
         stairs: easeOut(lerp01(t, 0, 0.4)),
         doorOpen: 1,
         time,
+        gear: true,
       });
       break;
     // S12 — LeBron schodzi po czerwonym dywanie i krzywi się na Rynek.
     case 'krakow-12-rynek-bida':
-      drawJet(ctx, w, h, u, { cx: 0.24, baseY: 0.82, scale: 1.6, stairs: 1, doorOpen: 1, time });
+      drawJet(ctx, w, h, u, { cx: 0.24, baseY: 0.82, scale: 1.6, stairs: 1, doorOpen: 1, time, gear: true });
       drawRedCarpet(ctx, w, h, u, time, t);
       break;
     // S13 — busy ekip wyburzeniowych czekają pod odrzutowcem.
     case 'krakow-13-ekipy':
-      drawJet(ctx, w, h, u, { cx: 0.18, baseY: 0.78, scale: 0.72, stairs: 1, doorOpen: 0.6, time });
+      drawJet(ctx, w, h, u, { cx: 0.18, baseY: 0.82, scale: 0.72, stairs: 1, doorOpen: 0.6, time, gear: true });
       // Dziesięć ekip zjeżdża w TLE, za LeBronem — nie przed kadrem.
       drawCrewFleet(ctx, w, h, u, time, t, { arriving: true });
       break;
@@ -1827,7 +1884,8 @@ export function drawKrakowSetFront(
       break;
     // S10 — gołębie i podmuch od lądującego odrzutowca.
     case 'krakow-10-ladowanie':
-      drawPigeonsScatter(ctx, w, h, u, t, time);
+      // Gołębie rysujemy w warstwie scenografii, PRZED samolotem — w warstwie
+      // przedniej siedziały na kadłubie jak naklejki.
       drawDustRing(ctx, w, h, u, t);
       break;
     // S11 — kurz i opary paliwa przy schodach.
@@ -2314,6 +2372,8 @@ function drawJet(
     tilt?: number;
     yOffset?: number;
     alpha?: number;
+    /** Podwozie: kadłub podnosi się na wysokość goleni, koła dotykają `baseY`. */
+    gear?: boolean;
   }
 ) {
   // W 9:16 `u` = szerokość kadru, więc samolot w skali 1,7 rozciągał się na
@@ -2334,6 +2394,14 @@ function drawJet(
   ctx.beginPath();
   ctx.ellipse(0, u * 0.012, len * 0.5, u * 0.02, 0, 0, TAU);
   ctx.fill();
+
+  // Podwozie: bez goleni samolot leżał brzuchem na bruku (albo wisiał nad nim).
+  // Kadłub idzie w górę o wysokość goleni, koła zostają na ziemi (`baseY`).
+  const gearLift = opts.gear ? len * 0.105 : 0;
+  if (gearLift) {
+    ctx.save();
+    ctx.translate(0, -gearLift);
+  }
 
   // Statecznik
   ctx.beginPath();
@@ -2446,6 +2514,33 @@ function drawJet(
   ctx.beginPath();
   ctx.arc(-len * 0.28, -len * 0.245, lw * 0.9, 0, TAU);
   ctx.fill();
+  if (gearLift) ctx.restore();
+
+  if (gearLift) {
+    const wr = len * 0.03;
+    const belly = len * 0.09 - gearLift + lw;
+    const strut = (gx: number, top: number) => {
+      ctx.strokeStyle = '#9aa6b4';
+      ctx.lineWidth = lw * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(gx, top);
+      ctx.lineTo(gx, -wr * 1.6);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(gx, -wr, wr, 0, TAU);
+      fillStroke(ctx, '#20242c', lw);
+      ctx.beginPath();
+      ctx.arc(gx, -wr, wr * 0.42, 0, TAU);
+      fillStyleWheel(ctx);
+      ctx.fill();
+    };
+    const fillStyleWheel = (c: CanvasRenderingContext2D) => {
+      c.fillStyle = '#b9c3cf';
+    };
+    strut(-len * 0.2, belly);
+    strut(len * 0.06, belly);
+    strut(len * 0.33, len * 0.03 - gearLift);
+  }
   ctx.restore();
 }
 
@@ -2466,7 +2561,8 @@ function drawLandingJet(ctx: CanvasRenderingContext2D, w: number, h: number, u: 
   ctx.restore();
   drawJet(ctx, w, h, u, {
     cx: 0.5,
-    baseY: 0.74,
+    // Bruk Rynku jest na 0,82 — koła muszą na nim stanąć, nie 20 px nad nim.
+    baseY: 0.82,
     // Skala wobec ludzi: kadłub biznesjeta jest ~1,5× wyższy od przechodnia.
     scale: 1.7,
     stairs: lerp01(t, 0.72, 0.95),
@@ -2474,6 +2570,7 @@ function drawLandingJet(ctx: CanvasRenderingContext2D, w: number, h: number, u: 
     time,
     tilt,
     yOffset,
+    gear: true,
   });
 }
 
@@ -3015,8 +3112,8 @@ function drawFallingPapers(ctx: CanvasRenderingContext2D, w: number, h: number, 
  */
 function drawCrewFleet(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number, t: number, opts: { arriving: boolean }) {
   const rows = [
-    { y: 0.775, scale: 0.62, from: -1 },
-    { y: 0.812, scale: 0.82, from: 1 },
+    { y: 0.808, scale: 0.62, from: -1 },
+    { y: 0.826, scale: 0.82, from: 1 },
   ];
   for (let i = 0; i < 10; i++) {
     const row = rows[i % 2];
@@ -3027,9 +3124,10 @@ function drawCrewFleet(ctx: CanvasRenderingContext2D, w: number, h: number, u: n
     if (arrive <= 0.01) continue;
     const x = baseX + (1 - arrive) * row.from * w * 0.5;
     const y = h * row.y;
-    // Skala w jednostkach rysunku busa (168 jednostek szerokości) — bus ma mieć
-    // w kadrze ~60 px, żeby był tłem, a nie bohaterem.
-    const s = (u / 540) * (row.scale > 0.7 ? 0.38 : 0.28);
+    // Skala w jednostkach rysunku busa (168 jednostek szerokości). Wcześniej
+    // busy miały ~47 px i wyglądały jak zabawki obok 330-pikselowego LeBrona;
+    // teraz ~150 px w 16:9 (i proporcjonalnie mniej w pionie).
+    const s = (w / 960) * (row.scale > 0.7 ? 0.58 : 0.45);
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(s, s);
@@ -3571,43 +3669,52 @@ export function krakowLeverKnob(
 /** Czerwony dywan wyjazdowy odrzutowca (scena 12) — leży na płycie Rynku. */
 function drawRedCarpet(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number, t: number) {
   const grow = easeOut(lerp01(t, 0, 0.45));
-  // Czerwony chodnik od drzwi samolotu do miejsca, w którym stoi LeBron.
-  // Wcześniej był wielkim czerwonym klinem wychodzącym z jego stóp („zjeżdżalnia”).
-  const topY = h * 0.795;
-  const botY = h * 1.04;
-  const topL = w * 0.29;
-  const topR = w * 0.4;
-  const botL = lerp(w * 0.29, w * 0.16, grow);
-  const botR = lerp(w * 0.4, w * 0.86, grow);
+  // Dywan leży PŁASKO na bruku: pas od drzwi samolotu w prawo, do stóp
+  // LeBrona. Wcześniej był klinem „do kamery”, który chował się pod napisami
+  // i wyglądał jak deska przyklejona do kadłuba.
+  const left = w * 0.19;
+  const right = lerp(w * 0.22, w * 0.76, grow);
+  const topY = h * 0.788;
+  const botY = h * 0.856;
   ctx.beginPath();
-  ctx.moveTo(topL, topY);
-  ctx.lineTo(topR, topY);
-  ctx.lineTo(botR, botY);
-  ctx.lineTo(botL, botY);
+  ctx.moveTo(left, topY);
+  ctx.lineTo(right, topY + h * 0.004);
+  ctx.lineTo(right, botY + h * 0.004);
+  ctx.lineTo(left, botY);
   ctx.closePath();
   ctx.fillStyle = '#a51f2e';
-  fillStroke(ctx, '#a51f2e', u * 0.01);
-  // Złote lamówki
+  fillStroke(ctx, '#a51f2e', u * 0.008);
+  // Złote lamówki wzdłuż krawędzi
   ctx.strokeStyle = '#f2c200';
-  ctx.lineWidth = u * 0.008;
+  ctx.lineWidth = u * 0.006;
   ctx.beginPath();
-  ctx.moveTo(lerp(topL, topR, 0.08), topY);
-  ctx.lineTo(lerp(botL, botR, 0.06), botY);
-  ctx.moveTo(lerp(topL, topR, 0.92), topY);
-  ctx.lineTo(lerp(botL, botR, 0.94), botY);
+  ctx.moveTo(left, topY + u * 0.008);
+  ctx.lineTo(right, topY + h * 0.004 + u * 0.008);
+  ctx.moveTo(left, botY - u * 0.008);
+  ctx.lineTo(right, botY + h * 0.004 - u * 0.008);
   ctx.stroke();
+  // Poprzeczne prążki — czytają się jak bieżnik dywanu
+  ctx.strokeStyle = 'rgba(242, 194, 0, 0.35)';
+  ctx.lineWidth = u * 0.003;
+  const steps = 7;
+  const span = Math.max(0, right - left);
+  for (let i = 1; i < steps; i++) {
+    const px = left + (span * i) / steps;
+    ctx.beginPath();
+    ctx.moveTo(px, topY + h * 0.002);
+    ctx.lineTo(px, botY);
+    ctx.stroke();
+  }
   // Blask przesuwający się po dywanie (dywan nie może stać w miejscu)
   const sheen = (time * 0.28) % 1;
   ctx.save();
   ctx.globalAlpha = 0.22;
-  ctx.fillStyle = '#fff6cf';
-  const sy = lerp(topY, botY, sheen);
-  const f = sheen;
+  ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.moveTo(lerp(topL, botL, f), sy);
-  ctx.lineTo(lerp(topR, botR, f), sy);
-  ctx.lineTo(lerp(topR, botR, Math.min(1, f + 0.08)), lerp(topY, botY, Math.min(1, sheen + 0.08)));
-  ctx.lineTo(lerp(topL, botL, Math.min(1, f + 0.08)), lerp(topY, botY, Math.min(1, sheen + 0.08)));
+  ctx.moveTo(left + span * sheen, topY);
+  ctx.lineTo(left + span * sheen + w * 0.05, topY);
+  ctx.lineTo(left + span * sheen + w * 0.07, botY);
+  ctx.lineTo(left + span * sheen + w * 0.02, botY);
   ctx.closePath();
   ctx.fill();
   ctx.restore();

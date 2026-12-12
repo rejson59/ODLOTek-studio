@@ -503,10 +503,11 @@ export function createKrakowMonteCassinoEpisode(): Episode {
             keys: [
               // Wychodzi po schodach (drzwi samolotu są po lewej stronie kadłuba),
               // więc stoi blisko nich, a nie na drugim końcu płyty.
-              { t: 0, x: 0.27, y: 0.845 },
-              { t: 0.32, x: 0.29, y: 0.848 },
-              { t: 0.64, x: 0.32, y: 0.844 },
-              { t: 1, x: 0.34, y: 0.845 },
+              // Stoi na schodach pod drzwiami samolotu (drzwi są na x ~0,2).
+              { t: 0, x: 0.17, y: 0.845 },
+              { t: 0.32, x: 0.18, y: 0.848 },
+              { t: 0.64, x: 0.19, y: 0.844 },
+              { t: 1, x: 0.2, y: 0.845 },
             ],
             enterAt: 0.04,
           }),
@@ -679,8 +680,10 @@ export function createKrakowMonteCassinoEpisode(): Episode {
         ],
         prop: {
           id: 'pergamin-plan',
+          // Plan ma wychodzić Z DŁONI LeBrona (dłoń na ~0,59 / 0,74), a nie
+          // wisieć 55 px nad nią.
           x: 0.62,
-          y: 0.56,
+          y: 0.66,
           scale: 1.05,
           rotation: -8,
           stickerOutline: true,
