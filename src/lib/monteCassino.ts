@@ -3134,9 +3134,11 @@ function drawBirds(ctx: CanvasRenderingContext2D, w: number, h: number, u: numbe
 
 /** Rączka (pałąk) w autobusie — kołysze się z opóźnieniem względem hamowania. */
 function drawBusStrap(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number) {
-  const swing = Math.sin(time * 2.4) * 0.34 + Math.sin(time * 5.1) * 0.08;
+  // Pasek wisi dokładnie tam, gdzie Andrzej łapie go ręką przy hamowaniu
+  // (wcześniej bujał się hen z boku i nie miał z nim kontaktu).
+  const swing = Math.sin(time * 2.4) * 0.16 + Math.sin(time * 5.1) * 0.05;
   const topY = h * 0.12;
-  const strapX = w * 0.66;
+  const strapX = w * 0.6;
   ctx.save();
   ctx.translate(strapX, topY);
   ctx.rotate(swing);
@@ -3144,10 +3146,10 @@ function drawBusStrap(ctx: CanvasRenderingContext2D, w: number, h: number, u: nu
   ctx.lineWidth = u * 0.008;
   ctx.beginPath();
   ctx.moveTo(0, 0);
-  ctx.lineTo(0, h * 0.2);
+  ctx.lineTo(0, h * 0.3);
   ctx.stroke();
   ctx.beginPath();
-  ctx.roundRect(-u * 0.045, h * 0.2, u * 0.09, u * 0.03, u * 0.014);
+  ctx.roundRect(-u * 0.05, h * 0.3, u * 0.1, u * 0.032, u * 0.015);
   ctx.fillStyle = '#ffd84a';
   fillStroke(ctx, '#ffd84a', u * 0.006);
   ctx.restore();
