@@ -523,10 +523,12 @@ export function createKrakowMonteCassinoEpisode(): Episode {
               // Wychodzi po schodach (drzwi samolotu są po lewej stronie kadłuba),
               // więc stoi blisko nich, a nie na drugim końcu płyty.
               // Stoi na schodach pod drzwiami samolotu (drzwi są na x ~0,2).
-              { t: 0, x: 0.17, y: 0.845 },
-              { t: 0.32, x: 0.18, y: 0.848 },
-              { t: 0.64, x: 0.19, y: 0.844 },
-              { t: 1, x: 0.2, y: 0.845 },
+              // 0,17–0,20 → 0,26–0,29: w pionie kamera (zoom 1,15) wypychała
+              // LeBrona za lewą krawędź — widać było pół sylwetki.
+              { t: 0, x: 0.26, y: 0.845 },
+              { t: 0.32, x: 0.27, y: 0.848 },
+              { t: 0.64, x: 0.28, y: 0.844 },
+              { t: 1, x: 0.29, y: 0.845 },
             ],
             enterAt: 0.04,
           }),
@@ -689,14 +691,16 @@ export function createKrakowMonteCassinoEpisode(): Episode {
             emotion: 'panic',
             armPose: 'both-up',
             scale: 0.3,
-            x: 0.9,
+            // 0,90 → 0,84: w pionie kadr ucinał pół hejnalisty, zanim jeszcze
+            // wieża zdążyła go zrzucić.
+            x: 0.84,
             y: 0.4,
             keys: [
-              { t: 0, x: 0.9, y: 0.4, rotation: 0 },
-              { t: 0.26, x: 0.9, y: 0.4, rotation: 0 },
-              { t: 0.44, x: 0.9, y: 0.46, rotation: 24 },
-              { t: 0.72, x: 0.91, y: 0.78, rotation: 58 },
-              { t: 1, x: 0.92, y: 1.12, rotation: 92 },
+              { t: 0, x: 0.84, y: 0.4, rotation: 0 },
+              { t: 0.26, x: 0.84, y: 0.4, rotation: 0 },
+              { t: 0.44, x: 0.84, y: 0.46, rotation: 24 },
+              { t: 0.72, x: 0.85, y: 0.78, rotation: 58 },
+              { t: 1, x: 0.86, y: 1.12, rotation: 92 },
             ],
           }),
         ],

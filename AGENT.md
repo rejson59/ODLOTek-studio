@@ -2067,6 +2067,24 @@ Weryfikacja: `npm run typecheck` czysto, `npm test` **82/82**, `audit:krakow`
 24 ujęcia × 2 formaty bez martwych klatek, `audit:mma` bez regresji,
 `tmp/dbg-qa.mjs` 0 błędów / 0 ostrzeżeń, `npx vite build` OK.
 
+### 2026-12-11 (41d) — pion: kto jeszcze wypadał za krawędź
+
+Powód: przy pionowym kadrze kamera robi `zoom *= 1,15` wokół środka, więc
+postacie ustawione przy krawędziach (x < 0,25 albo x > 0,85) wypychało za ramę.
+
+- **S11**: LeBron (klucze 0,17–0,20) tracił w pionie pół sylwetki → 0,26–0,29.
+  W 16:9 stoi teraz tuż przy drzwiach samolotu, przy schodach.
+- **S15**: hejnalista na łamanej wieży (0,90) był ucinany, zanim wieża zdążyła
+  go zrzucić → 0,84 (+ przesunięte klucze upadku).
+- **S13**: szef budowlańców 0,88 → 0,84 (patrz 41c).
+- Sprawdzone i zostawione: budowlaniec wchodzący z lewej w S15 (wchodzi w kadr,
+  więc ucięcie na starcie jest naturalne), a w S21/S22/S18/S23 postacie
+  mieszczą się w pionie.
+
+Weryfikacja: `tsc` czysto, `npm test` **82/82**, `dbg-qa` 0/0, `audit:krakow`
+24 ujęcia × 2 formaty bez martwych klatek, `audit:mma` bez regresji,
+`vite build` OK.
+
 ### 2026-12-11 (41c) — pion: pusta góra kadru i ucięty budowlaniec
 
 - **S17**: w 9:16 postacie stały w dolnej połowie, a górna połowa była pustym
