@@ -3406,8 +3406,10 @@ function drawCoinToss(ctx: CanvasRenderingContext2D, w: number, h: number, u: nu
   // Złota pięciozłotówka leci z balkonu (dłoń LeBrona) w dół, w ręce Andrzeja.
   const fromX = w * 0.5;
   const fromY = h * 0.46;
-  const toX = w * 0.33;
-  const toY = h * 0.7;
+  // Lądowanie na piersi Andrzeja, nie na twarzy — przy 0,33/0,70 moneta
+  // zatrzymywała się na jego czole i zasłaniała oko.
+  const toX = w * 0.34;
+  const toY = h * 0.752;
   if (t < 0.18) return;
   const p = easeInOut(lerp01(t, 0.18, 0.72));
   const landed = t >= 0.72;
@@ -3422,7 +3424,9 @@ function drawCoinToss(ctx: CanvasRenderingContext2D, w: number, h: number, u: nu
     const flip = Math.cos(spin);
     // Moneta nie może zniknąć w połowie obrotu (0,14 czytało się jak rozmaz).
     ctx.scale(Math.max(0.3, Math.abs(flip)), 1);
-    drawPhoto(ctx, gold!, 0, 0, u * 0.15, Math.sin(spin) * 0.3);
+    // 0,15 u → 0,085 u: moneta miała ~58% wzrostu Andrzeja (czytała się jak
+    // medalion). Teraz jest duża, ale wciąż monetą.
+    drawPhoto(ctx, gold!, 0, 0, u * 0.085, Math.sin(spin) * 0.3);
   } else {
     ctx.scale(Math.cos(spin) || 0.2, 1);
     ctx.beginPath();

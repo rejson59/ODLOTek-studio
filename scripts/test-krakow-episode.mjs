@@ -278,7 +278,9 @@ test('kraków: rzut pięciozłotówką pojawia się w połowie ujęcia', () => {
   const scene = episode.scenes.find((candidate) => candidate.id === 'krakow-22-pieciozlotowka');
   const w = 640;
   const h = 360;
-  const box = { x0: 0.2, x1: 0.5, y0: 0.38, y1: 0.66 };
+  // Moneta leci z balkonu (0,5 / 0,46) na pierś Andrzeja (0,34 / 0,75) i jest
+  // teraz wielkości monety, nie medalionu — okno musi objąć całą trasę.
+  const box = { x0: 0.2, x1: 0.55, y0: 0.38, y1: 0.79 };
   const before = renderFrame(scene, 0.3);
   const during = renderFrame(scene, scene.durationSec * 0.62);
   const beforeGold = countGold(pixels(before.ctx, w, h), w, h, box);

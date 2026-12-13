@@ -2067,6 +2067,18 @@ Weryfikacja: `npm run typecheck` czysto, `npm test` **82/82**, `audit:krakow`
 24 ujęcia × 2 formaty bez martwych klatek, `audit:mma` bez regresji,
 `tmp/dbg-qa.mjs` 0 błędów / 0 ostrzeżeń, `npx vite build` OK.
 
+### 2026-12-11 (41b) — pięciozłotówka wielkości monety i lot na pierś
+
+- **S22**: moneta miała `u*0,15` (~58% wzrostu Andrzeja — czytała się jak
+  medalion) i lądowała na jego czole, zasłaniając oko. Teraz `u*0,085`,
+  a trasa kończy się na piersi (0,34 / 0,752) zamiast na twarzy (0,33 / 0,70).
+- Test `kraków: rzut pięciozłotówką…` pilnował okna 0,38–0,66 — po zmianie
+  trasy moneta wylatywała poza okno i test padał. Okno rozszerzone do
+  0,38–0,79 z komentarzem, dlaczego (moneta jest teraz mniejsza i leci niżej).
+
+Weryfikacja: `tsc` czysto, `npm test` **82/82**, `audit:krakow` i `audit:mma`
+bez martwych klatek, `vite build` OK.
+
 ### 2026-12-11 (41) — druga runda: ręka na wajsze, odrzutowiec, domknięcie kadru
 
 Powód (właściciel): „jeśli dalej masz wątpliwości, dopracowuj wszystko tak, żeby
