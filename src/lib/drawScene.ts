@@ -8123,6 +8123,9 @@ export function renderSceneFrame(
       h > w &&
       ch.id === 'krakow-andrzej' &&
       (scene.id === 'krakow-06-wajcha' || scene.id === 'krakow-07a-cytryny' || scene.id === 'krakow-07b-wryty');
+    // 0,70 zostaje: przy 0,66 bohater zasłaniał całą wajchę (gałka chowała się
+    // za jego sylwetką). 20 px odległości dłoni od gałki czyta się lepiej niż
+    // wajcha, której nie widać.
     const putX = slotPairVert ? w * 0.7 : visualX;
     const putScale = slotPairVert ? visualScale * 0.92 : visualScale;
     // Kraków 03: dłoń bohatera naprawdę sięga do JEGO kieszeni (jedna ręka, nie trzy).

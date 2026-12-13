@@ -2067,6 +2067,39 @@ Weryfikacja: `npm run typecheck` czysto, `npm test` **82/82**, `audit:krakow`
 24 ujęcia × 2 formaty bez martwych klatek, `audit:mma` bez regresji,
 `tmp/dbg-qa.mjs` 0 błędów / 0 ostrzeżeń, `npx vite build` OK.
 
+### 2026-12-11 (41) — druga runda: ręka na wajsze, odrzutowiec, domknięcie kadru
+
+Powód (właściciel): „jeśli dalej masz wątpliwości, dopracowuj wszystko tak, żeby
+ciebie ani przede wszystkim widza nie bolało w oczy”.
+
+- **S6 (wajcha)**: po zmniejszeniu automatu gałka odjechała w stronę bohatera
+  i dłoń zatrzymywała się ~25 px przed nią (ramię dochodzi do granicy zasięgu),
+  a po szarpnięciu wajcha chowała się ZA jego sylwetką. Teraz: `cx` automatu
+  0,52 → **0,49** (16:9) i bohater 0,78 → **0,70** (klucze 0,695/0,698, tak samo
+  w S7a/S7b — bez teleportacji). Wajcha stoi w luce między nimi i jest widoczna.
+- **S10/S11/S12 (odrzutowiec)**: samolot nie miał **statecznika poziomego** ani
+  porządnego skrzydła — mały, prawie biały trójkącik pod brzuchem czytał się jak
+  pływak, więc kadłub wyglądał na łódź podwodną. Dodane: statecznik poziomy,
+  skośne skrzydło z ciemniejszą krawędzią natarcia, gondola silnika z ciemnym
+  wlotem.
+- **S23 (finał)**: narrator w `closeup-center` ze skalą 0,6 siedział tak nisko,
+  że napisy ucinały go na brodzie. `speakerScale` 0,6 → **0,78**.
+- **S4 (bułka)**: w zbliżeniu `armPose 'point'` wyglądał jak czarna rura z białą
+  kropką (ręka ucięta kadrem) → **'shrug'**, jak w S1.
+- Narzędzia w `tmp/`: `dbg-render.mjs` dostał `--scale=2` (klatki 2× pod
+  inspekcję detali) oraz nowy `tmp/crop.mjs` do wycinania i powiększania
+  fragmentu. Dzięki nim sprawdziłem piksel po pikselu, czy dłoń dotyka gałki —
+  wcześniejsze oceny „na oko” z pomniejszonych zrzutów były mylące.
+
+**Pułapka:** ocena detalu na zrzucie 960×540 jest niewiarygodna (obraz jest
+dodatkowo pomniejszany w podglądzie). Do takich rzeczy używaj `--scale=2` +
+`crop.mjs`, inaczej „poprawia się” coś, co było w porządku.
+
+Weryfikacja: `tsc` czysto, `npm test` **82/82**, `dbg-qa` 0/0, `audit:krakow`
+24 ujęcia × 2 formaty bez martwych klatek, `audit:mma` bez regresji,
+`vite build` OK. Klatki sprawdzone: S4, S5, S6 (16:9 + pion, 2×), S7a, S7b,
+S10, S11, S12, S13, S15, S23 (16:9 + pion), S14, S16, S20.
+
 ### 2026-12-11 (40) — skala bohatera w każdej scenie, Rynek w gruzach, żywy autobus
 
 Powód (właściciel): „dalej dopracowuj każdą scenę i przede wszystkim skup się na

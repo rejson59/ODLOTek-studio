@@ -2433,6 +2433,15 @@ function drawJet(
     ctx.translate(0, -gearLift);
   }
 
+  // Statecznik poziomy — bez niego ogon czytał się jak kiosk na plecach.
+  ctx.beginPath();
+  ctx.moveTo(-len * 0.47, -len * 0.03);
+  ctx.lineTo(-len * 0.3, -len * 0.095);
+  ctx.lineTo(-len * 0.24, -len * 0.062);
+  ctx.lineTo(-len * 0.44, -len * 0.004);
+  ctx.closePath();
+  fillStroke(ctx, '#e6edf6', lw);
+
   // Statecznik
   ctx.beginPath();
   ctx.moveTo(-len * 0.42, -len * 0.1);
@@ -2467,20 +2476,34 @@ function drawJet(
   ctx.fill();
 
   // Skrzydło
+  // Skrzydło skośne: wcześniej mały, prawie biały trójkącik pod brzuchem
+  // czytał się jak pływak — odrzutowiec wyglądał na łódź podwodną.
   ctx.beginPath();
-  ctx.moveTo(-len * 0.06, len * 0.03);
-  ctx.lineTo(len * 0.1, len * 0.16);
-  ctx.lineTo(len * 0.22, len * 0.16);
-  ctx.lineTo(len * 0.12, len * 0.02);
+  ctx.moveTo(-len * 0.14, len * 0.015);
+  ctx.lineTo(len * 0.03, len * 0.2);
+  ctx.lineTo(len * 0.22, len * 0.2);
+  ctx.lineTo(len * 0.06, len * 0.008);
   ctx.closePath();
-  ctx.fillStyle = '#dde5ef';
-  fillStroke(ctx, '#dde5ef', lw);
+  ctx.fillStyle = '#cfdae8';
+  fillStroke(ctx, '#cfdae8', lw);
+  // Ciemniejsza krawędź natarcia — skrzydło ma grubość, nie jest naklejką.
+  ctx.strokeStyle = 'rgba(70, 96, 126, 0.55)';
+  ctx.lineWidth = lw * 0.8;
+  ctx.beginPath();
+  ctx.moveTo(-len * 0.14, len * 0.015);
+  ctx.lineTo(len * 0.03, len * 0.2);
+  ctx.stroke();
 
   // Silnik
   ctx.beginPath();
-  ctx.roundRect(-len * 0.02, len * 0.09, len * 0.16, len * 0.07, len * 0.035);
+  ctx.roundRect(-len * 0.07, len * 0.115, len * 0.19, len * 0.075, len * 0.037);
   ctx.fillStyle = '#c3ccd8';
   fillStroke(ctx, '#c3ccd8', lw * 0.9);
+  // Wlot silnika
+  ctx.beginPath();
+  ctx.ellipse(-len * 0.062, len * 0.152, len * 0.014, len * 0.032, 0, 0, TAU);
+  ctx.fillStyle = '#3b4657';
+  ctx.fill();
 
   // Okna
   ctx.fillStyle = '#1f2b40';
@@ -3659,9 +3682,12 @@ export function krakowSlotLayout(w: number, h: number) {
   // Skala tak dobrana, żeby automat (kabinet ~1,8 m) był tylko trochę wyższy
   // od stojącego obok bohatera — przy 0,94 maszyna była 1,35× jego wzrostu
   // i wyglądała jak szafa.
+  // `cx` 0,52 → 0,49 (16:9): przy 0,80 skali wajcha odjechała w stronę
+  // bohatera i po szarpnięciu chowała się za jego sylwetką — dłoń trzymała
+  // gałkę, której widz nie widział. Teraz wajcha stoi w luce między nimi.
   return h > w
     ? { cx: 0.42, baseY: 0.86, scale: 0.7 }
-    : { cx: 0.52, baseY: 0.83, scale: 0.8 };
+    : { cx: 0.49, baseY: 0.83, scale: 0.8 };
 }
 
 /**

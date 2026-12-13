@@ -297,7 +297,9 @@ export function createKrakowMonteCassinoEpisode(): Episode {
         background: 'solid-dark',
         camera: 'punch-zoom',
         emotion: 'serious',
-        armPose: 'point',
+        // W zbliżeniu „point” wyglądał jak czarna rura z białą kropką (ręka
+        // ucięta kadrem) — wzruszenie ramion czyta się w popiersiu.
+        armPose: 'shrug',
         speakerSlot: 'closeup-center',
         speakerScale: 0.98,
         prop: {
@@ -360,13 +362,15 @@ export function createKrakowMonteCassinoEpisode(): Episode {
             scale: 0.9,
             // Stoi tak, żeby GAŁKA wajchy była widoczna obok jego sylwetki.
             // Wcześniej gałka lądowała pod jego ciałem i ręka chwytała nic.
-            x: 0.78,
+            // 0,78 → 0,71: po zmniejszeniu automatu gałka odjechała w lewo
+            // i dłoń zatrzymywała się ~25 px przed nią (ramię nie sięgało).
+            x: 0.70,
             y: 0.83,
             keys: [
-              { t: 0, x: 0.78, y: 0.83, rotation: 0 },
-              { t: 0.42, x: 0.77, y: 0.83, rotation: -8 },
-              { t: 0.66, x: 0.775, y: 0.83, rotation: -2 },
-              { t: 1, x: 0.78, y: 0.83, rotation: 0 },
+              { t: 0, x: 0.70, y: 0.83, rotation: 0 },
+              { t: 0.42, x: 0.695, y: 0.83, rotation: -8 },
+              { t: 0.66, x: 0.698, y: 0.83, rotation: -2 },
+              { t: 1, x: 0.70, y: 0.83, rotation: 0 },
             ],
           }),
         ],
@@ -390,7 +394,7 @@ export function createKrakowMonteCassinoEpisode(): Episode {
             armPose: 'rest',
             flipX: true,
             scale: 0.9,
-            x: 0.78,
+            x: 0.70,
             y: 0.83,
           }),
         ],
@@ -414,7 +418,7 @@ export function createKrakowMonteCassinoEpisode(): Episode {
             armPose: 'rest',
             flipX: true,
             scale: 0.9,
-            x: 0.78,
+            x: 0.70,
             y: 0.83,
             // „Stał jak wryty” — ale nie martwy: oddech i drżenie powieki.
             motion: 'float',
@@ -923,7 +927,9 @@ export function createKrakowMonteCassinoEpisode(): Episode {
         emotion: 'smile',
         armPose: 'wave',
         speakerSlot: 'closeup-center',
-        speakerScale: 0.6,
+        // 0,6 → 0,78: przy 0,6 narrator był tak nisko, że napisy ucinały go
+        // na brodzie i w kadrze zostawała sama górna połowa głowy.
+        speakerScale: 0.78,
         extras: [
           // Scenariusz: biedny Andrzej po LEWEJ, zastępca w garniturze po PRAWEJ
           // (wcześniej strony były zamienione — zgłoszenie właściciela).
