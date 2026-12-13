@@ -2067,6 +2067,23 @@ Weryfikacja: `npm run typecheck` czysto, `npm test` **82/82**, `audit:krakow`
 24 ujęcia × 2 formaty bez martwych klatek, `audit:mma` bez regresji,
 `tmp/dbg-qa.mjs` 0 błędów / 0 ostrzeżeń, `npx vite build` OK.
 
+### 2026-12-11 (39) — S6 bez trzęsienia i z ironiczną miną, S7a nie wyrzuca bohatera z kadru
+
+Powód (właściciel): „w 6 jest już w miarę okej, ale nie musi się tak wszystko
+trząść ani on nie musi być zły bo dopiero gra; a w 7 on po prostu znika, ma być
+w tym samym miejscu co w poprzedniej scenie”.
+
+- **S6**: `emotion` `angry → ironic` (jeszcze wierzy w wygraną — mina
+  „wiem, że wygram”), kamera `shake → micro-shake` (automat i tak podskakuje
+  na szarpnięciu; trzęsienie całego kadru było zbędne).
+- **S7a**: bohater znikał, bo własny push-in tej sceny (0,26 zoomu, focus 0,56)
+  wypychał go za prawą krawędź. Pchnięcie zmniejszone do **0,11** i wyśrodkowane
+  (`focus 0,5`) — Andrzej stoi w tym samym miejscu co w S6 (`x 0,78`) i jest
+  w kadrze do końca ujęcia (sprawdzone w 16:9 i 9:16).
+- S7b bez zmian: ta sama pozycja, cała sylwetka w kadrze.
+- Weryfikacja: `tsc` czysto, `npm test` 82/82, `audit:krakow` 0 martwych,
+  `audit:mma` bez regresji, `dbg-qa` 0/0, `vite build` OK.
+
 ### 2026-12-11 (38) — przegląd klatka po klatce: podwozie samolotów, dywan, busy, plan, wrota
 
 Powód: „dalej jest wiele błędów, oglądaj te sceny wszystkie po kolei dokładnie”.

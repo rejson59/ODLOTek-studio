@@ -342,11 +342,14 @@ export function createKrakowMonteCassinoEpisode(): Episode {
         voiceNote:
           'Tempo narasta: „wrzucił” szybko, „pociągnął za wajchę” mocniej, a końcówkę o maszynie prawie krzyknij.',
         background: 'room-kasyno',
-        camera: 'shake',
+        // Nie trzęsiemy całym kadrem — automat sam podskakuje na szarpnięciu.
+        camera: 'micro-shake',
         speakerId: 'narrator',
         extras: [
           actor(KRAKOW_ANDRZEJ, 'left', {
-            emotion: 'angry',
+            // Dopiero gra — jeszcze wierzy w wygraną, więc ironiczny uśmiech,
+            // a nie wściekłość (zgłoszenie właściciela).
+            emotion: 'ironic',
             armPose: 'hold',
             flipX: true,
             scale: 0.9,

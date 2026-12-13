@@ -7411,10 +7411,11 @@ export function renderSceneFrame(
   // Automat stoi w miejscu, a kadr najeżdża na okno bębnów i na koniec wpada
   // na cytryny i napis „Spróbuj ponownie, frajerze”.
   if (scene.id === 'krakow-07a-cytryny') {
-    // Delikatne pchnięcie: bębny rosną, ale Andrzej stoi w kadrze po prawej.
+    // Delikatne pchnięcie: bębny rosną, ale Andrzej MUSI zostać w kadrze po
+    // prawej (przy 0,26 wypadał za prawą krawędź — „w 7 on po prostu znika”).
     const push = Math.max(0, Math.min(1, sceneTime / Math.max(1.4, dur * 0.85)));
-    const z = 1 + 0.26 * (push * push * (3 - 2 * push));
-    const focusX = w * 0.56;
+    const z = 1 + 0.11 * (push * push * (3 - 2 * push));
+    const focusX = w * 0.5;
     const focusY = h * 0.5;
     camX += w * 0.5 - w / 2 - z * (focusX - w / 2);
     camY += h * 0.5 - h / 2 - z * (focusY - h / 2);
