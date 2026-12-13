@@ -603,7 +603,8 @@ export function createKrakowMonteCassinoEpisode(): Episode {
             emotion: 'serious',
             armPose: 'point',
             scale: 0.44,
-            x: 0.88,
+            // 0,88 → 0,84: w pionie kadr ucinał go w połowie sylwetki.
+            x: 0.84,
             y: 0.84,
             flipX: true,
             enterAt: 0.58,
@@ -753,6 +754,10 @@ export function createKrakowMonteCassinoEpisode(): Episode {
           'Tryb narratora. LeBron pojawia się dokładnie na „dwumetrowemu pakerowi z NBA” i jest dwa razy wyższy od ODLOTka. Pytanie na końcu — z przekąsem.',
         background: 'solid-purple',
         camera: 'zoom-out',
+        // W pionie postacie stoją w dolnej połowie, a góra kadru była pusta
+        // (fiolet bez niczego). Kreski ruchu wypełniają ją energią i kadr
+        // nie wygląda jak urwany.
+        overlay: 'speed-lines',
         emotion: 'confused',
         armPose: 'shrug',
         speakerSlot: 'peek-left',

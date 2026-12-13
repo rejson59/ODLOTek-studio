@@ -2067,6 +2067,17 @@ Weryfikacja: `npm run typecheck` czysto, `npm test` **82/82**, `audit:krakow`
 24 ujęcia × 2 formaty bez martwych klatek, `audit:mma` bez regresji,
 `tmp/dbg-qa.mjs` 0 błędów / 0 ostrzeżeń, `npx vite build` OK.
 
+### 2026-12-11 (41c) — pion: pusta góra kadru i ucięty budowlaniec
+
+- **S17**: w 9:16 postacie stały w dolnej połowie, a górna połowa była pustym
+  fioletem (kadr wyglądał jak urwany). Dodane `overlay: 'speed-lines'` —
+  kreski ruchu wypełniają górę i dodają energii w obu formatach.
+- **S13**: szef budowlańców przy `x 0,88` w pionie był ucinany w połowie
+  sylwetki → **0,84** (w 16:9 nadal mieści się przy prawej krawędzi).
+
+Weryfikacja: `tsc` czysto, `npm test` **82/82**, `audit:krakow` i `audit:mma`
+bez martwych klatek, `dbg-qa` 0/0, `vite build` OK.
+
 ### 2026-12-11 (41b) — pięciozłotówka wielkości monety i lot na pierś
 
 - **S22**: moneta miała `u*0,15` (~58% wzrostu Andrzeja — czytała się jak
