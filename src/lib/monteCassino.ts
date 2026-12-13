@@ -266,6 +266,31 @@ function drawKasynoStreet(
     ctx.stroke();
   }
 
+  // Okna w dwóch rzędach. Bez nich fasada była gładkim monolitem i człowiek
+  // stojący pod drzwiami wyglądał jak mrówka przy ścianie bez podziału pięter.
+  for (let row = 0; row < 2; row++) {
+    const wy = by + bh * (0.235 + row * 0.17);
+    const wh = bh * 0.095;
+    for (let i = 0; i < 4; i++) {
+      const cx0 = bx + bw * ((i + 0.5) / 4);
+      const ww = bw * 0.115;
+      const lit = (i + row) % 3 === 0;
+      rr(ctx, cx0 - ww / 2, wy, ww, wh, [u * 0.008, u * 0.008, 0, 0]);
+      fillStroke(ctx, lit ? '#4d5b86' : '#2b3352', sw * 0.9);
+      if (lit) {
+        ctx.fillStyle = 'rgba(255, 214, 130, 0.35)';
+        rr(ctx, cx0 - ww * 0.34, wy + wh * 0.15, ww * 0.68, wh * 0.7, u * 0.006);
+        ctx.fill();
+      }
+      // Parapet
+      ctx.fillStyle = '#39406a';
+      ctx.fillRect(cx0 - ww * 0.6, wy + wh, ww * 1.2, u * 0.013);
+      ctx.strokeStyle = 'rgba(14,16,20,0.6)';
+      ctx.lineWidth = sw * 0.7;
+      ctx.strokeRect(cx0 - ww * 0.6, wy + wh, ww * 1.2, u * 0.013);
+    }
+  }
+
   // Neon „KASYNO”
   const flicker = Math.sin(time * 11) > 0.94 || Math.sin(time * 3.7) > 0.985 ? 0.45 : 1;
   const signY = by + bh * 0.075;
@@ -872,8 +897,10 @@ function drawHejnalTower(
   // Wzór cegieł
   ctx.strokeStyle = 'rgba(80, 34, 16, 0.45)';
   ctx.lineWidth = sw * 0.6;
-  const bw = u * 0.09;
-  const bh = u * 0.045;
+  // Cegła ~0,25 m: przy u*0.045 (24 px) parapet czytał się jak mur z głazów,
+  // a hejnalista stojący za nim wyglądał na olbrzyma. Teraz 13 warstw.
+  const bw = u * 0.034;
+  const bh = u * 0.016;
   for (let row = 0; row * bh < h - parapetY; row++) {
     const y = parapetY + row * bh;
     ctx.beginPath();
@@ -1905,10 +1932,11 @@ export function drawKrakowSetFront(
     // S14 — hejnał urywa się w połowie, na Rynek lecą odłamki.
     case 'krakow-14-hejnal':
       drawHejnalNotes(ctx, w, h, u, time, t);
+      drawTowerRuin(ctx, w, h, u, time, t);
       drawDebris(ctx, w, h, u, time, t);
       drawBuildDust(ctx, w, h, u, time, t);
-      // Ekipy są już na miejscu — od pierwszej klatki stoją w tle Rynku.
-      drawCrewFleet(ctx, w, h, u, time, 1, { arriving: false });
+      // Wcześniej stały tu busy ekip przyklejone do parapetu wieży — w kadrze
+      // z hejnalistą czytało się to jak auta wielkości człowieka na murze.
       break;
     // S15 — kurz budowy.
     case 'krakow-15-budowa':
@@ -3311,11 +3339,14 @@ function drawBusStrap(ctx: CanvasRenderingContext2D, w: number, h: number, u: nu
   ctx.strokeStyle = INK;
   ctx.lineWidth = u * 0.008;
   ctx.beginPath();
+  // Długość paska dobrana do wysokości dłoni Andrzeja w obu kadrach —
+  // wcześniej uchwyt kończył się 50 px nad dłonią („łapanie” obok rury).
+  const strapLen = h * (h > w ? 0.47 : 0.375);
   ctx.moveTo(0, 0);
-  ctx.lineTo(0, h * 0.3);
+  ctx.lineTo(0, strapLen);
   ctx.stroke();
   ctx.beginPath();
-  ctx.roundRect(-u * 0.05, h * 0.3, u * 0.1, u * 0.032, u * 0.015);
+  ctx.roundRect(-u * 0.05, strapLen, u * 0.1, u * 0.032, u * 0.015);
   ctx.fillStyle = '#ffd84a';
   fillStroke(ctx, '#ffd84a', u * 0.006);
   ctx.restore();
@@ -3623,9 +3654,12 @@ function drawBelfryCollapse(ctx: CanvasRenderingContext2D, w: number, h: number,
  * niego zmieścił się bohater (inaczej zasłania ekran z komunikatem).
  */
 export function krakowSlotLayout(w: number, h: number) {
+  // Skala tak dobrana, żeby automat (kabinet ~1,8 m) był tylko trochę wyższy
+  // od stojącego obok bohatera — przy 0,94 maszyna była 1,35× jego wzrostu
+  // i wyglądała jak szafa.
   return h > w
-    ? { cx: 0.42, baseY: 0.86, scale: 0.78 }
-    : { cx: 0.52, baseY: 0.83, scale: 0.94 };
+    ? { cx: 0.42, baseY: 0.86, scale: 0.7 }
+    : { cx: 0.52, baseY: 0.83, scale: 0.8 };
 }
 
 /**
@@ -3782,6 +3816,76 @@ function drawGoldChain(
 }
 
 /** Spadające odłamki murów po urwaniu hejnału (scena 14). */
+/**
+ * Scena 14 — Rynek widziany z wieży zamienia się w gruzy.
+ * Pod napisem „cały krakowski rynek zamienił się w wielką kupę gruzu” w tle
+ * stały nietknięte kamienice, więc żart nie miał pokrycia w obrazie.
+ * Teraz z płyty Rynku podnosi się morze odłamków i zasypuje kamienice —
+ * zostają tylko dachy, dokładnie jak „kupa gruzu” z narracji.
+ */
+function drawTowerRuin(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  u: number,
+  time: number,
+  t: number
+) {
+  const p = clamp01((t - 0.22) / 0.55);
+  if (p <= 0) return;
+  const cityTop = h * 0.6;
+  const cityBottom = h * 0.78;
+
+  // Kurz na Rynku — bazowy, żeby kamienice nie zostały „zdrowe”.
+  const dust = ctx.createLinearGradient(0, cityTop, 0, cityBottom);
+  dust.addColorStop(0, `rgba(176,160,138,${0.28 * p})`);
+  dust.addColorStop(1, `rgba(150,134,114,${0.46 * p})`);
+  ctx.fillStyle = dust;
+  ctx.fillRect(0, cityTop, w, cityBottom - cityTop);
+
+  // Morze gruzu podnosi się z płyty Rynku i zakrywa dolną część kamienic.
+  // W pionie podnosi się płycej — przy 0,155 h zasypywało hejnalistę po szyję.
+  const isVert = h > w;
+  const rubbleTop = cityBottom - p * h * (isVert ? 0.085 : 0.155);
+  ctx.beginPath();
+  ctx.moveTo(-2, cityBottom + 2);
+  let k = 0;
+  for (let x = -2; x <= w + 2; x += w / 26, k++) {
+    const jag = h * (0.012 + hash(k * 3.7) * 0.03);
+    const y = rubbleTop + jag + Math.sin(time * 0.6 + k * 1.7) * u * 0.004;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(w + 2, cityBottom + 2);
+  ctx.closePath();
+  fillStroke(ctx, '#a89d8b', u * 0.006);
+
+  // Faktura: jasne kamienie, ciemne szczeliny i wysypane belki.
+  for (let i = 0; i < 26; i++) {
+    const sx = w * (0.01 + hash(i * 2.3) * 0.98);
+    const sy = rubbleTop + hash(i * 7.7) * (cityBottom - rubbleTop);
+    const sw2 = u * (0.02 + hash(i * 5.3) * 0.04);
+    const sh2 = u * (0.012 + hash(i * 4.1) * 0.022);
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate((hash(i * 6.6) - 0.5) * 0.9);
+    ctx.beginPath();
+    ctx.rect(-sw2 / 2, -sh2 / 2, sw2, sh2);
+    fillStroke(ctx, ['#cfc7b8', '#b9b2a4', '#8d8577', '#6f675c'][i % 4], u * 0.0035);
+    ctx.restore();
+  }
+
+  // Kłęby kurzu nad gruzami.
+  for (let i = 0; i < 7; i++) {
+    const cx = w * (0.08 + hash(i * 5.1) * 0.86);
+    const cy = rubbleTop + h * (0.02 + hash(i * 2.7) * 0.05) - Math.sin(time * 0.8 + i) * u * 0.006;
+    const r = u * (0.08 + hash(i * 9.2) * 0.08) * (0.55 + p * 0.65);
+    ctx.fillStyle = `rgba(214,200,178,${0.34 * p})`;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, r, r * 0.46, 0, 0, TAU);
+    ctx.fill();
+  }
+}
+
 function drawDebris(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number, t: number) {
   const start = 0.44;
   const p = clamp01((t - start) / 0.5);

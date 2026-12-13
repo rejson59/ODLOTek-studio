@@ -227,7 +227,10 @@ export function createKrakowMonteCassinoEpisode(): Episode {
         background: 'solid-yellow',
         camera: 'slow-zoom',
         emotion: 'ironic',
-        armPose: 'point',
+        // W zbliżeniu „point” kończył się czarną rurą z białą kropką (ręka
+        // wychodziła poza margines rysunku dłoni). Skrzyżowane ramiona
+        // czytają się w popiersiu i pasują do miny narratora.
+        armPose: 'crossed',
         speakerSlot: 'closeup-center',
         speakerScale: 1.04,
         pauseAfterSec: 0.34,
@@ -268,7 +271,9 @@ export function createKrakowMonteCassinoEpisode(): Episode {
         // na tle kamienicy wyglądał jak wielkolud wielkości budynku.
         background: 'room-kasyno-street',
         bgZoom: 1.5,
-        camera: 'punch-zoom',
+        // `punch-zoom` zatrzymywał się po 0,24 s i przez resztę ujęcia (ponad
+        // 100 klatek) kadr stał jak slajd — audyt ruchu słusznie go zgłaszał.
+        camera: 'slow-zoom',
         speakerId: 'narrator',
         extras: [
           actor(KRAKOW_ANDRZEJ, 'center', {
@@ -453,21 +458,26 @@ export function createKrakowMonteCassinoEpisode(): Episode {
         voiceNote:
           'Trzy uderzenia: drzwi, kopnięcie, puenta. Ostatnie zdanie rzuć jak wyrok — „ustawiony pod grubych graczy”.',
         background: 'room-kasyno-street',
+        // Ta sama zasada co w scenie 3: kamera podjeżdża do fasady, a nie
+        // bohater rośnie. W skali 0,78 bez zbliżenia był DWA razy wyższy od
+        // drzwi kasyna, przy których stoi.
+        bgZoom: 1.4,
         camera: 'pan-right',
         speakerId: 'narrator',
         extras: [
           actor(KRAKOW_ANDRZEJ, 'left', {
             emotion: 'angry',
             armPose: 'point',
-            scale: 0.78,
+            // Stopy na chodniku, który po zbliżeniu tła leży na 0,73.
+            scale: 0.66,
             x: 0.38,
-            y: 0.8,
+            y: 0.785,
             keys: [
-              { t: 0, x: 0.28, y: 0.8, rotation: 0 },
-              { t: 0.42, x: 0.36, y: 0.8, rotation: 0 },
-              { t: 0.56, x: 0.38, y: 0.79, rotation: -10 },
-              { t: 0.72, x: 0.4, y: 0.8, rotation: -2 },
-              { t: 1, x: 0.42, y: 0.8, rotation: 0 },
+              { t: 0, x: 0.28, y: 0.785, rotation: 0 },
+              { t: 0.42, x: 0.36, y: 0.785, rotation: 0 },
+              { t: 0.56, x: 0.38, y: 0.777, rotation: -10 },
+              { t: 0.72, x: 0.4, y: 0.785, rotation: -2 },
+              { t: 1, x: 0.42, y: 0.785, rotation: 0 },
             ],
           }),
         ],
@@ -611,16 +621,18 @@ export function createKrakowMonteCassinoEpisode(): Episode {
           actor(KRAKOW_HEJNALISTA, 'center', {
             emotion: 'shock',
             armPose: 'hold',
-            scale: 1.0,
+            // 1.0 + punch-zoom robiło z niego olbrzyma nad parapetem (48 warstw
+            // cegieł wysokości). 0.82 mieści go w skali wieży.
+            scale: 0.82,
             x: 0.5,
-            y: 0.82,
+            y: 0.83,
           }),
         ],
         prop: {
           id: 'trabka',
           x: 0.6,
-          y: 0.62,
-          scale: 1.35,
+          y: 0.635,
+          scale: 1.12,
           rotation: -6,
           stickerOutline: true,
           anchor: 'free',

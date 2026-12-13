@@ -1626,10 +1626,53 @@ export function drawBackground(
         ctx.fillStyle = sky; ctx.strokeStyle = '#233345'; ctx.lineWidth = sw * 0.75;
         ctx.beginPath(); ctx.roundRect(x, winY, winW, winH, Math.max(6, sw)); ctx.fill(); ctx.stroke();
         if (i === count - 1) { ctx.fillStyle = '#ffd769'; ctx.beginPath(); ctx.arc(x + winW * .74, winY + winH * .23, Math.min(winW, winH) * .12, 0, Math.PI * 2); ctx.fill(); }
-        ctx.fillStyle = '#58758c';
-        ctx.fillRect(x + winW*.04, winY+winH*.64, winW*.24, winH*.36);
-        ctx.fillRect(x + winW*.35, winY+winH*.50, winW*.2, winH*.5);
-        ctx.fillRect(x + winW*.62, winY+winH*.58, winW*.3, winH*.42);
+        // Miasto za szybą — wcześniej trzy płaskie, bezobrysowe prostokąty,
+        // które czytały się jak szara tapeta. Teraz kamienice z dachami,
+        // kominami i oknami, więc za oknem naprawdę widać Kraków.
+        const cityBase = winY + winH * 0.93;
+        const blocks: Array<[number, number, number]> = [
+          [0.03, 0.30, 0.26],
+          [0.30, 0.44, 0.20],
+          [0.52, 0.34, 0.24],
+          [0.75, 0.52, 0.22],
+        ];
+        const winDot = (wx: number, wy: number, ww: number, wh: number) => {
+          if (ww < 1.2 || wh < 1.2) return;
+          ctx.fillStyle = 'rgba(226, 240, 248, 0.55)';
+          ctx.fillRect(wx, wy, ww, wh);
+        };
+        blocks.forEach(([bxR, bhR, bwR], bi) => {
+          const bh2 = winH * bhR * 0.62;
+          const bw2 = winW * bwR;
+          const bx2 = x + winW * bxR;
+          const by2 = cityBase - bh2;
+          ctx.fillStyle = bi % 2 ? '#5d7d96' : '#4c6a83';
+          ctx.fillRect(bx2, by2, bw2, bh2);
+          ctx.strokeStyle = 'rgba(29, 48, 66, 0.55)';
+          ctx.lineWidth = Math.max(1, sw * 0.22);
+          ctx.strokeRect(bx2, by2, bw2, bh2);
+          // Dach dwuspadowy + komin
+          ctx.fillStyle = '#3d556b';
+          ctx.beginPath();
+          ctx.moveTo(bx2 - bw2 * 0.06, by2);
+          ctx.lineTo(bx2 + bw2 * 0.5, by2 - bh2 * 0.26);
+          ctx.lineTo(bx2 + bw2 * 1.06, by2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillRect(bx2 + bw2 * 0.66, by2 - bh2 * 0.32, bw2 * 0.1, bh2 * 0.16);
+          // Okna
+          const cols = bw2 > winW * 0.22 ? 2 : 1;
+          for (let r = 0; r < 2; r++) {
+            for (let c = 0; c < cols; c++) {
+              winDot(
+                bx2 + bw2 * (0.16 + c * 0.46),
+                by2 + bh2 * (0.2 + r * 0.34),
+                bw2 * 0.2,
+                bh2 * 0.2
+              );
+            }
+          }
+        });
       }
       const seatTop = h * (isVert ? .51 : .54), seatW = w*(isVert?.23:.16), seatH=h*.22;
       (isVert?[.03,.74]:[.025,.205,.615,.795]).forEach((ratio, i) => {
@@ -7405,6 +7448,13 @@ export function renderSceneFrame(
   if (aspect === '9:16' && isKrakowScene(scene) && !scene.speakerSlot.startsWith('closeup-')) {
     zoom *= 1.15;
     camY -= h * 0.045;
+  }
+
+  // 16:9 — lekkie podniesienie kadru: stopy bohaterów stały na linii napisów
+  // (pasek startuje na 0,80 wysokości), więc postacie wyglądały na ucięte
+  // w połowie łydek.
+  if (aspect === '16:9' && isKrakowScene(scene) && !scene.speakerSlot.startsWith('closeup-')) {
+    camY -= h * 0.028;
   }
 
   // Kraków 7a: „wolne zbliżenie na bębny” robi KAMERA, nie skala automatu.

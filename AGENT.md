@@ -2067,6 +2067,46 @@ Weryfikacja: `npm run typecheck` czysto, `npm test` **82/82**, `audit:krakow`
 24 ujęcia × 2 formaty bez martwych klatek, `audit:mma` bez regresji,
 `tmp/dbg-qa.mjs` 0 błędów / 0 ostrzeżeń, `npx vite build` OK.
 
+### 2026-12-11 (40) — skala bohatera w każdej scenie, Rynek w gruzach, żywy autobus
+
+Powód (właściciel): „dalej dopracowuj każdą scenę i przede wszystkim skup się na
+odpowiedniej wielkości postaci względem sceny i budynków”.
+
+- **S2/S3 (kasyno)**: fasada dostała dwie kondygnacje okien z parapetami
+  (wcześniej pusty pilaster i wielka ściana). Andrzej przy drzwiach wychodzi
+  ~1,05 wysokości drzwi — postać wreszcie w skali budynku.
+- **Jednoręki bandyta** (`krakowSlotLayout`): skala 0,94 → **0,80** (16:9) i
+  0,78 → **0,70** (9:16). Automat był 1,35× wzrostu bohatera; teraz jest
+  ~1,1× (jak prawdziwy automat ~1,8 m). Sprawdzone, że dłoń w S6 dalej trafia
+  w gałkę, a S7a nie gubi bohatera.
+- **S9**: `bgZoom 1,4` (drzwi i daszek w skali), bohater 0,78 → **0,66**,
+  stopy 0,80 → **0,785**.
+- **S14 (wieża hejnalisty)**, trzy błędy logiki naraz:
+  - cegły parapetu 24 px → **7 px**: mur z „głazów” robił z hejnalisty olbrzyma;
+  - **usunięte busy ekip** przyklejone do parapetu (auta wielkości człowieka
+    na murze) — a napis mówi o Rynku w gruzach, nie o parking pod wieżą;
+  - nowa warstwa `drawTowerRuin`: kurz + **morze gruzu**, które podnosi się
+    z płyty Rynku i zasypuje kamienice (zostają dachy = „kupa gruzu”);
+    w pionie podnosi się płycej (0,085 h vs 0,155 h) — inaczej zakopywało
+    hejnalistę po szyję. Bohater 1,0 → 0,82, trąbka 1,35 → 1,12.
+- **S20 (autobus)**: pasek do trzymania wydłużony tak, by uchwyt wypadał
+  w dłoni (16:9 0,375 h / 9:16 0,47 h) — wcześniej „łapał” 50 px obok.
+  Miasto za szybą: płaskie szare prostokąty → kamienice z dachami, kominami
+  i oknami (`room-bus-morning` w `drawScene.ts`).
+- **S19/S1**: kropelka potu `#2cd4ff`/`#38d9ff` → **#bfe9ff** (na turkusowym
+  tle zostawał „pływający” kontur); S1 `armPose 'point'` → **'crossed'**, bo
+  w zbliżeniu ramię kończyło się czarną rurą z białą kropką.
+- **S3**: `punch-zoom` → `slow-zoom`. Punch zatrzymywał się po 0,24 s i przez
+  ~100 klatek kadr stał — audyt ruchu zgłosił martwe ujęcie (nie był to skutek
+  podniesienia kadru).
+- **Kadr 16:9** podniesiony o `0,028 h` dla scen krakowskich: stopy bohaterów
+  leżały dokładnie na linii napisów i postacie wyglądały na ucięte w łydkach.
+
+Weryfikacja: `tsc` czysto, `npm test` **82/82**, `dbg-qa` 0 błędów / 0 ostrzeżeń,
+`audit:krakow` 24 ujęcia × 2 formaty bez martwych klatek, `audit:mma` bez
+regresji, `vite build` OK. Klatki sprawdzone w pełnej rozdzielczości
+(S1, S2, S3, S5, S6, S7a, S9, S14 ×2 formaty, S19, S20 ×2 formaty).
+
 ### 2026-12-11 (39) — S6 bez trzęsienia i z ironiczną miną, S7a nie wyrzuca bohatera z kadru
 
 Powód (właściciel): „w 6 jest już w miarę okej, ale nie musi się tak wszystko

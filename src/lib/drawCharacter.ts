@@ -1525,7 +1525,9 @@ function drawFace(
     const fall = (time * 9) % 10;
     const dx = eyeX + 26;
     const dy = browY - 4 + fall;
-    ctx.fillStyle = '#38d9ff';
+    // Kropelka musiała być jaśniejsza: na jasnozielonych/turkusowych tłach
+    // wypełnienie #38d9ff zlewało się z tłem i zostawał „pływający” kontur.
+    ctx.fillStyle = '#bfe9ff';
     ctx.strokeStyle = strokeColor;
     ctx.lineWidth = 2.9;
     ctx.beginPath();
@@ -1559,7 +1561,7 @@ function drawFace(
   if (emotion === 'awkward' || emotion === 'panic') {
     const sx = eyeX + 26;
     const sy = browY + (emotion === 'panic' ? Math.sin(time * 8) * 3 : 0);
-    ctx.fillStyle = '#2cd4ff';
+    ctx.fillStyle = '#bfe9ff';
     ctx.strokeStyle = strokeColor;
     ctx.lineWidth = 3.8;
     ctx.beginPath();
