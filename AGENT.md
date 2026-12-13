@@ -2067,6 +2067,16 @@ Weryfikacja: `npm run typecheck` czysto, `npm test` **82/82**, `audit:krakow`
 24 ujęcia × 2 formaty bez martwych klatek, `audit:mma` bez regresji,
 `tmp/dbg-qa.mjs` 0 błędów / 0 ostrzeżeń, `npx vite build` OK.
 
+### 2026-12-11 (41e) — monety w kadrze w S8
+
+- **S8**: przy `anchor: 'hand'` i `speakerScale 1,0` dłoń z monetami siedziała
+  przy samej krawędzi, więc w pionie stos monet (2 zł + 50 gr) wychodził za
+  kadr. `speakerScale` 1,0 → **0,86**, skala rekwizytu 1,25 → **1,0** — ręka
+  cofa się do środka, monety są w całości widoczne w obu formatach.
+
+Weryfikacja: `tsc` czysto, `npm test` **82/82**, `dbg-qa` 0/0, `audit:krakow`
+bez martwych klatek, `vite build` OK.
+
 ### 2026-12-11 (41d) — pion: kto jeszcze wypadał za krawędź
 
 Powód: przy pionowym kadrze kamera robi `zoom *= 1,15` wokół środka, więc

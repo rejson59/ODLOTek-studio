@@ -439,14 +439,18 @@ export function createKrakowMonteCassinoEpisode(): Episode {
         emotion: 'deadpan',
         armPose: 'shrug',
         speakerSlot: 'closeup-center',
-        speakerScale: 1.0,
+        // 1,0 → 0,86: w pionie dłoń z monetami siedziała przy samej krawędzi,
+        // więc stos monet wychodził za kadr. Mniejsza sylwetka cofa rękę do środka.
+        speakerScale: 0.86,
         prop: {
           id: 'monety-2-50',
           // Monety wisiały w powietrzu metr od ręki. Teraz leżą w otwartej
           // dłoni bohatera (kotwica `hand`), więc nie „lewitują” w kadrze.
           x: 0.2,
           y: 0.46,
-          scale: 1.25,
+          // 1,25 → 1,0: w pionie monety wychodziły za prawą krawędź kadru
+          // (dłoń siedzi przy samej ramie).
+          scale: 1.0,
           rotation: 6,
           stickerOutline: true,
           // Kotwica `hand`: monety leżą w otwartej dłoni (przy `free` wisiały
