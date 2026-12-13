@@ -445,7 +445,9 @@ export function createKrakowMonteCassinoEpisode(): Episode {
           scale: 1.25,
           rotation: 6,
           stickerOutline: true,
-          anchor: 'free',
+          // Kotwica `hand`: monety leżą w otwartej dłoni (przy `free` wisiały
+          // metr od ręki, co łamało zasadę „rekwizyt trzymany albo odłożony”).
+          anchor: 'hand',
         },
         propEnterAt: 0.06,
         pauseAfterSec: 0.3,
@@ -725,9 +727,12 @@ export function createKrakowMonteCassinoEpisode(): Episode {
         speakerScale: 0.9,
         prop: {
           id: 'zbroja',
+          // Stojak stał o 0,09 h NIŻEJ niż stopy ODLOTka (zbroja „zapadała się”
+          // w podłogę) i była od niego o 1/3 niższa. Teraz podstawa na tej samej
+          // linii (0,80 h) i wzrost niemal równy bohaterowi (1,8).
           x: 0.72,
-          y: 0.72,
-          scale: 1.5,
+          y: 0.567,
+          scale: 1.8,
           rotation: 0,
           stickerOutline: true,
           anchor: 'free',

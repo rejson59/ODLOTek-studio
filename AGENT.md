@@ -2099,6 +2099,14 @@ odpowiedniej wielkości postaci względem sceny i budynków”.
 - **S3**: `punch-zoom` → `slow-zoom`. Punch zatrzymywał się po 0,24 s i przez
   ~100 klatek kadr stał — audyt ruchu zgłosił martwe ujęcie (nie był to skutek
   podniesienia kadru).
+- **S16 (zbroja)**: stojak stał o 0,09 h NIŻEJ niż stopy ODLOTka, a zbroja
+  była o 1/3 niższa od bohatera — teraz podstawa na tej samej linii (0,80 h),
+  skala 1,5 → **1,8** (wzrost równy ODLOTkowi). Pióropusz zaczepiony niżej
+  (-46 zamiast -58) — wisiał nad kopułą hełmu jak osobny liść.
+- **S8 (honor)**: monety `anchor 'free'` → **'hand'**; komentarz w kodzie
+  obiecywał dłoń, a rekwizyt wisiał metr od ręki.
+- **S21/S22/S17 sprawdzone**: Andrzej niższy od wrót klasztoru (0,75×),
+  LeBron 2× ODLOTka zgodnie z tekstem — bez zmian.
 - **Kadr 16:9** podniesiony o `0,028 h` dla scen krakowskich: stopy bohaterów
   leżały dokładnie na linii napisów i postacie wyglądały na ucięte w łydkach.
 

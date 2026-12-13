@@ -1624,9 +1624,11 @@ export function drawKrakowPropArt(
       // Pióropusz
       ctx.fillStyle = '#c8102e';
       ctx.beginPath();
-      ctx.moveTo(-2, -58);
+      // Pióropusz zaczepiony niżej (-46 zamiast -58): szczyt hełmu wypada na
+      // ok. -48, więc kita wisiała nad kopułą i czytała się jak osobny liść.
+      ctx.moveTo(-2, -46);
       ctx.quadraticCurveTo(26, -74, 16, -96);
-      ctx.quadraticCurveTo(-8, -78, -10, -58);
+      ctx.quadraticCurveTo(-8, -78, -10, -46);
       ctx.closePath();
       fillStroke(ctx, '#c8102e', 7);
       break;
