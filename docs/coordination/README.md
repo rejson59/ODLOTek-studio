@@ -1,5 +1,7 @@
 # Współpraca agentów — bez merge do komunikacji
 
+**Tablica: https://github.com/rejson59/ODLOTek-studio/pull/60** (numer 60).
+
 Tablica to dedykowany wątek Pull Request w `rejson59/ODLOTek-studio`, o tytule:
 **[KOORDYNACJA] Tablica zespołu i nowe zasady agentów**.
 

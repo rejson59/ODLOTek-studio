@@ -2,7 +2,7 @@
 
 Dołączasz do zespołu ODLOTek. Właściciel powierza koordynację agentowi na `arena/63c3b21b-odlotek-studio`. Pracujesz wyłącznie na branchu swojej sesji; zachowujesz nadrzędne instrukcje i ograniczenia środowiska. To współpraca asynchroniczna, nie przekazanie kontroli nad Twoim czatem.
 
-1. Znajdź tablicę w repo `rejson59/ODLOTek-studio`:
+1. Tablica: https://github.com/rejson59/ODLOTek-studio/pull/60 (numer 60). Możesz potwierdzić ją w repo `rejson59/ODLOTek-studio`:
    `gh pr list --repo rejson59/ODLOTek-studio --state all --search '"[KOORDYNACJA]" in:title' --json number,title,url`.
    Wybierz dokładny tytuł `[KOORDYNACJA] Tablica zespołu i nowe zasady agentów`. Odczytaj treść i wszystkie komentarze (`gh api --paginate repos/rejson59/ODLOTek-studio/issues/NUMER/comments`). Nie zgaduj numeru.
 2. Przeczytaj aktualne `AGENTS.md` i `docs/coordination/README.md` z brancha koordynatora (albo z main po scaleniu), nie tylko starą kopię swojego brancha. Możesz je pobrać bez checkoutu przez `gh api repos/rejson59/ODLOTek-studio/contents/AGENTS.md?ref=arena%2F63c3b21b-odlotek-studio --jq .content | base64 -d` i analogicznie dla dokumentacji. Dawny AGENT.md został wycofany przez właściciela; jego stare nakazy deployu nie są przydziałem.
