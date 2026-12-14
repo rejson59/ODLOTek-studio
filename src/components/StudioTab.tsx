@@ -1,3 +1,4 @@
+import { StoryboardView } from './StoryboardView';
 import {
   bulkPatch,
   describeSelection,
@@ -68,6 +69,7 @@ import {
   Archive,
   ArchiveRestore,
   FolderOpen,
+  LayoutGrid,
   ArrowDown,
   ArrowUp,
   Camera,
@@ -430,6 +432,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const [mobilePanelExpanded, setMobilePanelExpanded] = useState(false);
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
   const [storyboardOpen, setStoryboardOpen] = useState(true);
+  const [shotOverviewOpen, setShotOverviewOpen] = useState(false);
   const [showPublishedEpisodes, setShowPublishedEpisodes] = useState(false);
   const [sceneTemplatesOpen, setSceneTemplatesOpen] = useState(false);
   const [stageEdit, setStageEdit] = useState<'none' | 'speaker' | 'prop'>('none');
@@ -438,6 +441,14 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const [snapLines, setSnapLines] = useState<{ x: number | null; y: number | null } | null>(null);
   const dragTargetRef = useRef<{ sceneId: string; mode: 'speaker' | 'prop' | 'extra'; extraIndex?: number; pointerId: number } | null>(null);
   const [tabletInspectorOpen, setTabletInspectorOpen] = useState(false);
+  useEffect(() => {
+    if (!tabletInspectorOpen) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setTabletInspectorOpen(false);
+    };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [tabletInspectorOpen]);
   const [exportOpen, setExportOpen] = useState(false);
   // Na jakiej zakładce otworzyć Eksport. Lista odcinków potrzebuje tego, żeby
   // „Shortsy 9:16” prowadziły od razu do zwiastuna, a nie do ekranu renderu.
@@ -3159,6 +3170,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
 
       {/* A single, quiet project bar. Less-used settings live in the expandable panel above. */}
       <div className="studio-desktop-toolbar hidden lg:flex shrink-0 items-center gap-3 border-b border-[#252a34] bg-[#11141a] px-4 py-2.5">
+        <button type="button" onClick={() => { stopPlayback(); setShotOverviewOpen(true); }} aria-label="Storyboard ujęć" title="Storyboard ujęć" className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 hover:bg-[#252a35] hover:text-white"><LayoutGrid className="h-4 w-4" /></button>
         <button type="button" onClick={() => setStoryboardOpen(!storyboardOpen)} aria-pressed={storyboardOpen} aria-label="Odcinki" title="Odcinki" className={`grid h-9 w-9 place-items-center rounded-lg transition ${storyboardOpen ? 'bg-[#252a35] text-white' : 'text-slate-400 hover:bg-[#252a35] hover:text-white'}`}><FolderOpen className="h-4 w-4" /></button>
         <div className="h-5 w-px bg-[#303542]" />
         <div className="min-w-0 truncate px-2 text-sm font-semibold text-white" title={episode.title}>{episode.title}{episode.published && <span className="ml-2 text-xs font-normal text-slate-500">Wydany</span>}</div>
@@ -3843,6 +3855,10 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           )}
         </>}
 
+        {!isFullscreen && tabletInspectorOpen && (
+          <button type="button" className="studio-tablet-inspector-backdrop" onClick={() => setTabletInspectorOpen(false)} aria-label="Zamknij edytor sceny" />
+        )}
+
         {/* RIGHT (Desktop) / TABS 'voice' | 'scene' | 'fx' (Mobile): Scene Inspector (hidden during fullscreen to save GPU/RAM!) */}
         <aside
           className={`studio-tablet-inspector order-3 min-h-0 flex-1 lg:flex-none lg:h-full flex-col lg:flex-row bg-[#11141b] lg:border-l lg:border-[#242936] ${
@@ -3853,7 +3869,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             <button
               type="button"
               onClick={() => setTabletInspectorOpen(false)}
-              className="tablet-inspector-close absolute right-2 top-2 z-30 hidden h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-[#111722]/95 text-slate-200 hover:border-[#ff3d1f] hover:text-white cursor-pointer"
+              className="tablet-inspector-close absolute right-2 top-2 z-30 hidden h-10 w-10 items-center justify-center rounded-lg border border-white/15 bg-[#111722]/95 text-slate-200 hover:border-[#ff3d1f] hover:text-white cursor-pointer"
               aria-label="Zamknij panel edycji"
             >
               <X className="h-4 w-4" />
@@ -5848,6 +5864,12 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         onUploaded={onAudioSaved}
         sceneLabel={selectedScene ? `Scena ${selectedSceneIndex + 1}` : undefined}
       />
+
+      {shotOverviewOpen && <StoryboardView episode={episode} characters={characters} selectedId={selectedSceneId}
+        onClose={() => setShotOverviewOpen(false)} onSelect={selectSceneAndSnap}
+        onPlay={(id) => { selectSceneAndSnap(id); startPlayback('scene', id); }}
+        onRecord={(id) => { stopPlayback(); setTeleprompterStartId(id); setTeleprompterOpen(true); }}
+        onReorder={reorderScene} />}
 
       {/* Batch Voice Teleprompter Modal */}
       {teleprompterOpen && (

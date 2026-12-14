@@ -1,3 +1,4 @@
+import { createScreenplayHandler } from './api/_lib/screenplay.js';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -258,14 +259,30 @@ function localFfmpegPlugin(): Plugin {
         if (store.length === 0 && !(globalThis as any).__odlotekDevStoriesSeeded) {
           (globalThis as any).__odlotekDevStoriesSeeded = true;
           store.push(
-            { id: 'dev-1', created_at: '2026-12-09T10:00:00Z', story_type: 'real', is_anonymous: true, author_name: null, category: 'codziennosc', title: 'MMA żuli w autobusie', content: 'Przykładowa treść historii (podgląd lokalny).', status: 'planned', admin_note: null, public_title: 'MMA żuli w autobusie', video_url: null },
-            { id: 'dev-2', created_at: '2026-12-09T09:00:00Z', story_type: 'real', is_anonymous: true, author_name: null, category: 'codziennosc', title: 'Najdroższa wypłata w życiu', content: 'Przykładowa treść historii (podgląd lokalny).', status: 'planned', admin_note: null, public_title: 'Najdroższa wypłata w życiu', video_url: null },
-            { id: 'dev-3', created_at: '2026-12-09T08:00:00Z', story_type: 'real', is_anonymous: true, author_name: null, category: 'codziennosc', title: 'Gówno w InPoście (dosłownie)', content: 'Przykładowa treść historii (podgląd lokalny).', status: 'planned', admin_note: null, public_title: 'Gówno w InPoście (dosłownie)', video_url: null },
-            { id: 'dev-4', created_at: '2026-12-09T07:00:00Z', story_type: 'real', is_anonymous: true, author_name: null, category: 'codziennosc', title: 'Jak powstało Monte Cassino', content: 'Przykładowa treść historii (podgląd lokalny).', status: 'new', admin_note: null, public_title: 'Jak powstało Monte Cassino', video_url: null },
-            { id: 'dev-5', created_at: '2026-12-09T06:00:00Z', story_type: 'real', is_anonymous: true, author_name: null, category: 'codziennosc', title: 'Co jest najszybsze/Jak zdobyłem swoją pierwsza pracę', content: 'Przykładowa treść historii (podgląd lokalny).', status: 'new', admin_note: null, public_title: 'Co jest najszybsze/Jak zdobyłem swoją pierwsza pracę', video_url: null },
-            { id: 'dev-6', created_at: '2026-12-09T05:00:00Z', story_type: 'real', is_anonymous: true, author_name: null, category: 'codziennosc', title: 'Pojebałem paluszka kierowcy autobusu', content: 'Przykładowa treść historii (podgląd lokalny).', status: 'new', admin_note: null, public_title: 'Pojebałem paluszka kierowcy autobusu', video_url: null },
-            { id: 'dev-7', created_at: '2026-12-09T04:00:00Z', story_type: 'real', is_anonymous: true, author_name: null, category: 'codziennosc', title: 'Przynęta ale nie na te ryby', content: 'Przykładowa treść historii (podgląd lokalny).', status: 'new', admin_note: null, public_title: 'Przynęta ale nie na te ryby', video_url: null },
+            { id: '00000000-0000-4000-8000-000000000001', created_at: '2026-12-09T10:00:00Z', story_type: 'real', is_anonymous: true, author_name: null, category: 'codziennosc', title: 'MMA żuli w autobusie', content: 'Przykładowa treść historii (podgląd lokalny).', status: 'planned', admin_note: null, public_title: 'MMA żuli w autobusie', video_url: null },
+            { id: '00000000-0000-4000-8000-000000000002', created_at: '2026-12-09T09:00:00Z', story_type: 'real', is_anonymous: true, author_name: null, category: 'codziennosc', title: 'Najdroższa wypłata w życiu', content: 'Przykładowa treść historii (podgląd lokalny).', status: 'planned', admin_note: null, public_title: 'Najdroższa wypłata w życiu', video_url: null },
+            { id: '00000000-0000-4000-8000-000000000003', created_at: '2026-12-09T08:00:00Z', story_type: 'real', is_anonymous: true, author_name: null, category: 'codziennosc', title: 'Gówno w InPoście (dosłownie)', content: 'Przykładowa treść historii (podgląd lokalny).', status: 'planned', admin_note: null, public_title: 'Gówno w InPoście (dosłownie)', video_url: null },
+            { id: '00000000-0000-4000-8000-000000000004', created_at: '2026-12-09T07:00:00Z', story_type: 'real', is_anonymous: true, author_name: null, category: 'codziennosc', title: 'Jak powstało Monte Cassino', content: 'Przykładowa treść historii (podgląd lokalny).', status: 'new', admin_note: null, public_title: 'Jak powstało Monte Cassino', video_url: null },
+            { id: '00000000-0000-4000-8000-000000000005', created_at: '2026-12-09T06:00:00Z', story_type: 'real', is_anonymous: true, author_name: null, category: 'codziennosc', title: 'Co jest najszybsze/Jak zdobyłem swoją pierwsza pracę', content: 'Przykładowa treść historii (podgląd lokalny).', status: 'new', admin_note: null, public_title: 'Co jest najszybsze/Jak zdobyłem swoją pierwsza pracę', video_url: null },
+            { id: '00000000-0000-4000-8000-000000000006', created_at: '2026-12-09T05:00:00Z', story_type: 'real', is_anonymous: true, author_name: null, category: 'codziennosc', title: 'Pojebałem paluszka kierowcy autobusu', content: 'Przykładowa treść historii (podgląd lokalny).', status: 'new', admin_note: null, public_title: 'Pojebałem paluszka kierowcy autobusu', video_url: null },
+            { id: '00000000-0000-4000-8000-000000000007', created_at: '2026-12-09T04:00:00Z', story_type: 'real', is_anonymous: true, author_name: null, category: 'codziennosc', title: 'Przynęta ale nie na te ryby', content: 'Przykładowa treść historii (podgląd lokalny).', status: 'new', admin_note: null, public_title: 'Przynęta ale nie na te ryby', video_url: null },
           );
+        }
+        if (req.url.startsWith('/api/admin/stories') && new URL(req.url, 'http://localhost').searchParams.get('action') === 'screenplay') {
+          const drafts: Map<string, any> = ((globalThis as any).__odlotekDevScreenplays ??= new Map());
+          const handler = createScreenplayHandler({ verify: async () => true, configured: () => true, rest: async (route: string, options: any = {}) => {
+            const url = new URL(route, 'http://localhost');
+            const id = url.searchParams.get('story_id')?.replace(/^eq\./, '') || options.body?.story_id;
+            const revision = Number(url.searchParams.get('revision')?.replace(/^eq\./, ''));
+            const current = drafts.get(id);
+            if (!options.method) return { data: id ? (current ? [current] : []) : [...drafts.entries()].map(([story_id, draft]) => ({ story_id, updated_at: draft.updated_at })), contentRange: '' };
+            if (!store.some(story => story.id === id)) throw Object.assign(new Error('Nie ma historii.'), { status: 404 });
+            if (options.method === 'POST' && current) throw Object.assign(new Error('Konflikt.'), { status: 409 });
+            if (options.method === 'PATCH' && (!current || current.revision !== revision)) return { data: [], contentRange: '' };
+            const draft = { revision: options.body.revision, payload: options.body.payload, updated_at: new Date().toISOString() };
+            drafts.set(id, draft); return { data: [draft], contentRange: '' };
+          } });
+          await handler(req, res); return;
         }
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         if (req.url.startsWith('/api/stories') && req.method === 'GET') {
@@ -362,6 +379,7 @@ function localFfmpegPlugin(): Plugin {
           const id = u.searchParams.get('id');
           const idx = store.findIndex((s) => s.id === id);
           if (idx >= 0) store.splice(idx, 1);
+          (globalThis as any).__odlotekDevScreenplays?.delete(id);
           res.end(JSON.stringify({ ok: true }));
           return;
         }

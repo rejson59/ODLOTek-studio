@@ -241,6 +241,9 @@ export default async function handler(req, res) {
         createdAt: created?.created_at || new Date().toISOString(),
       });
     } catch (err) {
+      if (err?.message === 'STORY_SUBMISSION_BLOCKED') {
+        return sendJson(res, 403, { error: 'Wysyłanie historii z tego połączenia zostało zablokowane.' });
+      }
       console.error('Story submit error:', err?.message);
       return sendJson(res, 500, { error: 'Nie udało się zapisać historii. Spróbuj ponownie za chwilę.' });
     }

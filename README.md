@@ -202,3 +202,11 @@ przeszłaby niezauważona (tak było z `last_synced_at`).
 
 **[`AGENT.md`](AGENT.md)** — zasady pracy, pułapki projektu, definicja
 ukończenia zadania. Przeczytaj **przed** pierwszą zmianą w kodzie.
+
+## Scenariusze i przegląd ujęć
+
+- **Scenariusze → Scenariusze historii** lub **Historie → Scenariusz**: prywatna pracownia z oryginałem historii obok adaptacji, kolejnością scen, postaciami i notatkami. Zapis jest wersjonowany; konflikt nie nadpisuje nowszego szkicu. Kopię lokalną można pobrać jako JSON, a przyciskiem „Wczytaj z chmury” jawnie rozwiązać konflikt.
+- „Utwórz animację” działa po zapisaniu szkicu. Powtórne użycie otwiera istniejący odcinek bez nadpisywania nagrań. Opisy akcji stają się notatkami, nie automatycznie wyreżyserowaną animacją.
+- **Studio → ikona siatki (Storyboard ujęć)**: opcjonalny przegląd miniatur, wybór, odtwarzanie, nagrywanie i zmiana kolejności. Escape zamyka widok. Aktualna oś czasu zachowuje własny układ.
+- Schemat pracowni: `supabase/migrations/20261211_story_screenplays.sql`; istniejąca baza ma już tę tabelę. Endpoint pozostaje pod `/api/admin/stories?action=screenplay`, więc nie dodaje trzynastej funkcji Vercel.
+- Audyt animacji zapisuje odtąd do `tmp/motion-audits/`. `--out=nazwa` oznacza podkatalog tego folderu; wyjście poza niego i dowiązania symboliczne są odrzucane przed czyszczeniem plików.

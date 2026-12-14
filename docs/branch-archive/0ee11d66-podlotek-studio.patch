@@ -1,0 +1,2960 @@
+diff --git a/README.md b/README.md
+index 64ae55e..74fc028 100644
+--- a/README.md
++++ b/README.md
+@@ -3,7 +3,7 @@
+ Jednoosobowe studio webowe do tworzenia polskich **animowanych historii i Shortsów** w minimalistycznym stylu 2D (gruby kontur markera, proste ekspresyjne postacie ODLOTka, komediowy montaż, automatyczny lip-sync).
+ 
+ ## Funkcje
+-- **Studio animacji (`16:9` YouTube & `9:16` Shorts)** — podgląd 60 FPS, ruchy kamery (`slow-zoom`, `punch-zoom`, `shake`, `dutch-tilt`, `flash-invert`), efekty ekranowe, automatyczne napisy (`Shorts POP`, `Klasyczne YT`, `Dymek komiksowy`), intro i outro z wybranym logo **ODLOTek**.
++- **Studio animacji (`16:9` YouTube & `9:16` Shorts)** — podgląd 60 FPS, tryb storyboardu z kadrami, orientacyjnym czasem, pauzami i statusem nagrań, ręczne przesuwanie postaci po kadrze dla pojedynczej sceny, ruchy kamery (`slow-zoom`, `punch-zoom`, `shake`, `dutch-tilt`, `flash-invert`), efekty ekranowe, automatyczne napisy (`Shorts POP`, `Klasyczne YT`, `Dymek komiksowy`), intro i outro z wybranym logo **ODLOTek**.
+ - **Nagrywarka mikrofonu + Zmieniacz głosu (Web Audio DSP)** — nagrywanie każdej kwestii bezpośrednio w przeglądarce, podgląd fali i przycinanie, zmiana tonu (`-12..+12` półtonów) **bez przyspieszania mowy**, bramka szumów, kompresor, normalizacja, echo, pogłos, filtry (`telefon`, `megafon`, `radio`, `zza ściany`), 11 gotowych presetów głosów.
+ - **Automatyczny lip-sync** — animacja ust i lekkie podskakiwanie postaci zsynchronizowane z głośnością Twojego nagrania (lub podgląd demo przed nagraniem).
+ - **14 wbudowanych SFX + 6 pętli muzyki w tle** — syntetyzowane proceduralnie (100% bez ryzyka Content ID), z automatycznym ściszaniem muzyki pod głos (*ducking*).
+@@ -17,3 +17,30 @@ Jednoosobowe studio webowe do tworzenia polskich **animowanych historii i Shorts
+ npm install
+ npm run dev
+ ```
++
++## Konfiguracja chmury i publikacji
++
++Samo studio działa lokalnie bez Supabase, ale synchronizacja projektu, kopie wersji, skrzynka historii i funkcje panelu wymagają backendu Supabase. Ustaw zmienne środowiskowe w `.env.local` (lokalnie) oraz w ustawieniach projektu Vercel:
++
++- `STUDIO_PASSWORD` — hasło do panelu; ustaw co najmniej 8 znaków.
++- `STUDIO_SESSION_SECRET` — stały, losowy sekret sesji (co najmniej 16 znaków).
++- `SUPABASE_URL` i `SUPABASE_SERVICE_ROLE_KEY` — adres projektu i klucz serwerowy Supabase. Klucza service role nigdy nie dodawaj do kodu frontendu ani do publicznych zmiennych `VITE_*`.
++- `SOCIAL_TOKEN_SECRET` — zalecany, osobny i stały sekret szyfrowania OAuth (np. 32 losowe bajty w zapisie hex). Nie zmieniaj go bez planu migracji zapisanych tokenów.
++
++Dla nowego projektu Supabase uruchom w Supabase SQL Editor oba pliki z katalogu `supabase/migrations/`, w kolejności nazw: najpierw `202612090001_auth_rate_limit.sql`, potem `202612090002_bootstrap_studio_schema.sql`. Tworzą tabele panelu, studia, historii, publikacji i statystyk oraz prywatne buckety `odlotek-audio` i `odlotek-media`. API korzysta z `SUPABASE_SERVICE_ROLE_KEY`; anon/authenticated nie dostają bezpośredniego dostępu do tabel.
++
++Druga migracja jest bazą dla **nowego** projektu. W istniejącym projekcie `CREATE TABLE IF NOT EXISTS` nie zmieni istniejących tabel — przed wdrożeniem sprawdź ich kolumny i wykonaj osobną migrację aktualizującą, jeśli schemat jest starszy. Bez Supabase aplikacja używa jedynie lokalnego, awaryjnego limitu logowania.
++
++**Ważne przy istniejącej instalacji:** jeśli OAuth był skonfigurowany bez `SOCIAL_TOKEN_SECRET`, klucz szyfrowania mógł zależeć od `STUDIO_SESSION_SECRET` albo `STUDIO_PASSWORD`. Przed zmianą hasła ustaw `SOCIAL_TOKEN_SECRET` na aktualną wartość używaną dotąd jako klucz (najpierw `STUDIO_SESSION_SECRET`, a jeśli go nie ma — obecne `STUDIO_PASSWORD`), wdroż tę zmianę i dopiero potem zmieniaj hasło. W przeciwnym razie zapisane tokeny mogą wymagać ponownego połączenia kont.
++
++Pełny panel publikacji wymaga dodatkowo danych OAuth dla wybranych serwisów oraz odpowiednich tabel i prywatnych bucketów Supabase. Sekrety OAuth można skonfigurować w panelu; ustawienia przekierowań i schemat pozostałych tabel muszą odpowiadać konfiguracji projektu Supabase/Vercel.
++
++## Testy i audyt animacji
++
++```bash
++npm test
++npm run build
++npm run audit:spider
++```
++
++Audyt klatek zapisuje materiały do `tmp/motion-audits/`. Opcjonalny `--out` przyjmie wyłącznie ścieżkę wewnątrz tego katalogu, bo przed zapisem poprzedni katalog wynikowy jest czyszczony.
+diff --git a/api/_lib/auth.js b/api/_lib/auth.js
+index c7c761a..4d57475 100644
+--- a/api/_lib/auth.js
++++ b/api/_lib/auth.js
+@@ -28,7 +28,7 @@ export function hashIp(ip) {
+   return crypto.createHash('sha256').update(`${salt}:${ip}`).digest('hex').slice(0, 32);
+ }
+ 
+-export function isRateLimited(ipKey) {
++function isLocallyRateLimited(ipKey) {
+   const now = Date.now();
+   const rec = failedAttempts.get(ipKey);
+   if (!rec) return false;
+@@ -39,7 +39,7 @@ export function isRateLimited(ipKey) {
+   return rec.count >= MAX_FAILS;
+ }
+ 
+-export function recordFailedAttempt(ipKey) {
++function recordLocalAttempt(ipKey) {
+   const now = Date.now();
+   const rec = failedAttempts.get(ipKey);
+   if (!rec || now > rec.resetAt) {
+@@ -49,8 +49,31 @@ export function recordFailedAttempt(ipKey) {
+   }
+ }
+ 
+-export function clearFailedAttempts(ipKey) {
++/** Atomically consumes one login/password-change attempt in Supabase when configured. */
++export async function consumeAuthAttempt(ipKey) {
++  if (!isSupabaseConfigured()) {
++    if (isLocallyRateLimited(ipKey)) return true;
++    recordLocalAttempt(ipKey);
++    return false;
++  }
++  const { data } = await supabaseRest('rpc/odlotek_consume_auth_attempt', {
++    method: 'POST',
++    body: {
++      p_ip_hash: ipKey,
++      p_max_attempts: MAX_FAILS,
++      p_window_seconds: Math.floor(WINDOW_MS / 1000),
++    },
++  });
++  return data?.allowed !== true;
++}
++
++export async function clearFailedAttempts(ipKey) {
+   failedAttempts.delete(ipKey);
++  if (!isSupabaseConfigured()) return;
++  // Clearing after a successful login is best-effort; it must not invalidate the login itself.
++  await supabaseRest(`odlotek_auth_rate_limits?ip_hash=eq.${encodeURIComponent(ipKey)}`, {
++    method: 'DELETE',
++  }).catch(() => {});
+ }
+ 
+ export function clearAuthStateCache() {
+diff --git a/api/_lib/crypto.js b/api/_lib/crypto.js
+index f23b15c..b5b183e 100644
+--- a/api/_lib/crypto.js
++++ b/api/_lib/crypto.js
+@@ -1,11 +1,16 @@
+ import crypto from 'node:crypto';
+ 
++let warnedAboutPasswordFallback = false;
++
+ function getEncryptionKey() {
+-  const base =
+-    process.env.SOCIAL_TOKEN_SECRET ||
+-    process.env.STUDIO_SESSION_SECRET ||
+-    process.env.STUDIO_PASSWORD ||
+-    '';
++  const stableSecret = process.env.SOCIAL_TOKEN_SECRET || process.env.STUDIO_SESSION_SECRET;
++  const base = stableSecret || process.env.STUDIO_PASSWORD || '';
++  if (!stableSecret && base && !warnedAboutPasswordFallback) {
++    warnedAboutPasswordFallback = true;
++    console.warn(
++      'ODLOTek: OAuth szyfruje się kluczem zależnym od STUDIO_PASSWORD. Ustaw stały SOCIAL_TOKEN_SECRET przed zmianą hasła.'
++    );
++  }
+   if (!base || base.length < 6) {
+     throw new Error('ENCRYPTION_SECRET_NOT_CONFIGURED');
+   }
+diff --git a/api/_lib/workspaceRevision.js b/api/_lib/workspaceRevision.js
+new file mode 100644
+index 0000000..6de3417
+--- /dev/null
++++ b/api/_lib/workspaceRevision.js
+@@ -0,0 +1,5 @@
++/** True when the client is not writing from the latest known workspace revision. */
++export function hasWorkspaceRevisionConflict(existing, expectedRevision, forceOverwrite = false) {
++  if (!existing || forceOverwrite) return false;
++  return expectedRevision !== Number(existing.revision || 0);
++}
+diff --git a/api/admin/workspace.js b/api/admin/workspace.js
+index 4d119cf..ca920a2 100644
+--- a/api/admin/workspace.js
++++ b/api/admin/workspace.js
+@@ -1,5 +1,6 @@
+ import { readJsonBody, sendJson, verifySessionAsync } from '../_lib/auth.js';
+ import { isSupabaseConfigured, supabaseRest } from '../_lib/supabase.js';
++import { hasWorkspaceRevisionConflict } from '../_lib/workspaceRevision.js';
+ 
+ const WORKSPACE_ID = 'main';
+ const MAX_SNAPSHOTS = 20;
+@@ -182,20 +183,12 @@ export default async function handler(req, res) {
+       const existing = Array.isArray(existingRows) ? existingRows[0] : null;
+       const currentRev = existing ? Number(existing.revision || 0) : 0;
+ 
+-      if (
+-        existing &&
+-        !forceOverwrite &&
+-        expectedRevision !== null &&
+-        currentRev > expectedRevision &&
+-        existing.client_id &&
+-        body?.clientId &&
+-        existing.client_id !== body.clientId
+-      ) {
++      if (hasWorkspaceRevisionConflict(existing, expectedRevision, forceOverwrite)) {
+         return sendJson(
+           res,
+           409,
+           {
+-            error: 'W chmurze jest nowsza wersja z innego urządzenia lub edycji.',
++            error: 'W chmurze jest nowsza wersja projektu. Odśwież synchronizację przed zapisem.',
+             remoteRevision: currentRev,
+             remoteUpdatedAt: existing.updated_at,
+           },
+@@ -229,11 +222,44 @@ export default async function handler(req, res) {
+         summary,
+       };
+ 
+-      await supabaseRest('odlotek_workspace?on_conflict=id', {
+-        method: 'POST',
+-        prefer: 'resolution=merge-duplicates,return=minimal',
+-        body: rowPayload,
+-      });
++      let savedRows;
++      if (existing) {
++        // Compare-and-swap: the revision predicate makes the check and write atomic in Postgres.
++        const { data } = await supabaseRest(
++          `odlotek_workspace?id=eq.${WORKSPACE_ID}&revision=eq.${currentRev}`,
++          {
++            method: 'PATCH',
++            prefer: 'return=representation',
++            body: rowPayload,
++          }
++        );
++        savedRows = data;
++      } else {
++        // Ignore a concurrent first insert instead of allowing an upsert to overwrite it.
++        const { data } = await supabaseRest('odlotek_workspace?on_conflict=id', {
++          method: 'POST',
++          prefer: 'resolution=ignore-duplicates,return=representation',
++          body: rowPayload,
++        });
++        savedRows = data;
++      }
++
++      if (!Array.isArray(savedRows) || savedRows.length === 0) {
++        const { data: latestRows } = await supabaseRest(
++          `odlotek_workspace?id=eq.${WORKSPACE_ID}&select=revision,updated_at&limit=1`
++        );
++        const latest = Array.isArray(latestRows) ? latestRows[0] : null;
++        return sendJson(
++          res,
++          409,
++          {
++            error: 'Projekt został w międzyczasie zmieniony. Odśwież synchronizację przed zapisem.',
++            remoteRevision: Number(latest?.revision || 0),
++            remoteUpdatedAt: latest?.updated_at || null,
++          },
++          noIndex
++        );
++      }
+ 
+       // Rolling snapshot (explicit OR every 5 minutes since latest snapshot)
+       let shouldSnap = forceSnapshot || nextRevision === 1;
+diff --git a/api/auth.js b/api/auth.js
+index 1263f63..b226410 100644
+--- a/api/auth.js
++++ b/api/auth.js
+@@ -6,9 +6,8 @@ import {
+   getClientIp,
+   hashIp,
+   isAuthConfiguredAsync,
+-  isRateLimited,
++  consumeAuthAttempt,
+   readJsonBody,
+-  recordFailedAttempt,
+   sendJson,
+   setSessionCookie,
+   updateStudioPassword,
+@@ -49,11 +48,17 @@ export default async function handler(req, res) {
+     }
+ 
+     const ipKey = hashIp(getClientIp(req));
+-    if (isRateLimited(ipKey)) {
++    let rateLimited;
++    try {
++      rateLimited = await consumeAuthAttempt(ipKey);
++    } catch {
++      return sendJson(res, 503, { error: 'Nie udało się sprawdzić limitu prób. Spróbuj ponownie za chwilę.' }, noIndex);
++    }
++    if (rateLimited) {
+       return sendJson(
+         res,
+         429,
+-        { error: 'Za dużo nieudanych prób logowania. Spróbuj ponownie za 15 minut.' },
++        { error: 'Za dużo prób logowania. Spróbuj ponownie za 15 minut.' },
+         noIndex
+       );
+     }
+@@ -74,13 +79,12 @@ export default async function handler(req, res) {
+     }
+ 
+     if (!valid) {
+-      recordFailedAttempt(ipKey);
+       // Tiny delay slows brute-force bots without hurting UX
+       await new Promise((r) => setTimeout(r, 350));
+       return sendJson(res, 401, { error: 'Nieprawidłowe hasło.' }, noIndex);
+     }
+ 
+-    clearFailedAttempts(ipKey);
++    await clearFailedAttempts(ipKey);
+     const state = await getAuthState();
+     const token = createSessionToken(state.sessionVersion);
+     setSessionCookie(req, res, token);
+@@ -94,11 +98,17 @@ export default async function handler(req, res) {
+     }
+ 
+     const ipKey = hashIp(getClientIp(req));
+-    if (isRateLimited(ipKey)) {
++    let rateLimited;
++    try {
++      rateLimited = await consumeAuthAttempt(ipKey);
++    } catch {
++      return sendJson(res, 503, { error: 'Nie udało się sprawdzić limitu prób. Spróbuj ponownie za chwilę.' }, noIndex);
++    }
++    if (rateLimited) {
+       return sendJson(
+         res,
+         429,
+-        { error: 'Za dużo nieudanych prób. Spróbuj ponownie za 15 minut.' },
++        { error: 'Za dużo prób. Spróbuj ponownie za 15 minut.' },
+         noIndex
+       );
+     }
+@@ -134,12 +144,11 @@ export default async function handler(req, res) {
+     }
+ 
+     if (!currentValid) {
+-      recordFailedAttempt(ipKey);
+       await new Promise((r) => setTimeout(r, 350));
+       return sendJson(res, 401, { error: 'Obecne hasło jest nieprawidłowe.' }, noIndex);
+     }
+ 
+-    clearFailedAttempts(ipKey);
++    await clearFailedAttempts(ipKey);
+     try {
+       const nextState = await updateStudioPassword(newPassword);
+       const token = createSessionToken(nextState.sessionVersion);
+diff --git a/package.json b/package.json
+index 046a24d..a2ef577 100644
+--- a/package.json
++++ b/package.json
+@@ -6,6 +6,7 @@
+   "scripts": {
+     "dev": "vite --host 0.0.0.0 --port 5173",
+     "build": "tsc -b && vite build",
++    "test": "node --test",
+     "preview": "vite preview --host 0.0.0.0 --port 5173",
+     "cli": "node scripts/odlotek-cli.mjs",
+     "audit:mma": "node scripts/mma-motion-audit.mjs",
+diff --git a/scripts/audit-output.mjs b/scripts/audit-output.mjs
+new file mode 100644
+index 0000000..01c0c55
+--- /dev/null
++++ b/scripts/audit-output.mjs
+@@ -0,0 +1,32 @@
++import fs from 'node:fs';
++import path from 'node:path';
++
++/** Resolve an audit output path while keeping destructive cleanup inside tmp/motion-audits. */
++export function resolveAuditOutput(rawOutput, episodeKey, cwd = process.cwd()) {
++  const outputRoot = path.resolve(cwd, 'tmp', 'motion-audits');
++  const output = rawOutput
++    ? path.isAbsolute(rawOutput)
++      ? path.resolve(rawOutput)
++      : path.resolve(outputRoot, rawOutput)
++    : path.resolve(outputRoot, `${episodeKey}-motion-audit`);
++
++  if (output === outputRoot || !output.startsWith(`${outputRoot}${path.sep}`)) {
++    throw new Error(`Niebezpieczna ścieżka --out. Wyniki audytu muszą być wewnątrz: ${outputRoot}`);
++  }
++
++  // Refuse symlinked path components so a seemingly safe child cannot redirect cleanup elsewhere.
++  const relative = path.relative(path.resolve(cwd), output);
++  let current = path.resolve(cwd);
++  for (const segment of relative.split(path.sep).filter(Boolean)) {
++    current = path.join(current, segment);
++    try {
++      if (fs.lstatSync(current).isSymbolicLink()) {
++        throw new Error(`Ścieżka audytu nie może przechodzić przez dowiązanie symboliczne: ${current}`);
++      }
++    } catch (error) {
++      if (error?.code !== 'ENOENT') throw error;
++    }
++  }
++
++  return output;
++}
+diff --git a/scripts/mma-motion-audit.mjs b/scripts/mma-motion-audit.mjs
+index ff56fab..2808e7a 100755
+--- a/scripts/mma-motion-audit.mjs
++++ b/scripts/mma-motion-audit.mjs
+@@ -2,6 +2,7 @@ import { build } from 'esbuild';
+ import { createCanvas, Image } from '@napi-rs/canvas';
+ import fs from 'node:fs';
+ import path from 'node:path';
++import { resolveAuditOutput } from './audit-output.mjs';
+ 
+ class BrowserImage extends Image {
+   set src(value) { super.src = typeof value === 'string' && value.startsWith('/assets/') ? path.resolve('public', `.${value}`) : value; }
+@@ -79,7 +80,8 @@ const spiderStoryChecks = episodeKey === 'spider' ? (() => {
+   };
+ })() : null;
+ const fps = 30;
+-const output = process.argv.find((arg) => arg.startsWith('--out='))?.slice('--out='.length) || `tmp/${episodeKey}-motion-audit`;
++const requestedOutput = process.argv.find((arg) => arg.startsWith('--out='))?.slice('--out='.length);
++const output = resolveAuditOutput(requestedOutput, episodeKey);
+ const audits = [
+   { id: 'horizontal', aspect: '16:9', frameW: 480, frameH: 270, contactW: 1280, contactH: 654, thumbW: 320, thumbH: 180 },
+   { id: 'vertical', aspect: '9:16', frameW: 270, frameH: 480, contactW: 1080, contactH: 1098, thumbW: 270, thumbH: 480 },
+diff --git a/src/components/DesktopTimeline.tsx b/src/components/DesktopTimeline.tsx
+index df44bb0..7a65dea 100644
+--- a/src/components/DesktopTimeline.tsx
++++ b/src/components/DesktopTimeline.tsx
+@@ -2,13 +2,17 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
+ import {
+   ChevronDown,
+   ChevronUp,
++  Clock3,
+   Copy,
++  Eye,
++  EyeOff,
+   Film,
+   MessageSquareText,
+   Mic,
+   Music,
+   Plus,
+   Radio,
++  Sparkles,
+   Redo2,
+   Trash2,
+   Undo2,
+@@ -16,7 +20,8 @@ import {
+   ZoomIn,
+   ZoomOut,
+ } from 'lucide-react';
+-import { EMOTIONS } from '../data/presets';
++import { BUILTIN_PROPS, CAMERA_MOVES, EMOTIONS, OVERLAY_EFFECTS } from '../data/presets';
++import { moveBannerTiming, normalizeBannerTiming } from '../lib/bannerTiming';
+ import type { CharacterConfig, Episode, Scene } from '../types/studio';
+ 
+ export interface TimelineSegment {
+@@ -63,12 +68,16 @@ interface DesktopTimelineProps {
+   onLayoutChange: (layout: TimelineLayout) => void;
+   onSelectScene: (sceneId: string) => void;
+   onSelectSceneAudio: (sceneId: string) => void;
++  onSelectSceneVisual: (sceneId: string) => void;
++  onSelectSceneTitle: (sceneId: string) => void;
++  onUpdateBannerTiming: (sceneId: string, startSec: number, durationSec: number) => void;
+   onOpenTeleprompter: (sceneId?: string) => void;
+   onScrubSec: (sec: number, commit: boolean) => void;
+   onAddScene: () => void;
+   onAddNarratorCard: () => void;
+   onDuplicateScene: (scene: Scene) => void;
+   onDeleteScene: (scene: Scene) => void;
++  onResizeScenePause: (sceneId: string, pauseAfterSec: number) => void;
+   onReorderScene: (fromIdx: number, toIdx: number) => void;
+   onUndo: () => void;
+   onRedo: () => void;
+@@ -97,12 +106,16 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
+   onLayoutChange,
+   onSelectScene,
+   onSelectSceneAudio,
++  onSelectSceneVisual,
++  onSelectSceneTitle,
++  onUpdateBannerTiming,
+   onOpenTeleprompter,
+   onScrubSec,
+   onAddScene,
+   onAddNarratorCard,
+   onDuplicateScene,
+   onDeleteScene,
++  onResizeScenePause,
+   onReorderScene,
+   onUndo,
+   onRedo,
+@@ -115,6 +128,17 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
+ 
+   const scrollRef = useRef<HTMLDivElement | null>(null);
+   const rulerScrubbingRef = useRef(false);
++  const resizeDragRef = useRef<{ pointerId: number; sceneId: string; startX: number; startPause: number } | null>(null);
++  const bannerDragRef = useRef<{
++    pointerId: number;
++    sceneId: string;
++    startX: number;
++    startSec: number;
++    durationSec: number;
++    sceneDuration: number;
++    secondsPerPixel: number;
++    mode: 'move' | 'left' | 'right';
++  } | null>(null);
+ 
+   const charMap = useMemo(() => {
+     const m = new Map<string, CharacterConfig>();
+@@ -128,6 +152,10 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
+     return m;
+   }, []);
+ 
++  const cameraLabelMap = useMemo(() => new Map(CAMERA_MOVES.map((item) => [item.id, item.label])), []);
++  const overlayLabelMap = useMemo(() => new Map(OVERLAY_EFFECTS.map((item) => [item.id, item.label])), []);
++  const propLabelMap = useMemo(() => new Map(BUILTIN_PROPS.map((item) => [item.id, item.label])), []);
++
+   const notesScenes = useMemo(
+     () => episode.scenes.filter((s) => Boolean(s.collabNote?.trim())),
+     [episode.scenes]
+@@ -291,6 +319,51 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
+   const sceneTrackH = compactHeight ? 'h-[62px]' : 'h-[78px]';
+   const voiceTrackH = compactHeight ? 'h-[22px]' : 'h-[27px]';
+   const bgmTrackH = 'h-[16px]';
++  const visualTrackH = compactHeight ? 'h-[22px]' : 'h-[28px]';
++  const titleTrackH = compactHeight ? 'h-[22px]' : 'h-[26px]';
++
++  const beginBannerDrag = (
++    e: React.PointerEvent<HTMLElement>,
++    scene: Scene,
++    block: TimelineLayoutBlock,
++    mode: 'move' | 'left' | 'right'
++  ) => {
++    e.preventDefault();
++    e.stopPropagation();
++    const sceneDuration = Math.max(0, block.durSec);
++    const timing = normalizeBannerTiming(sceneDuration, scene.bannerStartSec, scene.bannerDurationSec);
++    bannerDragRef.current = {
++      pointerId: e.pointerId,
++      sceneId: scene.id,
++      startX: e.clientX,
++      startSec: timing.startSec,
++      durationSec: timing.durationSec,
++      sceneDuration,
++      secondsPerPixel: sceneDuration / Math.max(1, block.widthPx),
++      mode,
++    };
++    try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
++    onSelectSceneTitle(scene.id);
++  };
++
++  const moveBannerDrag = (e: React.PointerEvent<HTMLElement>) => {
++    const drag = bannerDragRef.current;
++    if (!drag || drag.pointerId !== e.pointerId) return;
++    e.preventDefault();
++    const timing = moveBannerTiming(
++      drag.sceneDuration,
++      { startSec: drag.startSec, durationSec: drag.durationSec },
++      (e.clientX - drag.startX) * drag.secondsPerPixel,
++      drag.mode
++    );
++    onUpdateBannerTiming(drag.sceneId, Math.round(timing.startSec * 100) / 100, Math.round(timing.durationSec * 100) / 100);
++  };
++
++  const endBannerDrag = (e: React.PointerEvent<HTMLElement>) => {
++    if (bannerDragRef.current?.pointerId !== e.pointerId) return;
++    bannerDragRef.current = null;
++    try { e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
++  };
+ 
+   return (
+     <section
+@@ -338,20 +411,20 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
+           <button
+             type="button"
+             onClick={onAddScene}
+-            title="Dodaj nową scenę po aktywnej (klawisz N)"
+-            className="inline-flex items-center gap-1 rounded-lg bg-[#232838] px-2.5 py-1 text-[11px] font-bold text-[#ffe600] hover:bg-[#2f364c] transition cursor-pointer"
++            title="Dodaj scenę (N)"
++            aria-label="Dodaj scenę"
++            className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#232838] text-[#ffe600] hover:bg-[#2f364c] transition cursor-pointer"
+           >
+-            <Plus className="h-3.5 w-3.5" />
+-            Scena
++            <Plus className="h-4 w-4" />
+           </button>
+           <button
+             type="button"
+             onClick={onAddNarratorCard}
+-            title="Dodaj jednokolorową planszę narracji do widzów"
+-            className="inline-flex items-center gap-1 rounded-lg border border-[#00d8ff]/35 bg-[#00d8ff]/10 px-2 py-1 text-[10.5px] font-bold text-[#00d8ff] hover:bg-[#00d8ff]/20 transition cursor-pointer"
++            title="Dodaj planszę narracji"
++            aria-label="Dodaj planszę narracji"
++            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#00d8ff]/35 bg-[#00d8ff]/10 text-[#00d8ff] hover:bg-[#00d8ff]/20 transition cursor-pointer"
+           >
+-            <Plus className="h-3 w-3" />
+-            Narracja
++            <MessageSquareText className="h-3.5 w-3.5" />
+           </button>
+ 
+           {/* Fast batch voice teleprompter */}
+@@ -359,10 +432,10 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
+             type="button"
+             onClick={() => onOpenTeleprompter()}
+             title="Szybkie nagrywanie wszystkich kwestii po kolei spacją (klawisz T)"
+-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-1 text-[10.5px] font-extrabold text-emerald-300 hover:bg-emerald-500/20 transition cursor-pointer"
++            aria-label={`Teleprompter ${recordedCount} z ${episode.scenes.length} nagrań`}
++            className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-2 text-emerald-300 hover:bg-emerald-500/20 transition cursor-pointer"
+           >
+-            <Radio className="h-3 w-3" />
+-            Teleprompter
++            <Radio className="h-3.5 w-3.5" />
+             <span className="rounded bg-emerald-500/25 px-1 font-mono text-[9.5px] text-emerald-100">
+               {recordedCount}/{episode.scenes.length}
+             </span>
+@@ -372,29 +445,28 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
+             <button
+               type="button"
+               onClick={jumpToNextNote}
+-              title="Przeskocz do kolejnej sceny z notatką do współpracy"
+-              className="inline-flex items-center gap-1 rounded-lg border border-violet-400/40 bg-violet-500/15 px-2 py-1 text-[10.5px] font-bold text-violet-200 hover:bg-violet-500/25 transition cursor-pointer"
++              title="Przejdź do kolejnej notatki"
++              aria-label={`Kolejna notatka: ${notesScenes.length}`}
++              className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-violet-400/40 bg-violet-500/15 px-2 text-[10.5px] font-bold text-violet-200 hover:bg-violet-500/25 transition cursor-pointer"
+             >
+-              <MessageSquareText className="h-3 w-3" />
+-              Notatki ({notesScenes.length})
++              <MessageSquareText className="h-3.5 w-3.5" />
++              <span className="rounded bg-violet-500/20 px-1 font-mono text-[9px]">{notesScenes.length}</span>
+             </button>
+           )}
+         </div>
+ 
+         {/* Right: Auto-follow + Zoom + Height */}
+         <div className="flex items-center gap-2 shrink-0">
+-          <span className="hidden xl:inline text-[10px] text-slate-500">
+-            Przeciągnij klip, żeby zmienić kolejność • Kółko = przewijanie
+-          </span>
+-          <label className="inline-flex items-center gap-1 rounded-md border border-[#252b38] bg-[#181c25] px-2 py-0.5 text-[10px] font-semibold text-slate-300 cursor-pointer">
+-            <input
+-              type="checkbox"
+-              checked={autoFollow}
+-              onChange={(e) => setAutoFollow(e.target.checked)}
+-              className="accent-[#ffe600]"
+-            />
+-            Śledź
+-          </label>
++          <button
++            type="button"
++            onClick={() => setAutoFollow((enabled) => !enabled)}
++            aria-label={autoFollow ? 'Wyłącz śledzenie aktywnej sceny' : 'Włącz śledzenie aktywnej sceny'}
++            aria-pressed={autoFollow}
++            title={autoFollow ? 'Śledzenie aktywnej sceny: włączone' : 'Śledzenie aktywnej sceny: wyłączone'}
++            className={`grid h-7 w-7 place-items-center rounded-md border transition ${autoFollow ? 'border-[#ffe600]/50 bg-[#ffe600]/10 text-[#ffe600]' : 'border-[#252b38] bg-[#181c25] text-slate-500 hover:text-slate-200'}`}
++          >
++            {autoFollow ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
++          </button>
+ 
+           <div className="flex items-center gap-1 rounded-lg border border-[#262c3b] bg-[#181c25] px-1.5 py-0.5">
+             <button
+@@ -439,21 +511,24 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
+       {/* Track Headers + Horizontal Scrollable Multi-Track Canvas */}
+       <div className="flex min-h-0 overflow-hidden">
+         {/* Sticky left track label column */}
+-        <div className="w-[74px] shrink-0 border-r border-[#222838] bg-[#11151d] flex flex-col text-[9.5px] font-bold uppercase tracking-wider text-slate-400">
+-          <div className="h-[22px] border-b border-[#1d2331] flex items-center justify-center text-[9px] font-mono text-slate-500">
+-            CZAS
++        <div className="w-10 shrink-0 border-r border-[#222838] bg-[#11151d] flex flex-col text-slate-400">
++          <div title="Skala czasu" aria-label="Skala czasu" className="h-[22px] border-b border-[#1d2331] flex items-center justify-center text-slate-500">
++            <Clock3 className="h-3 w-3" />
+           </div>
+-          <div className={`${sceneTrackH} border-b border-[#1d2331] flex flex-col items-center justify-center gap-0.5 px-1`}>
+-            <Film className="h-3.5 w-3.5 text-[#ffe600]" />
+-            <span>Sceny</span>
++          <div title="Sceny" aria-label="Ścieżka scen" className={`${sceneTrackH} border-b border-[#1d2331] flex items-center justify-center`}>
++            <Film className="h-4 w-4 text-[#ffe600]" />
+           </div>
+-          <div className={`${voiceTrackH} border-b border-[#1d2331] flex items-center justify-center gap-1 px-1`}>
+-            <Mic className="h-3 w-3 text-emerald-400" />
+-            <span>Głos</span>
++          <div title="Nagrania głosu" aria-label="Ścieżka głosu" className={`${voiceTrackH} border-b border-[#1d2331] flex items-center justify-center`}>
++            <Mic className="h-3.5 w-3.5 text-emerald-400" />
+           </div>
+-          <div className={`${bgmTrackH} flex items-center justify-center gap-1 px-1 text-[8.5px]`}>
+-            <Music className="h-2.5 w-2.5 text-[#00d8ff]" />
+-            <span>BGM</span>
++          <div title="Muzyka w tle" aria-label="Ścieżka muzyki" className={`${bgmTrackH} flex items-center justify-center`}>
++            <Music className="h-3 w-3 text-[#00d8ff]" />
++          </div>
++          <div title="Kamera, efekty i rekwizyty" aria-label="Ścieżka obrazu" className={`${visualTrackH} border-t border-[#1b202d] flex items-center justify-center`}>
++            <Sparkles className="h-3 w-3 text-violet-300" />
++          </div>
++          <div title="Napisy i etykiety" aria-label="Ścieżka napisów" className={`${titleTrackH} border-t border-[#1b202d] flex items-center justify-center`}>
++            <MessageSquareText className="h-3 w-3 text-cyan-300" />
+           </div>
+         </div>
+ 
+@@ -621,6 +696,42 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
+                       {sc.text || <span className="italic text-slate-500">(pusta)</span>}
+                     </p>
+ 
++                    {/* Right-edge trim handle adjusts the scene's end pause without changing recorded dialogue. */}
++                    <button
++                      type="button"
++                      draggable={false}
++                      aria-label={`Zmień pauzę po scenie ${idx + 1}`}
++                      title="Przeciągnij krawędź, aby zmienić pauzę po kwestii (0–2,2 s)"
++                      onPointerDown={(e) => {
++                        e.preventDefault();
++                        e.stopPropagation();
++                        resizeDragRef.current = {
++                          pointerId: e.pointerId,
++                          sceneId: sc.id,
++                          startX: e.clientX,
++                          startPause: sc.pauseAfterSec,
++                        };
++                        try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
++                      }}
++                      onPointerMove={(e) => {
++                        const drag = resizeDragRef.current;
++                        if (!drag || drag.pointerId !== e.pointerId) return;
++                        e.preventDefault();
++                        const pause = Math.max(0, Math.min(2.2, drag.startPause + (e.clientX - drag.startX) / pxPerSec));
++                        onResizeScenePause(drag.sceneId, Math.round(pause * 100) / 100);
++                      }}
++                      onPointerUp={(e) => {
++                        if (resizeDragRef.current?.pointerId !== e.pointerId) return;
++                        resizeDragRef.current = null;
++                        try { e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
++                      }}
++                      onPointerCancel={() => { resizeDragRef.current = null; }}
++                      onClick={(e) => e.stopPropagation()}
++                      className="absolute right-0 top-0 bottom-0 z-20 w-2 cursor-ew-resize border-l border-white/20 bg-white/5 transition hover:border-[#ffe600] hover:bg-[#ffe600]/35 active:bg-[#ffe600]/55"
++                    >
++                      <span className="pointer-events-none absolute right-0.5 top-1/2 h-5 w-px -translate-y-1/2 bg-white/50" />
++                    </button>
++
+                     {/* Footer chip (emotion + narrator indicator) */}
+                     {!compactHeight && (
+                       <div className="mt-auto flex items-center justify-between px-1.5 pb-1 text-[8.5px] text-slate-400">
+@@ -745,6 +856,99 @@ export const DesktopTimeline: React.FC<DesktopTimelineProps> = ({
+               )}
+             </div>
+ 
++            {/* ---- TRACK 4: SCENE-ALIGNED VISUAL CUES ---- */}
++            <div className={`relative ${visualTrackH} border-t border-[#1b202d] bg-[#0d1017]`}>
++              {layout.blocks.map((b) => {
++                if (b.kind !== 'scene' || !b.scene) return null;
++                const sc = b.scene;
++                const tags: Array<{ label: string; tone: string }> = [];
++                if (sc.camera !== 'static') tags.push({ label: `CAM ${cameraLabelMap.get(sc.camera) ?? sc.camera}`, tone: 'border-violet-400/35 bg-violet-400/10 text-violet-200' });
++                if (sc.overlay !== 'none') tags.push({ label: `FX ${overlayLabelMap.get(sc.overlay) ?? sc.overlay}`, tone: 'border-fuchsia-400/35 bg-fuchsia-400/10 text-fuchsia-200' });
++                if (sc.prop && sc.prop.id !== 'none') {
++                  const propLabel = sc.prop.id === 'custom' ? sc.prop.customLabel || 'Własny rekwizyt' : propLabelMap.get(sc.prop.id) ?? sc.prop.id;
++                  tags.push({ label: `REKW ${propLabel}`, tone: 'border-amber-400/35 bg-amber-400/10 text-amber-200' });
++                }
++                if (sc.bannerText?.trim()) tags.push({ label: 'TYTUŁ', tone: 'border-cyan-400/35 bg-cyan-400/10 text-cyan-200' });
++                const fullTitle = tags.length ? tags.map((tag) => tag.label).join(' • ') : 'Brak dodatkowych efektów obrazu';
++                return (
++                  <button
++                    key={`visual-${sc.id}`}
++                    type="button"
++                    onClick={() => onSelectSceneVisual(sc.id)}
++                    title={`${fullTitle} — kliknij, aby otworzyć ustawienia ruchu`}
++                    style={{ left: `${b.leftPx + 1.5}px`, width: `${Math.max(40, b.widthPx - 3)}px` }}
++                    className={`absolute inset-y-[2px] flex items-center gap-1 overflow-hidden rounded border px-1 text-left transition ${sc.id === selectedSceneId ? 'border-violet-300/60 bg-violet-400/10' : 'border-[#252b38] bg-[#131722] hover:border-violet-300/40'}`}
++                  >
++                    {tags.length ? (
++                      <>
++                        {tags.slice(0, 2).map((tag) => <span key={tag.label} className={`max-w-[48%] truncate rounded border px-1 text-[7.5px] leading-[14px] ${tag.tone}`}>{tag.label}</span>)}
++                        {tags.length > 2 && <span className="shrink-0 text-[7px] text-slate-400">+{tags.length - 2}</span>}
++                      </>
++                    ) : <span className="truncate text-[7.5px] text-slate-600">Statycznie</span>}
++                  </button>
++                );
++              })}
++            </div>
++
++            {/* ---- TRACK 5: EDITABLE TITLE OVERLAYS ---- */}
++            <div className={`relative ${titleTrackH} border-t border-[#1b202d] bg-[#0b0e14]`}>
++              {layout.blocks.map((b) => {
++                if (b.kind !== 'scene' || !b.scene) return null;
++                const sc = b.scene;
++                if (!sc.bannerText?.trim()) {
++                  return (
++                    <button
++                      key={`title-empty-${sc.id}`}
++                      type="button"
++                      onClick={() => onSelectSceneTitle(sc.id)}
++                      title="Dodaj napis do tej sceny"
++                      style={{ left: `${b.leftPx + 1.5}px`, width: `${Math.max(40, b.widthPx - 3)}px` }}
++                      className="absolute inset-y-[2px] overflow-hidden rounded border border-dashed border-[#29384a] bg-[#0e131c] text-left text-[8px] font-medium text-slate-600 transition hover:border-cyan-400/70 hover:text-cyan-200"
++                    >
++                      <span className="px-2">+ Dodaj napis</span>
++                    </button>
++                  );
++                }
++                const sceneDuration = Math.max(0, b.durSec);
++                const { startSec, durationSec } = normalizeBannerTiming(sceneDuration, sc.bannerStartSec, sc.bannerDurationSec);
++                const left = b.leftPx + (startSec / Math.max(0.15, sceneDuration)) * b.widthPx;
++                const width = Math.max(12, (durationSec / Math.max(0.15, sceneDuration)) * b.widthPx);
++                const handlers = {
++                  onPointerMove: moveBannerDrag,
++                  onPointerUp: endBannerDrag,
++                  onPointerCancel: endBannerDrag,
++                };
++                return (
++                  <div
++                    key={`title-${sc.id}`}
++                    role="button"
++                    tabIndex={0}
++                    onClick={() => onSelectSceneTitle(sc.id)}
++                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelectSceneTitle(sc.id); }}
++                    onPointerDown={(e) => beginBannerDrag(e, sc, b, 'move')}
++                    {...handlers}
++                    title={`Napis: ${sc.bannerText} • ${startSec.toFixed(1)}–${(startSec + durationSec).toFixed(1)} s. Przeciągnij środek, aby przesunąć; krawędzie, aby zmienić czas.`}
++                    style={{ left: `${left}px`, width: `${width}px` }}
++                    className="absolute inset-y-[2px] z-10 flex min-w-0 touch-none items-center justify-center overflow-hidden rounded border border-cyan-300/60 bg-cyan-400/25 px-2 text-[8px] font-bold text-cyan-50 shadow-sm cursor-grab active:cursor-grabbing hover:bg-cyan-400/35"
++                  >
++                    <span className="truncate">T · {sc.bannerText}</span>
++                    <span
++                      aria-hidden="true"
++                      onPointerDown={(e) => beginBannerDrag(e, sc, b, 'left')}
++                      {...handlers}
++                      className="absolute inset-y-0 left-0 z-20 w-1.5 touch-none cursor-ew-resize bg-cyan-200/80 hover:bg-white"
++                    />
++                    <span
++                      aria-hidden="true"
++                      onPointerDown={(e) => beginBannerDrag(e, sc, b, 'right')}
++                      {...handlers}
++                      className="absolute inset-y-0 right-0 z-20 w-1.5 touch-none cursor-ew-resize bg-cyan-200/80 hover:bg-white"
++                    />
++                  </div>
++                );
++              })}
++            </div>
++
+             {/* ---- LIVE PLAYHEAD NEEDLE (positioned directly via DOM ref — zero React re-renders!) ---- */}
+             <div
+               ref={playheadRef}
+diff --git a/src/components/StoryboardView.tsx b/src/components/StoryboardView.tsx
+new file mode 100644
+index 0000000..ba4d073
+--- /dev/null
++++ b/src/components/StoryboardView.tsx
+@@ -0,0 +1,204 @@
++import React, { useEffect, useMemo, useRef } from 'react';
++import { ArrowDown, ArrowUp, Camera, Clock3, Mic, Play, Radio, Video } from 'lucide-react';
++import { CAMERA_MOVES, EMOTIONS } from '../data/presets';
++import { getEffectiveSpeakDuration } from '../lib/audioEngine';
++import { preloadCustomImage } from '../lib/audioStore';
++import { renderSceneFrame } from '../lib/drawScene';
++import type { CharacterConfig, Episode, Scene } from '../types/studio';
++import type { TimelineSegment } from './DesktopTimeline';
++
++interface StoryboardViewProps {
++  episode: Episode;
++  characters: CharacterConfig[];
++  segments: TimelineSegment[];
++  totalSec: number;
++  introSec: number;
++  outroSec: number;
++  selectedSceneId: string;
++  canReorder: boolean;
++  onSelectScene: (id: string) => void;
++  onPlayScene: (id: string) => void;
++  onOpenTeleprompter: (id: string) => void;
++  onReorderScene: (from: number, to: number) => void;
++  onAddScene: () => void;
++  onAddNarratorCard: () => void;
++}
++
++function formatClock(seconds: number): string {
++  const sec = Math.max(0, seconds);
++  const min = Math.floor(sec / 60);
++  const rem = (sec % 60).toFixed(1);
++  return `${String(min).padStart(2, '0')}:${rem.padStart(4, '0')}`;
++}
++
++function StoryboardThumbnail({ scene, episode, characters }: {
++  scene: Scene;
++  episode: Episode;
++  characters: CharacterConfig[];
++}) {
++  const canvasRef = useRef<HTMLCanvasElement | null>(null);
++
++  useEffect(() => {
++    let cancelled = false;
++    const draw = async () => {
++      if (scene.customBgImageId) await preloadCustomImage(scene.customBgImageId);
++      if (scene.prop?.customImageId) await preloadCustomImage(scene.prop.customImageId);
++      if (cancelled) return;
++      const canvas = canvasRef.current;
++      const ctx = canvas?.getContext('2d');
++      if (!canvas || !ctx) return;
++      const height = 180;
++      const width = episode.aspectRatio === '9:16' ? Math.round(height * 9 / 16) : Math.round(height * 16 / 9);
++      canvas.width = width;
++      canvas.height = height;
++      const speakDuration = getEffectiveSpeakDuration(scene);
++      const previewTime = Math.min(Math.max(0, speakDuration * 0.35), 0.7);
++      try {
++        renderSceneFrame(
++          ctx,
++          scene,
++          characters,
++          episode.aspectRatio,
++          episode.subtitleStyle,
++          false,
++          previewTime,
++          speakDuration,
++          0.15,
++          false,
++          { fastMode: true }
++        );
++      } catch {
++        ctx.fillStyle = '#10141c';
++        ctx.fillRect(0, 0, width, height);
++        ctx.fillStyle = '#94a3b8';
++        ctx.font = '12px sans-serif';
++        ctx.textAlign = 'center';
++        ctx.fillText('Podgląd sceny niedostępny', width / 2, height / 2);
++      }
++    };
++    void draw();
++    return () => { cancelled = true; };
++  }, [scene, episode.aspectRatio, episode.subtitleStyle, characters]);
++
++  return (
++    <canvas
++      ref={canvasRef}
++      aria-hidden="true"
++      className="block h-full w-auto max-w-full object-contain"
++    />
++  );
++}
++
++export const StoryboardView: React.FC<StoryboardViewProps> = ({
++  episode,
++  characters,
++  segments,
++  totalSec,
++  introSec,
++  outroSec,
++  selectedSceneId,
++  canReorder,
++  onSelectScene,
++  onPlayScene,
++  onOpenTeleprompter,
++  onReorderScene,
++  onAddScene,
++  onAddNarratorCard,
++}) => {
++  const emotionById = useMemo(() => new Map(EMOTIONS.map((item) => [item.id, item.label])), []);
++  const cameraById = useMemo(() => new Map(CAMERA_MOVES.map((item) => [item.id, item.label])), []);
++  const recorded = episode.scenes.filter((scene) => Boolean(scene.audioId)).length;
++  const missing = episode.scenes.length - recorded;
++  const estimatedSpeech = segments.reduce((sum, segment) => sum + segment.speak, 0);
++  const estimatedPauses = segments.reduce((sum, segment) => sum + Math.max(0, segment.dur - segment.speak), 0);
++
++  return (
++    <section aria-label="Storyboard odcinka" className="hidden h-[35vh] min-h-[250px] max-h-[390px] shrink-0 flex-col border-t-2 border-[#262c3b] bg-[#0e1117] lg:flex">
++      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1f2533] bg-[#131720] px-4 py-2.5">
++        <div className="min-w-0">
++          <div className="flex flex-wrap items-center gap-2">
++            <h2 className="flex items-center gap-2 text-sm font-black text-white">
++              <Video className="h-4 w-4 text-[#ffe600]" /> Storyboard
++            </h2>
++            <span className="rounded-md bg-[#202638] px-2 py-0.5 font-mono text-[10px] text-slate-300">
++              {episode.scenes.length} ujęć · ok. {formatClock(totalSec)}
++            </span>
++            <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
++              <Mic className="mr-1 inline h-3 w-3" /> {recorded}/{episode.scenes.length} nagrane
++            </span>
++            {missing > 0 && <span className="text-[10px] text-amber-300">{missing} bez nagrania — czas jest szacowany</span>}
++          </div>
++          <p className="mt-1 text-[10px] text-slate-500">
++            Głos ok. {formatClock(estimatedSpeech)} · pauzy ok. {formatClock(estimatedPauses)}
++            {introSec > 0 ? ` · intro ${formatClock(introSec)}` : ''}
++            {outroSec > 0 ? ` · outro ${formatClock(outroSec)}` : ''}
++          </p>
++        </div>
++        <div className="flex items-center gap-2">
++          <button type="button" onClick={onAddNarratorCard} className="rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-3 py-1.5 text-[11px] font-bold text-cyan-200 hover:bg-cyan-400/20">
++            + Plansza narracji
++          </button>
++          <button type="button" onClick={onAddScene} className="rounded-lg bg-[#ffe600] px-3 py-1.5 text-[11px] font-black text-[#111318] hover:bg-yellow-300">
++            + Dodaj ujęcie
++          </button>
++        </div>
++      </header>
++
++      <div className="min-h-0 flex-1 overflow-auto p-4">
++        <div className="mb-3 flex items-center gap-2 text-[10px] text-slate-500">
++          <span className="rounded bg-[#1a202c] px-2 py-1"><Radio className="mr-1 inline h-3 w-3 text-cyan-300" /> Intro · {formatClock(introSec)}</span>
++          <span>→ kliknij ujęcie, aby wybrać; ▶ odtwarza samą scenę; strzałki zmieniają kolejność</span>
++          <span className="ml-auto rounded bg-[#1a202c] px-2 py-1">Outro · {formatClock(outroSec)}</span>
++        </div>
++        <ol className="grid grid-cols-2 gap-3 xl:grid-cols-3 2xl:grid-cols-4">
++          {episode.scenes.map((scene, index) => {
++            const segment = segments[index];
++            const selected = scene.id === selectedSceneId;
++            const character = characters.find((item) => item.id === scene.speakerId);
++            const timing = segment ?? { start: 0, dur: scene.durationSec + scene.pauseAfterSec, speak: scene.durationSec };
++            const pause = Math.max(0, timing.dur - timing.speak);
++            return (
++              <li key={scene.id} className={`overflow-hidden rounded-xl border bg-[#151a23] transition ${selected ? 'border-[#ffe600] ring-1 ring-[#ffe600]/30' : 'border-[#2b3242] hover:border-slate-500'}`}>
++                <button type="button" onClick={() => onSelectScene(scene.id)} aria-pressed={selected} className="block w-full text-left">
++                  <div className="relative flex aspect-video items-center justify-center overflow-hidden bg-[#0b0e13]">
++                    <StoryboardThumbnail scene={scene} episode={episode} characters={characters} />
++                    <span className="absolute left-2 top-2 rounded-md border border-black/30 bg-black/75 px-2 py-1 font-mono text-[10px] font-black text-[#ffe600]">
++                      {String(index + 1).padStart(2, '0')} · {formatClock(timing.start)}
++                    </span>
++                    <span className="absolute right-2 top-2 rounded-md bg-black/75 px-2 py-1 font-mono text-[10px] text-white">
++                      {formatClock(timing.dur)}
++                    </span>
++                    {!scene.audioId && <span className="absolute bottom-2 left-2 rounded bg-amber-400/90 px-2 py-1 text-[9px] font-black text-black">SZACOWANY GŁOS</span>}
++                  </div>
++                  <div className="space-y-2 p-3">
++                    <div className="flex items-center justify-between gap-2">
++                      <span className="truncate text-[10px] font-bold uppercase tracking-wide text-cyan-200">{character?.name || (scene.speakerId === 'narrator' ? 'Narrator' : scene.speakerId)}</span>
++                      <span className="shrink-0 rounded bg-[#232a38] px-2 py-0.5 text-[9px] font-semibold text-slate-300">{emotionById.get(scene.emotion) || scene.emotion}</span>
++                    </div>
++                    <p className="line-clamp-3 min-h-[3.75rem] text-xs leading-5 text-slate-100">{scene.text || 'Brak tekstu w scenie'}</p>
++                    <div className="flex flex-wrap items-center gap-1.5 text-[9px] text-slate-400">
++                      <span className="rounded bg-[#202638] px-1.5 py-1"><Camera className="mr-1 inline h-3 w-3 text-[#ffe600]" />{cameraById.get(scene.camera) || scene.camera}</span>
++                      {pause > 0.05 && <span className="rounded bg-[#202638] px-1.5 py-1"><Clock3 className="mr-1 inline h-3 w-3" />pauza {pause.toFixed(1)} s</span>}
++                      {scene.prop && <span className="rounded bg-violet-500/15 px-1.5 py-1 text-violet-200">Rekwizyt</span>}
++                      {scene.muteBgm && <span className="rounded bg-red-500/15 px-1.5 py-1 text-red-200">Cisza BGM</span>}
++                    </div>
++                  </div>
++                </button>
++                <div className="flex items-center justify-between border-t border-[#272e3c] px-2 py-1.5">
++                  <div className="flex items-center gap-1">
++                    <button type="button" onClick={() => onPlayScene(scene.id)} title="Odtwórz samą scenę" className="rounded-md bg-emerald-500/15 p-1.5 text-emerald-300 hover:bg-emerald-500/25"><Play className="h-3.5 w-3.5" /></button>
++                    <button type="button" onClick={() => onOpenTeleprompter(scene.id)} title="Nagraj tę kwestię" className="rounded-md bg-[#ff3d1f]/15 p-1.5 text-[#ff8069] hover:bg-[#ff3d1f]/25"><Mic className="h-3.5 w-3.5" /></button>
++                  </div>
++                  {canReorder && <div className="flex items-center gap-1">
++                    <button type="button" disabled={index === 0} onClick={() => onReorderScene(index, index - 1)} aria-label="Przesuń ujęcie w górę" className="rounded-md p-1.5 text-slate-400 hover:bg-[#262d3b] hover:text-white disabled:opacity-25"><ArrowUp className="h-3.5 w-3.5" /></button>
++                    <button type="button" disabled={index === episode.scenes.length - 1} onClick={() => onReorderScene(index, index + 1)} aria-label="Przesuń ujęcie w dół" className="rounded-md p-1.5 text-slate-400 hover:bg-[#262d3b] hover:text-white disabled:opacity-25"><ArrowDown className="h-3.5 w-3.5" /></button>
++                  </div>}
++                </div>
++              </li>
++            );
++          })}
++        </ol>
++      </div>
++    </section>
++  );
++};
+diff --git a/src/components/StudioCommandPalette.tsx b/src/components/StudioCommandPalette.tsx
+new file mode 100644
+index 0000000..50a121d
+--- /dev/null
++++ b/src/components/StudioCommandPalette.tsx
+@@ -0,0 +1,143 @@
++import React, { useEffect, useMemo, useRef, useState } from 'react';
++import { ArrowDown, ArrowUp, CornerDownLeft, Search, X, type LucideIcon } from 'lucide-react';
++
++export interface StudioCommandItem {
++  id: string;
++  label: string;
++  detail?: string;
++  category: string;
++  keywords?: string;
++  shortcut?: string;
++  icon?: LucideIcon;
++  run: () => void;
++}
++
++interface StudioCommandPaletteProps {
++  open: boolean;
++  items: StudioCommandItem[];
++  onClose: () => void;
++}
++
++function normalizeSearch(value: string): string {
++  return value.toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
++}
++
++export const StudioCommandPalette: React.FC<StudioCommandPaletteProps> = ({ open, items, onClose }) => {
++  const [query, setQuery] = useState('');
++  const [activeIndex, setActiveIndex] = useState(0);
++  const inputRef = useRef<HTMLInputElement | null>(null);
++  const activeRowRef = useRef<HTMLButtonElement | null>(null);
++
++  const matches = useMemo(() => {
++    const normalized = normalizeSearch(query.trim());
++    const filtered = normalized
++      ? items.filter((item) => normalizeSearch(`${item.label} ${item.detail ?? ''} ${item.category} ${item.keywords ?? ''}`).includes(normalized))
++      : items.filter((item) => item.category !== 'Sceny');
++    return filtered.slice(0, 40);
++  }, [items, query]);
++
++  useEffect(() => {
++    if (!open) return;
++    setQuery('');
++    setActiveIndex(0);
++    const frame = requestAnimationFrame(() => inputRef.current?.focus());
++    return () => cancelAnimationFrame(frame);
++  }, [open]);
++
++  useEffect(() => {
++    setActiveIndex((index) => Math.min(index, Math.max(0, matches.length - 1)));
++    activeRowRef.current?.scrollIntoView({ block: 'nearest' });
++  }, [activeIndex, matches.length]);
++
++  if (!open) return null;
++  const activeItem = matches[activeIndex];
++
++  const runItem = (item?: StudioCommandItem) => {
++    if (!item) return;
++    onClose();
++    item.run();
++  };
++
++  return (
++    <div
++      className="fixed inset-0 z-[80] flex items-start justify-center bg-black/65 px-3 pt-[12vh] backdrop-blur-sm sm:px-6"
++      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
++    >
++      <section
++        role="dialog"
++        aria-modal="true"
++        aria-label="Szukaj scen i akcji"
++        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-[#384258] bg-[#111722] shadow-[0_24px_100px_rgba(0,0,0,.7)]"
++      >
++        <div className="flex items-center gap-3 border-b border-[#283142] px-4 py-3">
++          <Search className="h-5 w-5 shrink-0 text-[#ffe600]" />
++          <input
++            ref={inputRef}
++            value={query}
++            onChange={(event) => { setQuery(event.target.value); setActiveIndex(0); }}
++            onKeyDown={(event) => {
++              if (event.key === 'ArrowDown') {
++                event.preventDefault();
++                setActiveIndex((index) => Math.min(matches.length - 1, index + 1));
++              } else if (event.key === 'ArrowUp') {
++                event.preventDefault();
++                setActiveIndex((index) => Math.max(0, index - 1));
++              } else if (event.key === 'Enter') {
++                event.preventDefault();
++                runItem(activeItem);
++              } else if (event.key === 'Escape') {
++                event.preventDefault();
++                onClose();
++              }
++            }}
++            aria-activedescendant={activeItem ? `studio-command-${activeItem.id}` : undefined}
++            placeholder="Szukaj sceny lub akcji…"
++            className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-slate-500"
++          />
++          <kbd className="hidden rounded border border-[#30394b] bg-[#1a2230] px-1.5 py-0.5 font-mono text-[10px] text-slate-400 sm:inline">ESC</kbd>
++          <button type="button" onClick={onClose} aria-label="Zamknij wyszukiwarkę" className="rounded-lg p-1 text-slate-500 hover:bg-white/5 hover:text-white">
++            <X className="h-4 w-4" />
++          </button>
++        </div>
++
++        <div className="max-h-[min(58vh,520px)] overflow-y-auto p-2" role="listbox" aria-label="Wyniki">
++          {matches.length === 0 ? (
++            <div className="px-4 py-10 text-center text-sm text-slate-500">Brak wyników. Wpisz inną frazę.</div>
++          ) : matches.map((item, index) => {
++            const Icon = item.icon ?? Search;
++            return (
++            <button
++              key={item.id}
++              ref={index === activeIndex ? activeRowRef : undefined}
++              id={`studio-command-${item.id}`}
++              type="button"
++              role="option"
++              aria-selected={index === activeIndex}
++              onMouseEnter={() => setActiveIndex(index)}
++              onClick={() => runItem(item)}
++              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${index === activeIndex ? 'bg-[#ffe600]/12 ring-1 ring-inset ring-[#ffe600]/30' : 'hover:bg-white/[.04]'}`}
++            >
++              <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${index === activeIndex ? 'bg-[#ffe600]/15 text-[#ffe600]' : 'bg-[#202838] text-slate-400'}`}>
++                <Icon className="h-4 w-4" />
++              </span>
++              <span className="min-w-0 flex-1">
++                <span className="flex items-center gap-2">
++                  <span className="truncate text-[12px] font-bold text-slate-100">{item.label}</span>
++                  <span className="shrink-0 rounded bg-[#202838] px-1.5 py-0.5 text-[9px] font-semibold text-slate-400">{item.category}</span>
++                </span>
++                {item.detail && <span className="mt-0.5 block truncate text-[10px] text-slate-500">{item.detail}</span>}
++              </span>
++              {item.shortcut && <kbd className="hidden shrink-0 rounded border border-[#30394b] bg-[#1a2230] px-1.5 py-0.5 font-mono text-[9px] text-slate-400 sm:inline">{item.shortcut}</kbd>}
++            </button>
++            );
++          })}
++        </div>
++
++        <footer className="flex items-center justify-between border-t border-[#283142] bg-[#0d121a] px-4 py-2 text-[9px] font-medium text-slate-500">
++          <span>Ctrl+Z · cofnij</span>
++          <span className="flex items-center gap-2"><span className="flex items-center gap-0.5"><ArrowUp className="h-3 w-3" /><ArrowDown className="h-3 w-3" /> wybierz</span><span className="flex items-center gap-0.5"><CornerDownLeft className="h-3 w-3" /> Enter</span></span>
++        </footer>
++      </section>
++    </div>
++  );
++};
+diff --git a/src/components/StudioTab.tsx b/src/components/StudioTab.tsx
+index a93e4f2..1572294 100644
+--- a/src/components/StudioTab.tsx
++++ b/src/components/StudioTab.tsx
+@@ -3,12 +3,15 @@ import {
+   ArrowDown,
+   ArrowUp,
+   Camera,
++  ChevronDown,
+   ChevronLeft,
+   ChevronRight,
++  Clock3,
+   Copy,
+   Download,
+   Film,
+   Gauge,
++  GripVertical,
+   ImagePlus,
+   Keyboard,
+   ListVideo,
+@@ -16,6 +19,7 @@ import {
+   MessageSquareText,
+   Mic,
+   Minimize2,
++  Move,
+   Music,
+   Pause,
+   Play,
+@@ -24,6 +28,7 @@ import {
+   Redo2,
+   RotateCcw,
+   Scissors,
++  Search,
+   Settings2,
+   SkipBack,
+   SkipForward,
+@@ -81,6 +86,7 @@ import {
+   clearBackgroundCache,
+   getCanvasSize,
+   getDefaultPropAnchor,
++  getStageSlotAnchor,
+   INTRO_DURATION_SEC,
+   OUTRO_DURATION_SEC,
+   renderIntroCard,
+@@ -111,6 +117,9 @@ import type {
+ import { CharacterPreview } from './CharacterPreview';
+ import { ExportModal } from './ExportModal';
+ import { DesktopTimeline, type TimelineLayout } from './DesktopTimeline';
++import { StoryboardView } from './StoryboardView';
++import { StudioCommandPalette, type StudioCommandItem } from './StudioCommandPalette';
++import { DEFAULT_STAGE_PANE_RATIO, MAX_STAGE_PANE_RATIO, MIN_STAGE_PANE_RATIO, dragStagePaneRatio, clampStagePaneRatio } from '../lib/workspaceLayout';
+ import { TeleprompterModal } from './TeleprompterModal';
+ 
+ interface StudioTabProps {
+@@ -238,10 +247,26 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('voice');
+   const [mobileSheetTab, setMobileSheetTab] = useState<MobileSheetTab>('scenes');
+   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
++  const [episodeSettingsOpen, setEpisodeSettingsOpen] = useState(false);
++  const [sceneMoveMode, setSceneMoveMode] = useState(false);
++  const [bottomView, setBottomView] = useState<'timeline' | 'storyboard'>('timeline');
++  const [stagePaneRatio, setStagePaneRatio] = useState(() => {
++    try {
++      const saved = localStorage.getItem('podlotek-studio-stage-pane-ratio');
++      return saved === null ? DEFAULT_STAGE_PANE_RATIO : clampStagePaneRatio(Number(saved));
++    } catch {
++      return DEFAULT_STAGE_PANE_RATIO;
++    }
++  });
++  const stagePaneResizeRef = useRef<{ pointerId: number; startX: number; width: number; startRatio: number } | null>(null);
++  useEffect(() => {
++    try { localStorage.setItem('podlotek-studio-stage-pane-ratio', String(stagePaneRatio)); } catch {}
++  }, [stagePaneRatio]);
+   const [exportOpen, setExportOpen] = useState(false);
+   const [teleprompterOpen, setTeleprompterOpen] = useState(false);
+   const [teleprompterStartId, setTeleprompterStartId] = useState<string | undefined>(undefined);
+   const [shortcutsOpen, setShortcutsOpen] = useState(false);
++  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+   const [undoToast, setUndoToast] = useState<string | null>(null);
+   const [historyCounts, setHistoryCounts] = useState<{ undo: number; redo: number }>({ undo: 0, redo: 0 });
+ 
+@@ -259,6 +284,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+   const [liteMode, setLiteMode] = useState<boolean>(readInitialLiteMode);
+   const liteModeRef = useRef(liteMode);
+   const fsContainerRef = useRef<HTMLDivElement | null>(null);
++  const stageDragPointerRef = useRef<number | null>(null);
++  const stageDragGrabOffsetRef = useRef<{ x: number; y: number } | null>(null);
+   const fsHudTimerRef = useRef<number | null>(null);
+   const isFullscreenRef = useRef(false);
+   const playheadRef = useRef(0);
+@@ -403,6 +430,12 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+     [episode.scenes, selectedScene]
+   );
+ 
++  useEffect(() => {
++    stageDragPointerRef.current = null;
++    stageDragGrabOffsetRef.current = null;
++    setSceneMoveMode(false);
++  }, [episode.id, selectedSceneId]);
++
+   const introDur = episode.includeIntro ? INTRO_DURATION_SEC : 0;
+   const outroDur = episode.includeOutro ? OUTRO_DURATION_SEC : 0;
+ 
+@@ -476,7 +509,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+       const keys = Object.keys(patch);
+       const isContinuous =
+         keys.every((k) =>
+-          ['text', 'durationSec', 'pauseAfterSec', 'voiceNote', 'collabNote', 'bannerText', 'speakerScale', 'prop', 'voiceEffects'].includes(k)
++          ['text', 'durationSec', 'pauseAfterSec', 'voiceNote', 'collabNote', 'bannerText', 'bannerStartSec', 'bannerDurationSec', 'speakerScale', 'speakerOffset', 'prop', 'voiceEffects'].includes(k)
+         );
+       pushUndoSnapshot(isContinuous ? `sc:${sceneId}:${keys.join(',')}` : undefined);
+       onUpdateEpisode({
+@@ -488,6 +521,27 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+     [episode, onUpdateEpisode, pushUndoSnapshot]
+   );
+ 
++  const updateSpeakerFromStagePointer = (event: React.PointerEvent<HTMLCanvasElement>) => {
++    if (!selectedScene) return;
++    const rect = event.currentTarget.getBoundingClientRect();
++    if (!rect.width || !rect.height) return;
++    const pointer = {
++      x: (event.clientX - rect.left) / rect.width - (stageDragGrabOffsetRef.current?.x ?? 0),
++      y: (event.clientY - rect.top) / rect.height - (stageDragGrabOffsetRef.current?.y ?? 0),
++    };
++    const target = {
++      x: Math.max(0.03, Math.min(0.97, pointer.x)),
++      y: Math.max(0.18, Math.min(1.15, pointer.y)),
++    };
++    const anchor = getStageSlotAnchor(selectedScene.speakerSlot, episode.aspectRatio);
++    updateScene(selectedScene.id, {
++      speakerOffset: {
++        x: Math.max(-0.85, Math.min(0.85, target.x - anchor.x)),
++        y: Math.max(-0.85, Math.min(0.85, target.y - anchor.y)),
++      },
++    });
++  };
++
+   const applyContinuousNarrationTake = useCallback(
+     (patches: Array<{ sceneId: string; patch: Partial<Scene> }>) => {
+       const bySceneId = new Map(patches.map((entry) => [entry.sceneId, entry.patch]));
+@@ -853,11 +907,14 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+       stopPlayback(false);
+       if (episode.scenes.length === 0) return;
+       const epoch = playbackEpochRef.current;
++      const sceneToPlay = mode === 'scene'
++        ? episode.scenes.find((scene) => scene.id === startAtSceneId) ?? selectedScene
++        : null;
+ 
+       setPlayMode(mode);
+       const targetEpisode: Episode =
+-        mode === 'scene' && selectedScene
+-          ? { ...episode, includeIntro: false, includeOutro: false, scenes: [selectedScene] }
++        mode === 'scene' && sceneToPlay
++          ? { ...episode, includeIntro: false, includeOutro: false, scenes: [sceneToPlay] }
+           : episode;
+ 
+       try {
+@@ -932,8 +989,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+ 
+         // Compute optional start offset (exact timestamp or specific scene)
+         const sceneBaseOffsetSec =
+-          mode === 'scene' && selectedScene
+-            ? estTimeline.segments.find((sg) => sg.id === selectedScene.id)?.start ?? 0
++          mode === 'scene' && sceneToPlay
++            ? estTimeline.segments.find((sg) => sg.id === sceneToPlay.id)?.start ?? 0
+             : 0;
+         let offsetSec = 0;
+         if (mode === 'episode' && typeof startAtSec === 'number' && Number.isFinite(startAtSec)) {
+@@ -950,8 +1007,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+         }
+ 
+         // Track exact current playing scene synchronously BEFORE first RAF frame (fixes rapid Pause right after Play!)
+-        if (mode === 'scene' && selectedScene) {
+-          currentPlaySceneIdRef.current = selectedScene.id;
++        if (mode === 'scene' && sceneToPlay) {
++          currentPlaySceneIdRef.current = sceneToPlay.id;
+         } else if (iDur > 0 && offsetSec < iDur) {
+           currentPlaySceneIdRef.current = '__intro__';
+         } else {
+@@ -1039,7 +1096,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+           const t = Math.max(0, nowMs - lastCtxMovedMs > 300 ? wallElapsed : ctxElapsed);
+ 
+           if (t >= totalDur) {
+-            if (mode === 'scene' && selectedScene) {
++            if (mode === 'scene' && sceneToPlay) {
+               // Single-scene preview finished → return cleanly to the start of THIS scene (not 0:00!)
+               preservePlayheadRef.current = false;
+               pausedLocalTimeRef.current = null;
+@@ -1277,6 +1334,11 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+         handleRedo();
+         return;
+       }
++      if (mod && e.key.toLowerCase() === 'k') {
++        e.preventDefault();
++        setCommandPaletteOpen(true);
++        return;
++      }
+ 
+       if (inField) return;
+ 
+@@ -1284,6 +1346,10 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+         if (shortcutsOpen) {
+           e.preventDefault();
+           setShortcutsOpen(false);
++        } else if (sceneMoveMode) {
++          e.preventDefault();
++          stageDragPointerRef.current = null;
++          setSceneMoveMode(false);
+         } else if (isFullscreenRef.current) {
+           e.preventDefault();
+           exitFullscreen();
+@@ -1346,6 +1412,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+     exportOpen,
+     teleprompterOpen,
+     shortcutsOpen,
++    sceneMoveMode,
+     toggleFullscreen,
+     exitFullscreen,
+     selectedScene,
+@@ -1865,6 +1932,42 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+     }
+   };
+ 
++  const commandItems: StudioCommandItem[] = [
++    { id: 'scene.add', label: 'Nowa scena', detail: 'Po bieżącej', category: 'Scena', keywords: 'dodaj utwórz', shortcut: 'N', icon: Plus, run: addSceneAfter },
++    { id: 'scene.narrator', label: 'Plansza narracji', category: 'Scena', icon: MessageSquareText, run: addNarratorCardAfter },
++    ...(selectedScene ? [
++      { id: 'scene.duplicate', label: 'Duplikuj scenę', category: 'Scena', keywords: 'kopiuj', shortcut: 'D', icon: Copy, run: () => duplicateScene(selectedScene) },
++      ...(episode.scenes.length > 1 ? [{ id: 'scene.delete', label: 'Usuń scenę', category: 'Scena', keywords: 'kasuj', shortcut: 'Shift+Del', icon: Trash2, run: () => deleteScene(selectedScene) }] : []),
++      ...(selectedScene.speakerId !== 'narrator' ? [{ id: 'scene.position.reset', label: 'Resetuj pozycję postaci', category: 'Obraz', keywords: 'reset kadr', icon: Move, run: () => updateScene(selectedScene.id, { speakerOffset: undefined }) }] : []),
++    ] : []),
++    { id: 'play.toggle', label: isPlaying ? 'Pauza' : 'Odtwórz', category: 'Podgląd', shortcut: 'Spacja', icon: isPlaying ? Pause : Play, run: () => isPlaying ? stopPlayback(false) : resumeOrPlayEpisode() },
++    { id: 'record.open', label: 'Teleprompter', detail: 'Nagrywaj kwestie po kolei', category: 'Dźwięk', keywords: 'głos mikrofon', shortcut: 'T', icon: Radio, run: () => { stopPlayback(); setTeleprompterStartId(selectedScene?.id); setTeleprompterOpen(true); } },
++    { id: 'tab.voice', label: 'Tekst i głos', category: 'Inspektor', keywords: 'kwestia nagranie', icon: Mic, run: () => { setInspectorTab('voice'); setMobileSheetTab('voice'); } },
++    { id: 'tab.scene', label: 'Postać i tło', category: 'Inspektor', keywords: 'obraz emocja położenie', icon: Users, run: () => { setInspectorTab('scene'); setMobileSheetTab('scene'); } },
++    { id: 'tab.fx', label: 'Kamera i efekty', category: 'Inspektor', keywords: 'ruch rekwizyt', icon: Sparkles, run: () => { setInspectorTab('fx'); setMobileSheetTab('fx'); } },
++    { id: 'view.timeline', label: 'Timeline', category: 'Widok', icon: Film, run: () => setBottomView('timeline') },
++    { id: 'view.storyboard', label: 'Storyboard', category: 'Widok', keywords: 'kadry', icon: ListVideo, run: () => setBottomView('storyboard') },
++    { id: 'view.settings', label: 'Ustawienia odcinka', category: 'Widok', icon: Settings2, run: () => setEpisodeSettingsOpen(true) },
++    { id: 'view.fullscreen', label: 'Pełny ekran', category: 'Widok', shortcut: 'F', icon: Maximize2, run: toggleFullscreen },
++    { id: 'layout.reset', label: 'Przywróć układ paneli', category: 'Układ', keywords: 'szerokość inspektor split', icon: GripVertical, run: () => setStagePaneRatio(DEFAULT_STAGE_PANE_RATIO) },
++    { id: 'episode.aspect', label: `Format ${episode.aspectRatio === '16:9' ? '9:16 Short' : '16:9 YouTube'}`, category: 'Odcinek', keywords: 'proporcje pion poziom', icon: Smartphone, run: () => patchEpisode({ aspectRatio: episode.aspectRatio === '16:9' ? '9:16' : '16:9' }) },
++    { id: 'edit.undo', label: 'Cofnij', category: 'Edycja', shortcut: 'Ctrl+Z', icon: Undo2, run: handleUndo },
++    { id: 'edit.redo', label: 'Ponów', category: 'Edycja', shortcut: 'Ctrl+Shift+Z', icon: Redo2, run: handleRedo },
++    { id: 'export.mp4', label: 'Eksport MP4', category: 'Eksport', icon: Download, run: () => { stopPlayback(); setExportOpen(true); } },
++    ...episode.scenes.map((scene, index) => {
++      const speakerName = characters.find((character) => character.id === scene.speakerId)?.name ?? 'Narrator';
++      return {
++        id: `scene.find.${scene.id}`,
++        label: `${String(index + 1).padStart(2, '0')} · ${speakerName}`,
++        detail: scene.text || 'Pusta kwestia',
++        category: 'Sceny',
++        keywords: `${scene.text} ${scene.speakerId} ${scene.background}`,
++        icon: Film,
++        run: () => { selectSceneAndSnap(scene.id); setInspectorTab('voice'); setMobileSheetTab('voice'); },
++      };
++    }),
++  ];
++
+   return (
+     <div className="flex flex-1 min-h-0 flex-col overflow-hidden bg-[#0d0f13] pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
+       {/* MOBILE COMPACT 1-ROW TOOLBAR */}
+@@ -1884,6 +1987,15 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+           ))}
+         </select>
+ 
++        <button
++          type="button"
++          onClick={() => setCommandPaletteOpen(true)}
++          title="Szukaj sceny lub akcji (Ctrl+K)"
++          aria-label="Szukaj sceny lub akcji"
++          className="shrink-0 rounded-lg border border-[#2d3446] bg-[#1b1f29] p-1.5 text-slate-300 active:scale-95 transition"
++        >
++          <Search className="h-4 w-4" />
++        </button>
+         <button
+           onClick={() => {
+             const next = episode.aspectRatio === '9:16' ? '16:9' : '9:16';
+@@ -2090,50 +2202,63 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+             ))}
+           </div>
+ 
+-          <select
+-            value={episode.subtitleStyle}
+-            onChange={(e) => patchEpisode({ subtitleStyle: e.target.value as SubtitleStyle })}
+-            className="rounded-lg border border-[#2d3446] bg-[#1b1f29] px-2 py-1.5 text-[11px] font-semibold text-slate-200"
+-            title="Styl napisów"
+-          >
+-            <option value="shorts-pop">Napisy: Shorts POP</option>
+-            <option value="classic">Napisy: Klasyczne YT</option>
+-            <option value="bubble">Napisy: Dymek komiksowy</option>
+-            <option value="none">Napisy: Brak</option>
+-          </select>
+-
+-          <select
+-            value={episode.demoVoiceMode}
+-            onChange={(e) => patchEpisode({ demoVoiceMode: e.target.value as Episode['demoVoiceMode'] })}
+-            className="rounded-lg border border-[#2d3446] bg-[#1b1f29] px-2 py-1.5 text-[11px] font-semibold text-slate-200"
+-            title="Podgląd dla nienagranych kwestii"
++          <button
++            type="button"
++            aria-expanded={episodeSettingsOpen}
++            onClick={() => setEpisodeSettingsOpen((open) => !open)}
++            title="Ustawienia odcinka"
++            aria-label="Ustawienia odcinka"
++            className={`inline-flex h-8 w-9 items-center justify-center gap-0.5 rounded-lg border transition ${episodeSettingsOpen ? 'border-[#ffe600]/50 bg-[#ffe600]/10 text-[#ffe600]' : 'border-[#2d3446] bg-[#1b1f29] text-slate-300 hover:border-[#59647a]'}`}
+           >
+-            <option value="babble">Brak nagrania → Kreskówkowy głos demo</option>
+-            <option value="tts">Brak nagrania → Lektor PL (przeglądarka)</option>
+-            <option value="silent">Brak nagrania → Cisza</option>
+-          </select>
++            <Settings2 className="h-3.5 w-3.5" />
++            <ChevronDown className={`h-2.5 w-2.5 transition-transform ${episodeSettingsOpen ? 'rotate-180' : ''}`} />
++          </button>
+ 
+-          <label className="hidden xl:flex items-center gap-1.5 rounded-lg border border-[#252b38] bg-[#181c25] px-2.5 py-1.5 text-[11px] text-slate-300 cursor-pointer">
+-            <input
+-              type="checkbox"
+-              checked={episode.boilEnabled}
+-              onChange={(e) => patchEpisode({ boilEnabled: e.target.checked })}
+-              className="accent-[#ffe600]"
+-            />
+-            Żywa kreska
+-          </label>
+-          <label className="hidden xl:flex items-center gap-1.5 rounded-lg border border-[#252b38] bg-[#181c25] px-2.5 py-1.5 text-[11px] text-slate-300 cursor-pointer">
+-            <input
+-              type="checkbox"
+-              checked={episode.includeIntro && episode.includeOutro}
+-              onChange={(e) => patchEpisode({ includeIntro: e.target.checked, includeOutro: e.target.checked })}
+-              className="accent-[#ffe600]"
+-            />
+-            Intro/Outro
+-          </label>
++          {episodeSettingsOpen && (
++            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#2b3242] bg-[#0d1118] p-2 shadow-xl">
++              <select
++                value={episode.subtitleStyle}
++                onChange={(e) => patchEpisode({ subtitleStyle: e.target.value as SubtitleStyle })}
++                className="rounded-lg border border-[#2d3446] bg-[#1b1f29] px-2 py-1.5 text-[11px] font-semibold text-slate-200"
++                title="Styl napisów"
++              >
++                <option value="shorts-pop">Napisy: Shorts POP</option>
++                <option value="classic">Napisy: Klasyczne YT</option>
++                <option value="bubble">Napisy: Dymek komiksowy</option>
++                <option value="none">Napisy: Brak</option>
++              </select>
++              <select
++                value={episode.demoVoiceMode}
++                onChange={(e) => patchEpisode({ demoVoiceMode: e.target.value as Episode['demoVoiceMode'] })}
++                className="rounded-lg border border-[#2d3446] bg-[#1b1f29] px-2 py-1.5 text-[11px] font-semibold text-slate-200"
++                title="Podgląd dla nienagranych kwestii"
++              >
++                <option value="babble">Demo: Kreskówkowy głos</option>
++                <option value="tts">Demo: Lektor PL</option>
++                <option value="silent">Demo: Cisza</option>
++              </select>
++              <label className="flex items-center gap-1.5 rounded-lg border border-[#252b38] bg-[#181c25] px-2.5 py-1.5 text-[11px] text-slate-300 cursor-pointer">
++                <input type="checkbox" checked={episode.boilEnabled} onChange={(e) => patchEpisode({ boilEnabled: e.target.checked })} className="accent-[#ffe600]" />
++                Żywa kreska
++              </label>
++              <label className="flex items-center gap-1.5 rounded-lg border border-[#252b38] bg-[#181c25] px-2.5 py-1.5 text-[11px] text-slate-300 cursor-pointer">
++                <input type="checkbox" checked={episode.includeIntro && episode.includeOutro} onChange={(e) => patchEpisode({ includeIntro: e.target.checked, includeOutro: e.target.checked })} className="accent-[#ffe600]" />
++                Intro / outro
++              </label>
++            </div>
++          )}
+         </div>
+ 
+         <div className="flex items-center gap-1.5">
++          <button
++            type="button"
++            onClick={() => setCommandPaletteOpen(true)}
++            title="Szukaj sceny lub akcji (Ctrl+K)"
++            className="inline-flex items-center gap-1.5 rounded-lg border border-[#2d3446] bg-[#1b1f29] px-2.5 py-1.5 text-[11px] font-semibold text-slate-300 hover:border-[#ffe600]/50 hover:text-white transition"
++          >
++            <Search className="h-3.5 w-3.5" />
++            <kbd className="rounded border border-[#384154] px-1 py-0.5 font-mono text-[9px] text-slate-500">Ctrl K</kbd>
++          </button>
+           <button
+             type="button"
+             onClick={() => {
+@@ -2206,7 +2331,10 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+       </div>
+ 
+       {/* Main Responsive Workbench: CapCut stacked on mobile; BIG 2-col stage + inspector on lg+ with horizontal DesktopTimeline docked at bottom! */}
+-      <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-12 overflow-hidden">
++      <div
++        className="flex min-h-0 flex-1 flex-col overflow-hidden lg:grid lg:grid-cols-none"
++        style={{ gridTemplateColumns: `minmax(0, ${stagePaneRatio}fr) 10px minmax(270px, ${100 - stagePaneRatio}fr)` }}
++      >
+         {/* MOBILE ONLY TAB 'scenes': Scene / Script List (on PC replaced by horizontal multi-track DesktopTimeline at the bottom!) */}
+         <aside
+           className={`order-3 min-h-0 flex-1 flex-col bg-[#11141b] lg:hidden ${
+@@ -2389,7 +2517,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+         </aside>
+ 
+         {/* BIG LEFT STAGE (Desktop lg:col-span-8!) / PINNED TOP STAGE (Mobile): Live Canvas + Transport */}
+-        <section className="order-1 lg:order-1 flex shrink-0 lg:shrink lg:min-h-0 flex-col bg-[#0a0c10] lg:col-span-8">
++        <section className="order-1 lg:order-1 flex shrink-0 lg:shrink lg:min-h-0 flex-col bg-[#0a0c10]">
+           {/* Canvas viewport — compact pinned height on phone, full flex on desktop, OR clean non-overlapping fullscreen theater! */}
+           <div
+             ref={fsContainerRef}
+@@ -2489,10 +2617,40 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+                   }
+                 }}
+                 onDoubleClick={toggleFullscreen}
++                onPointerDown={(event) => {
++                  if (!sceneMoveMode || isFullscreen || isPlaying || isRecording || !selectedScene || selectedScene.speakerId === 'narrator') return;
++                  event.preventDefault();
++                  const rect = event.currentTarget.getBoundingClientRect();
++                  const anchor = getStageSlotAnchor(selectedScene.speakerSlot, episode.aspectRatio);
++                  const currentOffset = selectedScene.speakerOffset;
++                  stageDragGrabOffsetRef.current = {
++                    x: (event.clientX - rect.left) / rect.width - (anchor.x + Math.max(-0.85, Math.min(0.85, currentOffset?.x ?? 0))),
++                    y: (event.clientY - rect.top) / rect.height - (anchor.y + Math.max(-0.85, Math.min(0.85, currentOffset?.y ?? 0))),
++                  };
++                  stageDragPointerRef.current = event.pointerId;
++                  try { event.currentTarget.setPointerCapture(event.pointerId); } catch {}
++                  updateSpeakerFromStagePointer(event);
++                }}
++                onPointerMove={(event) => {
++                  if (sceneMoveMode && !isPlaying && !isRecording && stageDragPointerRef.current === event.pointerId) {
++                    event.preventDefault();
++                    updateSpeakerFromStagePointer(event);
++                  }
++                }}
++                onPointerUp={(event) => {
++                  if (stageDragPointerRef.current !== event.pointerId) return;
++                  stageDragPointerRef.current = null;
++                  stageDragGrabOffsetRef.current = null;
++                  try { event.currentTarget.releasePointerCapture(event.pointerId); } catch {}
++                }}
++                onPointerCancel={() => {
++                  stageDragPointerRef.current = null;
++                  stageDragGrabOffsetRef.current = null;
++                }}
+                 className={
+                   isFullscreen
+                     ? 'h-full w-full bg-black object-contain cursor-pointer'
+-                    : `rounded-xl border-2 border-[#252b38] bg-black shadow-2xl ${
++                    : `rounded-xl border-2 ${sceneMoveMode ? 'border-[#ffe600] cursor-grab active:cursor-grabbing touch-none' : 'border-[#252b38]'} bg-black shadow-2xl ${
+                         episode.aspectRatio === '9:16'
+                           ? 'h-full lg:max-h-[540px] w-auto aspect-[9/16]'
+                           : 'max-h-full max-w-full lg:w-full lg:max-w-[780px] h-auto aspect-video'
+@@ -2509,6 +2667,27 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+               )}
+             </div>
+ 
++            {!isFullscreen && selectedScene && selectedScene.speakerId !== 'narrator' && (
++              <button
++                type="button"
++                disabled={isRecording || isPlaying}
++                onClick={(event) => {
++                  event.stopPropagation();
++                  setSceneMoveMode((enabled) => !enabled);
++                }}
++                title="Włącz przeciąganie postaci po kadrze; zmiana dotyczy tylko tej sceny"
++                className={`absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] font-extrabold shadow-lg backdrop-blur-sm transition disabled:opacity-40 ${sceneMoveMode ? 'border-[#ffe600] bg-[#ffe600] text-[#101216]' : 'border-white/15 bg-black/70 text-white hover:border-[#ffe600] hover:text-[#ffe600]'}`}
++              >
++                <Move className="h-3.5 w-3.5" />{sceneMoveMode ? 'Przesuń postać' : 'Ustaw postać'}
++              </button>
++            )}
++
++            {sceneMoveMode && !isFullscreen && (
++              <div className="pointer-events-none absolute left-3 top-12 z-10 rounded-md bg-black/70 px-2 py-1 text-[9px] font-semibold text-[#ffe600] backdrop-blur-sm">
++                Kliknij i przeciągnij postać. Dotyczy tylko tej sceny.
++              </div>
++            )}
++
+             {/* Floating quick Fullscreen button in normal studio view */}
+             {!isFullscreen && !isRecording && countdown === null && (
+               <button
+@@ -2935,30 +3114,90 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+           })}
+         </div>
+ 
++        <div
++          role="separator"
++          aria-orientation="vertical"
++          aria-label="Zmień szerokość podglądu i inspektora"
++          aria-valuemin={MIN_STAGE_PANE_RATIO}
++          aria-valuemax={MAX_STAGE_PANE_RATIO}
++          aria-valuenow={stagePaneRatio}
++          tabIndex={0}
++          title="Przeciągnij, aby zmienić szerokość paneli; dwuklik resetuje układ"
++          onPointerDown={(event) => {
++            const rect = event.currentTarget.parentElement?.getBoundingClientRect();
++            if (!rect || rect.width <= 0) return;
++            event.preventDefault();
++            stagePaneResizeRef.current = { pointerId: event.pointerId, startX: event.clientX, width: rect.width, startRatio: stagePaneRatio };
++            try { event.currentTarget.setPointerCapture(event.pointerId); } catch {}
++          }}
++          onPointerMove={(event) => {
++            const drag = stagePaneResizeRef.current;
++            if (!drag || drag.pointerId !== event.pointerId) return;
++            setStagePaneRatio(dragStagePaneRatio(drag.startRatio, event.clientX - drag.startX, drag.width));
++          }}
++          onPointerUp={(event) => {
++            if (stagePaneResizeRef.current?.pointerId !== event.pointerId) return;
++            stagePaneResizeRef.current = null;
++            try { event.currentTarget.releasePointerCapture(event.pointerId); } catch {}
++          }}
++          onPointerCancel={() => { stagePaneResizeRef.current = null; }}
++          onDoubleClick={() => setStagePaneRatio(DEFAULT_STAGE_PANE_RATIO)}
++          onKeyDown={(event) => {
++            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Home') {
++              event.preventDefault();
++              event.stopPropagation();
++              if (event.key === 'ArrowLeft') setStagePaneRatio((ratio) => clampStagePaneRatio(ratio - (event.shiftKey ? 5 : 2)));
++              if (event.key === 'ArrowRight') setStagePaneRatio((ratio) => clampStagePaneRatio(ratio + (event.shiftKey ? 5 : 2)));
++              if (event.key === 'Home') setStagePaneRatio(DEFAULT_STAGE_PANE_RATIO);
++            }
++          }}
++          className="group hidden touch-none items-center justify-center border-x border-[#202533] bg-[#0e1219] outline-none transition hover:bg-[#171e2a] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ffe600] lg:order-2 lg:flex cursor-col-resize"
++        >
++          <GripVertical className="h-7 w-3 text-slate-600 transition group-hover:text-[#ffe600]" />
++        </div>
++
+         {/* RIGHT (Desktop) / TABS 'voice' | 'scene' | 'fx' (Mobile): Scene Inspector (hidden during fullscreen to save GPU/RAM!) */}
+         <aside
+-          className={`order-3 min-h-0 flex-1 lg:flex-none flex-col bg-[#11141b] lg:col-span-4 lg:border-l lg:border-[#242936] ${
++          className={`order-3 min-h-0 flex-1 lg:flex-none flex-col bg-[#11141b] lg:border-l lg:border-[#242936] ${
+             isFullscreen ? 'hidden' : mobileSheetTab !== 'scenes' ? 'flex' : 'hidden lg:flex'
+           }`}
+         >
+-          {/* Desktop Inspector Mini-Tabs */}
++          <div className="hidden lg:flex shrink-0 items-center justify-between border-b border-[#242936] px-3 py-2">
++            <div className="flex items-center gap-2">
++              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#ffe600]/10 text-[#ffe600]">
++                <Sliders className="h-3.5 w-3.5" />
++              </span>
++              <div>
++                <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">Edycja ujęcia</div>
++                <div className="text-[11px] font-extrabold text-slate-100">Scena {String(selectedSceneIndex + 1).padStart(2, '0')} <span className="font-medium text-slate-500">/ {episode.scenes.length}</span></div>
++              </div>
++            </div>
++            <div className="flex items-center gap-1 rounded-md bg-[#191e28] px-2 py-1 font-mono text-[10px] text-slate-400">
++              <Clock3 className="h-3 w-3" /> {selectedSceneRuntime.toFixed(1)} s
++            </div>
++          </div>
++
++          {/* Simple labels; detailed controls stay inside the selected inspector tab. */}
+           <div className="hidden lg:grid grid-cols-3 border-b border-[#202533] bg-[#14171e] p-1 gap-1 shrink-0">
+             {([
+-              ['voice', 'Głos & Tekst', Mic],
+-              ['scene', 'Postacie & Tło', Users],
+-              ['fx', 'Kamera & rekwizyt', Sparkles],
++              ['voice', 'Głos', Mic],
++              ['scene', 'Obraz', Users],
++              ['fx', 'Ruch', Sparkles],
+             ] as const).map(([id, label, Icon]) => (
+               <button
+                 key={id}
++                type="button"
+                 onClick={() => setInspectorTab(id)}
+-                className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11px] font-bold transition cursor-pointer ${
++                title={label}
++                aria-label={label}
++                aria-pressed={inspectorTab === id}
++                className={`flex h-8 items-center justify-center rounded-lg transition cursor-pointer ${
+                   inspectorTab === id
+-                    ? 'bg-[#ffe600] text-[#0e1014]'
++                    ? 'bg-[#ffe600] text-[#0e1014] shadow-sm'
+                     : 'text-slate-400 hover:bg-[#1e2330] hover:text-white'
+                 }`}
+               >
+-                <Icon className="h-3.5 w-3.5" />
+-                {label}
++                <Icon className="h-4 w-4" />
+               </button>
+             ))}
+           </div>
+@@ -2998,9 +3237,55 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+                       <input
+                         value={selectedScene.bannerText ?? ''}
+                         placeholder="np. 23:14 • BLOK"
+-                        onChange={(e) => updateScene(selectedScene.id, { bannerText: e.target.value || undefined })}
++                        onChange={(e) => {
++                          const text = e.target.value;
++                          updateScene(selectedScene.id, text.trim()
++                            ? { bannerText: text }
++                            : { bannerText: undefined, bannerStartSec: undefined, bannerDurationSec: undefined });
++                        }}
+                         className="w-full rounded-lg border border-[#2d3446] bg-[#181c25] px-2.5 py-1.5 text-xs text-white"
+                       />
++                      {selectedScene.bannerText?.trim() && (
++                        <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg border border-[#292f40] bg-[#11151d] p-2 text-[9px] text-slate-400">
++                          <label>
++                            <span className="flex justify-between">Start <span className="font-mono text-slate-200">{Math.min(selectedScene.bannerStartSec ?? 0, Math.max(0, selectedSceneRuntime - 0.15)).toFixed(1)}s</span></span>
++                            <input
++                              type="range"
++                              min={0}
++                              max={Math.max(0, selectedSceneRuntime - 0.15)}
++                              step={0.1}
++                              value={Math.min(selectedScene.bannerStartSec ?? 0, Math.max(0, selectedSceneRuntime - 0.15))}
++                              onChange={(e) => {
++                                const start = Number(e.target.value);
++                                updateScene(selectedScene.id, {
++                                  bannerStartSec: start,
++                                  bannerDurationSec: Math.min(selectedScene.bannerDurationSec ?? selectedSceneRuntime, Math.max(0.15, selectedSceneRuntime - start)),
++                                });
++                              }}
++                              className="w-full"
++                            />
++                          </label>
++                          <label>
++                            <span className="flex justify-between">Czas <span className="font-mono text-slate-200">{Math.min(selectedScene.bannerDurationSec ?? selectedSceneRuntime, Math.max(0.15, selectedSceneRuntime - (selectedScene.bannerStartSec ?? 0))).toFixed(1)}s</span></span>
++                            <input
++                              type="range"
++                              min={0.15}
++                              max={Math.max(0.15, selectedSceneRuntime - (selectedScene.bannerStartSec ?? 0))}
++                              step={0.1}
++                              value={Math.min(selectedScene.bannerDurationSec ?? selectedSceneRuntime, Math.max(0.15, selectedSceneRuntime - (selectedScene.bannerStartSec ?? 0)))}
++                              onChange={(e) => updateScene(selectedScene.id, { bannerDurationSec: Number(e.target.value) })}
++                              className="w-full"
++                            />
++                          </label>
++                          <button
++                            type="button"
++                            onClick={() => updateScene(selectedScene.id, { bannerStartSec: 0, bannerDurationSec: selectedSceneRuntime })}
++                            className="col-span-2 rounded-md border border-[#30384a] py-1.5 text-[9px] font-bold text-slate-300 hover:border-cyan-400/60 hover:text-cyan-100"
++                          >
++                            Resetuj czas — cały czas sceny
++                          </button>
++                        </div>
++                      )}
+                     </div>
+                   </div>
+ 
+@@ -3550,6 +3835,31 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+                             Odbij lustro
+                           </label>
+                         </div>
++                        <details className="group rounded-lg border border-[#293142] bg-[#11151d] px-2.5 py-2">
++                          <summary className="cursor-pointer list-none text-[10px] font-bold text-slate-300 marker:hidden">
++                            <span className="flex items-center justify-between">Ręczne położenie <ChevronDown className="h-3 w-3 transition-transform group-open:rotate-180" /></span>
++                          </summary>
++                          <div className="mt-2 space-y-2 border-t border-[#252b38] pt-2">
++                            <button
++                              type="button"
++                              onClick={() => setSceneMoveMode((enabled) => !enabled)}
++                              className={`w-full rounded-md px-2.5 py-2 text-[10px] font-extrabold transition ${sceneMoveMode ? 'bg-[#ffe600] text-[#111318]' : 'bg-[#202638] text-slate-200 hover:bg-[#2b3447]'}`}
++                            >
++                              <Move className="mr-1.5 inline h-3.5 w-3.5" />{sceneMoveMode ? 'Zakończ przeciąganie' : 'Przeciągnij postać na kadrze'}
++                            </button>
++                            <div className="grid grid-cols-2 gap-2 text-[9px] text-slate-400">
++                              <label>
++                                <span className="flex justify-between">Poziom <span className="font-mono text-slate-200">{Math.round((getStageSlotAnchor(selectedScene.speakerSlot, episode.aspectRatio).x + Math.max(-0.85, Math.min(0.85, selectedScene.speakerOffset?.x ?? 0))) * 100)}%</span></span>
++                                <input type="range" min={-0.85} max={0.85} step={0.01} value={selectedScene.speakerOffset?.x ?? 0} onChange={(e) => updateScene(selectedScene.id, { speakerOffset: { x: Number(e.target.value), y: selectedScene.speakerOffset?.y ?? 0 } })} className="w-full" />
++                              </label>
++                              <label>
++                                <span className="flex justify-between">Pion <span className="font-mono text-slate-200">{Math.round((getStageSlotAnchor(selectedScene.speakerSlot, episode.aspectRatio).y + Math.max(-0.85, Math.min(0.85, selectedScene.speakerOffset?.y ?? 0))) * 100)}%</span></span>
++                                <input type="range" min={-0.85} max={0.85} step={0.01} value={selectedScene.speakerOffset?.y ?? 0} onChange={(e) => updateScene(selectedScene.id, { speakerOffset: { x: selectedScene.speakerOffset?.x ?? 0, y: Number(e.target.value) } })} className="w-full" />
++                              </label>
++                            </div>
++                            <button type="button" onClick={() => updateScene(selectedScene.id, { speakerOffset: undefined })} className="w-full rounded-md py-1 text-[9px] font-bold text-slate-500 hover:bg-[#202638] hover:text-white">Przywróć pozycję automatyczną</button>
++                          </div>
++                        </details>
+                       </div>
+                     </>
+                   )}
+@@ -3940,44 +4250,110 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+         </aside>
+       </div>
+ 
+-      {/* DESKTOP CAPCUT-STYLE BOTTOM MULTI-TRACK TIMELINE */}
++      {/* DESKTOP TIMELINE / STORYBOARD REVIEW */}
+       {!isFullscreen && (
+-        <DesktopTimeline
+-          episode={episode}
+-          characters={characters}
+-          segments={estTimeline.segments}
+-          introDur={introDur}
+-          outroDur={outroDur}
+-          totalSec={estTimeline.total}
+-          selectedSceneId={selectedScene?.id ?? ''}
+-          activePlaySceneId={activePlaySceneId}
+-          isPlaying={isPlaying}
+-          canUndo={historyCounts.undo > 0}
+-          canRedo={historyCounts.redo > 0}
+-          playheadRef={desktopTimelinePlayheadRef}
+-          onLayoutChange={handleTimelineLayoutChange}
+-          onSelectScene={(id) => {
+-            selectSceneAndSnap(id);
+-            if (isPlaying) startPlayback('episode', id);
+-          }}
+-          onSelectSceneAudio={(id) => {
+-            selectSceneAndSnap(id);
+-            setInspectorTab('voice');
+-          }}
+-          onOpenTeleprompter={(sceneId) => {
+-            stopPlayback();
+-            setTeleprompterStartId(sceneId ?? selectedScene?.id);
+-            setTeleprompterOpen(true);
+-          }}
+-          onScrubSec={(sec, commit) => scrubToSec(sec, commit)}
+-          onAddScene={addSceneAfter}
+-          onAddNarratorCard={addNarratorCardAfter}
+-          onDuplicateScene={duplicateScene}
+-          onDeleteScene={deleteScene}
+-          onReorderScene={reorderScene}
+-          onUndo={handleUndo}
+-          onRedo={handleRedo}
+-        />
++        <div className="hidden shrink-0 flex-col lg:flex">
++          <div className="flex shrink-0 items-center justify-between border-t-2 border-[#262c3b] bg-[#11151d] px-3 py-1.5">
++            <div className="flex items-center gap-1 rounded-lg border border-[#293041] bg-[#0b0e13] p-1" role="tablist" aria-label="Widok montażu">
++              <button
++                type="button"
++                role="tab"
++                aria-selected={bottomView === 'timeline'}
++                onClick={() => setBottomView('timeline')}
++                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-extrabold transition ${bottomView === 'timeline' ? 'bg-[#ffe600] text-[#101216]' : 'text-slate-400 hover:text-white'}`}
++              >
++                <Film className="h-3.5 w-3.5" /> Timeline
++              </button>
++              <button
++                type="button"
++                role="tab"
++                aria-selected={bottomView === 'storyboard'}
++                onClick={() => setBottomView('storyboard')}
++                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-extrabold transition ${bottomView === 'storyboard' ? 'bg-[#00d8ff] text-[#101216]' : 'text-slate-400 hover:text-white'}`}
++              >
++                <ListVideo className="h-3.5 w-3.5" /> Storyboard
++              </button>
++            </div>
++            {bottomView === 'storyboard' && (
++              <span className="hidden xl:inline text-[10px] text-slate-500">Kolejność, kadry, pauzy i nagrania — przegląd przed eksportem</span>
++            )}
++          </div>
++          {bottomView === 'timeline' ? (
++            <DesktopTimeline
++              episode={episode}
++              characters={characters}
++              segments={estTimeline.segments}
++              introDur={introDur}
++              outroDur={outroDur}
++              totalSec={estTimeline.total}
++              selectedSceneId={selectedScene?.id ?? ''}
++              activePlaySceneId={activePlaySceneId}
++              isPlaying={isPlaying}
++              canUndo={historyCounts.undo > 0}
++              canRedo={historyCounts.redo > 0}
++              playheadRef={desktopTimelinePlayheadRef}
++              onLayoutChange={handleTimelineLayoutChange}
++              onSelectScene={(id) => {
++                selectSceneAndSnap(id);
++                if (isPlaying) startPlayback('episode', id);
++              }}
++              onSelectSceneAudio={(id) => {
++                selectSceneAndSnap(id);
++                setInspectorTab('voice');
++              }}
++              onSelectSceneVisual={(id) => {
++                selectSceneAndSnap(id);
++                setInspectorTab('fx');
++              }}
++              onSelectSceneTitle={(id) => {
++                selectSceneAndSnap(id);
++                setInspectorTab('voice');
++              }}
++              onUpdateBannerTiming={(sceneId, startSec, durationSec) => updateScene(sceneId, { bannerStartSec: startSec, bannerDurationSec: durationSec })}
++              onOpenTeleprompter={(sceneId) => {
++                stopPlayback();
++                setTeleprompterStartId(sceneId ?? selectedScene?.id);
++                setTeleprompterOpen(true);
++              }}
++              onScrubSec={(sec, commit) => scrubToSec(sec, commit)}
++              onAddScene={addSceneAfter}
++              onAddNarratorCard={addNarratorCardAfter}
++              onDuplicateScene={duplicateScene}
++              onDeleteScene={deleteScene}
++              onResizeScenePause={(sceneId, pauseAfterSec) => updateScene(sceneId, { pauseAfterSec })}
++              onReorderScene={reorderScene}
++              onUndo={handleUndo}
++              onRedo={handleRedo}
++            />
++          ) : (
++            <StoryboardView
++              episode={episode}
++              characters={characters}
++              segments={estTimeline.segments}
++              totalSec={estTimeline.total}
++              introSec={introDur}
++              outroSec={outroDur}
++              selectedSceneId={selectedScene?.id ?? ''}
++              canReorder={episode.scenes.length > 1}
++              onSelectScene={(id) => {
++                selectSceneAndSnap(id);
++                if (isPlaying) startPlayback('episode', id);
++              }}
++              onPlayScene={(id) => {
++                selectSceneAndSnap(id);
++                startPlayback('scene', id);
++              }}
++              onOpenTeleprompter={(sceneId) => {
++                stopPlayback();
++                setTeleprompterStartId(sceneId);
++                setTeleprompterOpen(true);
++              }}
++              onReorderScene={reorderScene}
++              onAddScene={addSceneAfter}
++              onAddNarratorCard={addNarratorCardAfter}
++            />
++          )}
++        </div>
+       )}
+ 
+       {/* Floating undo / reorder feedback toast */}
+@@ -3987,6 +4363,12 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+         </div>
+       )}
+ 
++      <StudioCommandPalette
++        open={commandPaletteOpen}
++        items={commandItems}
++        onClose={() => setCommandPaletteOpen(false)}
++      />
++
+       {/* Batch Voice Teleprompter Modal */}
+       {teleprompterOpen && (
+         <TeleprompterModal
+@@ -4037,6 +4419,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+                 ['Shift + Delete', 'Usuń aktywną scenę (można cofnąć Ctrl+Z)'],
+                 ['F', 'Pełny ekran (Esc zamyka)'],
+                 ['Kółko myszy', 'Przewijanie poziome na timeline (Ctrl + kółko = zoom)'],
++                ['Ctrl + K', 'Znajdź scenę lub uruchom akcję'],
+                 ['?', 'Pokaż / ukryj tę listę skrótów'],
+               ].map(([k, desc]) => (
+                 <div
+diff --git a/src/data/featuredEpisodes.ts b/src/data/featuredEpisodes.ts
+index 8854a50..987e62c 100644
+--- a/src/data/featuredEpisodes.ts
++++ b/src/data/featuredEpisodes.ts
+@@ -314,7 +314,7 @@ export function createPajaczekLopataEpisode(): Episode {
+         background: 'room-spider-door',
+         camera: 'slow-zoom',
+         extras: [
+-          cast('spider-mezczyzna', 'left', 'sick', 'rest', false, 0.88),
++          cast('spider-mezczyzna', 'left', 'sad', 'rest', false, 0.88),
+           cast('pajaczek-mietek', 'right', 'suspicious', 'rest', true, 0.94),
+         ],
+       }),
+@@ -345,15 +345,25 @@ export function createPajaczekLopataEpisode(): Episode {
+       makeShot({
+         id: 'spider-lopata-04-narrator-day-two',
+         speakerId: 'narrator',
+-        text: 'Następnego dnia mężczyzna znowu wraca zmęczony do mieszkania, a pajączek znów zjeżdża na nitce i pyta: „Masz łopatę?”.',
+-        voiceNote: 'Narrator prowadzi powtórkę serio. Mężczyzna tylko słucha; bez ruchu ust.',
++        text: 'Następnego dnia mężczyzna znowu wraca zmęczony do mieszkania. Pajączek czeka w kącie.',
++        voiceNote: 'Narrator opisuje kolejny dzień. Pajączek czeka; pytanie zostawiamy na następną scenę.',
+         background: 'room-spider-door',
+         camera: 'slow-zoom',
+         extras: [
+-          cast('spider-mezczyzna', 'right', 'sick', 'rest', true, 0.88),
++          cast('spider-mezczyzna', 'right', 'deadpan', 'rest', true, 0.88),
+           cast('pajaczek-mietek', 'left', 'suspicious', 'rest', false, 0.94),
+         ],
+       }),
++      makeShot({
++        id: 'spider-lopata-04-spider-asks',
++        speakerId: 'pajaczek-mietek',
++        text: 'Masz łopatę?',
++        voiceNote: 'Pajączek zjeżdża z kąta i pyta wprost, spokojnie i rzeczowo.',
++        background: 'room-spider-door',
++        camera: 'slow-zoom',
++        emotion: 'suspicious', armPose: 'point', speakerSlot: 'center', speakerScale: 0.94,
++        extras: [cast('spider-mezczyzna', 'right', 'awkward', 'rest', true, 0.88)],
++      }),
+       makeShot({
+         id: 'spider-lopata-05-man-no-shovel',
+         speakerId: 'spider-mezczyzna',
+@@ -380,16 +390,27 @@ export function createPajaczekLopataEpisode(): Episode {
+       makeShot({
+         id: 'spider-lopata-07-narrator-day-three',
+         speakerId: 'narrator',
+-        text: 'Trzeciego dnia, jak się domyślacie, mężczyzna przynosi tą łopatę, a pajączek znowu zjeżdża i pyta: „Masz łopatę?”.',
+-        voiceNote: 'Narrator buduje napięcie, ale nie zdradza puenty. Mężczyzna nadal nie mówi.',
++        text: 'Trzeciego dnia mężczyzna wchodzi do mieszkania przez drzwi z łopatą.',
++        voiceNote: 'Narrator spokojnie opisuje wejście. Mężczyzna trzyma jedną łopatę; pajączek czeka jeszcze w kącie.',
+         background: 'room-spider-door',
+-        camera: 'punch-zoom',
++        camera: 'slow-zoom',
+         extras: [
+-          // He enters holding the shovel; the renderer pins it to this extra's hand during the narrated arrival.
+-          cast('spider-mezczyzna', 'left', 'shock', 'hold', false, 0.88),
+-          cast('pajaczek-mietek', 'center', 'suspicious', 'rest', false, 0.98),
++          // The man walks in from the doorway; the renderer pins the single shovel to his hand.
++          cast('spider-mezczyzna', 'right', 'awkward', 'hold', false, 0.88),
++          cast('pajaczek-mietek', 'right', 'suspicious', 'rest', true, 0.84),
+         ],
+         prop: { id: 'lopata', x: 0.27, y: 0.56, scale: 0.92, rotation: -16, stickerOutline: false, anchor: 'hand' },
++      }),
++      makeShot({
++        id: 'spider-lopata-07-spider-asks',
++        speakerId: 'pajaczek-mietek',
++        text: 'Masz łopatę?',
++        voiceNote: 'Pajączek zjeżdża na nitce i zadaje pytanie spokojnie, jakby nic się nie stało.',
++        background: 'room-spider-door',
++        camera: 'punch-zoom',
++        emotion: 'suspicious', armPose: 'point', speakerSlot: 'center', speakerScale: 0.98,
++        extras: [cast('spider-mezczyzna', 'left', 'awkward', 'hold', false, 0.88)],
++        prop: { id: 'lopata', x: 0.27, y: 0.56, scale: 0.92, rotation: -16, stickerOutline: false, anchor: 'hand' },
+         overlay: 'speed-lines',
+       }),
+       makeShot({
+diff --git a/src/data/presets.ts b/src/data/presets.ts
+index 5cb660d..f109444 100644
+--- a/src/data/presets.ts
++++ b/src/data/presets.ts
+@@ -516,11 +516,11 @@ export const DEFAULT_CHARACTERS: CharacterConfig[] = [
+   {
+     id: 'pajaczek-mietek',
+     name: 'Pajączek Mietek',
+-    role: 'Shorts • słodziutki najmniejszy współlokator',
++    role: 'Shorts • maleńki, puchaty i bardzo słodki współlokator',
+     tagColor: '#ff9ecf',
+-    bodyShape: 'spider', widthScale: 0.92, heightScale: 0.92, strokeWidth: 10,
+-    bodyColor: '#443363', strokeColor: '#0e1014', eyeStyle: 'dots', eyeSpacing: 1, eyeSize: 1,
+-    noseStyle: 'none', browStyle: 'none', defaultEmotion: 'chill', outfit: 'none', outfitColor: '#443363', outfitAccent: '#ff9ecf', badge: 'none',
++    bodyShape: 'spider', widthScale: 0.96, heightScale: 0.96, strokeWidth: 9,
++    bodyColor: '#765b9f', strokeColor: '#352746', eyeStyle: 'dots', eyeSpacing: 1, eyeSize: 1,
++    noseStyle: 'none', browStyle: 'none', defaultEmotion: 'chill', outfit: 'none', outfitColor: '#765b9f', outfitAccent: '#ff9ecf', badge: 'none',
+     headgear: 'none', headgearColor: '#443363', glasses: 'none', facialHair: 'none', defaultVoicePreset: 'chipmunk', demoPitchHz: 390,
+   },
+   {
+diff --git a/src/lib/bannerTiming.ts b/src/lib/bannerTiming.ts
+new file mode 100644
+index 0000000..0995504
+--- /dev/null
++++ b/src/lib/bannerTiming.ts
+@@ -0,0 +1,55 @@
++export type BannerTimingMode = 'move' | 'left' | 'right';
++
++export interface BannerTiming {
++  startSec: number;
++  durationSec: number;
++}
++
++/** Normalizes a scene-local title overlay to a valid interval inside the scene. */
++export function normalizeBannerTiming(
++  sceneDurationSec: number,
++  startSec = 0,
++  durationSec = sceneDurationSec
++): BannerTiming {
++  const sceneDuration = Number.isFinite(sceneDurationSec) ? Math.max(0, sceneDurationSec) : 0;
++  if (sceneDuration === 0) return { startSec: 0, durationSec: 0 };
++
++  const minDuration = Math.min(0.15, sceneDuration);
++  const safeStart = Number.isFinite(startSec) ? startSec : 0;
++  const start = Math.max(0, Math.min(sceneDuration - minDuration, safeStart));
++  const safeDuration = Number.isFinite(durationSec) ? durationSec : sceneDuration - start;
++  const duration = Math.max(minDuration, Math.min(sceneDuration - start, safeDuration));
++  return { startSec: start, durationSec: duration };
++}
++
++/** Applies a pointer drag to the title clip while keeping it inside its owning scene. */
++export function moveBannerTiming(
++  sceneDurationSec: number,
++  initial: BannerTiming,
++  deltaSec: number,
++  mode: BannerTimingMode
++): BannerTiming {
++  const sceneDuration = Number.isFinite(sceneDurationSec) ? Math.max(0, sceneDurationSec) : 0;
++  const base = normalizeBannerTiming(sceneDuration, initial.startSec, initial.durationSec);
++  if (sceneDuration === 0) return base;
++  const delta = Number.isFinite(deltaSec) ? deltaSec : 0;
++  const end = base.startSec + base.durationSec;
++
++  if (mode === 'move') {
++    return normalizeBannerTiming(
++      sceneDuration,
++      Math.max(0, Math.min(sceneDuration - base.durationSec, base.startSec + delta)),
++      base.durationSec
++    );
++  }
++  if (mode === 'left') {
++    const start = Math.max(0, Math.min(end - Math.min(0.15, sceneDuration), base.startSec + delta));
++    return normalizeBannerTiming(sceneDuration, start, end - start);
++  }
++
++  const nextEnd = Math.max(
++    base.startSec + Math.min(0.15, sceneDuration),
++    Math.min(sceneDuration, end + delta)
++  );
++  return normalizeBannerTiming(sceneDuration, base.startSec, nextEnd - base.startSec);
++}
+diff --git a/src/lib/drawCharacter.ts b/src/lib/drawCharacter.ts
+index ed5bab9..5d7e9f5 100644
+--- a/src/lib/drawCharacter.ts
++++ b/src/lib/drawCharacter.ts
+@@ -2485,11 +2485,12 @@ function drawSpiderCharacter(ctx: CanvasRenderingContext2D, char: CharacterConfi
+   } = opts;
+   const t = time + phaseOffset;
+   const unit = scale * char.widthScale;
+-  const bodyR = 52 * unit;
+-  const bodyY = -bodyR * 1.08;
+-  const bob = (isSpeaking ? -Math.abs(Math.sin(t * 8.4)) * 4 : Math.sin(t * 2.25) * 1.6) * unit;
++  const bodyR = 56 * unit;
++  const bodyY = -bodyR * 1.10;
++  const bob = (isSpeaking ? -Math.abs(Math.sin(t * 8.4)) * 3.5 : Math.sin(t * 2.25) * 1.3) * unit;
+   const panic = emotion === 'panic' || emotion === 'shock';
+-  const wiggle = panic ? Math.sin(t * 20) * 4.5 * unit : Math.sin(t * 4.1) * 1.15 * unit;
++  const wiggle = panic ? Math.sin(t * 20) * 4.5 * unit : Math.sin(t * 3.4) * 0.9 * unit;
++  const cuddleBreath = 1 + Math.sin(t * 2.4) * 0.012;
+   const pop = Math.max(0, Math.min(1, entranceProgress));
+   const enterScale = 0.74 + (1 - Math.pow(1 - pop, 3)) * 0.26;
+   const stroke = char.strokeColor;
+@@ -2502,51 +2503,89 @@ function drawSpiderCharacter(ctx: CanvasRenderingContext2D, char: CharacterConfi
+     ctx.fill();
+   }
+   ctx.translate(x + wiggle, y + bob);
+-  ctx.scale((flipX ? -1 : 1) * enterScale, enterScale);
++  ctx.scale((flipX ? -1 : 1) * enterScale * cuddleBreath, enterScale * (2 - cuddleBreath));
+   if (rotation) ctx.rotate(rotation);
+ 
+-  // Legs are intentionally only two-segment lines: a graphic icon, not a room/furniture detail.
+-  ctx.strokeStyle = stroke;
+-  ctx.lineWidth = Math.max(2.2, char.strokeWidth * 0.54 * unit);
++  // Eight short, rounded legs: a soft pink under-stroke makes the little silhouette read clearly at phone size.
++  const legWidth = Math.max(2.4, char.strokeWidth * 0.48 * unit);
+   ctx.lineCap = 'round';
+   ctx.lineJoin = 'round';
+   [-1, 1].forEach((side) => {
+     for (let index = 0; index < 4; index++) {
+-      const spread = [0.72, 0.95, 1.06, 0.84][index];
+       const attachY = bodyY + [-0.52, -0.18, 0.18, 0.52][index] * bodyR;
+-      const legPhase = Math.sin(t * (panic ? 11 : 4.8) + index * 1.22 + (side < 0 ? 0 : Math.PI)) * bodyR * 0.14;
+-      const kneeX = side * bodyR * (0.92 + index * 0.07);
+-      const kneeY = attachY + (index - 1.5) * bodyR * 0.16 + legPhase;
+-      const footX = side * bodyR * (1.38 + index * 0.09);
+-      const footY = bodyY + bodyR * (0.58 + index * 0.22) + legPhase * 0.35;
++      const legPhase = Math.sin(t * (panic ? 11 : 4.6) + index * 1.12 + (side < 0 ? 0 : Math.PI)) * bodyR * 0.10;
++      const kneeX = side * bodyR * (0.88 + index * 0.055);
++      const kneeY = attachY + (index - 1.5) * bodyR * 0.14 + legPhase;
++      const footX = side * bodyR * (1.24 + index * 0.075);
++      const footY = bodyY + bodyR * (0.53 + index * 0.19) + legPhase * 0.32;
++      const drawLeg = () => {
++        ctx.beginPath();
++        ctx.moveTo(side * bodyR * 0.60, attachY);
++        ctx.quadraticCurveTo(kneeX - side * bodyR * 0.10, kneeY - bodyR * 0.06, kneeX, kneeY);
++        ctx.quadraticCurveTo(kneeX + side * bodyR * 0.12, footY - bodyR * 0.06, footX, footY);
++        ctx.stroke();
++      };
++      ctx.strokeStyle = 'rgba(255, 158, 207, 0.82)';
++      ctx.lineWidth = legWidth * 1.85;
++      drawLeg();
++      ctx.strokeStyle = stroke;
++      ctx.lineWidth = legWidth;
++      drawLeg();
++      ctx.fillStyle = '#ffd4e9';
+       ctx.beginPath();
+-      ctx.moveTo(side * bodyR * 0.62, attachY);
+-      ctx.lineTo(kneeX, kneeY);
+-      ctx.lineTo(footX, footY * spread);
+-      ctx.stroke();
++      ctx.arc(footX, footY, legWidth * 0.56, 0, Math.PI * 2);
++      ctx.fill();
+     }
+   });
+ 
++  // Small heart-shaped abdomen peeks from behind the oversized chibi face.
++  const abdomenY = bodyY + bodyR * 0.66;
++  const abdomenGradient = ctx.createLinearGradient(0, abdomenY - bodyR * 0.48, 0, abdomenY + bodyR * 0.48);
++  abdomenGradient.addColorStop(0, '#ffb3dc');
++  abdomenGradient.addColorStop(1, '#d47bd3');
++  ctx.fillStyle = abdomenGradient;
++  ctx.strokeStyle = stroke;
++  ctx.lineWidth = Math.max(2.4, char.strokeWidth * 0.62 * unit);
++  ctx.beginPath();
++  ctx.ellipse(0, abdomenY, bodyR * 0.48, bodyR * 0.53, 0, 0, Math.PI * 2);
++  ctx.fill();
++  ctx.stroke();
++  ctx.fillStyle = 'rgba(255,255,255,0.50)';
++  ctx.beginPath();
++  ctx.ellipse(-bodyR * 0.14, abdomenY - bodyR * 0.20, bodyR * 0.11, bodyR * 0.055, -0.5, 0, Math.PI * 2);
++  ctx.fill();
++
+   const bodyGradient = ctx.createLinearGradient(0, bodyY - bodyR, 0, bodyY + bodyR);
+-  bodyGradient.addColorStop(0, '#544178');
++  bodyGradient.addColorStop(0, '#c3aff0');
++  bodyGradient.addColorStop(0.48, '#9278bf');
+   bodyGradient.addColorStop(1, char.bodyColor);
+   ctx.fillStyle = bodyGradient;
+   ctx.strokeStyle = stroke;
+-  ctx.lineWidth = Math.max(2.6, char.strokeWidth * 0.7 * unit);
++  ctx.lineWidth = Math.max(2.8, char.strokeWidth * 0.7 * unit);
+   ctx.beginPath();
+-  ctx.ellipse(0, bodyY, bodyR * 1.08, bodyR * 0.88, 0, 0, Math.PI * 2);
++  ctx.ellipse(0, bodyY, bodyR * 1.06, bodyR * 0.90, 0, 0, Math.PI * 2);
+   ctx.fill();
+   ctx.stroke();
+ 
+-  // A tiny abdominal patch keeps the purple silhouette readable even at phone size.
+-  ctx.fillStyle = '#c4b5fd';
++  // Soft forehead glints and a tiny heart on the tummy make the silhouette feel like a polished mascot.
++  ctx.strokeStyle = 'rgba(255,255,255,0.62)';
++  ctx.lineWidth = Math.max(1.4, bodyR * 0.035);
++  ctx.lineCap = 'round';
++  ctx.beginPath();
++  ctx.moveTo(-bodyR * 0.50, bodyY - bodyR * 0.48);
++  ctx.quadraticCurveTo(-bodyR * 0.35, bodyY - bodyR * 0.72, -bodyR * 0.12, bodyY - bodyR * 0.73);
++  ctx.stroke();
++  const heartY = bodyY + bodyR * 0.51;
++  ctx.fillStyle = '#ffb3dc';
+   ctx.beginPath();
+-  ctx.ellipse(0, bodyY + bodyR * 0.34, bodyR * 0.30, bodyR * 0.17, 0, 0, Math.PI * 2);
++  ctx.moveTo(0, heartY + bodyR * 0.12);
++  ctx.bezierCurveTo(-bodyR * 0.26, heartY - bodyR * 0.02, -bodyR * 0.12, heartY - bodyR * 0.22, 0, heartY - bodyR * 0.08);
++  ctx.bezierCurveTo(bodyR * 0.12, heartY - bodyR * 0.22, bodyR * 0.26, heartY - bodyR * 0.02, 0, heartY + bodyR * 0.12);
+   ctx.fill();
+ 
+   const closedEyes = blink || eyesClosed || emotion === 'sick';
+-  const eyeY = bodyY - bodyR * 0.16;
+-  const eyeGap = bodyR * 0.37;
++  const eyeY = bodyY - bodyR * 0.14;
++  const eyeGap = bodyR * 0.36;
+   if (closedEyes) {
+     ctx.strokeStyle = '#ffffff';
+     ctx.lineWidth = Math.max(1.5, bodyR * 0.09);
+@@ -2560,14 +2599,22 @@ function drawSpiderCharacter(ctx: CanvasRenderingContext2D, char: CharacterConfi
+     [-1, 1].forEach((side) => {
+       ctx.fillStyle = '#ffffff';
+       ctx.beginPath();
+-      ctx.ellipse(side * eyeGap, eyeY, bodyR * 0.22, bodyR * 0.25, 0, 0, Math.PI * 2);
++      ctx.ellipse(side * eyeGap, eyeY, bodyR * 0.25, bodyR * 0.29, 0, 0, Math.PI * 2);
+       ctx.fill();
+       ctx.strokeStyle = stroke;
+-      ctx.lineWidth = Math.max(1.2, bodyR * 0.045);
++      ctx.lineWidth = Math.max(1.3, bodyR * 0.042);
+       ctx.stroke();
+-      ctx.fillStyle = '#11131b';
++      const pupilX = side * eyeGap + (emotion === 'suspicious' ? side * bodyR * 0.05 : 0);
++      ctx.fillStyle = '#241c35';
+       ctx.beginPath();
+-      ctx.arc(side * eyeGap + (emotion === 'suspicious' ? side * bodyR * 0.05 : 0), eyeY + bodyR * 0.025, bodyR * 0.085, 0, Math.PI * 2);
++      ctx.ellipse(pupilX, eyeY + bodyR * 0.035, bodyR * 0.105, bodyR * 0.14, 0, 0, Math.PI * 2);
++      ctx.fill();
++      ctx.fillStyle = '#ffffff';
++      ctx.beginPath();
++      ctx.arc(pupilX - side * bodyR * 0.035, eyeY - bodyR * 0.055, bodyR * 0.045, 0, Math.PI * 2);
++      ctx.fill();
++      ctx.beginPath();
++      ctx.arc(pupilX + side * bodyR * 0.045, eyeY + bodyR * 0.10, bodyR * 0.018, 0, Math.PI * 2);
+       ctx.fill();
+     });
+   }
+@@ -2592,21 +2639,21 @@ function drawSpiderCharacter(ctx: CanvasRenderingContext2D, char: CharacterConfi
+       bodyR * 0.025,
+       cheekX,
+       cheekY,
+-      bodyR * 0.32 * cheekPulse
++      bodyR * 0.27 * cheekPulse
+     );
+-    blush.addColorStop(0, 'rgba(255, 231, 246, 0.98)');
+-    blush.addColorStop(0.42, 'rgba(255, 142, 196, 0.92)');
+-    blush.addColorStop(1, 'rgba(255, 102, 177, 0.2)');
++    blush.addColorStop(0, 'rgba(255, 238, 249, 0.98)');
++    blush.addColorStop(0.46, 'rgba(255, 151, 204, 0.88)');
++    blush.addColorStop(1, 'rgba(255, 120, 190, 0.08)');
+     ctx.fillStyle = blush;
+     ctx.beginPath();
+-    ctx.ellipse(cheekX, cheekY, bodyR * 0.31 * cheekPulse, bodyR * 0.20 * cheekPulse, side * 0.13, 0, Math.PI * 2);
++    ctx.ellipse(cheekX, cheekY, bodyR * 0.25 * cheekPulse, bodyR * 0.15 * cheekPulse, side * 0.13, 0, Math.PI * 2);
+     ctx.fill();
+-    ctx.strokeStyle = 'rgba(255,255,255,0.78)';
+-    ctx.lineWidth = Math.max(1.1, bodyR * 0.028);
+-    ctx.beginPath();
+-    ctx.moveTo(cheekX - side * bodyR * 0.12, cheekY - bodyR * 0.045);
+-    ctx.lineTo(cheekX - side * bodyR * 0.02, cheekY - bodyR * 0.085);
+-    ctx.stroke();
++    ctx.fillStyle = 'rgba(255,245,251,0.9)';
++    [-1, 0, 1].forEach((dot) => {
++      ctx.beginPath();
++      ctx.arc(cheekX + dot * bodyR * 0.09, cheekY + (dot === 0 ? bodyR * 0.035 : -bodyR * 0.015), bodyR * 0.018, 0, Math.PI * 2);
++      ctx.fill();
++    });
+   });
+ 
+   ctx.strokeStyle = '#ffffff';
+diff --git a/src/lib/drawScene.ts b/src/lib/drawScene.ts
+index 063e10b..ce2f69c 100644
+--- a/src/lib/drawScene.ts
++++ b/src/lib/drawScene.ts
+@@ -15,6 +15,7 @@ import type {
+   ThumbnailConfig,
+ } from '../types/studio';
+ import { getCachedImage } from './audioStore';
++import { normalizeBannerTiming } from './bannerTiming';
+ import { getMmaShotPlan, type MmaSetVariant } from '../data/mmaShotPlan';
+ import { drawCharacter, getCharacterHandPosition, getCharacterMouthLocal } from './drawCharacter';
+ 
+@@ -4108,6 +4109,13 @@ export function drawProp(
+ // ============================================================
+ // STAGE SLOT COORDINATES (mathematically safe headroom in 16:9 AND 9:16!)
+ // ============================================================
++export function getStageSlotAnchor(slot: StageSlot, aspect: AspectRatio): { x: number; y: number } {
++  const w = aspect === '9:16' ? 720 : 1280;
++  const h = aspect === '9:16' ? 1280 : 720;
++  const point = resolveSlotTransform(slot, w, h, aspect);
++  return { x: point.x / w, y: point.y / h };
++}
++
+ function resolveSlotTransform(slot: StageSlot, w: number, h: number, aspect: AspectRatio) {
+   const isVert = aspect === '9:16';
+   const baseScale = isVert ? (w / 720) * 1.38 : (h / 720) * 1.38;
+@@ -4710,7 +4718,7 @@ function drawSubtitlesCached(
+     const maxBubbleWords = isVert ? 12 : 16;
+     const pages = allWords.length > maxBubbleWords ? Math.ceil(allWords.length / maxBubbleWords) : 1;
+     const pageIdx = pages > 1 ? Math.floor(progress * pages) : 0;
+-    stepKey = `b${pageIdx}:${scene.speakerSlot}:${scene.bannerText ? 1 : 0}`;
++    stepKey = `b${pageIdx}:${scene.speakerSlot}:${scene.bannerText ? 1 : 0}:${scene.speakerOffset?.x ?? 0}:${scene.speakerOffset?.y ?? 0}`;
+     bandY = 0;
+     bandH = Math.ceil(h * 0.62);
+   } else {
+@@ -4875,7 +4883,8 @@ function drawSubtitles(
+     const boxW = Math.min(w * 0.9, Math.max(...lines.map((l) => ctx.measureText(l).width)) + padX * 2);
+     const boxH = lines.length * lineH + padY * 2;
+     const slotT = resolveSlotTransform(scene.speakerSlot, w, h, aspect);
+-    const bx = Math.max(w * 0.05, Math.min(w - boxW - w * 0.05, slotT.x - boxW / 2));
++    const speakerAnchorX = slotT.x + w * Math.max(-0.85, Math.min(0.85, scene.speakerOffset?.x || 0));
++    const bx = Math.max(w * 0.05, Math.min(w - boxW - w * 0.05, speakerAnchorX - boxW / 2));
+     const by = scene.bannerText ? h * (isVert ? 0.11 : 0.145) : h * 0.055;
+ 
+     ctx.fillStyle = '#ffffff';
+@@ -4887,7 +4896,7 @@ function drawSubtitles(
+     ctx.stroke();
+ 
+     // Pointer triangle toward speaker
+-    const tipX = Math.max(bx + 26, Math.min(bx + boxW - 26, slotT.x));
++    const tipX = Math.max(bx + 26, Math.min(bx + boxW - 26, speakerAnchorX));
+     ctx.beginPath();
+     ctx.moveTo(tipX - 14, by + boxH - 2);
+     ctx.lineTo(tipX, by + boxH + 20);
+@@ -6464,9 +6473,11 @@ function getSpiderStoryBeat(sceneId: string, time: number): SpiderStoryBeat | nu
+       const p = easeInOut(time / 1.12);
+       return { xN: 0.70 + p * 0.20 + sway, yN: 0.72 - p * 0.53, scale: 0.76 - p * 0.40, rotation: p * 0.08, thread: true, anchorXN: 0.90 };
+     }
+-    case 'spider-lopata-04-narrator-day-two': {
+-      const p = easeOutCubic(time / 1.06);
+-      return { xN: 0.18 + p * 0.16 - sway, yN: 0.18 + p * 0.55, scale: 0.58 + p * 0.18, rotation: -Math.sin(time * 5.6) * 0.045, thread: true, anchorXN: 0.18 };
++    case 'spider-lopata-04-narrator-day-two':
++      return { xN: 0.18 - sway * 0.3, yN: 0.20, scale: 0.56, rotation: sway, thread: false, anchorXN: 0.18 };
++    case 'spider-lopata-04-spider-asks': {
++      const p = easeOutCubic(time / 0.78);
++      return { xN: 0.18 + p * 0.03 - sway * 0.4, yN: 0.18 + p * 0.16, scale: 0.58 + p * 0.10, rotation: -Math.sin(time * 5.6) * 0.045, thread: true, anchorXN: 0.18 };
+     }
+     case 'spider-lopata-05-man-no-shovel':
+       return { xN: 0.21 - sway * 0.7, yN: 0.34, scale: 0.68, rotation: -Math.sin(time * 3.2) * 0.025, thread: true, anchorXN: 0.18 };
+@@ -6474,9 +6485,12 @@ function getSpiderStoryBeat(sceneId: string, time: number): SpiderStoryBeat | nu
+       const p = easeInOut(time / 1.08);
+       return { xN: 0.32 - p * 0.22 - sway, yN: 0.72 - p * 0.53, scale: 0.76 - p * 0.40, rotation: -p * 0.09, thread: true, anchorXN: 0.10 };
+     }
+-    case 'spider-lopata-07-narrator-day-three': {
++    case 'spider-lopata-07-narrator-day-three':
++      // While the man enters, the spider waits above the doorway; its descent gets its own question shot.
++      return { xN: 0.93 + sway * 0.3, yN: 0.20, scale: 0.56, rotation: sway, thread: false, anchorXN: 0.93 };
++    case 'spider-lopata-07-spider-asks': {
+       const p = easeOutCubic(time / 0.78);
+-      return { xN: 0.50 + sway * 0.5, yN: 0.17 + p * 0.51, scale: 0.66 + p * 0.20, rotation: Math.sin(time * 7) * 0.06, thread: true, anchorXN: 0.50 };
++      return { xN: 0.93 - p * 0.16 + sway * 0.5, yN: 0.17 + p * 0.51, scale: 0.66 + p * 0.20, rotation: Math.sin(time * 7) * 0.06, thread: true, anchorXN: 0.93 };
+     }
+     case 'spider-lopata-08-man-yes':
+       return { xN: 0.73 + Math.sin(time * 7.2) * 0.032, yN: 0.75 + Math.abs(Math.sin(time * 7.2)) * 0.010, scale: 0.82, rotation: Math.sin(time * 7.2) * 0.07, thread: false, anchorXN: 0.73 };
+@@ -6489,6 +6503,20 @@ function getSpiderStoryBeat(sceneId: string, time: number): SpiderStoryBeat | nu
+   }
+ }
+ 
++function getSpiderManEntranceBeat(sceneId: string, time: number, isPlaying: boolean) {
++  if (sceneId === 'spider-lopata-07-spider-asks') {
++    return { x: 0.65, y: 0.80, scale: 0.82, rotation: 0 };
++  }
++  if (sceneId !== 'spider-lopata-07-narrator-day-three') return null;
++  const progress = isPlaying ? easeOutCubic(time / 0.82) : 1;
++  return {
++    x: 0.94 - progress * 0.49,
++    y: 0.80,
++    scale: 0.70 + progress * 0.12,
++    rotation: -0.035 * (1 - progress),
++  };
++}
++
+ /** Silk is action, not scenery: it is drawn only while the submitted spider is descending or returning to a corner. */
+ function drawSpiderStoryThread(ctx: CanvasRenderingContext2D, scene: Scene, w: number, h: number, time: number) {
+   const beat = getSpiderStoryBeat(scene.id, time);
+@@ -6693,7 +6721,14 @@ export function renderSceneFrame(
+   // These MMA props belong to story characters or the floor rather than to narrator ODLOTek's generic prop lane.
+   // They are rendered below via exact cast/floor anchors, preserving the creator's original scene record untouched.
+   const hasDirectedMmaProp = ['mma06-zegarek', 'mma17-bilet-po-kontroli', 'mma22-rollo', 'mma23-szacunek'].includes(scene.id);
+-  const activeProp = scene.prop && scene.prop.id !== 'none' && !hasDirectedMmaProp ? scene.prop : null;
++  const activeProp =
++    scene.prop &&
++    scene.prop.id !== 'none' &&
++    !hasDirectedMmaProp &&
++    scene.id !== 'spider-lopata-07-narrator-day-three' &&
++    scene.id !== 'spider-lopata-07-spider-asks'
++      ? scene.prop
++      : null;
+   const propAnchor: PropAnchor = activeProp?.anchor ?? 'free';
+   const hasCenterFloatingProp =
+     aspect === '16:9' &&
+@@ -6900,6 +6935,10 @@ export function renderSceneFrame(
+         else if (slot === 'left') x = w * 0.365;
+       }
+     }
++    if (charId === scene.speakerId && scene.speakerOffset) {
++      x += w * Math.max(-0.85, Math.min(0.85, scene.speakerOffset.x || 0));
++      y += h * Math.max(-0.85, Math.min(0.85, scene.speakerOffset.y || 0));
++    }
+     return { x, y, scale, rotation };
+   };
+ 
+@@ -6921,21 +6960,22 @@ export function renderSceneFrame(
+     const tr = adjustSlot(ex.slot, ch.id);
+     const isPeek = ex.slot.startsWith('peek-');
+     const isBusSeat = Boolean(ex.seated && (scene.background === 'room-bus-night' || scene.background === 'room-bus-morning'));
+-    // This is not a generic slot adjustment: the submitted spider moves through the sparse door set on its own silk.
+-    // Keep the source scene slots for its default/speaker relationship, then replace its visual transform per story beat.
++    // Story-specific staging keeps the spider's silk descent and the man's shovel entrance on a single clear path.
+     const spiderBeat = ch.id === 'pajaczek-mietek' ? getSpiderStoryBeat(scene.id, sceneTime) : null;
++    const entranceBeat = ch.id === 'spider-mezczyzna' ? getSpiderManEntranceBeat(scene.id, sceneTime, isPlaying) : null;
+     const baseScale = tr.scale * ex.scale * (isPeek ? (behindCounter ? 0.98 : 0.94) : 1);
+-    const visualScale = spiderBeat ? spiderBeat.scale : baseScale;
+-    const visualX = spiderBeat ? spiderBeat.xN * w : tr.x;
++    const visualScale = spiderBeat ? spiderBeat.scale : entranceBeat ? entranceBeat.scale : baseScale;
++    const visualX = spiderBeat ? spiderBeat.xN * w : entranceBeat ? entranceBeat.x * w : tr.x;
+     const visualY = spiderBeat
+       ? spiderBeat.yN * h
++      : entranceBeat ? entranceBeat.y * h
+       // A seated bus passenger lives low in the seat, not upright in the aisle.
+       : isBusSeat ? h * (h > w ? 0.745 : 0.748) : tr.y - (isPeek && !behindCounter ? h * 0.012 : 0);
+     drawCharacter(ctx, ch, {
+       x: visualX,
+       y: visualY,
+       scale: visualScale,
+-      rotation: spiderBeat ? spiderBeat.rotation : tr.rotation,
++      rotation: spiderBeat ? spiderBeat.rotation : entranceBeat ? entranceBeat.rotation : tr.rotation,
+       emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
+       armPose: getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose),
+       mouthOpen: 0,
+@@ -7113,22 +7153,23 @@ export function renderSceneFrame(
+   const drawSpeakerBody = (behindCounter: boolean) => {
+     if (!speaker) return;
+     const tr = adjustSlot(scene.speakerSlot, speaker.id);
++    const spiderBeat = speaker.id === 'pajaczek-mietek' ? getSpiderStoryBeat(scene.id, sceneTime) : null;
+     const spkScale = tr.scale * scene.speakerScale;
+     drawCharacter(ctx, speaker, {
+-      x: tr.x + actionShakeX * 0.35,
+-      y: tr.y + actionShakeY * 0.25,
+-      scale: spkScale,
++      x: spiderBeat ? spiderBeat.xN * w : tr.x + actionShakeX * 0.35,
++      y: spiderBeat ? spiderBeat.yN * h : tr.y + actionShakeY * 0.25,
++      scale: spiderBeat ? spiderBeat.scale : spkScale,
+       emotion: getMmaActionEmotion(scene.id, speaker.id, sceneTime, scene.emotion),
+       armPose: getMmaActionPose(scene.id, speaker.id, sceneTime, scene.armPose),
+-      rotation: tr.rotation,
++      rotation: spiderBeat ? spiderBeat.rotation : tr.rotation,
+       mouthOpen: actionMouthOverride,
+       blink: isBlinkingAt(sceneTime, 0.4),
+-      flipX: scene.speakerFlipX,
++      flipX: spiderBeat ? false : scene.speakerFlipX,
+       isSpeaking: activeSpeaking,
+       time: sceneTime,
+       boilEnabled,
+-      hideFeet: scene.speakerSlot.startsWith('closeup-'),
+-      hideShadow: hasFg || behindCounter,
++      hideFeet: spiderBeat ? true : scene.speakerSlot.startsWith('closeup-'),
++      hideShadow: hasFg || behindCounter || Boolean(spiderBeat),
+       phaseOffset: 0,
+       entranceProgress: entrance,
+       handTargetOverride: actionHandTarget,
+@@ -7316,11 +7357,13 @@ export function renderSceneFrame(
+     if (!ex || !ch) return;
+     const tr = adjustSlot(ex.slot, ch.id);
+     const isPeek = ex.slot.startsWith('peek-');
+-    const holderScale = tr.scale * ex.scale * (isPeek ? 0.94 : 1);
++    const entranceBeat = getSpiderManEntranceBeat(scene.id, sceneTime, isPlaying);
++    const holderScale = entranceBeat ? entranceBeat.scale : tr.scale * ex.scale * (isPeek ? 0.94 : 1);
+     const hand = getCharacterHandPosition(ch, {
+-      x: tr.x,
+-      y: tr.y - (isPeek ? h * 0.012 : 0),
++      x: entranceBeat ? entranceBeat.x * w : tr.x,
++      y: entranceBeat ? entranceBeat.y * h : tr.y - (isPeek ? h * 0.012 : 0),
+       scale: holderScale,
++      rotation: entranceBeat ? entranceBeat.rotation : tr.rotation,
+       emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
+       armPose: getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose),
+       flipX: ex.flipX,
+@@ -7459,7 +7502,10 @@ export function renderSceneFrame(
+     orderedExtras.forEach((ex, idx) => drawOneExtra(ex, idx, false));
+     // Day three is narrated, not spoken by the man, but the submitted plot says he arrives carrying the shovel.
+     // Put that object in the on-stage extra's hand before the spider descends to ask the repeated question.
+-    if (scene.id === 'spider-lopata-07-narrator-day-three' && scene.prop?.id === 'lopata') {
++    if (
++      (scene.id === 'spider-lopata-07-narrator-day-three' || scene.id === 'spider-lopata-07-spider-asks') &&
++      scene.prop?.id === 'lopata'
++    ) {
+       drawExtraHandProp('spider-mezczyzna', scene.prop, -0.018);
+     }
+     if (speaker) {
+@@ -7899,7 +7945,12 @@ export function renderSceneFrame(
+   drawOverlay(ctx, scene.overlay, w, h, sceneTime);
+ 
+   // 6. Optional top timestamp/location banner badge (resolution-independent for 720p & 1080p!)
+-  if (scene.bannerText && speaker) {
++  const { startSec: bannerStartSec, durationSec: bannerDurationSec } = normalizeBannerTiming(
++    dur,
++    scene.bannerStartSec,
++    scene.bannerDurationSec
++  );
++  if (scene.bannerText && sceneTime >= bannerStartSec && sceneTime < bannerStartSec + bannerDurationSec) {
+     ctx.save();
+     const isVert = aspect === '9:16';
+     const resScale = Math.min(w, h) / 720;
+@@ -7911,7 +7962,7 @@ export function renderSceneFrame(
+     const th = fs * 1.62;
+     const bx = isVert ? (w - tw) / 2 : 30 * resScale;
+     const by = isVert ? 34 * resScale : 24 * resScale;
+-    const badgePop = isPlaying ? Math.min(1, sceneTime / 0.16) : 1;
++    const badgePop = isPlaying ? Math.min(1, (sceneTime - bannerStartSec) / 0.16) : 1;
+     ctx.globalAlpha = badgePop;
+     // Crisp flat comic drop shadow
+     ctx.fillStyle = 'rgba(14,16,20,0.45)';
+diff --git a/src/lib/workspaceLayout.ts b/src/lib/workspaceLayout.ts
+new file mode 100644
+index 0000000..64df0c1
+--- /dev/null
++++ b/src/lib/workspaceLayout.ts
+@@ -0,0 +1,15 @@
++export const DEFAULT_STAGE_PANE_RATIO = 68;
++export const MIN_STAGE_PANE_RATIO = 55;
++export const MAX_STAGE_PANE_RATIO = 82;
++
++export function clampStagePaneRatio(ratio: number): number {
++  if (!Number.isFinite(ratio)) return DEFAULT_STAGE_PANE_RATIO;
++  return Math.max(MIN_STAGE_PANE_RATIO, Math.min(MAX_STAGE_PANE_RATIO, ratio));
++}
++
++export function dragStagePaneRatio(startRatio: number, deltaX: number, containerWidth: number): number {
++  if (!Number.isFinite(containerWidth) || containerWidth <= 0 || !Number.isFinite(deltaX)) {
++    return clampStagePaneRatio(startRatio);
++  }
++  return clampStagePaneRatio(startRatio + (deltaX / containerWidth) * 100);
++}
+diff --git a/src/types/studio.ts b/src/types/studio.ts
+index f5a9d61..eac42e6 100644
+--- a/src/types/studio.ts
++++ b/src/types/studio.ts
+@@ -250,6 +250,8 @@ export interface Scene {
+   emotion: Emotion;
+   armPose: ArmPose;
+   speakerSlot: StageSlot;
++  /** Per-scene normalized offset from the automatic speaker slot, used for manual framing. */
++  speakerOffset?: { x: number; y: number };
+   speakerFlipX: boolean;
+   speakerScale: number;
+   extras: SceneCastMember[]; // 0..2 listeners on stage
+@@ -268,6 +270,8 @@ export interface Scene {
+   audioWaveform?: number[];  // ~48 normalized bars for quick display
+   voiceEffects: VoiceEffectSettings;
+   bannerText?: string;       // optional title card / timestamp e.g. "22:58 • ŻABKA"
++  bannerStartSec?: number;   // title overlay in-point, relative to the scene
++  bannerDurationSec?: number; // title overlay duration, independent of the scene duration
+   voiceNote?: string;        // director acting cue shown in Studio teleprompter (not burned into video)
+   collabNote?: string;       // creator collaboration note synced to Supabase (for agent/review)
+   muteBgm?: boolean;         // sudden dramatic silence — drops BGM to 0 during this scene!
+diff --git a/supabase/migrations/202612090001_auth_rate_limit.sql b/supabase/migrations/202612090001_auth_rate_limit.sql
+new file mode 100644
+index 0000000..02189a9
+--- /dev/null
++++ b/supabase/migrations/202612090001_auth_rate_limit.sql
+@@ -0,0 +1,63 @@
++-- Shared, atomic auth rate limits for Vercel/serverless instances.
++create table if not exists public.odlotek_auth_rate_limits (
++  ip_hash text primary key,
++  attempts integer not null default 0 check (attempts >= 0),
++  window_started_at timestamptz not null
++);
++
++create index if not exists odlotek_auth_rate_limits_window_idx
++  on public.odlotek_auth_rate_limits (window_started_at);
++
++alter table public.odlotek_auth_rate_limits enable row level security;
++revoke all on public.odlotek_auth_rate_limits from public, anon, authenticated;
++
++grant all on public.odlotek_auth_rate_limits to service_role;
++
++create or replace function public.odlotek_consume_auth_attempt(
++  p_ip_hash text,
++  p_max_attempts integer,
++  p_window_seconds integer
++)
++returns jsonb
++language plpgsql
++security definer
++set search_path = public
++as $$
++declare
++  v_attempts integer;
++  v_window_started_at timestamptz;
++  v_now timestamptz := clock_timestamp();
++begin
++  if p_ip_hash is null or p_ip_hash !~ '^[0-9a-f]{32}$'
++     or p_max_attempts < 1 or p_window_seconds < 1 then
++    raise exception 'Invalid auth rate limit arguments';
++  end if;
++
++  insert into public.odlotek_auth_rate_limits as current_limit
++    (ip_hash, attempts, window_started_at)
++  values (p_ip_hash, 1, v_now)
++  on conflict (ip_hash) do update
++    set attempts = case
++          when current_limit.window_started_at <= v_now - make_interval(secs => p_window_seconds) then 1
++          else current_limit.attempts + 1
++        end,
++        window_started_at = case
++          when current_limit.window_started_at <= v_now - make_interval(secs => p_window_seconds) then v_now
++          else current_limit.window_started_at
++        end
++  returning attempts, window_started_at into v_attempts, v_window_started_at;
++
++  -- Bound storage growth from one-off IPs without requiring an external scheduler.
++  delete from public.odlotek_auth_rate_limits
++   where window_started_at < v_now - interval '1 day';
++
++  return jsonb_build_object(
++    'allowed', v_attempts <= p_max_attempts,
++    'attempts', v_attempts,
++    'resetAt', v_window_started_at + make_interval(secs => p_window_seconds)
++  );
++end;
++$$;
++
++revoke all on function public.odlotek_consume_auth_attempt(text, integer, integer) from public, anon, authenticated;
++grant execute on function public.odlotek_consume_auth_attempt(text, integer, integer) to service_role;
+diff --git a/supabase/migrations/202612090002_bootstrap_studio_schema.sql b/supabase/migrations/202612090002_bootstrap_studio_schema.sql
+new file mode 100644
+index 0000000..4fad7b7
+--- /dev/null
++++ b/supabase/migrations/202612090002_bootstrap_studio_schema.sql
+@@ -0,0 +1,176 @@
++-- Base schema for a fresh ODLOTek Studio Supabase project.
++-- All app traffic goes through the server-side API using SUPABASE_SERVICE_ROLE_KEY.
++-- Keep these tables private to anon/authenticated clients; service_role bypasses RLS.
++
++create extension if not exists pgcrypto;
++
++create table if not exists public.odlotek_admin_settings (
++  key text primary key,
++  value_json jsonb not null default '{}'::jsonb,
++  updated_at timestamptz not null default now()
++);
++
++create table if not exists public.odlotek_workspace (
++  id text primary key,
++  revision bigint not null default 0,
++  updated_at timestamptz not null default now(),
++  updated_by text not null default 'studio',
++  client_id text,
++  polish_rev integer not null default 13,
++  active_episode_id text,
++  characters jsonb not null default '[]'::jsonb,
++  episodes jsonb not null default '[]'::jsonb,
++  thumbnail jsonb not null default '{}'::jsonb,
++  branding jsonb not null default '{}'::jsonb,
++  audio_manifest jsonb not null default '[]'::jsonb,
++  summary jsonb not null default '{}'::jsonb
++);
++
++create table if not exists public.odlotek_workspace_snapshots (
++  id uuid primary key default gen_random_uuid(),
++  workspace_id text not null references public.odlotek_workspace(id) on delete cascade,
++  revision bigint not null,
++  created_at timestamptz not null default now(),
++  label text not null default 'Auto-zapis',
++  summary jsonb not null default '{}'::jsonb,
++  payload jsonb not null
++);
++create index if not exists odlotek_workspace_snapshots_recent_idx
++  on public.odlotek_workspace_snapshots (workspace_id, created_at desc);
++
++create table if not exists public.odlotek_stories (
++  id uuid primary key default gen_random_uuid(),
++  created_at timestamptz not null default now(),
++  story_type text not null check (story_type in ('real', 'fiction')),
++  is_anonymous boolean not null default true,
++  author_name text,
++  category text not null default 'codziennosc',
++  title text not null,
++  content text not null,
++  consent_youtube boolean not null default false,
++  status text not null default 'new',
++  admin_note text,
++  ip_hash text not null
++);
++create index if not exists odlotek_stories_recent_idx
++  on public.odlotek_stories (created_at desc);
++create index if not exists odlotek_stories_ip_recent_idx
++  on public.odlotek_stories (ip_hash, created_at desc);
++create index if not exists odlotek_stories_status_recent_idx
++  on public.odlotek_stories (status, created_at desc);
++
++create table if not exists public.odlotek_social_accounts (
++  platform text primary key check (platform in ('youtube', 'tiktok', 'instagram')),
++  status text not null default 'disconnected',
++  handle text,
++  display_name text,
++  avatar_url text,
++  external_id text,
++  token_enc text,
++  followers bigint not null default 0,
++  total_views bigint not null default 0,
++  total_likes bigint not null default 0,
++  total_comments bigint not null default 0,
++  video_count bigint not null default 0,
++  last_sync_at timestamptz,
++  last_sync_source text,
++  last_error text,
++  created_at timestamptz not null default now(),
++  updated_at timestamptz not null default now()
++);
++
++create table if not exists public.odlotek_social_snapshots (
++  platform text not null check (platform in ('youtube', 'tiktok', 'instagram')),
++  snapshot_date date not null,
++  followers bigint not null default 0,
++  total_views bigint not null default 0,
++  total_likes bigint not null default 0,
++  total_comments bigint not null default 0,
++  video_count bigint not null default 0,
++  source text not null default 'manual',
++  created_at timestamptz not null default now(),
++  primary key (platform, snapshot_date)
++);
++
++create table if not exists public.odlotek_social_videos (
++  id text primary key,
++  platform text not null check (platform in ('youtube', 'tiktok', 'instagram')),
++  external_id text,
++  episode_key text,
++  title text not null,
++  url text,
++  thumbnail_url text,
++  published_at timestamptz,
++  views bigint not null default 0,
++  likes bigint not null default 0,
++  comments bigint not null default 0,
++  shares bigint not null default 0,
++  duration_sec integer,
++  source text not null default 'manual',
++  updated_at timestamptz not null default now()
++);
++create index if not exists odlotek_social_videos_platform_metrics_idx
++  on public.odlotek_social_videos (platform, views desc, published_at desc);
++
++create table if not exists public.odlotek_publish_queue (
++  id text primary key,
++  created_at timestamptz not null default now(),
++  updated_at timestamptz not null default now(),
++  created_by text not null default 'owner',
++  platform text not null check (platform in ('youtube', 'tiktok', 'instagram')),
++  kind text not null default 'video',
++  status text not null default 'idea',
++  episode_id text,
++  part_label text not null default '',
++  title text not null default '',
++  caption text not null default '',
++  pinned_comment text not null default '',
++  tags text not null default '',
++  visibility text not null default 'private',
++  scheduled_for timestamptz,
++  media_path text,
++  media_filename text,
++  media_size_bytes bigint,
++  thumb_path text,
++  remote_id text,
++  remote_url text,
++  last_error text,
++  notes text not null default ''
++);
++create index if not exists odlotek_publish_queue_updated_idx
++  on public.odlotek_publish_queue (updated_at desc);
++create index if not exists odlotek_publish_queue_schedule_idx
++  on public.odlotek_publish_queue (scheduled_for)
++  where scheduled_for is not null;
++
++-- These API tables intentionally have no direct public-client access. The API uses the service role.
++do $$
++declare
++  table_name text;
++begin
++  foreach table_name in array array[
++    'odlotek_admin_settings',
++    'odlotek_workspace',
++    'odlotek_workspace_snapshots',
++    'odlotek_stories',
++    'odlotek_social_accounts',
++    'odlotek_social_snapshots',
++    'odlotek_social_videos',
++    'odlotek_publish_queue'
++  ] loop
++    execute format('alter table public.%I enable row level security', table_name);
++    execute format('revoke all on table public.%I from public, anon, authenticated', table_name);
++    execute format('grant all on table public.%I to service_role', table_name);
++  end loop;
++end
++$$;
++
++-- Both buckets are private. Upload/download signing is performed server-side by the authenticated API.
++insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
++values
++  ('odlotek-audio', 'odlotek-audio', false, 4404019, array['audio/*', 'video/webm']),
++  ('odlotek-media', 'odlotek-media', false, null, array['video/mp4', 'video/webm', 'video/quicktime', 'image/png', 'image/jpeg', 'image/webp'])
++on conflict (id) do update set
++  public = excluded.public,
++  file_size_limit = excluded.file_size_limit,
++  allowed_mime_types = excluded.allowed_mime_types;
+diff --git a/tests/core.test.mjs b/tests/core.test.mjs
+new file mode 100644
+index 0000000..800dda4
+--- /dev/null
++++ b/tests/core.test.mjs
+@@ -0,0 +1,87 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import os from 'node:os';
++import path from 'node:path';
++import { encryptSecretJson, decryptSecretJson } from '../api/_lib/crypto.js';
++import { hasWorkspaceRevisionConflict } from '../api/_lib/workspaceRevision.js';
++import { resolveAuditOutput } from '../scripts/audit-output.mjs';
++import { moveBannerTiming, normalizeBannerTiming } from '../src/lib/bannerTiming.ts';
++import { DEFAULT_STAGE_PANE_RATIO, clampStagePaneRatio, dragStagePaneRatio } from '../src/lib/workspaceLayout.ts';
++
++test('workspace revision guard rejects stale writes, including same-device tabs', () => {
++  const remote = { revision: 12, client_id: 'same-browser' };
++  assert.equal(hasWorkspaceRevisionConflict(remote, 11), true);
++  assert.equal(hasWorkspaceRevisionConflict(remote, 12), false);
++  assert.equal(hasWorkspaceRevisionConflict(remote, 11, true), false);
++  assert.equal(hasWorkspaceRevisionConflict(null, null), false);
++});
++
++test('audit output is kept inside its dedicated generated-output folder', () => {
++  const cwd = path.join(os.tmpdir(), 'podlotek-review-test');
++  assert.equal(
++    resolveAuditOutput('mma-review', 'mma', cwd),
++    path.join(cwd, 'tmp', 'motion-audits', 'mma-review')
++  );
++  assert.equal(
++    resolveAuditOutput(undefined, 'spider', cwd),
++    path.join(cwd, 'tmp', 'motion-audits', 'spider-motion-audit')
++  );
++  assert.throws(() => resolveAuditOutput('../important-data', 'mma', cwd), /Niebezpieczna ścieżka/);
++  assert.throws(() => resolveAuditOutput(path.resolve(cwd, 'important-data'), 'mma', cwd), /Niebezpieczna ścieżka/);
++});
++
++test('title overlays stay inside their scene while moving and trimming', () => {
++  assert.deepEqual(normalizeBannerTiming(5), { startSec: 0, durationSec: 5 });
++  const clipped = normalizeBannerTiming(5, 99, 99);
++  assert.equal(clipped.startSec, 4.85);
++  assert.ok(Math.abs(clipped.durationSec - 0.15) < 1e-9);
++
++  assert.deepEqual(
++    moveBannerTiming(5, { startSec: 1, durationSec: 2 }, 1.5, 'move'),
++    { startSec: 2.5, durationSec: 2 }
++  );
++  assert.deepEqual(
++    moveBannerTiming(5, { startSec: 1, durationSec: 2 }, -4, 'move'),
++    { startSec: 0, durationSec: 2 }
++  );
++  assert.deepEqual(
++    moveBannerTiming(5, { startSec: 1, durationSec: 2 }, 0.5, 'left'),
++    { startSec: 1.5, durationSec: 1.5 }
++  );
++  assert.deepEqual(
++    moveBannerTiming(5, { startSec: 1, durationSec: 2 }, 9, 'right'),
++    { startSec: 1, durationSec: 4 }
++  );
++});
++
++test('resizable workspace split stays within usable panel widths', () => {
++  assert.equal(DEFAULT_STAGE_PANE_RATIO, 68);
++  assert.equal(clampStagePaneRatio(Number.NaN), DEFAULT_STAGE_PANE_RATIO);
++  assert.equal(clampStagePaneRatio(20), 55);
++  assert.equal(clampStagePaneRatio(90), 82);
++  assert.equal(dragStagePaneRatio(68, 100, 1000), 78);
++  assert.equal(dragStagePaneRatio(68, -500, 1000), 55);
++  assert.equal(dragStagePaneRatio(72, 100, 0), 72);
++});
++
++test('OAuth secrets remain readable when the studio password changes', () => {
++  const previousSocialSecret = process.env.SOCIAL_TOKEN_SECRET;
++  const previousSessionSecret = process.env.STUDIO_SESSION_SECRET;
++  const previousPassword = process.env.STUDIO_PASSWORD;
++  process.env.SOCIAL_TOKEN_SECRET = 'test-only-stable-encryption-secret';
++  process.env.STUDIO_SESSION_SECRET = 'test-session-secret-is-also-stable';
++  process.env.STUDIO_PASSWORD = 'old-test-password';
++  try {
++    const input = { accessToken: 'fake-token', expiresAt: 12345 };
++    const encrypted = encryptSecretJson(input);
++    process.env.STUDIO_PASSWORD = 'new-test-password';
++    assert.deepEqual(decryptSecretJson(encrypted), input);
++  } finally {
++    if (previousSocialSecret === undefined) delete process.env.SOCIAL_TOKEN_SECRET;
++    else process.env.SOCIAL_TOKEN_SECRET = previousSocialSecret;
++    if (previousSessionSecret === undefined) delete process.env.STUDIO_SESSION_SECRET;
++    else process.env.STUDIO_SESSION_SECRET = previousSessionSecret;
++    if (previousPassword === undefined) delete process.env.STUDIO_PASSWORD;
++    else process.env.STUDIO_PASSWORD = previousPassword;
++  }
++});

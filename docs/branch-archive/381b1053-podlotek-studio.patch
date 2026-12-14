@@ -1,0 +1,159 @@
+diff --git a/src/components/StudioTab.tsx b/src/components/StudioTab.tsx
+index 10bbf86..adec3af 100644
+--- a/src/components/StudioTab.tsx
++++ b/src/components/StudioTab.tsx
+@@ -239,6 +239,14 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+   const [mobileSheetTab, setMobileSheetTab] = useState<MobileSheetTab>('scenes');
+   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
+   const [tabletInspectorOpen, setTabletInspectorOpen] = useState(false);
++  useEffect(() => {
++    if (!tabletInspectorOpen) return;
++    const closeOnEscape = (event: KeyboardEvent) => {
++      if (event.key === 'Escape') setTabletInspectorOpen(false);
++    };
++    window.addEventListener('keydown', closeOnEscape);
++    return () => window.removeEventListener('keydown', closeOnEscape);
++  }, [tabletInspectorOpen]);
+   const [exportOpen, setExportOpen] = useState(false);
+   const [teleprompterOpen, setTeleprompterOpen] = useState(false);
+   const [teleprompterStartId, setTeleprompterStartId] = useState<string | undefined>(undefined);
+@@ -2949,8 +2957,21 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+           })}
+         </div>
+ 
++        {/* Tablet scrim keeps the canvas visibly in the background and gives the drawer an obvious tap-away close target. */}
++        {!isFullscreen && tabletInspectorOpen && (
++          <button
++            type="button"
++            className="studio-tablet-inspector-backdrop"
++            onClick={() => setTabletInspectorOpen(false)}
++            aria-label="Zamknij edytor sceny"
++          />
++        )}
++
+         {/* RIGHT (Desktop) / TABS 'voice' | 'scene' | 'fx' (Mobile): Scene Inspector (hidden during fullscreen to save GPU/RAM!) */}
+         <aside
++          role={tabletInspectorOpen ? 'dialog' : undefined}
++          aria-modal={tabletInspectorOpen ? true : undefined}
++          aria-label={tabletInspectorOpen ? 'Edytor sceny' : undefined}
+           className={`studio-tablet-inspector order-3 min-h-0 flex-1 lg:flex-none lg:h-full flex-col bg-[#11141b] lg:col-span-4 lg:border-l lg:border-[#242936] ${
+             isFullscreen ? 'hidden' : mobileSheetTab !== 'scenes' ? 'flex' : 'hidden lg:flex'
+           } ${tabletInspectorOpen ? 'studio-tablet-inspector-open' : ''}`}
+@@ -2959,7 +2980,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+             <button
+               type="button"
+               onClick={() => setTabletInspectorOpen(false)}
+-              className="tablet-inspector-close absolute right-2 top-2 z-30 hidden h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-[#111722]/95 text-slate-200 hover:border-[#ff3d1f] hover:text-white cursor-pointer"
++              className="studio-tablet-inspector-close absolute right-2 top-2 z-30 hidden h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-[#111722]/95 text-slate-200 shadow-lg hover:border-[#ff3d1f] hover:text-white cursor-pointer"
+               aria-label="Zamknij panel edycji"
+             >
+               <X className="h-4 w-4" />
+diff --git a/src/index.css b/src/index.css
+index d893a84..8f2e0d3 100644
+--- a/src/index.css
++++ b/src/index.css
+@@ -317,17 +317,36 @@ html {
+     top: 0;
+     right: 0;
+     bottom: 0;
+-    display: none !important;
+-    width: min(420px, 42vw);
++    display: flex !important;
++    visibility: hidden;
++    pointer-events: none;
++    transform: translateX(18px);
++    transition: transform 180ms ease, visibility 180ms ease;
++    width: min(500px, 48vw);
+     height: 100%;
+     border-left: 1px solid #30394d;
+-    background: rgba(13, 16, 23, 0.97);
++    background: rgba(13, 16, 23, 0.98);
+     box-shadow: -18px 0 50px rgba(0, 0, 0, 0.5);
+     backdrop-filter: blur(16px);
+   }
+ 
+   .studio-tablet-inspector.studio-tablet-inspector-open {
+-    display: flex !important;
++    visibility: visible;
++    pointer-events: auto;
++    transform: translateX(0);
++  }
++
++  .studio-tablet-inspector-backdrop {
++    position: absolute;
++    z-index: 39;
++    inset: 0;
++    display: block;
++    width: 100%;
++    height: 100%;
++    border: 0;
++    background: rgba(3, 5, 9, 0.58);
++    backdrop-filter: blur(2px);
++    cursor: pointer;
+   }
+ 
+   .studio-tablet-inspector-close {
+@@ -344,12 +363,23 @@ html {
+   }
+ 
+   .studio-stage-preview canvas {
+-    max-height: 100%;
++    max-width: 100% !important;
++    max-height: 100% !important;
++  }
++
++  /* Portrait Shorts should use the full available stage height, not the desktop 540px ceiling. */
++  .studio-stage-preview canvas[width][height] {
++    object-fit: contain;
+   }
+ 
+   .studio-transport {
+-    min-height: 40px;
+-    padding-block: 0.2rem !important;
++    min-height: 44px;
++    padding-block: 0.25rem !important;
++  }
++
++  .studio-transport button {
++    min-height: 36px;
++    touch-action: manipulation;
+   }
+ 
+   .studio-timeline-dock {
+@@ -360,19 +390,30 @@ html {
+   }
+ 
+   .studio-timeline-dock.studio-timeline-is-collapsed {
+-    height: 76px;
+-    min-height: 76px;
+-    max-height: 76px;
+-    flex-basis: 76px;
++    height: 62px;
++    min-height: 62px;
++    max-height: 62px;
++    flex-basis: 62px;
++  }
++
++  .studio-timeline-dock.studio-timeline-is-collapsed .studio-timeline-toolbar {
++    min-height: 24px;
++    height: 24px;
++    padding-block: 0;
+   }
+ 
+   .studio-timeline-collapsed-strip {
+-    min-height: 44px;
+-    height: 44px;
++    min-height: 36px;
++    height: 36px;
++    padding-block: 0.2rem;
+     touch-action: pan-x;
+     scrollbar-width: none;
+   }
+ 
++  .studio-timeline-collapsed-strip > button {
++    min-height: 28px;
++  }
++
+   .studio-timeline-collapsed-strip::-webkit-scrollbar {
+     display: none;
+   }
