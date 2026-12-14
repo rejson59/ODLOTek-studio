@@ -403,6 +403,38 @@ Przed powiedzeniem „gotowe" sprawdź **wszystkie** punkty:
 
 ## 5. STAN PRACY (aktualizuj na końcu każdej sesji)
 
+### Sesja 2026-12-11 — odcinek „Kasyno, LeBron i Monte Cassino na Rynku”
+
+Zrealizowano nowy, osobny odcinek `ep-krakow-monte-cassino` w istniejącym
+przepływie studia. Nie zmieniano treści ani nagrań dotychczasowych produkcji.
+
+- `src/data/krakowMonteCassinoEpisode.ts`: 23 ujęcia w kolejności scenariusza.
+  Scena 7 zawiera dwie części beatów 7a/7b: bębny kończą obrót na cytrynach,
+  po czym obraz przechodzi na nieruchomego Andrzeja. Całe kwestie z narracji
+  zachowano w `scene.text`; każda scena ma czas, cue reżyserski i przejście.
+- `src/data/krakowCast.ts`: unikalna obsada odcinka (Andrzej w wersji biednej
+  i finałowej, LeBron, hejnalista, brygadzista, gapie i gołąb). Nowe postacie
+  dopisane do `DEFAULT_CHARACTERS`; odcinek do `DEFAULT_EPISODES`.
+- `src/lib/krakowEpisodeRenderer.js` (deklaracja API w `.d.ts`): paintowy Canvas 2D renderer używany przez
+  podgląd scen, miniatury i eksport. Własne wektorowe postacie/lokacje oraz
+  animacje slotów i wajchy, monet, samolotu, gołębi, ekip, budowy i rzutu
+  pięciozłotówki. Odtwarza przejścia `dissolve`/`fade` w `drawScene.ts`; kamera
+  łagodnieje przy `prefers-reduced-motion`.
+- `public/episode-assets/krakow/`: dziewięć wymiennych slotów SVG oraz manifest;
+  brak lub oczekiwanie na grafikę nie zatrzymuje sceny — renderer ma zastępniki.
+- `src/App.tsx`: rewizja studia podniesiona do 30, więc nowy odcinek scala się
+  ze starszą biblioteką bez zastępowania zapisanych scen/nagrań; przy pierwszym
+  uruchomieniu / pierwszym scaleniu odcinek krakowski otwiera się jako aktywny.
+- `scripts/test-krakow-episode.mjs`: kontrola liczby/kolejności scen, obsady,
+  slotów SVG, kompletnych tekstów, renderowania wszystkich ujęć i zmian klatek
+  dla kluczowych animacji.
+
+Weryfikacja: `npm run typecheck`, `npm run build` i `npm test` — **73/73 testy**.
+Build pokazuje ostrzeżenie o istniejącym chunku ponad 500 kB; build kończy się
+sukcesem. Zmiany zapisano w commicie `a21953c` i wypchnięto na bieżącą gałąź
+`arena/85c6d625-odlotek-studio`. Nie wykonywano deployu production; dalsze
+operacje zdalne muszą pozostać na tej gałęzi.
+
 ### Sesja 2026-12-10 — notatki `collabNote` ze scen zrealizowane w kodzie
 
 **Zgłoszenie:** „Przeczytaj notatki i po naprawiaj sceny i zrób to co tam napisałem”.

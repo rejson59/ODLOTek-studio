@@ -1,0 +1,18 @@
+{
+  "episode": "ep-krakow-monte-cassino",
+  "format": "SVG",
+  "note": "Podmień dowolny plik SVG, zachowując jego nazwę. Renderer użyje wklejki po załadowaniu; do tego czasu rysuje wektorowy zastępnik. Ruch postaci, slotów, samolotu, monet i budowy pozostaje animowany w kodzie.",
+  "slots": [
+    { "file": "bun-cheese.svg", "description": "Bułka z serem – Scena 4" },
+    { "file": "private-jet.svg", "description": "Prywatny odrzutowiec – lądowanie na Rynku" },
+    { "file": "harnas-can.svg", "description": "Puszka HARNAŚ – kopnięcie przed kasynem" },
+    { "file": "armor.svg", "description": "Zbroja – plansza narratora" },
+    { "file": "led-lamp.svg", "description": "Lampa LED – włoskie słońce" },
+    { "file": "blueprint.svg", "description": "Pergamin z planami klasztoru" },
+    { "file": "sukiennice.svg", "description": "Sukiennice na Rynku — statyczna wklejka bez tła" },
+    { "file": "mariacki-church.svg", "description": "Kościół Mariacki z dwiema wieżami — wklejka bez tła" },
+    { "file": "monte-cassino-abbey.svg", "description": "Opactwo w scenie porannej i finałowych ujęciach" }
+  ],
+
+  "animatedInCode": ["slot-machine-and-reels", "lever", "2-pln-coin", "50-groszy-coin", "5-pln-coin", "pigeons", "van-convoy", "workers", "monastery-construction", "basketball"]
+}

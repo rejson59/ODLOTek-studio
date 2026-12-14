@@ -65,7 +65,7 @@ const STORAGE_KEYS = {
   polishRev: 'odlotek_v1_polish_rev',
 };
 
-const CURRENT_POLISH_REV = 29;
+const CURRENT_POLISH_REV = 30;
 const RETIRED_MMA_CAST_IDS = new Set([
   'mma-ziomek', 'mma-ziomek-crowned', 'mma-kierowca', 'mma-menel-1',
   'mma-maks', 'mma-trenerka-nela', 'mma-dawid',
@@ -656,11 +656,14 @@ function loadMergedInitialState() {
   const episodes = timing.episodes;
   const characters = rev27Library.characters;
 
-  // Auto-open the brand-new imported sushi episode on first refresh so user sees it right away
-  const hasNewSushi = newBuiltInEps.some((e) => e.id === 'ep-sushi-main');
-  const activeEpisodeId = hasNewSushi
-    ? 'ep-sushi-main'
-    : getSafeActiveEpisodeId(episodes, savedActive);
+  // Przy pierwszym uruchomieniu/scaleniu nowy odcinek krakowski otwiera się od razu; starsza, usunięta biblioteka nie jest odtwarzana.
+  const hasNewKrakow = !savedEps || newBuiltInEps.some((episode) => episode.id === 'ep-krakow-monte-cassino');
+  const hasNewSushi = newBuiltInEps.some((episode) => episode.id === 'ep-sushi-main');
+  const activeEpisodeId = hasNewKrakow
+    ? 'ep-krakow-monte-cassino'
+    : hasNewSushi
+      ? 'ep-sushi-main'
+      : getSafeActiveEpisodeId(episodes, savedActive);
 
   // Record all current built-in IDs & polish revision so later edits/deletions stay untouched
   try {

@@ -1,5 +1,7 @@
 import { createMmaZuliAutobusEpisode, createPajaczekLopataEpisode } from './featuredEpisodes';
 import { createNajdrozszaWyplataEpisode } from './najdrozszaWyplataEpisode';
+import { createKrakowMonteCassinoEpisode } from './krakowMonteCassinoEpisode';
+import { KRAKOW_CAST } from './krakowCast';
 import type {
   ArmPose,
   BackgroundId,
@@ -763,6 +765,7 @@ export const DEFAULT_CHARACTERS: CharacterConfig[] = [
     defaultVoicePreset: 'high',
     demoPitchHz: 335,
   },
+  ...KRAKOW_CAST,
 ];
 
 export const EMOTIONS: Array<{ id: Emotion; label: string; badge: string }> = [
@@ -1801,6 +1804,7 @@ export const DEFAULT_EPISODES: Episode[] = [
   createMmaZuliAutobusEpisode(),
   createPajaczekLopataEpisode(),
   createNajdrozszaWyplataEpisode(),
+  createKrakowMonteCassinoEpisode(),
 ];
 
 export const DEFAULT_THUMBNAIL: ThumbnailConfig = {
