@@ -200,7 +200,7 @@ przeszłaby niezauważona (tak było z `last_synced_at`).
 
 ## Dokumentacja dla agentów AI
 
-**[`AGENT.md`](AGENT.md)** — zasady pracy, pułapki projektu, definicja
+**[`AGENTS.md`](AGENTS.md)** — zasady pracy, pułapki projektu, definicja
 ukończenia zadania. Przeczytaj **przed** pierwszą zmianą w kodzie.
 
 ## Scenariusze i przegląd ujęć
@@ -210,3 +210,7 @@ ukończenia zadania. Przeczytaj **przed** pierwszą zmianą w kodzie.
 - **Studio → ikona siatki (Storyboard ujęć)**: opcjonalny przegląd miniatur, wybór, odtwarzanie, nagrywanie i zmiana kolejności. Escape zamyka widok. Aktualna oś czasu zachowuje własny układ.
 - Schemat pracowni: `supabase/migrations/20261211_story_screenplays.sql`; istniejąca baza ma już tę tabelę. Endpoint pozostaje pod `/api/admin/stories?action=screenplay`, więc nie dodaje trzynastej funkcji Vercel.
 - Audyt animacji zapisuje odtąd do `tmp/motion-audits/`. `--out=nazwa` oznacza podkatalog tego folderu; wyjście poza niego i dowiązania symboliczne są odrzucane przed czyszczeniem plików.
+
+## Zespół agentów
+
+Aktualne zasady: [AGENTS.md](AGENTS.md). Komunikacja bez merge: [tablica zespołu](docs/coordination/README.md); [prompt rejestracyjny](docs/coordination/WORKER_PROMPT.md). Stary dziennik AGENT został wycofany; historia pozostaje w Git.
