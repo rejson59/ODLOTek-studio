@@ -1885,30 +1885,15 @@ export function drawKrakowSetFront(
   ctx.lineJoin = 'round';
 
   switch (scene.id) {
-    // Karty narratora: kurz w świetle studyjnym, żeby żadna klatka nie stała jak slajd.
+    // Bez dekoracyjnych drobinek: karty i zbliżenia pozostają czyste.
     case 'krakow-01-piatek':
     case 'krakow-04-bulka':
     case 'krakow-16-zbroja':
     case 'krakow-17-paker':
-      drawAmbientMotes(ctx, w, h, u, time, 0.5);
-      break;
-    // S8 — monety w kadrze muszą żyć: błyski + kurz (kadr stał 118 klatek).
     case 'krakow-08-honor':
-      drawAmbientMotes(ctx, w, h, u, time, 0.5);
-      drawSparkles(ctx, w, h, u, time);
-      break;
-    // S7b — „stoi jak wryty”: migoczący martwy ekran + kurz w świetle lamp.
     case 'krakow-07b-wryty':
-      drawAmbientMotes(ctx, w, h, u, time, 0.45, 1.2);
-      break;
-    // S19 — krótka karta narratora: kurz musi być gęstszy, żeby kadr żył.
     case 'krakow-19-andrzej':
-      drawAmbientMotes(ctx, w, h, u, time, 0.55, 1.7);
-      break;
-    // S3 — dłoń bohatera (rysowana RAZEM z jego ciałem w drawScene) nurkuje
-    // w kieszeni i wyciąga dwie prawdziwe monety. Tutaj tylko błyski.
     case 'krakow-03-kieszen':
-      drawSparkles(ctx, w, h, u, time);
       break;
     // S6 — ramię rysuje drawCharacter (handTargetOverride) i dochodzi do gałki;
     // tutaj dokładamy tylko pięść na gałce (ten sam punkt co ramię).
@@ -1920,7 +1905,7 @@ export function drawKrakowSetFront(
       break;
     // S7b — dym w kasynie, żeby zbliżenie na Andrzeja żyło.
     case 'krakow-07b-wryty':
-      drawAmbientMotes(ctx, w, h, u, time, 0.4, 1.2);
+
       drawCasinoSmoke(ctx, w, h, u, time);
       break;
     // S9 — kopnięta puszka po HARNAŚIU leci przez kadr.
@@ -1932,10 +1917,6 @@ export function drawKrakowSetFront(
       // Gołębie rysujemy w warstwie scenografii, PRZED samolotem — w warstwie
       // przedniej siedziały na kadłubie jak naklejki.
       drawDustRing(ctx, w, h, u, t);
-      break;
-    // S11 — kurz i opary paliwa przy schodach.
-    case 'krakow-11-lebron':
-      drawAmbientMotes(ctx, w, h, u, time, 0.3, 1.35);
       break;
     // S12 — papiery z treningów lecą na bruk.
     case 'krakow-12-rynek-bida':
@@ -1968,9 +1949,8 @@ export function drawKrakowSetFront(
     case 'krakow-20-autobus':
       drawBusStrap(ctx, w, h, u, time);
       break;
-    // S21 — kurz spod murów + złoty łańcuch patrona + dłoń na uchwycie bramy.
+    // S21 — złoty łańcuch patrona i dłoń na uchwycie bramy.
     case 'krakow-21-brama':
-      drawAmbientMotes(ctx, w, h, u, time, 0.34, 1.15);
       drawGoldChain(ctx, w, h, u, time, w * 0.56, h * 0.31, u * 0.052);
       drawGateGrip(ctx, w, h, u, time);
       break;
@@ -1979,10 +1959,9 @@ export function drawKrakowSetFront(
       drawGoldChain(ctx, w, h, u, time, w * 0.52, h * 0.31, u * 0.052);
       drawCoinToss(ctx, w, h, u, t);
       break;
-    // S23 — finał: błyski + tabliczka „ZASTĘPCA”. Andrzej (po prawej) dalej
+    // S23 — finał: tabliczka „ZASTĘPCA”. Andrzej (po prawej) dalej
     // dusi się pięciozłotówką od LeBrona — gulka w gardle zostaje do końca.
     case 'krakow-23-final':
-      drawSparkles(ctx, w, h, u, time);
       drawCoinChoke(ctx, u, w * 0.832, h * 0.616, u * 0.021, time + 1.7, 1, w * 0.84);
       drawDeputyPlaque(ctx, w, h, u, time);
       break;
@@ -3580,61 +3559,6 @@ function drawCoinChoke(
     }
   }
   ctx.restore();
-}
-
-/** Iskierki na finał (żółta klamra). */
-function drawSparkles(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number) {
-  for (let i = 0; i < 10; i++) {
-    const blink = Math.sin(time * (2 + hash(i) * 2) + i * 1.7) * 0.5 + 0.5;
-    const x = w * (0.05 + hash(i * 3.1) * 0.9);
-    const y = h * (0.12 + hash(i * 6.2) * 0.6);
-    const r = u * 0.012 * (0.4 + blink);
-    ctx.save();
-    ctx.globalAlpha = 0.35 + 0.5 * blink;
-    ctx.fillStyle = '#fffdf0';
-    ctx.beginPath();
-    ctx.moveTo(x, y - r);
-    ctx.lineTo(x + r * 0.5, y);
-    ctx.lineTo(x, y + r);
-    ctx.lineTo(x - r * 0.5, y);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-}
-
-
-/** Delikatny kurz w świetle studyjnym — gwarantuje ruch także na statycznych kartach narratora. */
-function drawAmbientMotes(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  u: number,
-  time: number,
-  alpha: number,
-  speed = 1
-) {
-  // Wydajność: 18 osobnych filli na klatkę to 18 zmian stanu. Rysujemy je
-  // w trzech wiązkach (po jasności) — identyczny obraz, ~6× mniej wywołań.
-  const count = 18;
-  for (let band = 0; band < 3; band++) {
-    ctx.beginPath();
-    let any = false;
-    for (let i = band; i < count; i += 3) {
-      const cycle = (time * (0.06 + hash(i) * 0.07) * speed + hash(i * 3.7)) % 1;
-      const x = w * hash(i * 5.1) + Math.sin(time * 0.7 + i) * u * 0.05;
-      const y = h * (1.05 - cycle * 1.1);
-      const r = u * (0.0035 + hash(i * 8.3) * 0.0055);
-      ctx.moveTo(x + r, y);
-      ctx.arc(x, y, r, 0, TAU);
-      any = true;
-    }
-    if (!any) continue;
-    ctx.globalAlpha = alpha * (0.35 + band * 0.22);
-    ctx.fillStyle = '#ffffff';
-    ctx.fill();
-  }
-  ctx.globalAlpha = 1;
 }
 
 /** Pasmo dymu unoszące się nad automatem w kasynie. */

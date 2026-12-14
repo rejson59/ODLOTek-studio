@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { build } from 'esbuild';
 import { createCanvas, Image } from '@napi-rs/canvas';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 
 /**
  * Odcinek krakowski (Rev 31) — test produkcyjny.
@@ -310,4 +311,10 @@ test('kraków: każde ujęcie renderuje się w formacie odcinka bez czarnych kla
 
 test('kraków: odcinek jest produkowany tylko w 16:9 (jedna wersja filmu)', () => {
   assert.equal(episode.aspectRatio, '16:9', 'odcinek musi pozostać poziomy — bez pionowej wersji');
+});
+
+
+test('kraków: bez dekoracyjnych rombów i unoszących się kulek', () => {
+  const art = readFileSync('src/lib/monteCassino.ts', 'utf8');
+  assert.doesNotMatch(art, /drawSparkles|drawAmbientMotes/);
 });
