@@ -410,6 +410,7 @@ Przed powiedzeniem „gotowe" sprawdź **wszystkie** punkty:
 - Pełna historia pobrana po rozpoznaniu płytkiego checkoutu. 45 zdalnych branchy Arena: 41 już scalonych do `main`, 4 rozbieżne. Inwentarz SHA: `docs/branch-inventory.json`.
 - Na bieżący branch scalono bez konfliktów `arena/85c6d625-odlotek-studio`: 23-scenowy odcinek krakowski. Build poprawny, **73/73 testy**, `npm run audit:mma` zakończony kodem 0. Nie oznacza to pełnego odbioru artystycznego ani potwierdzenia wdrożenia.
 - Zachować trzy stare rozbieżne branche `0ee11d66`, `381b1053`, `9c80d206`: mają nieprzeniesione zmiany i nakładają się na nowsze poprawki. Nie scalać w ciemno i nie usuwać. Szczegóły oraz dalsza praca w `docs/INTEGRATION.md`.
+- Usunięto 41 historycznych branchy po ponownym sprawdzeniu SHA i scalenia do `main`; dziennik: `docs/branch-cleanup-results.json`. PR integracyjny: #58.
 - Nie zapisywano produkcyjnej bazy. Workspace odczytany przy przeglądzie: rewizja 762, dwa odcinki (pajączek i sushi), bez notatek scen; nie przywracano historycznej biblioteki.
 - W tej sesji push wyłącznie na własny branch, integracja z `main` przez PR. Historyczne instrukcje bezpośredniego pushu na `main` nie obowiązują w tym trybie współpracy.
 

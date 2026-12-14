@@ -35,3 +35,7 @@ Szczegółowy spis i SHA do odzyskania: `branch-inventory.json` (stan przed usuw
 ## Zasada usuwania
 
 Usuwać wyłącznie branche ze spisu, które nadal wskazują dokładnie zapisany SHA i których tip jest przodkiem aktualnego `main`. Aktywna gałąź jest wykluczona niezależnie od stanu scalenia. Nie kasować branchy niescalonych ani nowo znalezionych. Usunięcie brancha nie usuwa jego commitów z historii `main`.
+
+## Wynik pierwszego porządkowania
+
+Usunięto 41 historycznych, już scalonych branchy. Każdy SHA ponownie sprawdzono bezpośrednio przed usunięciem. Dziennik: `branch-cleanup-results.json`. Chronionych branchy nie modyfikowano.
