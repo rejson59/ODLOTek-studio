@@ -1,0 +1,326 @@
+{
+  "base": "53a94a479c58c34d9dc44620a83168fcc5f374ca",
+  "protected": [
+    "main",
+    "arena/051ddd4d-odlotek-studio",
+    "arena/7a9c516d-odlotek-studio"
+  ],
+  "method": "Pełna historia git (po --unshallow), sprawdzenie merge-base --is-ancestor. Stan przed porządkowaniem; nie jest listą obecnie istniejących branchy.",
+  "branches": [
+    {
+      "branch": "arena/036b5e4a-odlotek-studio",
+      "sha": "ee80a105672403977b7e14442be84aa93bc42f47",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Autobus: notatki twórcy (narrator, światło za królem, różni menele, najazd na tłum) + przebudowa podziału dubli z telepromptera"
+    },
+    {
+      "branch": "arena/0ee11d66-podlotek-studio",
+      "sha": "430918dc8e6337f6e525796807c59baad096698d",
+      "merged_into_main": false,
+      "integrated_here": false,
+      "subject": "Improve studio workflow and spider mascot"
+    },
+    {
+      "branch": "arena/11f66e89-odlotek-studio",
+      "sha": "509864f23f984753db60841328399782babbf3e7",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "dev:live — nowe studio lokalnie na prawdziwych danych (proxy /api do produkcji)"
+    },
+    {
+      "branch": "arena/14ac308a-odlotek-studio",
+      "sha": "dd51dd8930b08e640b10ede14fdeb1944c404438",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "AGENT.md: zasada ORDER BY przy jsonb_agg scen + przepis na naprawę kolejności"
+    },
+    {
+      "branch": "arena/2e9463e0-odlotek-studio",
+      "sha": "27dc6ba880dc7be3ddafc9e1fac7dcdac0253c43",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "AGENT.md: stan po sesji (ikony w studiu, Shift+N, reżyseria „Co jest najszybsze?”) + 402 na produkcji"
+    },
+    {
+      "branch": "arena/381b1053-podlotek-studio",
+      "sha": "1777d3fd518d053f47b2ce96e4601b6584b9e290",
+      "merged_into_main": false,
+      "integrated_here": false,
+      "subject": "Improve tablet scene editor and preview sizing"
+    },
+    {
+      "branch": "arena/3f5f4bb9-odlotek-studio",
+      "sha": "68959130c6878e51f6019c870c82ece59f52215e",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Cross-dissolve: poprzednia scena przechodzi w następną (podgląd + eksport)"
+    },
+    {
+      "branch": "arena/463fb7ee-odlotek-studio",
+      "sha": "27cc7674682a202111d116cf19894bb3182ca798",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Presety w chmurze (#28)"
+    },
+    {
+      "branch": "arena/4eeee56c-odlotek-studio",
+      "sha": "97b53199406e7f162277d3b9b26dc1d374ddf546",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Retencja tempa i biblioteka publikacji (#21, #26)"
+    },
+    {
+      "branch": "arena/52cc6d22-odlotek-studio",
+      "sha": "17fcb22605463978ba2326287cad93ee31e8cd24",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Auto lip-sync, izolacja elementu i centrum pomocy (#14, #7)"
+    },
+    {
+      "branch": "arena/556972a8-odlotek-studio",
+      "sha": "4910ed403a611c906831d85a8ed07241c8a8e673",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Menu ⋯ na kartach odcinków, napisy z ASR i warianty A/B (#9, #4)"
+    },
+    {
+      "branch": "arena/5b13759c-odlotek-studio",
+      "sha": "bf038b150aef7b0c539700b59306718129d046ac",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Desktop 1.3.0: przycisk aktualizacji w studiu, mostek preload i zoom"
+    },
+    {
+      "branch": "arena/5f4b7965-odlotek-studio",
+      "sha": "923f2f2161d06a2cc2dc700326cdb47ed717b7ad",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Autobus: narrator = ODLOTek w kadrze (sceny 1, 2, 8) — zgodnie z układem z sushi"
+    },
+    {
+      "branch": "arena/676dcd3b-odlotek-studio",
+      "sha": "081f216d91ec0e4ca7dff489d80fa29620e7ec15",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Desktop 1.0.3: aktualizacja aplikacji z menu (Pomoc) + instrukcja nadpisania starszej wersji"
+    },
+    {
+      "branch": "arena/69e48fc4-odlotek-studio",
+      "sha": "ed32cd82074ff18c71dfdf3d9f45024bb26127ce",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Studio: notatki jako pływająca karta nad osią (bez wypychania timeline'u), tytuł planszy dopasowany do kadru, scena 1 bez artefaktu-kręgu"
+    },
+    {
+      "branch": "arena/710a941a-odlotek-studio",
+      "sha": "1a8b202d7390806e54bd31c7b45802bebe3698f2",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Własne presety ustawienia obsady i przejścia sceny (przenikanie z/do czerni)"
+    },
+    {
+      "branch": "arena/742c0f43-odlotek-studio",
+      "sha": "297c40bccba79c6a1786a0be1ca699390da01b94",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Klucze ruchu: trasy obsady i mówiącego w czasie sceny (klucze, podgląd, przeciąganie)"
+    },
+    {
+      "branch": "arena/76a11c63-odlotek-studio",
+      "sha": "ded4c4388950f90542278a8ea9c4658edb717cd5",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Mobile: KATEGORIE (działy) na górze, narzędzia sceny wracają na dół"
+    },
+    {
+      "branch": "arena/83f09f3a-podlotek-studio",
+      "sha": "36ea0efa03555c6aaef21df17cdb390fb9b2b71a",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "remove procedural sound effects and review panel"
+    },
+    {
+      "branch": "arena/85c6d625-odlotek-studio",
+      "sha": "44f2dfc90205f88539f2fe0b2272b057637ab476",
+      "merged_into_main": false,
+      "integrated_here": true,
+      "subject": "Uzupełnij stan pracy odcinka krakowskiego"
+    },
+    {
+      "branch": "arena/8758e336-odlotek-studio",
+      "sha": "380cc0c540dba151c6e46cf8fe8d5777cc08f21b",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Desktop 1.0.2: splash, mikrofon, pobierania, menu PL, zoom, nie-wygaszaj-ekranu, odzyskiwanie po crashu + testy"
+    },
+    {
+      "branch": "arena/87d9def4-odlotek-studio",
+      "sha": "beb61589f46e33d6dd09cc88559536ef69f0f077",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Naprawa API panelu: koniec z trasą dynamiczną, capabilities jako plik statyczny"
+    },
+    {
+      "branch": "arena/8e4ae673-odlotek-studio",
+      "sha": "a254bbdf3aa45b80f00d882f3bf1ec4d07273c3c",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Edytor: do 8 postaci w scenie, swobodne X/Y i obrót, 9 presetów ruchu, przeciąganie dowolnej postaci"
+    },
+    {
+      "branch": "arena/8f0efc88-odlotek-studio",
+      "sha": "2f2cdb66ef9c3789542de09a348c012ee7912e27",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Rev 29: reżyseria nie gubi nagrań — nagrywaj teraz, oprawa dojdzie po deployu"
+    },
+    {
+      "branch": "arena/8f7e2763-odlotek-studio",
+      "sha": "0a2a9dd05e0354387c6b4f26631c68f5f7d71dae",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Notatki jako ścieżka na osi czasu (jak głos), bez panelu na pół ekranu"
+    },
+    {
+      "branch": "arena/907e291c-odlotek-studio",
+      "sha": "e1f1135fb520596c37150557594990c723ab8490",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Nagrania ogólne (bank głosu) + notatki scen z menu kontekstowego osi czasu"
+    },
+    {
+      "branch": "arena/92571185-odlotek-studio",
+      "sha": "9ab6ca5de9fb617e4c3b5a569c38eee17443323b",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Mobile: własna lista odcinków zamiast systemowego selecta + menu kontekstowe w panelu odcinków studia"
+    },
+    {
+      "branch": "arena/92687650-odlotek-studio",
+      "sha": "3845cefc022e408780257322094ac5ce02b0ade4",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Desktop 1.1.0: instalator NSIS .exe (menu Start, pulpit, nadpisywanie poprzedniej wersji)"
+    },
+    {
+      "branch": "arena/92ec7d4a-odlotek-studio",
+      "sha": "e8e869d5d645f17b30bc50a3266bf074e859f66d",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Oś czasu: notatki widać na klipach i w pasku projektu"
+    },
+    {
+      "branch": "arena/932f5261-odlotek-studio",
+      "sha": "4cde6af54eb467d3b17039a955809bdf80d3370c",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Oś czasu: jeden pasek ikon zamiast dwóch z napisami + transport ikonami"
+    },
+    {
+      "branch": "arena/9a819045-odlotek-studio",
+      "sha": "ae23aaa191b5a2eb3ad7c7aa282a32ecbda0a382",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "AGENT.md: notatki collabNote, isMmaBusShot, kopia bazy"
+    },
+    {
+      "branch": "arena/9c80d206-odlotek-studio",
+      "sha": "1bf48f3a94337b712145f93dd85d235fc3f5e17f",
+      "merged_into_main": false,
+      "integrated_here": false,
+      "subject": "Place story screenplays in episode library"
+    },
+    {
+      "branch": "arena/9f0a38a0-odlotek-studio",
+      "sha": "871dda2c311d3bd5a22e561a31f9710bc8ca7ce3",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Mobile: menu ⋮ poza nagłówkiem — nic nie chowa się pod dolnym paskiem"
+    },
+    {
+      "branch": "arena/a0530232-odlotek-studio",
+      "sha": "1156927ec7c47481b72e4cd01f2d692c0c0ab9fe",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "MMA: życie w każdym ujęciu (światła w oknach, kurz, beaty scen, mikro-ruch kamery) + porządki w notatkach"
+    },
+    {
+      "branch": "arena/a34f3eb8-odlotek-studio",
+      "sha": "58e18023a704774fc1c3ee4be6b593b85e0bd189",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Schowek ustawienia, czas rekwizytu i napisu, kontrola jakości przed eksportem"
+    },
+    {
+      "branch": "arena/ada101fd-odlotek-studio",
+      "sha": "a692d0b0db45224cf4e9108620b9dd306749900a",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Autobus: nota 06 w prawdziwym kręgu (warianty meneli), kierowca w tłumie, narrator w danych"
+    },
+    {
+      "branch": "arena/b098ba8f-odlotek-studio",
+      "sha": "e1637d06534f1ad45f2f23021b17eccf14fd6354",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Desktop: aplikacja otwiera nowszą z wersji (online vs wbudowana) + pieczątka buildu 1.0.1"
+    },
+    {
+      "branch": "arena/b230f380-odlotek-studio",
+      "sha": "cd47a7a1839144cf466c5655c21a9a7be828cc56",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Panel admina jako jedna funkcja serverless (limit 12 funkcji Hobby)"
+    },
+    {
+      "branch": "arena/b33917c9-odlotek-studio",
+      "sha": "9ad9e2e08d8eeb359829f4fc6df4ce63139fc4eb",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "AGENT.md: produkcja wdrożona (81a0106), reżyseria wpisana też do Supabase z migawką"
+    },
+    {
+      "branch": "arena/b49e16c6-odlotek-studio",
+      "sha": "346ed5e96da3ee5b5c28920d47dd80189d542665",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Notatki jako bloki przy każdej scenie na ścieżce (edycja w miejscu, bez panelu)"
+    },
+    {
+      "branch": "arena/c435f58a-odlotek-studio",
+      "sha": "3afe3fbd4068d5bcaedeaf50dc753c1551cadbb9",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Mobile: kategorie na górze (jeden pasek ikon) + usuwanie całego odcinka ze studia"
+    },
+    {
+      "branch": "arena/daeae495-odlotek-studio",
+      "sha": "ed579ebded7695d8c021c569c4d4d6e0b905ce13",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Odcinki: wydane w osobnych sekcjach (lista, panel studia, wybór na telefonie) + menu kontekstowe zarządzania"
+    },
+    {
+      "branch": "arena/e4a8788e-odlotek-studio",
+      "sha": "8e75cf57c30edd660f116aeada13116ce0b2194d",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Okno obecności postaci (wejście/zejście) i sterowanie napisem: pozycja, skala, wejście"
+    },
+    {
+      "branch": "arena/e6b06cb9-odlotek-studio",
+      "sha": "1d5d1d9188e6b8e59ec8219b7dd1e028150d8e68",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "Synchronizacja: czas ujęcia z nagrania, napisy w rytm interpunkcji, reżyseria MMA per zdanie"
+    },
+    {
+      "branch": "arena/f4e9a24d-odlotek-studio",
+      "sha": "db966411121eaa93c7c4291d1e74ee835360f82b",
+      "merged_into_main": true,
+      "integrated_here": true,
+      "subject": "AGENT.md: Vercel odblokowany (efc1766 na produkcji), odrzuć=usuń, ręczna kolejność"
+    }
+  ]
+}
