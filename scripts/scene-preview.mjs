@@ -29,7 +29,10 @@ const opt = (name, fallback) => {
   return hit ? hit.split('=')[1] : fallback;
 };
 
-const ASPECTS = flag('vertical') ? ['9:16'] : flag('both') ? ['16:9', '9:16'] : ['16:9'];
+// Domyślnie renderujemy TYLKO format odcinka (`aspectRatio`) — film powstaje
+// w jednej wersji. `--vertical` / `--both` zostają jako świadome obejście do
+// sprawdzania renderera, ale nie są domyślnym zachowaniem.
+const aspectFlag = flag('vertical') ? ['9:16'] : flag('both') ? ['16:9', '9:16'] : null;
 const FRAMES = Math.max(1, Math.min(6, Number(opt('frames', 3))));
 const ONLY = opt('only', null);
 const OUT = path.resolve('tmp/scene-preview');
@@ -73,6 +76,7 @@ for (const [src, file] of Object.entries(photoFiles)) {
 mc.setKrakowPhotoResolver((src) => photos.get(src) ?? null);
 
 const episode = ep.createKrakowMonteCassinoEpisode();
+const ASPECTS = aspectFlag ?? [episode.aspectRatio === '9:16' ? '9:16' : '16:9'];
 const scenes = episode.scenes.filter((s) => !ONLY || s.id === ONLY);
 if (!scenes.length) {
   console.error(`Brak ujęcia „${ONLY}”. Dostępne: ${episode.scenes.map((s) => s.id).join(', ')}`);

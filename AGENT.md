@@ -2067,6 +2067,40 @@ Weryfikacja: `npm run typecheck` czysto, `npm test` **82/82**, `audit:krakow`
 24 ujęcia × 2 formaty bez martwych klatek, `audit:mma` bez regresji,
 `tmp/dbg-qa.mjs` 0 błędów / 0 ostrzeżeń, `npx vite build` OK.
 
+### 2026-12-11 (42) — JEDEN format filmu: 16:9 (koniec z podwójnymi wersjami)
+
+Powód (właściciel): „przecież ten film ma być robiony tylko w poziomie […]
+jeżeli okazuje się, że każdy film jest robiony w 2 wersjach to napraw to, żeby
+był w jednej konkretnej zawsze”.
+
+**Co było naprawdę:** aplikacja od zawsze renderuje i eksportuje **jeden**
+format — ten zapisany w `episode.aspectRatio` (`ExportModal` →
+`createJob({ aspect: episode.aspectRatio })`, podgląd w `StudioTab` też).
+Dwie wersje produkowały tylko narzędzia kontroli jakości: `audit:krakow`
+i `audit:mma` renderowały każdy odcinek w 16:9 **i** 9:16, a `preview:scenes`
+domyślnie robił arkusz 16:9, ale z flagą `--both` oba. Stąd wrażenie, że film
+powstaje podwójnie.
+
+**Co zmienione:**
+- `scripts/mma-motion-audit.mjs`: lista audytów wynika teraz z
+  `episode.aspectRatio` (`ASPECT_PRESETS`), a nie ze sztywnej pary formatów.
+  `audit:krakow` i `audit:mma` renderują wyłącznie 16:9 (24 ujęcia, jeden
+  katalog `horizontal/`, jeden `review.html`).
+- `scripts/scene-preview.mjs`: domyślny format = format odcinka; `--vertical`
+  i `--both` zostały jako świadome obejście do sprawdzania samego renderera.
+- `scripts/test-krakow-episode.mjs`: test czarnych klatek leci w formacie
+  odcinka, plus nowy test-pilnowacz: `episode.aspectRatio === '16:9'`
+  („odcinek jest produkowany tylko w 16:9 — jedna wersja filmu”).
+
+**Czego to nie rusza:** fabularne „party na TikToka” (`TikTokPartsPanel`,
+`publishKit.createTikTokPartEpisode`) tworzą **osobne odcinki** w 9:16 — to
+świadoma decyzja z panelu, nie druga wersja tego samego filmu. W kodzie
+rysującym zostały gałęzie 9:16 (kamera, pasek w autobusie, gruz na wieży) —
+są nieaktywne przy 16:9 i przydadzą się, gdyby ktoś ręcznie zrobił Shorta.
+
+Weryfikacja: `tsc` czysto, `npm test` **83/83**, `audit:krakow` (tylko 16:9,
+24 ujęcia, bez martwych klatek), `audit:mma` (tylko 16:9), `vite build` OK.
+
 ### 2026-12-11 (41e) — monety w kadrze w S8
 
 - **S8**: przy `anchor: 'hand'` i `speakerScale 1,0` dłoń z monetami siedziała

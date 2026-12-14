@@ -241,10 +241,15 @@ const krakowStoryChecks = episodeKey === 'krakow' ? (() => {
 })() : null;
 const fps = 30;
 const output = process.argv.find((arg) => arg.startsWith('--out='))?.slice('--out='.length) || `tmp/${episodeKey}-motion-audit`;
-const audits = [
-  { id: 'horizontal', aspect: '16:9', frameW: 480, frameH: 270, contactW: 1280, contactH: 654, thumbW: 320, thumbH: 180, sigW: 64, sigH: 36 },
-  { id: 'vertical', aspect: '9:16', frameW: 270, frameH: 480, contactW: 1080, contactH: 1098, thumbW: 270, thumbH: 480, sigW: 36, sigH: 64 },
-];
+// Odcinek powstaje w JEDNYM formacie — tym zapisanym w `aspectRatio`. Audyt
+// renderuje więc tylko ten format; drugi to już inna produkcja (Short), którą
+// robi się świadomie z panelu, a nie przy okazji kontroli jakości.
+const ASPECT_PRESETS = {
+  '16:9': { id: 'horizontal', aspect: '16:9', frameW: 480, frameH: 270, contactW: 1280, contactH: 654, thumbW: 320, thumbH: 180, sigW: 64, sigH: 36 },
+  '9:16': { id: 'vertical', aspect: '9:16', frameW: 270, frameH: 480, contactW: 1080, contactH: 1098, thumbW: 270, thumbH: 480, sigW: 36, sigH: 64 },
+};
+const auditAspect = episode.aspectRatio === '9:16' ? '9:16' : '16:9';
+const audits = [ASPECT_PRESETS[auditAspect]];
 fs.rmSync(output, { recursive: true, force: true });
 fs.mkdirSync(output, { recursive: true });
 

@@ -295,14 +295,19 @@ test('kraków: uchwyt w autobusie kołysze się (scena 20 ma realny ruch)', () =
   assert.ok(diff(pixels(a.ctx, 640, 360), pixels(b.ctx, 640, 360)) > 4, 'autobus musi żyć');
 });
 
-test('kraków: każde ujęcie renderuje się w 16:9 i 9:16 bez czarnych klatek', () => {
-  for (const aspect of ['16:9', '9:16']) {
-    for (const scene of episode.scenes) {
-      const w = aspect === '16:9' ? 256 : 144;
-      const h = aspect === '16:9' ? 144 : 256;
-      const { ctx } = renderFrame(scene, scene.durationSec * 0.5, aspect, w, h);
-      const data = pixels(ctx, w, h);
-      assert.ok(avgLuma(data) > 6, `${scene.id} (${aspect}): kadr jest praktycznie czarny`);
-    }
+test('kraków: każde ujęcie renderuje się w formacie odcinka bez czarnych klatek', () => {
+  // Odcinek ma JEDEN format (`aspectRatio`) i tylko w nim powstaje — nie ma
+  // drugiej, pionowej wersji tego samego filmu.
+  const aspect = episode.aspectRatio;
+  const w = aspect === '16:9' ? 256 : 144;
+  const h = aspect === '16:9' ? 144 : 256;
+  for (const scene of episode.scenes) {
+    const { ctx } = renderFrame(scene, scene.durationSec * 0.5, aspect, w, h);
+    const data = pixels(ctx, w, h);
+    assert.ok(avgLuma(data) > 6, `${scene.id} (${aspect}): kadr jest praktycznie czarny`);
   }
+});
+
+test('kraków: odcinek jest produkowany tylko w 16:9 (jedna wersja filmu)', () => {
+  assert.equal(episode.aspectRatio, '16:9', 'odcinek musi pozostać poziomy — bez pionowej wersji');
 });
