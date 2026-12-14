@@ -84,14 +84,17 @@ export const KRAKOW_CAST: CharacterConfig[] = [
     demoPitchHz: 150,
   },
   {
-    // Koszykarz: wysoki, szeroki, żółto-fioletowy trykot, broda, ciemna skóra.
+    // Koszykarz: wysoki, żółto-fioletowy trykot, broda, ciemna skóra.
+    // 1,14/1,16 skalowało go „na około”, więc gdy miał być duży, robił się
+    // SZERSZY, a nie wyższy (zgłoszenie właściciela). Teraz idzie w górę:
+    // wąsko w barkach, wyraźnie wyżej od Andrzeja.
     id: KRAKOW_LEBRON,
     name: 'LeBron James',
     role: 'Gwiazda NBA, która wylądowała na Rynku',
     tagColor: '#5b2b8a',
     bodyShape: 'pill',
-    widthScale: 1.14,
-    heightScale: 1.16,
+    widthScale: 1.06,
+    heightScale: 1.34,
     strokeWidth: 14,
     bodyColor: '#6b4630',
     strokeColor: '#0e1014',
@@ -119,8 +122,9 @@ export const KRAKOW_CAST: CharacterConfig[] = [
     role: 'Patron klasztoru Monte Cassino 1:1',
     tagColor: '#8a6a3f',
     bodyShape: 'pill',
-    widthScale: 1.12,
-    heightScale: 1.16,
+    // Ten sam wzrost co w trykocie — habit nie może go skracać.
+    widthScale: 1.05,
+    heightScale: 1.32,
     strokeWidth: 14,
     bodyColor: '#6b4630',
     strokeColor: '#0e1014',

@@ -2067,6 +2067,58 @@ Weryfikacja: `npm run typecheck` czysto, `npm test` **82/82**, `audit:krakow`
 24 ujęcia × 2 formaty bez martwych klatek, `audit:mma` bez regresji,
 `tmp/dbg-qa.mjs` 0 błędów / 0 ostrzeżeń, `npx vite build` OK.
 
+### 2026-12-11 (44) — LeBron: broda i żuchwa, wyższa sylwetka; moneta wpada do ust
+
+Powód (właściciel): „lebronowi broda niemalże albo chyba nawet broda jest
+połączona z oczami i okularami?”, „zrobisz żeby jego ostry genialny jawline
+było widać nawet kiedy ma habit”, „zrobisz go trochę wyższego bo aktualnie jak
+pokazujesz go jako większego (w tym też szerszego)”, „zabawnie by było jakby
+by mu wpadła do ust”, „jak jest już w garniturze i z napisem zastępca to żeby
+dalej się dławił tą monetą”, „naprawisz tło żeby było na odwrot”.
+
+1. **Broda ≠ czarna plama z okularami.** Stara broda to był miękki półksiężyc
+   plus bokobrody sięgające soczewek — po zmianie skali zlewała się z oczami
+   i szkłami w jedną czarną masę. Teraz `beard` to JEDEN wielokąt oparty na
+   żuchwie (`topW 0,3·faceW`, `jawW 0,46·faceW`, `chinW 0,2·faceW`,
+   `jawTopY = max(16, mouthY-9)`, `jawCornerY = mouthY+18`,
+   `chinY = mouthY+34`): wąs pod nosem, prosta do **kąta żuchwy**, potem prosta
+   do **płaskiego podbródka**. Górna krawędź zawsze poniżej soczewek, więc
+   między okiem a brodą zostaje pas skóry.
+2. **Szkła brodatego są płytsze** (`gh 24 → 19`), bo przy 24 dolna krawędź
+   soczewki (y ≈ +11) wchodziła w wąs.
+3. **Żuchwa widoczna także w habicie.** Pod brodą rysowany jest delikatny
+   cień szyi (`alpha 0,17` czarnego, trapez do `chinY+40`) — bez niego twarz
+   i tors to jedna brązowa plama i „jawline” nie ma się o co oprzeć. Sam habit
+   nie zasłania żuchwy: dolna krawędź kaptura to `+0,163 H`, a broda kończy
+   się na `+34 px`.
+4. **Wysoki, nie szerszy.** `KRAKOW_LEBRON` `1,14/1,16 → 1,06/1,34`,
+   `KRAKOW_LEBRON_HABIT` `1,12/1,16 → 1,05/1,32` — wzrost tylko przez
+   `heightScale` (podnoszenie `widthScale` czytało się jako „większy”, nie
+   „wyższy”).
+5. **S22: moneta WPADA do ust.** `drawCoinToss` mierzy teraz w usta Andrzeja
+   (`0,336 w / 0,736 h`), a nie w pierś: `touchAt 0,64` (dotknięcie ust),
+   `gulpAt 0,78` (znika w gardle). Moneta maleje w locie
+   (`0,07u · (1-0,45·flight)`, więc przy ustach jest mniejsza od jamy ustnej)
+   i gaśnie w `inside = (t-touchAt)/(gulpAt-touchAt)`. Ślad lotu kończy się
+   przy ustach, w ustach mruga tylko drobny błysk (duże pierścienie zasłaniały
+   całą jamę ustną).
+6. **Dławienie do końca ujęcia** (nowy `drawCoinChoke`): moneta jako gulka
+   w krtani (`0,016u`), krople potu na skroniach, kreski duszenia po bokach
+   ust. W S22 gulka **zjeżdża** z ust do krtani (`slide` 0,09 t) — sam ruch
+   czyta się jak „przełknął”, stojąca kulka wyglądała jak guzik na kołnierzu.
+   W S23 (`krakow-23-final`) ta sama gulka siedzi na twarzy zastępcy
+   (`0,832 w / 0,616 h`, `templeX 0,84 w`) — dusi się dalej.
+7. **S23: tło na odwrót.** `drawSplitPanels` ma teraz ZIMNĄ mżawkę po LEWEJ
+   (biedny Andrzej) i ZŁOTE promienie po PRAWEJ (zastępca w garniturze +
+   tabliczka „ZASTĘPCA”); wcześniej deszcz padał nad zastępcą.
+
+Weryfikacja: `npx tsc --noEmit` czysto, `npm test` **83/83**, `tmp/dbg-qa.mjs`
+0/0 (24 sceny), `audit:krakow` 24 ujęcia bez martwych klatek, `audit:mma` bez
+regresji, `npx vite build` OK. Kadry sprawdzone w 2× i 4×
+(`tmp/dbg-render.mjs … --scale=2`, `tmp/crop.mjs`): S12 (broda bez habit),
+S22 5,6/7,4/9,4 s (lot, wpada, dławi się), S23 3,11/6,2 s (gulka + zamienione
+tło).
+
 ### 2026-12-11 (43) — przegląd odcinka krakowskiego w 16:9, runda poprawek
 
 Po naprawie narzędzi (wpis 42) wróciłem do samego materiału: `npm run

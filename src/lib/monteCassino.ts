@@ -1979,9 +1979,11 @@ export function drawKrakowSetFront(
       drawGoldChain(ctx, w, h, u, time, w * 0.52, h * 0.31, u * 0.052);
       drawCoinToss(ctx, w, h, u, t);
       break;
-    // S23 — finał: błyski + tabliczka „ZASTĘPCA”.
+    // S23 — finał: błyski + tabliczka „ZASTĘPCA”. Andrzej (po prawej) dalej
+    // dusi się pięciozłotówką od LeBrona — gulka w gardle zostaje do końca.
     case 'krakow-23-final':
       drawSparkles(ctx, w, h, u, time);
+      drawCoinChoke(ctx, u, w * 0.832, h * 0.616, u * 0.021, time + 1.7, 1, w * 0.84);
       drawDeputyPlaque(ctx, w, h, u, time);
       break;
     default:
@@ -3433,65 +3435,151 @@ function drawCameraFlashes(ctx: CanvasRenderingContext2D, w: number, h: number, 
 
 /** Rzut pięciozłotówką od LeBrona do Andrzeja — z obrotem i błyskiem. */
 function drawCoinToss(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, t: number) {
-  // Złota pięciozłotówka leci z balkonu (dłoń LeBrona) w dół, w ręce Andrzeja.
+  // Złota pięciozłotówka leci z balkonu (dłoń LeBrona) prosto w ROZDZIAWIONE
+  // usta Andrzeja, wpada do środka — a od 0,78 t Andrzej dusi się nią do
+  // końca ujęcia (gulka w gardle zostaje).
   const fromX = w * 0.5;
   const fromY = h * 0.46;
-  // Lądowanie na piersi Andrzeja, nie na twarzy — przy 0,33/0,70 moneta
-  // zatrzymywała się na jego czole i zasłaniała oko.
-  const toX = w * 0.34;
-  const toY = h * 0.752;
-  if (t < 0.18) return;
-  const p = easeInOut(lerp01(t, 0.18, 0.72));
-  const landed = t >= 0.72;
-  const hop = landed ? Math.abs(Math.sin((t - 0.72) * Math.PI * 5)) * u * 0.02 * Math.max(0, 1 - (t - 0.72) * 4) : 0;
-  const x = lerp(fromX, toX, p);
-  const y = lerp(fromY, toY, p) - Math.sin(p * Math.PI) * u * 0.12 - hop;
-  const spin = p * Math.PI * 5;
-  const gold = getKrakowPhoto('/assets/krakow/moneta-5zl.png');
-  ctx.save();
-  ctx.translate(x, y);
-  if (photoReady(gold)) {
-    const flip = Math.cos(spin);
-    // Moneta nie może zniknąć w połowie obrotu (0,14 czytało się jak rozmaz).
-    ctx.scale(Math.max(0.3, Math.abs(flip)), 1);
-    // 0,15 u → 0,085 u: moneta miała ~58% wzrostu Andrzeja (czytała się jak
-    // medalion). Teraz jest duża, ale wciąż monetą.
-    drawPhoto(ctx, gold!, 0, 0, u * 0.085, Math.sin(spin) * 0.3);
-  } else {
-    ctx.scale(Math.cos(spin) || 0.2, 1);
-    ctx.beginPath();
-    ctx.arc(0, 0, u * 0.042, 0, TAU);
-    fillStroke(ctx, '#e8c33c', u * 0.008);
-  }
-  ctx.restore();
-  // Błysk po złapaniu
-  if (landed) {
-    const g = clamp01((t - 0.72) / 0.12);
+  // Usta Andrzeja. Wcześniej moneta kończyła bieg na brodzie (0,34/0,752),
+  // czyli dokładnie na linii ust, i wyglądała jak przyklejona do twarzy tarcza.
+  const mouthX = w * 0.336;
+  const mouthY = h * 0.736;
+  const touchAt = 0.64; // moneta dotyka ust
+  const gulpAt = 0.78; // znika w gardle
+  if (t < 0.16) return;
+  const flight = easeInOut(lerp01(t, 0.16, touchAt));
+  const spin = flight * Math.PI * 5;
+  // W ustach moneta maleje i gaśnie (perspektywa), więc naprawdę „wpada”.
+  const inside = clamp01((t - touchAt) / Math.max(0.001, gulpAt - touchAt));
+  // Moneta maleje w locie (perspektywa), więc przy ustach jest mniejsza od
+  // jamy ustnej i naprawdę do niej wpada.
+  const coinSize = u * 0.07 * (1 - 0.45 * flight) * (1 - inside);
+  const x = lerp(fromX, mouthX, flight);
+  const y = lerp(fromY, mouthY, flight) - Math.sin(flight * Math.PI) * u * 0.1;
+  if (coinSize > 0.002 * u) {
+    const gold = getKrakowPhoto('/assets/krakow/moneta-5zl.png');
     ctx.save();
-    ctx.globalAlpha = 0.85 * (1 - Math.max(0, g - 0.6) / 0.4);
-    ctx.strokeStyle = '#fff6c9';
-    ctx.lineWidth = u * 0.006;
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * TAU + t;
+    ctx.translate(x, y);
+    if (photoReady(gold)) {
+      const flip = Math.cos(spin);
+      // Moneta nie może zniknąć w połowie obrotu (0,14 czytało się jak rozmaz).
+      ctx.scale(Math.max(0.3, Math.abs(flip)), 1);
+      drawPhoto(ctx, gold!, 0, 0, coinSize, Math.sin(spin) * 0.3);
+    } else {
+      ctx.scale(Math.cos(spin) || 0.2, 1);
       ctx.beginPath();
-      ctx.moveTo(x + Math.cos(a) * u * 0.05, y + Math.sin(a) * u * 0.05);
-      ctx.lineTo(x + Math.cos(a) * u * 0.09, y + Math.sin(a) * u * 0.09);
-      ctx.stroke();
+      ctx.arc(0, 0, coinSize * 0.5, 0, TAU);
+      fillStroke(ctx, '#e8c33c', u * 0.008);
     }
     ctx.restore();
   }
-  // Ślad lotu
-  if (!landed) {
+  // Ślad lotu — tylko w powietrzu, przy ustach gaśnie.
+  if (flight < 0.98) {
+    ctx.save();
+    ctx.globalAlpha = 1 - flight * 0.6;
     ctx.strokeStyle = 'rgba(255, 223, 120, 0.5)';
     ctx.lineWidth = u * 0.005;
     ctx.beginPath();
     ctx.moveTo(fromX, fromY);
     for (let i = 1; i <= 8; i++) {
-      const q = (p * i) / 8;
-      ctx.lineTo(lerp(fromX, toX, q), lerp(fromY, toY, q) - Math.sin(q * Math.PI) * u * 0.12);
+      const q = (flight * i) / 8;
+      ctx.lineTo(lerp(fromX, mouthX, q), lerp(fromY, mouthY, q) - Math.sin(q * Math.PI) * u * 0.1);
     }
     ctx.stroke();
+    ctx.restore();
   }
+  // „Gulp”: drobny błysk w ustach w momencie połknięcia. Duże pierścienie
+  // zasłaniały całe usta i gubiły się w ciemnej owalnej jamie ustnej.
+  if (t >= touchAt && t < gulpAt + 0.06) {
+    const g = clamp01((t - touchAt) / Math.max(0.001, gulpAt - touchAt));
+    ctx.save();
+    ctx.globalAlpha = 0.55 * (1 - g);
+    ctx.strokeStyle = '#fff6c9';
+    ctx.lineWidth = u * 0.0032;
+    ctx.beginPath();
+    ctx.ellipse(mouthX, mouthY, u * (0.012 + g * 0.02), u * (0.008 + g * 0.012), 0, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+  // Duszenie do końca ujęcia. Gulka najpierw zjeżdża z ust do krtani —
+  // sam ruch czyta się jak „przełknął”, stojąca kulka wyglądała jak guzik
+  // na kołnierzu koszuli.
+  if (t >= gulpAt) {
+    const k = clamp01((t - gulpAt) / 0.12);
+    const slide = clamp01((t - gulpAt) / 0.09);
+    drawCoinChoke(ctx, u, mouthX, mouthY, u * (0.002 + 0.016 * slide), t, 0.4 + 0.6 * k);
+  }
+}
+
+/**
+ * Skutek połknięcia pięciozłotówki: moneta widoczna jako gulka w krtani,
+ * krople potu i kreski dławienia. Rysowane w warstwie PRZED obsadą, więc
+ * leży NA postaci — tak samo jak moneta w locie.
+ */
+function drawCoinChoke(
+  ctx: CanvasRenderingContext2D,
+  u: number,
+  mouthX: number,
+  mouthY: number,
+  throatDrop: number,
+  time: number,
+  intensity = 1,
+  // Poziomy środek twarzy (skronie do potu) — twarze w kadrach są przesunięte
+  // względem ust, a bez tego kropla potu wypadała za policzkiem.
+  templeX = mouthX - u * 0.028
+) {
+  // Gulka siedzi w KRTANI: mniejsza i niżej niż usta, inaczej czyta się jak
+  // moneta zatkana w wargach (zgłoszenie właściciela: „zatrzymuje się w ustach”).
+  const r = u * 0.016 * intensity;
+  const bumpY = mouthY + throatDrop;
+  // Gulka: moneta utkwiła w gardle i prześwituje przez skórę.
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(mouthX, bumpY, r, r * 0.92, 0, 0, TAU);
+  fillStroke(ctx, '#f4e6ae', u * 0.0045);
+  ctx.beginPath();
+  ctx.ellipse(mouthX, bumpY, r * 0.62, r * 0.56, 0, 0, TAU);
+  ctx.strokeStyle = '#c9a227';
+  ctx.lineWidth = u * 0.0036;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(mouthX - r * 0.3, bumpY - r * 0.32, r * 0.15, 0, TAU);
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.fill();
+  ctx.restore();
+  // Pot: krople spływają po SKRONIACH (przy oczach wyglądały jak niebieski
+  // cień do powiek, a nie pot).
+  for (let i = 0; i < 3; i++) {
+    const ph = (time * 0.55 + i * 0.34) % 1;
+    const dir = i % 2 === 0 ? -1 : 1;
+    const sx = templeX + dir * u * (0.055 + (i === 2 ? 0.012 : 0));
+    // Start przy linii włosów, nie na wysokości oczu (tam kropla czytała się
+    // jak niebieski cień do powiek).
+    const sy = mouthY - u * 0.075 + ph * u * 0.022;
+    ctx.save();
+    ctx.globalAlpha = 0.85 * (1 - ph);
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, u * 0.005, u * 0.008, dir * 0.35, 0, TAU);
+    fillStroke(ctx, '#8fd0f2', u * 0.0026);
+    ctx.restore();
+  }
+  // Kreski dławienia po bokach ust.
+  ctx.save();
+  ctx.strokeStyle = 'rgba(14,16,20,0.5)';
+  ctx.lineWidth = u * 0.0032;
+  const pulse = 0.6 + 0.4 * Math.abs(Math.sin(time * 3.2));
+  for (const dir of [-1, 1]) {
+    for (let i = 0; i < 2; i++) {
+      const a = dir * (0.55 + i * 0.3);
+      const r0 = r * 1.5;
+      const r1 = r0 + r * (0.5 + i * 0.22) * pulse;
+      ctx.beginPath();
+      ctx.moveTo(mouthX + Math.cos(a) * r0, mouthY + Math.sin(a) * r0 * 0.7);
+      ctx.lineTo(mouthX + Math.cos(a) * r1, mouthY + Math.sin(a) * r1 * 0.7);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 
 /** Iskierki na finał (żółta klamra). */
@@ -4113,24 +4201,27 @@ function drawGateBalcony(ctx: CanvasRenderingContext2D, w: number, h: number, u:
 
 /** Finałowy podział kadru: złota lewa połowa, zimna prawa (scena 23). */
 function drawSplitPanels(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number) {
+  // Dwa światy: ZIMNA mżawka po LEWEJ (biedny Andrzej) i ZŁOTO po PRAWEJ
+  // (on w garniturze, z tabliczką „ZASTĘPCA”). Wcześniej było odwrotnie —
+  // deszcz padał nad zastępcą (zgłoszenie właściciela).
   const splitX = w * 0.52;
-  const warm = ctx.createLinearGradient(0, 0, splitX, 0);
-  warm.addColorStop(0, '#ffd94a');
-  warm.addColorStop(1, '#ffb02e');
-  ctx.fillStyle = warm;
-  ctx.fillRect(0, 0, splitX, h);
-  const cold = ctx.createLinearGradient(splitX, 0, w, 0);
-  cold.addColorStop(0, '#3d4a63');
-  cold.addColorStop(1, '#1d293f');
+  const cold = ctx.createLinearGradient(0, 0, splitX, 0);
+  cold.addColorStop(0, '#1d293f');
+  cold.addColorStop(1, '#3d4a63');
   ctx.fillStyle = cold;
+  ctx.fillRect(0, 0, splitX, h);
+  const warm = ctx.createLinearGradient(splitX, 0, w, 0);
+  warm.addColorStop(0, '#ffb02e');
+  warm.addColorStop(1, '#ffd94a');
+  ctx.fillStyle = warm;
   ctx.fillRect(splitX, 0, w - splitX, h);
   // Promienie w złotej połowie
   ctx.save();
   ctx.beginPath();
-  ctx.rect(0, 0, splitX, h);
+  ctx.rect(splitX, 0, w - splitX, h);
   ctx.clip();
   ctx.globalAlpha = 0.3;
-  ctx.translate(w * 0.26, h * 0.5);
+  ctx.translate(w * 0.74, h * 0.5);
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * TAU + time * 0.12;
     ctx.beginPath();
@@ -4145,13 +4236,13 @@ function drawSplitPanels(ctx: CanvasRenderingContext2D, w: number, h: number, u:
   // Mżawka w zimnej połowie
   ctx.save();
   ctx.beginPath();
-  ctx.rect(splitX, 0, w - splitX, h);
+  ctx.rect(0, 0, splitX, h);
   ctx.clip();
   ctx.strokeStyle = 'rgba(180, 205, 235, 0.32)';
   ctx.lineWidth = u * 0.004;
   for (let i = 0; i < 26; i++) {
     const ph = (time * (0.5 + hash(i) * 0.4) + hash(i * 2.3)) % 1;
-    const x = splitX + hash(i * 5.1) * (w - splitX);
+    const x = hash(i * 5.1) * splitX;
     const y = ph * h;
     ctx.beginPath();
     ctx.moveTo(x, y);
