@@ -21,7 +21,8 @@ import { CharactersTab } from './components/CharactersTab';
 import { ThumbnailTab } from './components/ThumbnailTab';
 import { BrandingTab } from './components/BrandingTab';
 import { EpisodesTab } from './components/EpisodesTab';
-import { StoriesInboxTab } from './components/StoriesInboxTab';
+import { StoriesInboxTab, type SubmittedStory } from './components/StoriesInboxTab';
+import { ScreenplayEditor } from './components/ScreenplayEditor';
 import {
   createMmaZuliAutobusEpisode,
   createPajaczekLopataEpisode,
@@ -689,6 +690,7 @@ interface AppProps {
 export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
   const [initial] = useState(loadMergedInitialState);
   const [tab, setTab] = useState<StudioTabId>('studio');
+  const [screenplayStory, setScreenplayStory] = useState<SubmittedStory | null>(null);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [newStoriesCount, setNewStoriesCount] = useState<number>(0);
@@ -1519,7 +1521,15 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
             characters={minimalCharacters}
           />
         )}
-        {tab === 'episodes' && (
+        {tab === 'episodes' && screenplayStory && (
+          <ScreenplayEditor key={screenplayStory.id} story={screenplayStory} characters={minimalCharacters} onClose={() => setScreenplayStory(null)} onUnauthorized={() => onLogout?.()} onCreate={(newEp) => {
+            setEpisodes(prev => prev.some(ep => ep.id === newEp.id) ? prev : [newEp, ...prev]);
+            setActiveEpisodeId(newEp.id);
+            setScreenplayStory(null);
+            setTab('studio');
+          }} />
+        )}
+        {tab === 'episodes' && !screenplayStory && (
           <EpisodesTab
             episodes={episodes}
             activeEpisodeId={activeEpisode?.id ?? ''}
@@ -1528,10 +1538,13 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
             onChangeEpisodes={setEpisodes}
             onChangeCharacters={setCharacters}
             onOpenStudio={() => setTab('studio')}
+            onOpenScreenplay={setScreenplayStory}
+            onUnauthorized={() => onLogout?.()}
           />
         )}
         {tab === 'stories' && (
           <StoriesInboxTab
+            onOpenScreenplay={(story) => { setScreenplayStory(story); setTab('episodes'); }}
             characters={minimalCharacters}
             onNewCountChange={setNewStoriesCount}
             onUnauthorized={() => { onLogout?.(); }}

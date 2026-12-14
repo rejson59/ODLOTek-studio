@@ -1,3 +1,5 @@
+import { ScreenplayLibrary } from './ScreenplayLibrary';
+import type { SubmittedStory } from './StoriesInboxTab';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Archive,
@@ -141,6 +143,8 @@ interface EpisodesTabProps {
   onChangeEpisodes: (next: Episode[]) => void;
   onChangeCharacters: (next: CharacterConfig[]) => void;
   onOpenStudio: () => void;
+  onOpenScreenplay: (story: SubmittedStory) => void;
+  onUnauthorized?: () => void;
 }
 
 type EpisodeFilter = 'all' | 'recording' | 'ready';
@@ -164,6 +168,8 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
   onChangeEpisodes,
   onChangeCharacters,
   onOpenStudio,
+  onOpenScreenplay,
+  onUnauthorized,
 }) => {
   const [newTitle, setNewTitle] = useState('');
   const [newAspect, setNewAspect] = useState<AspectRatio>('9:16');
@@ -940,6 +946,8 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
           ))}
         </div>
       </section>
+
+      <ScreenplayLibrary onOpen={onOpenScreenplay} onUnauthorized={onUnauthorized} />
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.18fr)_minmax(390px,.82fr)]">
         <section className="overflow-hidden rounded-3xl border border-[#293145] bg-[#11151e]">

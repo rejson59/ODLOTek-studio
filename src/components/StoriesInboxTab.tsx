@@ -55,6 +55,7 @@ function StoryVideoLink({ story, busy, onSave }: { story: SubmittedStory; busy: 
 interface StoriesInboxTabProps {
   characters: CharacterConfig[];
   onConvertToEpisode: (ep: Episode) => void;
+  onOpenScreenplay: (story: SubmittedStory) => void;
   onNewCountChange?: (count: number) => void;
   onUnauthorized?: () => void;
 }
@@ -62,6 +63,7 @@ interface StoriesInboxTabProps {
 export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
   characters,
   onConvertToEpisode,
+  onOpenScreenplay,
   onNewCountChange,
   onUnauthorized,
 }) => {
@@ -263,7 +265,7 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
   const deleteStory = async (id: string) => {
     const accepted = await confirm({
       title: 'Odrzucić tę historię?',
-      description: 'Zniknie na stałe razem z treścią i notatkami — tak samo jak przy usuwaniu. Tej operacji nie można cofnąć i nie da się jej przywrócić.',
+      description: 'Zniknie na stałe razem z treścią, notatkami i scenariuszem — tak samo jak przy usuwaniu. Tej operacji nie można cofnąć i nie da się jej przywrócić.',
       confirmLabel: 'Odrzuć i usuń',
       tone: 'danger',
     });
@@ -278,12 +280,20 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
         callbacksRef.current.onUnauthorized?.();
         return;
       }
-      if (!res.ok) return;
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || 'Nie udało się usunąć historii.');
+        return;
+      }
+      setError(null);
+      try { localStorage.removeItem(`odlotek-screenplay-recovery-${id}`); } catch {}
       setStories((prev) => {
         const next = prev.filter((s) => s.id !== id);
         callbacksRef.current.onNewCountChange?.(next.filter((s) => s.status === 'new').length);
         return next;
       });
+    } catch {
+      setError('Błąd połączenia podczas usuwania historii.');
     } finally {
       setBusyId(null);
     }
@@ -704,6 +714,10 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
                       <Edit3 className="h-3 w-3" /> Zapisz, potem zamień
                     </span>
                   ) : (
+                    <>
+                    <button type="button" onClick={() => onOpenScreenplay(st)} disabled={isBusy} className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/30 px-3 py-2 text-xs font-bold text-cyan-200 disabled:opacity-40">
+                      <Edit3 className="h-3.5 w-3.5" /> Scenariusz
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleImportEpisode(st)}
@@ -712,6 +726,7 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
                       <Film className="h-3.5 w-3.5" />
                       {hasProducedEpisode ? 'Otwórz realizację' : 'Zamień w odcinek'}
                     </button>
+                    </>
                   )}
                 </div>
               </article>

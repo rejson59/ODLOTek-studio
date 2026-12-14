@@ -1,3 +1,4 @@
+import { saveWorkspaceRow } from '../_lib/workspaceRevision.js';
 import { readJsonBody, sendJson, verifySessionAsync } from '../_lib/auth.js';
 import { RETIRED_DEMO_EPISODE_IDS as RETIRED_IDS } from '../_lib/retiredEpisodes.js';
 import { isSupabaseConfigured, supabaseRest } from '../_lib/supabase.js';
@@ -184,20 +185,12 @@ export default async function handler(req, res) {
       const existing = Array.isArray(existingRows) ? existingRows[0] : null;
       const currentRev = existing ? Number(existing.revision || 0) : 0;
 
-      if (
-        existing &&
-        !forceOverwrite &&
-        expectedRevision !== null &&
-        currentRev > expectedRevision &&
-        existing.client_id &&
-        body?.clientId &&
-        existing.client_id !== body.clientId
-      ) {
+      if (existing && !forceOverwrite && expectedRevision !== currentRev) {
         return sendJson(
           res,
           409,
           {
-            error: 'W chmurze jest nowsza wersja z innego urządzenia lub edycji.',
+            error: 'W chmurze jest inna wersja projektu. Odśwież synchronizację przed zapisem.',
             remoteRevision: currentRev,
             remoteUpdatedAt: existing.updated_at,
           },
@@ -231,11 +224,18 @@ export default async function handler(req, res) {
         summary,
       };
 
-      await supabaseRest('odlotek_workspace?on_conflict=id', {
-        method: 'POST',
-        prefer: 'resolution=merge-duplicates,return=minimal',
-        body: rowPayload,
-      });
+      const saved = await saveWorkspaceRow(supabaseRest, existing, rowPayload);
+      if (!saved) {
+        const { data: latestRows } = await supabaseRest(
+          `odlotek_workspace?id=eq.${WORKSPACE_ID}&select=revision,updated_at&limit=1`
+        );
+        const latest = Array.isArray(latestRows) ? latestRows[0] : null;
+        return sendJson(res, 409, {
+          error: 'Projekt został zmieniony podczas zapisu. Odśwież synchronizację przed ponowieniem.',
+          remoteRevision: Number(latest?.revision || 0),
+          remoteUpdatedAt: latest?.updated_at || null,
+        }, noIndex);
+      }
 
       // Rolling snapshot (explicit OR every 5 minutes since latest snapshot)
       let shouldSnap = forceSnapshot || nextRevision === 1;

@@ -1,3 +1,4 @@
+import { resolveAuditOutput } from './audit-output.mjs';
 import { build } from 'esbuild';
 import { createCanvas, Image } from '@napi-rs/canvas';
 import fs from 'node:fs';
@@ -124,7 +125,7 @@ const salaryStoryChecks = episodeKey === 'salary' ? (() => {
   };
 })() : null;
 const fps = 30;
-const output = process.argv.find((arg) => arg.startsWith('--out='))?.slice('--out='.length) || `tmp/${episodeKey}-motion-audit`;
+const output = resolveAuditOutput(process.argv.find((arg) => arg.startsWith('--out='))?.slice('--out='.length), episodeKey);
 const audits = [
   { id: 'horizontal', aspect: '16:9', frameW: 480, frameH: 270, contactW: 1280, contactH: 654, thumbW: 320, thumbH: 180, sigW: 64, sigH: 36 },
   { id: 'vertical', aspect: '9:16', frameW: 270, frameH: 480, contactW: 1080, contactH: 1098, thumbW: 270, thumbH: 480, sigW: 36, sigH: 64 },

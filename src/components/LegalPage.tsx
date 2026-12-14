@@ -78,7 +78,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ kind }) => {
               Tokeny dostępu są szyfrowane po stronie serwera algorytmem AES-256-GCM. Nie są zwracane do przeglądarki, sprzedawane ani używane do reklam. Film nie publikuje się sam.
             </LegalCard>
             <LegalCard no="05" title="Wysłane historie">
-              Publiczna lista pokazuje tytuł i status tylko gdy autor wyrazi zgodę na publikację tytułu w formularzu. Treść historii i podpis nie pojawiają się w tej tabeli. Historia może zostać wykorzystana w filmie zgodnie ze zgodą autora.
+              Publiczna lista może pokazywać tytuł i status zgłoszenia. Treść historii i podpis nie pojawiają się w tej tabeli. Historia może zostać wykorzystana w filmie zgodnie ze zgodą autora. Aby ograniczyć spam, system zapisuje skrót adresu IP i ogranicza liczbę zgłoszeń z danego połączenia.
             </LegalCard>
             <LegalCard no="04" title="Kontrola należy do właściciela">
               Konto można odłączyć w panelu. Dane połączenia i pliki można usunąć z kolejki. ODLOTek nie udostępnia danych osobom trzecim poza usługą potrzebną do wykonania wybranej przez właściciela akcji.

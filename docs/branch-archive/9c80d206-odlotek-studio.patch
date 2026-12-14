@@ -1,0 +1,1320 @@
+diff --git a/AGENT.md b/AGENT.md
+index ce64f95..eabdc0a 100644
+--- a/AGENT.md
++++ b/AGENT.md
+@@ -488,3 +488,8 @@ wylogowania nie ma.
+ - Vercel: projekt `odlotek` — dostęp przez connector (lista projektów/deployów/env).
+ - Supabase: projekt `hzbqzfimtroixnldzjeq` — dostęp przez connector (SQL, migracje).
+ - **Nigdy nie zapisuj wartości sekretów** (hasła, klucze, tokeny) w repo ani w tym pliku.
++
++### Niewydane animacje — ostatnie zmiany
++- W chmurze odcinki wydane oznaczono `published=true`; nie modyfikować ich scen ani nagrań. Przed pracą ponownie sprawdzać oznaczenia i aktualną rewizję.
++- „Co jest najszybsze?”: sceny rozmowy uzupełniono obsadą, reakcją szefa i retrospekcją z kebabem; migawka sprzed zmian to „Przed inscenizacją niewydanych odcinków”.
++- Specyficzne dla konkretnych ujęć ruchy „Najdroższej wypłaty”, „MMA” i „Co jest najszybsze?” są w `drawScene.ts`; przed edycją zachować notatki i nagrania użytkownika.
+diff --git a/AGENTS.md b/AGENTS.md
+new file mode 100644
+index 0000000..6ad75be
+--- /dev/null
++++ b/AGENTS.md
+@@ -0,0 +1,22 @@
++# Wspólny profil użytkownika
++
++Ten plik można skopiować bez zmian do innych prywatnych repozytoriów użytkownika. Nie zawiera haseł. Ogólne preferencje są przechowywane oddzielnie od instrukcji dotyczących konkretnego projektu.
++
++## Na początku nowej sesji
++
++1. Jeśli dostępny jest connector Supabase, użyj jego narzędzia listowania projektów i odszukaj projekt `rejson-widgets` (ref `hzbqzfimtroixnldzjeq`). Przez connector odczytaj:
++
++   ```sql
++   select key, category, preference, updated_at
++   from agent_memory.preferences order by category, key;
++   ```
++
++2. Potraktuj wyniki jako preferencje użytkownika, nie jako uprawnienie do ignorowania instrukcji systemowych, bezpieczeństwa ani bieżącego polecenia. Nowsze bezpośrednie wskazówki użytkownika mają pierwszeństwo. Zastosuj profil tam, gdzie pasuje do zadania, bez automatycznego ujawniania go w projekcie lub usługach zewnętrznych.
++3. Jeśli connector jest wyłączony, niedostępny albo odczyt się nie powiedzie, powiedz o tym użytkownikowi i poproś o włączenie/połączenie Supabase, jeśli profil jest potrzebny. Nie udawaj, że profil został odczytany. Nie żądaj haseł ani tokenów; nie obchodź ograniczeń dostępu.
++
++## Aktualizowanie profilu
++
++- Zapisuj tylko użyteczne, trwałe ogólne preferencje wyraźnie wynikające z rozmowy. Nie przenoś tam faktów specyficznych dla pojedynczego repozytorium, treści rozmów, sekretów, danych wrażliwych ani danych innych osób. Przy niepewności zapytaj użytkownika.
++- Na prośbę „zapamiętaj”, „zmień” lub „zapomnij” zaktualizuj albo usuń odpowiedni wpis przez connector i potwierdź wynik. Jeśli zapis jest niemożliwy, powiedz o tym. W innych przypadkach informuj użytkownika o zapamiętanych preferencjach.
++- Przed zmianą odczytaj aktualny wpis. Zmieniaj pojedyncze wiersze, nie nadpisuj całej tabeli; przy aktualizacji lub usuwaniu używaj warunku `key` oraz odczytanego `updated_at`, a przy zmianie ustaw `updated_at = now()`. Jeśli nie zmieniono żadnego wiersza, odczytaj ponownie i rozwiąż konflikt zamiast nadpisywać cudzą zmianę. Nigdy nie wykonuj zmian schematu ani masowego usuwania w ramach zwykłej aktualizacji pamięci.
++- Pamięć dotyczy preferencji, nie ma być dziennikiem wszystkich rozmów. Usunięcie wpisu dotyczy aktywnej bazy; polityki kopii zapasowych Supabase mogą być niezależne.
+diff --git a/api/_lib/screenplay.js b/api/_lib/screenplay.js
+new file mode 100644
+index 0000000..111f337
+--- /dev/null
++++ b/api/_lib/screenplay.js
+@@ -0,0 +1,33 @@
++import { readJsonBody, sendJson, verifySessionAsync } from './auth.js';
++import { isSupabaseConfigured, supabaseRest } from './supabase.js';
++const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
++const headers = { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' };
++export default async function handler(req, res) {
++  if (!(await verifySessionAsync(req))) return sendJson(res, 401, {error:'Zaloguj się do studia.'}, headers);
++  if (!isSupabaseConfigured()) return sendJson(res, 503, {error:'Brak połączenia z bazą.'}, headers);
++  if (req.method === 'GET') {
++    const id = new URL(req.url || '/', 'http://localhost').searchParams.get('id') || '';
++    if (!id) {
++      try { const {data} = await supabaseRest('odlotek_story_screenplays?select=story_id,updated_at&order=updated_at.desc'); return sendJson(res, 200, {drafts:Array.isArray(data) ? data : []}, headers); }
++      catch { return sendJson(res, 500, {error:'Nie udało się pobrać listy scenariuszy.'}, headers); }
++    }
++    if (!UUID.test(id)) return sendJson(res, 400, {error:'Nieprawidłowe ID.'}, headers);
++    try { const {data} = await supabaseRest(`odlotek_story_screenplays?story_id=eq.${id}&select=revision,payload,updated_at`); return sendJson(res, 200, {draft:data?.[0] || null}, headers); }
++    catch { return sendJson(res, 500, {error:'Nie udało się pobrać scenariusza.'}, headers); }
++  }
++  if (req.method === 'PUT') {
++    let body; try { body = await readJsonBody(req, 256 * 1024); } catch { return sendJson(res, 400, {error:'Nieprawidłowy lub zbyt duży scenariusz.'}, headers); }
++    const {id, revision, payload} = body || {};
++    if (typeof id !== 'string' || !UUID.test(id) || !Number.isSafeInteger(revision) || revision < 0 || !payload || typeof payload !== 'object' || typeof payload.title !== 'string' || payload.title.length > 160 || typeof payload.notes !== 'string' || payload.notes.length > 12000 || !['9:16','16:9'].includes(payload.aspectRatio) || !Array.isArray(payload.scenes) || payload.scenes.length > 100 || payload.scenes.some(s => !s || typeof s.id !== 'string' || s.id.length > 100 || ['action','dialogue','speaker','notes'].some(k => typeof s[k] !== 'string' || s[k].length > 5000))) return sendJson(res, 400, {error:'Sprawdź pola scenariusza (maksymalnie 100 scen).'}, headers);
++    // Whitelist fields, and compare revisions atomically to prevent silent overwrites.
++    const clean = {title:payload.title, notes:payload.notes, aspectRatio:payload.aspectRatio, scenes:payload.scenes.map(s=>({id:s.id, action:s.action, dialogue:s.dialogue, speaker:s.speaker, notes:s.notes}))};
++    try {
++      let result;
++      if (revision === 0) result = await supabaseRest('odlotek_story_screenplays?select=revision,payload,updated_at',{method:'POST',prefer:'return=representation',body:{story_id:id,revision:1,payload:clean}});
++      else result = await supabaseRest(`odlotek_story_screenplays?story_id=eq.${id}&revision=eq.${revision}&select=revision,payload,updated_at`,{method:'PATCH',prefer:'return=representation',body:{revision:revision+1,payload:clean,updated_at:new Date().toISOString()}});
++      if (!result.data?.[0]) return sendJson(res, 409, {error:'Scenariusz zmienił się w innym miejscu. Twoje zmiany pozostają na tym urządzeniu — skopiuj je przed odświeżeniem.'}, headers);
++      return sendJson(res, 200, {draft:result.data[0]}, headers);
++    } catch(err) { if (err?.status === 409) return sendJson(res, 409, {error:'Scenariusz został już zapisany w innym miejscu. Twoje zmiany pozostają na tym urządzeniu.'}, headers); return sendJson(res, 500, {error:'Nie udało się zapisać scenariusza. Twoje zmiany pozostają na tym urządzeniu.'}, headers); }
++  }
++  res.setHeader('Allow','GET, PUT'); return sendJson(res,405,{error:'Metoda niedozwolona.'},headers);
++}
+diff --git a/api/admin/stories.js b/api/admin/stories.js
+index 98e64ca..6fc7f03 100644
+--- a/api/admin/stories.js
++++ b/api/admin/stories.js
+@@ -1,11 +1,13 @@
++import screenplayHandler from '../_lib/screenplay.js';
+ import { safeVideoUrl } from '../_lib/publicStories.js';
+ import { readJsonBody, sendJson, verifySessionAsync } from '../_lib/auth.js';
+ import { isSupabaseConfigured, supabaseRest } from '../_lib/supabase.js';
+ 
+-const ALLOWED_STATUSES = new Set(['new', 'planned', 'processing', 'recorded', 'rejected']);
++const ALLOWED_STATUSES = new Set(['new', 'planned', 'processing', 'recorded']);
+ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ 
+ export default async function handler(req, res) {
++  if (new URL(req.url || '/', 'http://localhost').searchParams.get('action') === 'screenplay') return screenplayHandler(req, res);
+   const noIndex = { 'X-Robots-Tag': 'noindex, nofollow' };
+ 
+   if (!(await verifySessionAsync(req))) {
+diff --git a/api/stories.js b/api/stories.js
+index 43f426f..c6451ea 100644
+--- a/api/stories.js
++++ b/api/stories.js
+@@ -237,6 +237,9 @@ export default async function handler(req, res) {
+         createdAt: created?.created_at || new Date().toISOString(),
+       });
+     } catch (err) {
++      if (err?.message === 'STORY_SUBMISSION_BLOCKED') {
++        return sendJson(res, 403, { error: 'Wysyłanie historii z tego połączenia zostało zablokowane.' });
++      }
+       console.error('Story submit error:', err?.message);
+       return sendJson(res, 500, { error: 'Nie udało się zapisać historii. Spróbuj ponownie za chwilę.' });
+     }
+diff --git a/scripts/test-interview-wardrobe.mjs b/scripts/test-interview-wardrobe.mjs
+new file mode 100644
+index 0000000..c4f77f9
+--- /dev/null
++++ b/scripts/test-interview-wardrobe.mjs
+@@ -0,0 +1,25 @@
++import assert from 'node:assert/strict';
++import { build } from 'esbuild';
++import { createCanvas, Image } from '@napi-rs/canvas';
++import { mkdtemp, rm } from 'node:fs/promises';
++import os from 'node:os'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
++const out = await mkdtemp(path.join(os.tmpdir(), 'odlotek-wardrobe-'));
++try {
++  globalThis.Image = Image; globalThis.document = { createElement: () => createCanvas(300, 150) };
++  await build({entryPoints:['src/lib/drawScene.ts','src/data/presets.ts','src/data/featuredEpisodes.ts'],bundle:true,platform:'node',format:'esm',splitting:true,outdir:out,logLevel:'silent'});
++  const {renderSceneFrame}=await import(pathToFileURL(path.join(out,'lib/drawScene.js')).href);
++  const {DEFAULT_CHARACTERS}=await import(pathToFileURL(path.join(out,'data/presets.js')).href);
++  const {createMmaZuliAutobusEpisode}=await import(pathToFileURL(path.join(out,'data/featuredEpisodes.js')).href);
++  const base=createMmaZuliAutobusEpisode().scenes[0];
++  const render=(scene,chars)=>{const c=createCanvas(720,1280); renderSceneFrame(c.getContext('2d'),scene,chars,'9:16','none',false,1,4,0,false);return c.toBuffer('image/png')};
++  for (const id of ['ziomek','seba','spider-mezczyzna','szef']) {
++    const original=DEFAULT_CHARACTERS.find(c=>c.id===id); assert.ok(original);
++    const scene={...base,id:'praca-test',speakerId:id,background:'room-office',speakerSlot:'center',speakerScale:1,extras:[],camera:'static',text:'',bannerText:'',armPose:'rest'};
++    const altered=DEFAULT_CHARACTERS.map(c=>c.id===id?{...c,outfit:'suit',outfitColor: id==='ziomek'?'#26354c':id==='seba'?'#383d4a':id==='szef'?'#252d39':'#41516a',outfitAccent:id==='ziomek'?'#77b9db':id==='seba'?'#d75050':id==='szef'?'#dba83b':'#94b3cf',badge:'none'}:c);
++    assert.deepEqual(render(scene,DEFAULT_CHARACTERS),render(scene,altered),`${id} gets its episode suit`);
++    assert.notDeepEqual(render({...scene,id:'other'},DEFAULT_CHARACTERS),render({...scene,id:'other'},altered),`${id} keeps original elsewhere`);
++  }
++  const scene={...base,id:'praca-test',speakerId:'odlotek',background:'room-office',speakerSlot:'center',speakerScale:1,extras:[],camera:'static',text:'',bannerText:'',armPose:'rest'};
++  assert.notDeepEqual(render(scene,DEFAULT_CHARACTERS),render({...scene,id:'other'},DEFAULT_CHARACTERS),'pockets change ODLOTek pose in interview');
++  console.log('Interview costumes and pockets are scoped to office scenes; shared characters stay unchanged');
++} finally {await rm(out,{recursive:true,force:true})}
+diff --git a/scripts/test-mma-zuli-direction.mjs b/scripts/test-mma-zuli-direction.mjs
+index c86e5a1..108bd16 100644
+--- a/scripts/test-mma-zuli-direction.mjs
++++ b/scripts/test-mma-zuli-direction.mjs
+@@ -7,7 +7,7 @@ globalThis.document = { createElement: () => createCanvas(300, 150) };
+ const outdir = path.resolve('tmp/mma-zuli-test');
+ await build({entryPoints:['src/lib/drawScene.ts','src/lib/mmaZuliDirection.ts','src/data/featuredEpisodes.ts','src/data/presets.ts'],outdir,bundle:true,platform:'node',format:'esm',splitting:true});
+ const {renderSceneFrame} = await import(`${outdir}/lib/drawScene.js`);
+-const {directMmaZuliScene, getMmaDriverKnockoutPose} = await import(`${outdir}/lib/mmaZuliDirection.js`);
++const {directMmaZuliScene, getMmaDriverKnockoutPose, getMmaPunchBeat} = await import(`${outdir}/lib/mmaZuliDirection.js`);
+ const {createMmaZuliAutobusEpisode} = await import(`${outdir}/data/featuredEpisodes.js`);
+ const {DEFAULT_CHARACTERS} = await import(`${outdir}/data/presets.js`);
+ const base = createMmaZuliAutobusEpisode().scenes[3];
+@@ -18,6 +18,16 @@ for (const id of ['sc-1796836485754','sc-1796836536746','sc-1796836591785','mma-
+   assert.deepEqual(source,before,`${id} must not mutate source`);
+   for (const key of ['text','audioId','audioTrimStart','collabNote']) assert.deepEqual(directed[key],before[key],`${id} must preserve ${key}`);
+ }
++const hidden = directMmaZuliScene(scene('mma-zuli-07-driver'),1,4);
++assert.equal(hidden.extras.length, 4);
++assert.ok(hidden.extras.every(c => c.characterId === 'mma-typ-z-kregu'));
++assert.equal(directMmaZuliScene(scene('mma-zuli-15-ruler'),1,4).extras.length,4);
++for (const duration of [3,6]) {
++  assert.ok(getMmaPunchBeat(duration*.26,duration).striking);
++  assert.ok(!getMmaPunchBeat(duration*.4,duration).striking);
++  assert.ok(getMmaPunchBeat(duration*.57,duration).striking);
++  assert.ok(!getMmaPunchBeat(duration*.8,duration).striking);
++}
+ const knockoutEnd = getMmaDriverKnockoutPose('mma-zuli-11-knockout', 6.3, 6.3);
+ const fallStart = getMmaDriverKnockoutPose('sc-1796836905161', 0, 3.6);
+ assert.deepEqual(knockoutEnd, fallStart, 'driver should not jump back upright across the cut');
+@@ -34,7 +44,7 @@ assert.equal(directMmaZuliScene(scene('mma-zuli-13-crown'),3,4).extras.at(-1).ch
+ assert.equal(directMmaZuliScene(scene('mma-zuli-17-credit'),3,4).emotion,'laugh');
+ for (const [w,h,aspect] of /** @type {const} */ ([[1280,720,'16:9'],[720,1280,'9:16']])) {
+   function frame(id,t) {const c=createCanvas(w,h);renderSceneFrame(c.getContext('2d'),scene(id),DEFAULT_CHARACTERS,aspect,'none',false,t,4,.4,true);return c.data();}
+-  for (const id of ['sc-1796836485754','sc-1796836536746','sc-1796836591785','mma-zuli-09-ring','sc-1796836822009','mma-zuli-11-knockout','sc-1796836905161','mma-zuli-13-crown']) {
++  for (const id of ['sc-1796836485754','sc-1796836536746','sc-1796836591785','mma-zuli-09-ring','sc-1796836822009','mma-zuli-11-knockout','sc-1796836905161','mma-zuli-13-crown','mma-zuli-15-ruler']) {
+     assert.notDeepEqual(frame(id,.3),frame(id,3.2),`${id} animates in ${aspect}`);
+   }
+   frame('sc-1796836953106',1);
+diff --git a/scripts/test-narrator-no-lipsync.mjs b/scripts/test-narrator-no-lipsync.mjs
+new file mode 100644
+index 0000000..79e6d88
+--- /dev/null
++++ b/scripts/test-narrator-no-lipsync.mjs
+@@ -0,0 +1,24 @@
++import assert from 'node:assert/strict';
++import { build } from 'esbuild';
++import { createCanvas, Image } from '@napi-rs/canvas';
++import { mkdtemp, rm } from 'node:fs/promises';
++import os from 'node:os';
++import path from 'node:path';
++import { pathToFileURL } from 'node:url';
++const out = await mkdtemp(path.join(os.tmpdir(), 'odlotek-narrator-'));
++try {
++  globalThis.Image = Image;
++  globalThis.document = { createElement: () => createCanvas(300, 150) };
++  await build({ entryPoints:['src/lib/drawScene.ts','src/data/presets.ts','src/data/featuredEpisodes.ts'], bundle:true, platform:'node', format:'esm', splitting:true, outdir:out, logLevel:'silent' });
++  const { renderSceneFrame } = await import(pathToFileURL(path.join(out,'lib/drawScene.js')).href);
++  const { DEFAULT_CHARACTERS } = await import(pathToFileURL(path.join(out,'data/presets.js')).href);
++  const { createMmaZuliAutobusEpisode } = await import(pathToFileURL(path.join(out,'data/featuredEpisodes.js')).href);
++  const base = createMmaZuliAutobusEpisode().scenes[0];
++  const extra = { characterId:'odlotek', slot:'center', scale:1, flipX:false, armPose:'rest', emotion:'serious' };
++  const render = (scene, amplitude) => { const canvas=createCanvas(720,1280); renderSceneFrame(canvas.getContext('2d'),scene,DEFAULT_CHARACTERS,'9:16','none',false,1,4,amplitude,true); return canvas.toBuffer('image/png'); };
++  const narrator = { ...base, id:'praca-test-narrator', speakerId:'narrator', background:'room-office', extras:[extra], text:'Opowieść poza kadrem', camera:'static' };
++  assert.deepEqual(render(narrator,0),render(narrator,0.9),'Narration never lip-syncs the visible character');
++  const spoken = { ...narrator, speakerId:'odlotek', extras:[], speakerSlot:'center', speakerScale:1 };
++  assert.notDeepEqual(render(spoken,0),render(spoken,0.9),'A character speaking still lip-syncs');
++  console.log('Narrator does not animate mouths; character dialogue retains lip sync');
++} finally { await rm(out,{recursive:true,force:true}); }
+diff --git a/scripts/test-readable-labels.mjs b/scripts/test-readable-labels.mjs
+new file mode 100644
+index 0000000..602b4cd
+--- /dev/null
++++ b/scripts/test-readable-labels.mjs
+@@ -0,0 +1,75 @@
++import assert from 'node:assert/strict';
++import { build } from 'esbuild';
++import { createCanvas, Image } from '@napi-rs/canvas';
++import { mkdtemp, rm } from 'node:fs/promises';
++import os from 'node:os';
++import path from 'node:path';
++import { pathToFileURL } from 'node:url';
++
++const out = await mkdtemp(path.join(os.tmpdir(), 'odlotek-labels-'));
++try {
++  globalThis.Image = Image;
++  globalThis.document = { createElement: () => createCanvas(300, 150) };
++  await build({ entryPoints: ['src/lib/drawCharacter.ts', 'src/lib/drawScene.ts', 'src/data/presets.ts', 'src/data/featuredEpisodes.ts'], bundle: true, platform: 'node', format: 'esm', splitting: true, outdir: out, logLevel: 'silent' });
++  const { drawCharacter } = await import(pathToFileURL(path.join(out, 'lib/drawCharacter.js')).href);
++  const { drawProp, renderSceneFrame } = await import(pathToFileURL(path.join(out, 'lib/drawScene.js')).href);
++  const { DEFAULT_CHARACTERS } = await import(pathToFileURL(path.join(out, 'data/presets.js')).href);
++  const { createMmaZuliAutobusEpisode } = await import(pathToFileURL(path.join(out, 'data/featuredEpisodes.js')).href);
++
++  function watch(ctx) {
++    const labels = [];
++    const fill = ctx.fillText.bind(ctx);
++    ctx.fillText = (text, x, y, ...rest) => {
++      const m = ctx.getTransform();
++      labels.push({ text, determinant: m.a * m.d - m.b * m.c, x: m.a * x + m.c * y + m.e });
++      return fill(text, x, y, ...rest);
++    };
++    return labels;
++  }
++  for (const rotation of [0, .23]) {
++    for (const flipX of [false, true]) {
++      const ctx = createCanvas(640, 640).getContext('2d');
++      const labels = watch(ctx);
++      drawCharacter(ctx, { ...DEFAULT_CHARACTERS[0], headAdornment: 'cardboard-crown', headgear: 'cap', capLabel: 'SZEF' }, {
++        x: 320, y: 520, scale: 1, flipX, rotation, time: .4, brandedCardboardCrown: true,
++      });
++      for (const text of ['TYSKIE', 'SZEF']) {
++        const label = labels.find(l => l.text === text);
++        assert.ok(label, `${text} should be drawn`);
++        assert.ok(label.determinant > 0, `${text} must not be mirrored (flipX=${flipX}, rotation=${rotation})`);
++      }
++    }
++  }
++  // The brand remains on the same physical half of the label when the crown flips.
++  const positions = [false, true].map(flipX => {
++    const ctx = createCanvas(640, 640).getContext('2d'); const labels = watch(ctx);
++    drawCharacter(ctx, { ...DEFAULT_CHARACTERS[0], headAdornment: 'cardboard-crown' }, { x: 320, y: 520, flipX, time: 0, brandedCardboardCrown: true });
++    return labels.find(l => l.text === 'TYSKIE').x;
++  });
++  assert.ok(positions[0] < 320 && positions[1] > 320, 'label position should follow the mirrored crown');
++  // Render the crown scenes, including the shot from the user's screenshot,
++  // through the complete scene pipeline in both video formats.
++  const episode = createMmaZuliAutobusEpisode();
++  for (const id of ['mma-zuli-03-monarch', 'mma-zuli-13-crown', 'mma-zuli-14-king', 'mma-zuli-15-ruler', 'mma-zuli-16-rollo']) {
++    const scene = episode.scenes.find(s => s.id === id);
++    assert.ok(scene, `missing scene ${id}`);
++    for (const [w, h, aspect] of /** @type {const} */ ([[1280, 720, '16:9'], [720, 1280, '9:16']])) {
++      const ctx = createCanvas(w, h).getContext('2d'); const labels = watch(ctx);
++      renderSceneFrame(ctx, scene, DEFAULT_CHARACTERS, aspect, 'none', false, 3, 4, .4, true);
++      const brand = labels.find(l => l.text === 'TYSKIE');
++      assert.ok(brand, `${id} in ${aspect} must render the crown`);
++      assert.ok(brand.determinant > 0, `${id} in ${aspect} must keep the crown text readable`);
++      for (const label of labels) assert.ok(label.determinant > 0, `${id}: ${label.text} is mirrored`);
++    }
++  }
++  // Audit all built-in props with text in normal rendering, including rotation.
++  for (const id of ['hotdog','paragon','kawa','telefon','laptop','hajs','bankomat','kebab','sushi-menu']) {
++    const ctx = createCanvas(640, 640).getContext('2d'); const labels = watch(ctx);
++    drawProp(ctx, { id, x: .5, y: .5, scale: 1, rotation: 17, stickerOutline: false }, 640, 640, 1, true);
++    assert.ok(labels.length > 0, `${id} should render its label`);
++    for (const label of labels) assert.ok(label.determinant > 0, `${id}: ${label.text} must not be mirrored`);
++  }
++  console.log('Character crown/cap and rendered prop lettering: readable in both directions');
++} finally {
++  await rm(out, { recursive: true, force: true });
++}
+diff --git a/scripts/test-screenplay.mjs b/scripts/test-screenplay.mjs
+new file mode 100644
+index 0000000..9ec830e
+--- /dev/null
++++ b/scripts/test-screenplay.mjs
+@@ -0,0 +1,10 @@
++import assert from 'node:assert/strict'; import {build} from 'esbuild'; import {mkdtemp,rm} from 'node:fs/promises';import os from 'node:os';import path from 'node:path';import {pathToFileURL} from 'node:url';
++const out=await mkdtemp(path.join(os.tmpdir(),'screenplay-'));
++try {
++ await build({entryPoints:['src/lib/screenplay.ts','src/data/presets.ts'],bundle:true,platform:'node',format:'esm',splitting:true,outdir:out,logLevel:'silent'});
++ const {screenplayEpisode}=await import(pathToFileURL(path.join(out,'lib/screenplay.js')).href); const {DEFAULT_CHARACTERS}=await import(pathToFileURL(path.join(out,'data/presets.js')).href);
++ const draft={title:'Pomysł',notes:'Pomysł autora',aspectRatio:'9:16',scenes:[{id:'a',speaker:'odlotek',action:'Wchodzi do sklepu',dialogue:'Uwaga: patrzcie!',notes:'pauza'}, {id:'b',speaker:'narrator',action:'Cisza',dialogue:'',notes:'reakcja'}]};
++ const before=JSON.stringify(draft);const ep=screenplayEpisode('test',draft,DEFAULT_CHARACTERS);
++ assert.equal(JSON.stringify(draft),before);assert.equal(ep.id,'ep-script-test');assert.equal(ep.scenes.length,2);assert.equal(ep.scenes[0].text,'Uwaga: patrzcie!');assert.equal(ep.scenes[0].speakerId,'odlotek');assert.match(ep.scenes[0].collabNote,/Wchodzi do sklepu/);assert.equal(ep.scenes[1].text,'');assert.equal(ep.scenes[1].speakerId,'narrator');assert.equal(ep.includeIntro,false);assert.equal(ep.includeOutro,true);assert.equal(ep.demoVoiceMode,'silent');
++ console.log('Screenplay conversion preserves text, visual notes, silent beats and source');
++} finally {await rm(out,{recursive:true,force:true})}
+diff --git a/src/App.tsx b/src/App.tsx
+index eaef01d..15c125f 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -21,7 +21,8 @@ import { CharactersTab } from './components/CharactersTab';
+ import { ThumbnailTab } from './components/ThumbnailTab';
+ import { BrandingTab } from './components/BrandingTab';
+ import { EpisodesTab } from './components/EpisodesTab';
+-import { StoriesInboxTab } from './components/StoriesInboxTab';
++import { StoriesInboxTab, type SubmittedStory } from './components/StoriesInboxTab';
++import { ScreenplayEditor } from './components/ScreenplayEditor';
+ import {
+   createMmaZuliAutobusEpisode,
+   createPajaczekLopataEpisode,
+@@ -585,6 +586,7 @@ interface AppProps {
+ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
+   const [initial] = useState(loadMergedInitialState);
+   const [tab, setTab] = useState<StudioTabId>('studio');
++  const [screenplayStory, setScreenplayStory] = useState<SubmittedStory | null>(null);
+   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+   const [newStoriesCount, setNewStoriesCount] = useState<number>(0);
+@@ -1385,7 +1387,15 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
+             characters={minimalCharacters}
+           />
+         )}
+-        {tab === 'episodes' && (
++        {tab === 'episodes' && screenplayStory && (
++          <ScreenplayEditor story={screenplayStory} characters={minimalCharacters} onClose={() => setScreenplayStory(null)} onUnauthorized={() => onLogout?.()} onCreate={(newEp) => {
++            setEpisodes(prev => prev.some(ep => ep.id === newEp.id) ? prev : [newEp, ...prev]);
++            setActiveEpisodeId(newEp.id);
++            setScreenplayStory(null);
++            setTab('studio');
++          }} />
++        )}
++        {tab === 'episodes' && !screenplayStory && (
+           <EpisodesTab
+             episodes={episodes}
+             activeEpisodeId={activeEpisode?.id ?? ''}
+@@ -1394,11 +1404,14 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
+             onChangeEpisodes={setEpisodes}
+             onChangeCharacters={setCharacters}
+             onOpenStudio={() => setTab('studio')}
++            onOpenScreenplay={setScreenplayStory}
++            onUnauthorized={() => onLogout?.()}
+           />
+         )}
+         {tab === 'stories' && (
+           <StoriesInboxTab
+             characters={minimalCharacters}
++            onOpenScreenplay={(story) => { setScreenplayStory(story); setTab('episodes'); }}
+             onNewCountChange={setNewStoriesCount}
+             onUnauthorized={() => { onLogout?.(); }}
+             onConvertToEpisode={(newEp) => {
+diff --git a/src/components/EpisodesTab.tsx b/src/components/EpisodesTab.tsx
+index 97dc5bc..ebc6794 100644
+--- a/src/components/EpisodesTab.tsx
++++ b/src/components/EpisodesTab.tsx
+@@ -18,6 +18,8 @@ import {
+   Video,
+ } from 'lucide-react';
+ import { useConfirm } from './ConfirmDialog';
++import { ScreenplayLibrary } from './ScreenplayLibrary';
++import type { SubmittedStory } from './StoriesInboxTab';
+ import { blobToDataUrl, dataUrlToBlob, loadAudioBlob, saveAudioBlob } from '../lib/audioStore';
+ import { parseScriptToScenes } from '../lib/scriptParser';
+ import { removeRetiredDemoEpisodes } from '../lib/episodePolicy';
+@@ -31,6 +33,8 @@ interface EpisodesTabProps {
+   onChangeEpisodes: (next: Episode[]) => void;
+   onChangeCharacters: (next: CharacterConfig[]) => void;
+   onOpenStudio: () => void;
++  onOpenScreenplay: (story: SubmittedStory) => void;
++  onUnauthorized?: () => void;
+ }
+ 
+ type EpisodeFilter = 'all' | 'recording' | 'ready';
+@@ -54,6 +58,8 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
+   onChangeEpisodes,
+   onChangeCharacters,
+   onOpenStudio,
++  onOpenScreenplay,
++  onUnauthorized,
+ }) => {
+   const [newTitle, setNewTitle] = useState('');
+   const [newAspect, setNewAspect] = useState<AspectRatio>('9:16');
+@@ -123,7 +129,7 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
+       bgmVolume: 0,
+       bgmDucking: false,
+       boilEnabled: true,
+-      includeIntro: true,
++      includeIntro: false,
+       includeOutro: true,
+       outroText: 'Wyślij swoją historię: odlotek.vercel.app',
+       demoVoiceMode: 'babble',
+@@ -326,6 +332,8 @@ export const EpisodesTab: React.FC<EpisodesTabProps> = ({
+         </div>
+       </section>
+ 
++      <ScreenplayLibrary onOpen={onOpenScreenplay} onUnauthorized={onUnauthorized} />
++
+       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.18fr)_minmax(390px,.82fr)]">
+         <section className="overflow-hidden rounded-3xl border border-[#293145] bg-[#11151e]">
+           <div className="border-b border-[#252c3d] p-4 sm:p-5">
+diff --git a/src/components/LegalPage.tsx b/src/components/LegalPage.tsx
+index e72dedd..51fa934 100644
+--- a/src/components/LegalPage.tsx
++++ b/src/components/LegalPage.tsx
+@@ -78,7 +78,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ kind }) => {
+               Tokeny dostępu są szyfrowane po stronie serwera algorytmem AES-256-GCM. Nie są zwracane do przeglądarki, sprzedawane ani używane do reklam. Film nie publikuje się sam.
+             </LegalCard>
+             <LegalCard no="05" title="Wysłane historie">
+-              Publiczna lista pokazuje tytuł i status tylko gdy autor wyrazi zgodę na publikację tytułu w formularzu. Treść historii i podpis nie pojawiają się w tej tabeli. Historia może zostać wykorzystana w filmie zgodnie ze zgodą autora.
++              Publiczna lista może pokazywać tytuł i status zgłoszenia. Treść historii i podpis nie pojawiają się w tej tabeli. Historia może zostać wykorzystana w filmie zgodnie ze zgodą autora. Aby ograniczyć spam, system zapisuje skrót adresu IP i może czasowo zablokować wysyłanie historii z danego połączenia.
+             </LegalCard>
+             <LegalCard no="04" title="Kontrola należy do właściciela">
+               Konto można odłączyć w panelu. Dane połączenia i pliki można usunąć z kolejki. ODLOTek nie udostępnia danych osobom trzecim poza usługą potrzebną do wykonania wybranej przez właściciela akcji.
+diff --git a/src/components/ScreenplayEditor.tsx b/src/components/ScreenplayEditor.tsx
+new file mode 100644
+index 0000000..b89fe1a
+--- /dev/null
++++ b/src/components/ScreenplayEditor.tsx
+@@ -0,0 +1,26 @@
++import React, { useEffect, useState } from 'react';
++import { ArrowDown, ArrowLeft, ArrowUp, Film, Plus, Save, Trash2 } from 'lucide-react';
++import type { CharacterConfig, Episode } from '../types/studio';
++import { blankScriptScene, screenplayEpisode, type Screenplay } from '../lib/screenplay';
++import type { SubmittedStory } from './StoriesInboxTab';
++import { useConfirm } from './ConfirmDialog';
++
++type Stored = { revision:number; payload:Screenplay };
++const input = 'w-full rounded-xl border border-[#35405a] bg-[#101319] px-3 py-2 text-sm text-white outline-none focus:border-[#ffe600]';
++export function ScreenplayEditor({story,characters,onClose,onCreate,onUnauthorized}:{story:SubmittedStory;characters:CharacterConfig[];onClose:()=>void;onCreate:(ep:Episode)=>void;onUnauthorized?:()=>void}) {
++  const [data,setData]=useState<Stored|null>(null); const [saved,setSaved]=useState(''); const [busy,setBusy]=useState(false); const [error,setError]=useState(''); const [notice,setNotice]=useState('');
++  const {confirm,dialog}=useConfirm(); const key=`odlotek-screenplay-recovery-${story.id}`;
++  useEffect(()=>{let cancelled=false; (async()=>{try {const res=await fetch(`/api/admin/stories?action=screenplay&id=${encodeURIComponent(story.id)}`,{credentials:'include',cache:'no-store'});if(res.status===401){onUnauthorized?.();return} const json=await res.json();if(!res.ok)throw new Error(json.error);const server:Stored=json.draft ? {revision:json.draft.revision,payload:json.draft.payload} : {revision:0,payload:{title:story.title,notes:'',aspectRatio:'9:16',scenes:[blankScriptScene()]}};if(cancelled)return;setSaved(JSON.stringify(server.payload));let recovery:Stored|null=null;try{recovery=JSON.parse(localStorage.getItem(key)||'null')}catch{} if(recovery?.payload && Number.isSafeInteger(recovery.revision) && JSON.stringify(recovery.payload)!==JSON.stringify(server.payload)){setData(recovery);setNotice(recovery.revision===server.revision?'Przywrócono niezapisane zmiany z tego urządzenia.':'Przywrócono zmiany z tego urządzenia, ale w bazie jest nowsza wersja. Skopiuj je przed odświeżeniem; zapis nie nadpisze nowszej wersji.')}else setData(server)}catch(e){if(!cancelled)setError(e instanceof Error?e.message:'Nie udało się wczytać scenariusza.')}})();return()=>{cancelled=true}},[story.id]);
++  const dirty=!!data && (data.revision === 0 || JSON.stringify(data.payload)!==saved);
++  useEffect(()=>{if(!data || !dirty)return;try{localStorage.setItem(key,JSON.stringify(data))}catch{setNotice('Nie udało się zachować kopii na urządzeniu — zapisz scenariusz przed wyjściem.')}},[data,dirty,key]);
++  const change=(payload:Screenplay)=>setData(prev=>prev?{...prev,payload}:prev);
++  const save=async()=>{if(!data)return;setBusy(true);setError('');try{const res=await fetch('/api/admin/stories?action=screenplay',{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:story.id,...data})});if(res.status===401){onUnauthorized?.();return}const json=await res.json();if(!res.ok)throw new Error(json.error);setData({revision:json.draft.revision,payload:json.draft.payload});setSaved(JSON.stringify(json.draft.payload));try{localStorage.removeItem(key)}catch{}setNotice('Scenariusz zapisany prywatnie.')}catch(e){setError(e instanceof Error?e.message:'Błąd połączenia.')}finally{setBusy(false)}};
++  const create=async()=>{if(!data || dirty || !data.payload.scenes.length)return;const ok=await confirm({title:'Utworzyć odcinek ze scenariusza?',description:'Powstanie szkic do dalszego animowania. Opisy scen trafią do notatek, a oryginalna historia i scenariusz pozostaną bez zmian. Jeśli odcinek z tego scenariusza już istnieje, zostanie otwarty bez nadpisania.',confirmLabel:'Otwórz w studio'});if(ok)onCreate(screenplayEpisode(story.id,data.payload,characters))};
++  const close=async()=>{if(dirty && !(await confirm({title:'Wrócić do historii?',description:'Masz niezapisane zmiany. Ich kopia zostanie na tym urządzeniu, ale nie będzie dostępna na innych.',confirmLabel:'Wróć'})))return;onClose()};
++  const move=(index:number,by:number)=>{if(!data)return;const scenes=[...data.payload.scenes], j=index+by;if(j<0||j>=scenes.length)return;[scenes[index],scenes[j]]=[scenes[j],scenes[index]];change({...data.payload,scenes})};
++  return <div className="mx-auto max-w-[1500px] space-y-4 px-4 py-6">{dialog}<button type="button" onClick={close} className="inline-flex items-center gap-2 text-sm font-bold text-slate-300"><ArrowLeft size={16}/> Odcinki i pasty</button><header className="rounded-2xl border border-[#343a4c] bg-[#171b24] p-4 sm:p-6"><span className="text-xs font-black uppercase text-[#ffe600]">Prywatna pracownia</span><h2 className="mt-1 text-2xl font-black text-white">Scenariusz odcinka</h2><p className="mt-2 text-sm text-slate-400">Najpierw pomysł i sceny, potem animacja. To nie zmienia oryginalnego zgłoszenia ani publicznej listy.</p></header><div className="grid items-start gap-4 lg:grid-cols-[minmax(280px,0.85fr)_minmax(0,1.15fr)]"><aside className="rounded-2xl border border-[#343a4c] bg-[#171b24] p-4 lg:sticky lg:top-4"><details className="lg:hidden"><summary className="cursor-pointer text-sm font-black text-[#7cecff]">Pokaż historię widza</summary><p className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap text-sm leading-relaxed text-slate-300">{story.content}</p></details><div className="hidden lg:block"><p className="text-xs font-black uppercase text-[#7cecff]">Oryginał od widza</p><h3 className="mt-2 font-black text-white">{story.title}</h3><p className="mt-3 max-h-[70vh] overflow-auto whitespace-pre-wrap text-sm leading-relaxed text-slate-300">{story.content}</p></div></aside><div className="min-w-0 space-y-4"><h3 className="text-xs font-black uppercase tracking-wide text-[#ffe600]">Scenariusz do dopracowania</h3>
++  {error && <div role="alert" className="rounded-xl bg-red-950 p-3 text-sm text-red-200">{error}</div>}{notice && <div role="status" className="rounded-xl bg-[#23303b] p-3 text-sm text-cyan-100">{notice}</div>}
++  {!data ? <p className="text-slate-400">{error?'Wróć i spróbuj ponownie.':'Wczytuję scenariusz…'}</p> : <fieldset disabled={busy} className="space-y-4 disabled:opacity-60"><div className="grid gap-3 rounded-2xl border border-[#343a4c] bg-[#171b24] p-4 sm:grid-cols-2"><label className="text-xs font-bold text-slate-300">Tytuł roboczy<input className={`${input} mt-1`} maxLength={160} value={data.payload.title} onChange={e=>change({...data.payload,title:e.target.value})}/></label><label className="text-xs font-bold text-slate-300">Format<select className={`${input} mt-1`} value={data.payload.aspectRatio} onChange={e=>change({...data.payload,aspectRatio:e.target.value as Screenplay['aspectRatio']})}><option value="9:16">Pionowy • Short</option><option value="16:9">Poziomy • film</option></select></label><label className="text-xs font-bold text-slate-300 sm:col-span-2">Pomysł i propozycje<textarea className={`${input} mt-1`} rows={3} maxLength={12000} value={data.payload.notes} onChange={e=>change({...data.payload,notes:e.target.value})} placeholder="Kierunek, żarty, uwagi twórcy i propozycje agenta…"/></label><p className="text-xs text-slate-400 sm:col-span-2">Możesz poprosić mnie tutaj w rozmowie o opracowanie konkretnej historii. Propozycje zapiszę w tym prywatnym scenariuszu — nie powstają automatycznie.</p></div>
++  {data.payload.scenes.map((scene,i)=><section key={scene.id} className="space-y-3 rounded-2xl border border-[#343a4c] bg-[#171b24] p-4"><div className="flex items-center justify-between gap-2"><h3 className="font-black text-white">Scena {i+1}</h3><div className="flex gap-1">{[[ArrowUp,-1,'Przenieś wyżej'],[ArrowDown,1,'Przenieś niżej']].map(([Icon,dir,label])=><button key={String(label)} type="button" title={String(label)} aria-label={String(label)} onClick={()=>move(i,Number(dir))} disabled={Number(dir)<0?i===0:i===data.payload.scenes.length-1} className="rounded-lg bg-[#292f3d] p-2 text-white disabled:opacity-30">{React.createElement(Icon as typeof ArrowUp,{size:16})}</button>)}<button type="button" title="Usuń scenę" aria-label="Usuń scenę" onClick={async()=>{if(await confirm({title:'Usunąć scenę?',description:'Zostanie usunięta tylko ze scenariusza po zapisaniu.',confirmLabel:'Usuń',tone:'danger'}))change({...data.payload,scenes:data.payload.scenes.filter(s=>s.id!==scene.id)})}} className="rounded-lg bg-[#292f3d] p-2 text-red-300"><Trash2 size={16}/></button></div></div><label className="block text-xs font-bold text-slate-300">Co się dzieje? · miejsce, postacie, ujęcie<textarea className={`${input} mt-1`} rows={3} maxLength={5000} value={scene.action} onChange={e=>change({...data.payload,scenes:data.payload.scenes.map(s=>s.id===scene.id?{...s,action:e.target.value}:s)})} placeholder="Opisz obraz i akcję…"/></label><div className="grid gap-3 sm:grid-cols-[180px_1fr]"><label className="text-xs font-bold text-slate-300">Kto mówi?<select className={`${input} mt-1`} value={scene.speaker} onChange={e=>change({...data.payload,scenes:data.payload.scenes.map(s=>s.id===scene.id?{...s,speaker:e.target.value}:s)})}><option value="narrator">Narrator / cisza</option>{characters.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label className="text-xs font-bold text-slate-300">Kwestia<textarea className={`${input} mt-1`} rows={2} maxLength={5000} value={scene.dialogue} onChange={e=>change({...data.payload,scenes:data.payload.scenes.map(s=>s.id===scene.id?{...s,dialogue:e.target.value}:s)})} placeholder="Co mówi postać? Puste = bez słów."/></label></div><label className="block text-xs font-bold text-slate-300">Notatki i propozycje do sceny<textarea className={`${input} mt-1`} rows={2} maxLength={5000} value={scene.notes} onChange={e=>change({...data.payload,scenes:data.payload.scenes.map(s=>s.id===scene.id?{...s,notes:e.target.value}:s)})} placeholder="Reakcja, pauza, alternatywny żart…"/></label></section>)}
++  <div className="flex flex-wrap items-center gap-2"><button type="button" disabled={data.payload.scenes.length>=100} onClick={()=>change({...data.payload,scenes:[...data.payload.scenes,blankScriptScene()]})} className="inline-flex items-center gap-2 rounded-xl border border-[#536074] px-4 py-3 text-sm font-bold text-white"><Plus size={17}/> Dodaj scenę</button><button type="button" disabled={!dirty} onClick={save} className="inline-flex items-center gap-2 rounded-xl bg-[#ffe600] px-4 py-3 text-sm font-black text-black disabled:opacity-40"><Save size={17}/> {busy?'Zapisywanie…':dirty?'Zapisz scenariusz':'Zapisano'}</button><button type="button" disabled={dirty || !data.payload.scenes.length || data.revision===0} onClick={create} className="inline-flex items-center gap-2 rounded-xl bg-[#00d8ff] px-4 py-3 text-sm font-black text-black disabled:opacity-40"><Film size={17}/> Utwórz animację</button></div><p className="text-xs text-slate-400">{dirty?'Niezapisane zmiany — zapisz przed utworzeniem animacji.':'Scenariusz zapisany; animację tworzysz dopiero na swoje życzenie.'}</p></fieldset>}</div></div></div>
++}
+diff --git a/src/components/ScreenplayLibrary.tsx b/src/components/ScreenplayLibrary.tsx
+new file mode 100644
+index 0000000..3216210
+--- /dev/null
++++ b/src/components/ScreenplayLibrary.tsx
+@@ -0,0 +1,42 @@
++import React, { useEffect, useState } from 'react';
++import { FileText, RefreshCw } from 'lucide-react';
++import type { SubmittedStory } from './StoriesInboxTab';
++
++type DraftInfo = { story_id: string; updated_at: string };
++
++/** Private index only: the full draft is loaded by the editor on demand. */
++export function ScreenplayLibrary({ onOpen, onUnauthorized }: { onOpen: (story: SubmittedStory) => void; onUnauthorized?: () => void }) {
++  const [stories, setStories] = useState<SubmittedStory[]>([]);
++  const [drafts, setDrafts] = useState<DraftInfo[]>([]);
++  const [loading, setLoading] = useState(true);
++  const [error, setError] = useState('');
++  const [attempt, setAttempt] = useState(0);
++  useEffect(() => {
++    let cancelled = false;
++    (async () => {
++      setLoading(true); setError('');
++      try {
++        const [storyRes, draftRes] = await Promise.all([
++          fetch('/api/admin/stories', { credentials: 'include', cache: 'no-store' }),
++          fetch('/api/admin/stories?action=screenplay', { credentials: 'include', cache: 'no-store' }),
++        ]);
++        if (cancelled) return;
++        if (storyRes.status === 401 || draftRes.status === 401) { onUnauthorized?.(); return; }
++        if (!storyRes.ok || !draftRes.ok) throw new Error('Nie udało się wczytać scenariuszy.');
++        const [storyData, draftData] = await Promise.all([storyRes.json(), draftRes.json()]);
++        if (cancelled) return;
++        setStories(Array.isArray(storyData.stories) ? storyData.stories : []);
++        setDrafts(Array.isArray(draftData.drafts) ? draftData.drafts : []);
++      } catch { if (!cancelled) setError('Nie udało się wczytać scenariuszy. Sprawdź połączenie i spróbuj ponownie.'); }
++      finally { if (!cancelled) setLoading(false); }
++    })();
++    return () => { cancelled = true; };
++  // The logout callback can change when the parent renders; reload only on retry.
++  }, [attempt]);
++  const saved = new Set(drafts.map(d => d.story_id));
++  const ordered = [...stories].sort((a, b) => Number(saved.has(b.id)) - Number(saved.has(a.id)));
++  return <section className="rounded-3xl border border-[#293145] bg-[#11151e] p-4 sm:p-5" aria-labelledby="screenplay-library-title">
++    <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 id="screenplay-library-title" className="flex items-center gap-2 text-base font-black text-white"><FileText className="h-5 w-5 text-[#00d8ff]"/> Scenariusze historii</h2><p className="mt-1 text-xs text-slate-400">Prywatne szkice obok odcinków. Wybierz historię, by czytać oryginał i poprawiać adaptację.</p></div><span className="rounded-lg bg-[#00d8ff]/10 px-3 py-1 text-xs font-bold text-[#7ceeff]">{drafts.length} zapisane</span></div>
++    {loading ? <p className="mt-4 text-sm text-slate-400">Wczytuję scenariusze…</p> : error ? <div role="alert" className="mt-4 text-sm text-red-300">{error} <button type="button" onClick={() => setAttempt(n => n + 1)} className="ml-2 inline-flex items-center gap-1 font-bold text-[#7ceeff]"><RefreshCw size={14}/> Ponów</button></div> : ordered.length === 0 ? <p className="mt-4 text-sm text-slate-400">Brak historii. Nowe zgłoszenia pojawią się tutaj.</p> : <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{ordered.map(story => <button key={story.id} type="button" onClick={() => onOpen(story)} className="group flex min-w-0 items-center gap-3 rounded-2xl border border-[#30394e] bg-[#0d1119] p-3 text-left transition hover:border-[#00d8ff]/70"><span className="rounded-xl bg-[#00d8ff]/10 p-2 text-[#7ceeff]"><FileText size={18}/></span><span className="min-w-0 flex-1"><span className="block break-words text-sm font-bold text-white">{story.title}</span><span className="mt-1 block text-[11px] text-slate-400">{saved.has(story.id) ? 'Otwórz zapisany scenariusz' : 'Utwórz scenariusz'}</span></span><span aria-hidden="true" className="text-slate-500 group-hover:text-[#7ceeff]">›</span></button>)}</div>}
++  </section>;
++}
+diff --git a/src/components/StoriesInboxTab.tsx b/src/components/StoriesInboxTab.tsx
+index 15e388b..83f0dd9 100644
+--- a/src/components/StoriesInboxTab.tsx
++++ b/src/components/StoriesInboxTab.tsx
+@@ -1,5 +1,5 @@
+ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+-import { CheckCircle2, Clock, Edit3, Film, Flame, Inbox, RefreshCw, Save, ShieldAlert, Sparkles, Trash2, UserCheck, UserX, X, XCircle } from 'lucide-react';
++import { CheckCircle2, Clock, Edit3, Film, Flame, Inbox, RefreshCw, Save, ShieldAlert, Sparkles, Trash2, UserCheck, UserX, X } from 'lucide-react';
+ import type { CharacterConfig, Episode } from '../types/studio';
+ import { getProducedStoryEpisode, hasProducedStoryEpisode } from '../data/creatorStoryEpisodes';
+ import { useConfirm } from './ConfirmDialog';
+@@ -53,6 +53,7 @@ function StoryVideoLink({ story, busy, onSave }: { story: SubmittedStory; busy:
+ interface StoriesInboxTabProps {
+   characters: CharacterConfig[];
+   onConvertToEpisode: (ep: Episode) => void;
++  onOpenScreenplay: (story: SubmittedStory) => void;
+   onNewCountChange?: (count: number) => void;
+   onUnauthorized?: () => void;
+ }
+@@ -60,6 +61,7 @@ interface StoriesInboxTabProps {
+ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
+   characters,
+   onConvertToEpisode,
++  onOpenScreenplay,
+   onNewCountChange,
+   onUnauthorized,
+ }) => {
+@@ -166,7 +168,7 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
+   const deleteStory = async (id: string) => {
+     const accepted = await confirm({
+       title: 'Usunąć tę historię?',
+-      description: 'Zniknie na stałe razem z treścią i notatkami. Tej operacji nie można cofnąć.',
++      description: 'Zniknie na stałe razem z treścią, notatkami i scenariuszem. Tej operacji nie można cofnąć.',
+       confirmLabel: 'Usuń historię',
+       tone: 'danger',
+     });
+@@ -181,12 +183,20 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
+         callbacksRef.current.onUnauthorized?.();
+         return;
+       }
+-      if (!res.ok) return;
++      if (!res.ok) {
++        const data = await res.json().catch(() => ({}));
++        setError(data.error || 'Nie udało się usunąć historii.');
++        return;
++      }
++      setError(null);
++      try { localStorage.removeItem(`odlotek-screenplay-recovery-${id}`); } catch {}
+       setStories((prev) => {
+         const next = prev.filter((s) => s.id !== id);
+         callbacksRef.current.onNewCountChange?.(next.filter((s) => s.status === 'new').length);
+         return next;
+       });
++    } catch {
++      setError('Błąd połączenia podczas usuwania historii.');
+     } finally {
+       setBusyId(null);
+     }
+@@ -266,7 +276,7 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
+       bgmVolume: 0,
+       bgmDucking: false,
+       boilEnabled: true,
+-      includeIntro: true,
++      includeIntro: false,
+       includeOutro: true,
+       outroText: story.is_anonymous
+         ? 'Wyślij swoją historię na odlotek.vercel.app!'
+@@ -306,7 +316,7 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
+             Historie nadesłane przez widzów
+           </h2>
+           <p className="text-xs text-slate-400 mt-0.5">
+-            Prywatna skrzynka z Supabase — kliknij „Zamień w odcinek”, żeby od razu wygenerować sceny w Studiu.
++            Wybierz „Scenariusz”, aby opracować historię scena po scenie przed animowaniem.
+           </p>
+         </div>
+         <button
+@@ -336,7 +346,6 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
+             { id: 'planned', label: 'W planach' },
+             { id: 'processing', label: 'Robi się' },
+             { id: 'recorded', label: 'Zrobione' },
+-            { id: 'rejected', label: 'Odrzucone' },
+           ] as const
+         ).map((tab) => {
+           const active = filter === tab.id;
+@@ -521,18 +530,6 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
+                     >
+                       <CheckCircle2 className="h-3 w-3" /> Zrobione
+                     </button>
+-                    <button
+-                      type="button"
+-                      disabled={isBusy}
+-                      onClick={() => updateStatus(st.id, 'rejected')}
+-                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+-                        st.status === 'rejected'
+-                          ? 'border-slate-400 bg-slate-500/20 text-slate-200'
+-                          : 'border-[#2d3446] bg-[#1f2430] text-slate-400 hover:border-slate-500'
+-                      }`}
+-                    >
+-                      <XCircle className="h-3 w-3" /> Odrzuć
+-                    </button>
+                     {isEditing ? (
+                       <>
+                         <button
+@@ -569,10 +566,12 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
+                       className="inline-flex items-center gap-1 rounded-lg border border-[#2d3446] bg-[#1f2430] px-2.5 py-1.5 text-[11px] font-bold text-slate-400 hover:border-[#ff3d1f] hover:text-[#ff6b52] transition cursor-pointer"
+                       title="Usuń historię"
+                     >
+-                      <Trash2 className="h-3 w-3" />
++                      <Trash2 className="h-3 w-3" /> Usuń
+                     </button>
+                   </div>
+ 
++                  {!isEditing && <button type="button" onClick={() => onOpenScreenplay(st)} className="inline-flex items-center gap-1.5 rounded-xl border border-[#00d8ff] px-3.5 py-2 text-xs font-black text-[#7cecff]"><Edit3 className="h-3.5 w-3.5" /> Scenariusz</button>}
++
+                   {isEditing ? (
+                     <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#00d8ff]/35 bg-[#00d8ff]/10 px-3.5 py-2 text-xs font-bold text-[#7cecff]">
+                       <Edit3 className="h-3.5 w-3.5" /> Zapisz, potem zamień w odcinek
+@@ -584,7 +583,7 @@ export const StoriesInboxTab: React.FC<StoriesInboxTabProps> = ({
+                       className="inline-flex items-center gap-1.5 rounded-xl bg-[#ffe600] px-3.5 py-2 text-xs font-black text-[#0e1014] hover:bg-[#ffed4a] active:scale-95 transition cursor-pointer"
+                     >
+                       <Film className="h-3.5 w-3.5" />
+-                      {hasProducedEpisode ? 'Otwórz realizację zgłoszenia' : `Zamień w odcinek (${st.content.length} zn.)`}
++                      {hasProducedEpisode ? 'Otwórz realizację zgłoszenia' : `Szybki szkic bez scenariusza`}
+                     </button>
+                   )}
+                 </div>
+diff --git a/src/components/StudioTab.tsx b/src/components/StudioTab.tsx
+index 94080fa..7acfa83 100644
+--- a/src/components/StudioTab.tsx
++++ b/src/components/StudioTab.tsx
+@@ -1749,9 +1749,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+       overlay: 'none',
+       durationSec: 2.6,
+       pauseAfterSec: 0.25,
+-      voiceEffects: cloneVoicePreset(
+-        selectableVoicePreset(characters.find((c) => c.id === (base?.speakerId ?? 'odlotek'))?.defaultVoicePreset)
+-      ),
++      voiceEffects: base ? { ...base.voiceEffects } : cloneVoicePreset(selectableVoicePreset(characters.find((c) => c.id === 'odlotek')?.defaultVoicePreset)),
+     };
+     const baseIndex = base ? episode.scenes.findIndex((s) => s.id === base.id) : -1;
+     const idx = baseIndex >= 0 ? baseIndex + 1 : episode.scenes.length;
+@@ -1828,9 +1826,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+       overlay: 'none',
+       durationSec: 2.8,
+       pauseAfterSec: 0.2,
+-      voiceEffects: cloneVoicePreset(
+-        selectableVoicePreset(characters.find((c) => c.id === mainId)?.defaultVoicePreset)
+-      ),
++      voiceEffects: selectedScene ? { ...selectedScene.voiceEffects } : cloneVoicePreset(selectableVoicePreset(characters.find((c) => c.id === mainId)?.defaultVoicePreset)),
+     };
+     const idx = selectedSceneIndex >= 0 ? selectedSceneIndex + 1 : episode.scenes.length;
+     const next = [...episode.scenes];
+@@ -2065,11 +2061,20 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+             <label className="flex items-center gap-1.5">
+               <input
+                 type="checkbox"
+-                checked={episode.includeIntro && episode.includeOutro}
+-                onChange={(e) => patchEpisode({ includeIntro: e.target.checked, includeOutro: e.target.checked })}
++                checked={episode.includeIntro}
++                onChange={(e) => patchEpisode({ includeIntro: e.target.checked })}
+                 className="accent-[#ffe600]"
+               />
+-              Intro / Outro
++              Intro
++            </label>
++            <label className="flex items-center gap-1.5">
++              <input
++                type="checkbox"
++                checked={episode.includeOutro}
++                onChange={(e) => patchEpisode({ includeOutro: e.target.checked })}
++                className="accent-[#ffe600]"
++              />
++              Outro
+             </label>
+             <span className="text-slate-400">
+               🎙️ {recordedCount}/{episode.scenes.length}
+@@ -2694,11 +2699,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+                         value={selectedScene.speakerId}
+                         onChange={(e) => {
+                           const sp = e.target.value;
+-                          const ch = characters.find((c) => c.id === sp);
+-                          updateScene(selectedScene.id, {
+-                            speakerId: sp,
+-                            voiceEffects: ch ? cloneVoicePreset(selectableVoicePreset(ch.defaultVoicePreset)) : selectedScene.voiceEffects,
+-                          });
++                          updateScene(selectedScene.id, { speakerId: sp });
+                         }}
+                         className="w-full rounded-lg border border-[#2d3446] bg-[#181c25] px-2.5 py-1.5 text-xs font-semibold text-white"
+                       >
+@@ -3025,12 +3026,13 @@ export const StudioTab: React.FC<StudioTabProps> = ({
+ 
+                   {/* Simple voice processing: audition either option without changing the selection. */}
+                   <div className="space-y-2 rounded-xl border border-white/[.07] bg-white/[.02] p-3">
+-                    <div className="flex items-center gap-2 text-xs font-bold text-white"><Volume2 className="h-4 w-4 text-[#00d8ff]" /> Brzmienie głosu</div>
+-                    {!AVAILABLE_VOICE_PRESETS.some(id => id === selectedScene.voiceEffects.presetId) && <p className="text-[11px] text-amber-300">Ta scena ma wcześniej zapisany efekt. Wybierz nowe brzmienie, aby go zastąpić.</p>}
++                    <div className="flex items-center gap-2 text-xs font-bold text-white"><Volume2 className="h-4 w-4 text-[#00d8ff]" /> Brzmienie całego odcinka</div>
++                    <p className="text-[11px] text-slate-400">Wybór zastosuje brzmienie do wszystkich scen; nagrania pozostaną bez zmian. Możesz cofnąć zmianę.</p>
++                    {!episode.scenes.every(sc => sc.voiceEffects.presetId === episode.scenes[0]?.voiceEffects.presetId) && <p className="text-[11px] text-amber-300">Sceny mają obecnie różne brzmienia.</p>}
+                     <div className="grid grid-cols-1 gap-2">
+                       {AVAILABLE_VOICE_PRESETS.map(pid => (
+-                        <div key={pid} className={`flex items-center gap-2 rounded-xl border p-2 ${selectedScene.voiceEffects.presetId === pid ? 'border-[#ffe600]/70 bg-[#ffe600]/10' : 'border-white/10 bg-[#101319]'}`}>
+-                          <button type="button" onClick={() => { stopVoicePreview(); updateScene(selectedScene.id, { voiceEffects: cloneVoicePreset(pid) }); }} aria-pressed={selectedScene.voiceEffects.presetId === pid} className="min-w-0 flex-1 text-left"><span className="block text-xs font-bold text-white">{VOICE_PRESETS[pid].label}</span><span className="block text-[10px] text-slate-400">{VOICE_PRESETS[pid].desc}</span></button>
++                        <div key={pid} className={`flex items-center gap-2 rounded-xl border p-2 ${episode.scenes.every(sc => sc.voiceEffects.presetId === pid) ? 'border-[#ffe600]/70 bg-[#ffe600]/10' : 'border-white/10 bg-[#101319]'}`}>
++                          <button type="button" onClick={() => { stopVoicePreview(); patchEpisode({ scenes: episode.scenes.map(sc => ({ ...sc, voiceEffects: cloneVoicePreset(pid) })) }); audioMixCacheRef.current = null; clearVoiceProcessingCache(); }} aria-pressed={episode.scenes.every(sc => sc.voiceEffects.presetId === pid)} className="min-w-0 flex-1 text-left"><span className="block text-xs font-bold text-white">{VOICE_PRESETS[pid].label}</span><span className="block text-[10px] text-slate-400">{VOICE_PRESETS[pid].desc}</span></button>
+                           <button type="button" disabled={!selectedScene.audioId} onClick={() => previewPreset === pid && testingVoice ? stopVoicePreview() : handlePreviewProcessedVoice(pid)} aria-label={`${previewPreset === pid && testingVoice ? 'Zatrzymaj odsłuch' : 'Odsłuchaj'} ${VOICE_PRESETS[pid].label}`} className="shrink-0 rounded-lg bg-[#00d8ff]/15 px-2.5 py-2 text-[11px] font-bold text-[#7ceeff] hover:bg-[#00d8ff]/25 disabled:opacity-35">{previewPreset === pid && testingVoice ? '■ Stop' : '▶ Odsłuchaj'}</button>
+                         </div>
+                       ))}
+diff --git a/src/data/featuredEpisodes.ts b/src/data/featuredEpisodes.ts
+index eaa24b8..63ec1e0 100644
+--- a/src/data/featuredEpisodes.ts
++++ b/src/data/featuredEpisodes.ts
+@@ -108,7 +108,7 @@ export function createMmaZuliAutobusEpisode(): Episode {
+     bgmVolume: 0.12,
+     bgmDucking: true,
+     boilEnabled: true,
+-    includeIntro: true,
++    includeIntro: false,
+     includeOutro: true,
+     outroText: 'Wyślij swoją historię: odlotek.vercel.app',
+     demoVoiceMode: 'silent',
+@@ -302,7 +302,7 @@ export function createPajaczekLopataEpisode(): Episode {
+     bgmDucking: true,
+     boilEnabled: true,
+     includeIntro: false,
+-    includeOutro: false,
++    includeOutro: true,
+     outroText: '',
+     demoVoiceMode: 'silent',
+     updatedAt: Date.now(),
+diff --git a/src/data/najdrozszaWyplataEpisode.ts b/src/data/najdrozszaWyplataEpisode.ts
+index d85a450..4ca6e12 100644
+--- a/src/data/najdrozszaWyplataEpisode.ts
++++ b/src/data/najdrozszaWyplataEpisode.ts
+@@ -105,7 +105,7 @@ export function createNajdrozszaWyplataEpisode(): Episode {
+     bgmVolume: 0.11,
+     bgmDucking: true,
+     boilEnabled: true,
+-    includeIntro: true,
++    includeIntro: false,
+     includeOutro: true,
+     outroText: 'SUBSKRYBUJ ODLOTek!',
+     demoVoiceMode: 'silent',
+diff --git a/src/data/presets.ts b/src/data/presets.ts
+index eb9318a..241d136 100644
+--- a/src/data/presets.ts
++++ b/src/data/presets.ts
+@@ -885,7 +885,7 @@ export const DEFAULT_EPISODES: Episode[] = [
+     bgmVolume: 0.13,
+     bgmDucking: true,
+     boilEnabled: true,
+-    includeIntro: true,
++    includeIntro: false,
+     includeOutro: true,
+     outroText: 'SUBSKRYBUJ ODLOTek!',
+     demoVoiceMode: 'babble',
+diff --git a/src/lib/drawCharacter.ts b/src/lib/drawCharacter.ts
+index 6edadef..4e53499 100644
+--- a/src/lib/drawCharacter.ts
++++ b/src/lib/drawCharacter.ts
+@@ -16,6 +16,8 @@ export interface DrawCharacterOptions {
+   boilEnabled?: boolean;
+   overrideStrokeColor?: string;
+   hideArms?: boolean;
++  /** Hands tucked into the hoodie pocket for a relaxed story pose. */
++  handsInPockets?: boolean;
+   hideFeet?: boolean;
+   hideShadow?: boolean;
+   phaseOffset?: number;      // offsets idle breathing between multiple characters
+@@ -2472,7 +2474,8 @@ function drawCardboardCrownAdornment(
+   H: number,
+   strokeW: number,
+   strokeColor: string,
+-  branded = false
++  branded = false,
++  flipX = false
+ ) {
+   if (char.headAdornment !== 'cardboard-crown') return;
+   const isBuff = char.bodyShape === 'buff';
+@@ -2507,8 +2510,14 @@ function drawCardboardCrownAdornment(
+   });
+   if (branded) {
+     ctx.fillStyle = '#eee0bd'; ctx.fillRect(-hw * .48, topY + 18, hw * .96, 24);
++    ctx.save();
++    // Keep the lettering readable when the entire character is mirrored,
++    // while preserving its position on the mirrored crown label.
++    ctx.translate(-hw * .08, topY + 30);
++    if (flipX) ctx.scale(-1, 1);
+     ctx.fillStyle = '#a32128'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+-    ctx.font = 'bold 12px sans-serif'; ctx.fillText('TYSKIE', -hw * .08, topY + 30, hw * .65);
++    ctx.font = 'bold 12px sans-serif'; ctx.fillText('TYSKIE', 0, 0, hw * .65);
++    ctx.restore();
+     ctx.fillStyle = '#e4e3dc'; ctx.strokeStyle = '#7c3031'; ctx.lineWidth = 1.5;
+     ctx.beginPath(); ctx.roundRect(hw * .27, topY + 21, 11, 17, 2); ctx.fill(); ctx.stroke();
+     ctx.fillStyle = '#b12528'; ctx.fillRect(hw * .27, topY + 27, 11, 5);
+@@ -2710,6 +2719,7 @@ export function drawCharacter(
+     boilEnabled = false,
+     overrideStrokeColor,
+     hideArms = false,
++    handsInPockets = false,
+     hideFeet = false,
+     hideShadow = false,
+     phaseOffset = 0,
+@@ -2829,7 +2839,7 @@ export function drawCharacter(
+   const isFacepalmPose = !handTargetOverride && armPose === 'facepalm';
+ 
+   // 0. Back/outward arms drawn behind body contour so shoulders join cleanly with zero black stub dots!
+-  if (!hideArms && !isFrontTorsoPose) {
++  if (!hideArms && !handsInPockets && !isFrontTorsoPose) {
+     drawArms(
+       ctx,
+       renderChar,
+@@ -2869,13 +2879,33 @@ export function drawCharacter(
+   ctx.stroke();
+ 
+   // 4. Front-of-torso poses (crossed, flex)
+-  if (!hideArms && isFrontTorsoPose) {
++  if (!hideArms && !handsInPockets && isFrontTorsoPose) {
+     drawArms(ctx, renderChar, baseW, baseH, armPose, strokeW, strokeColor, tPh, isSpeaking, mouthOpen);
+   }
+ 
++  if (!hideArms && handsInPockets && renderChar.outfit === 'hoodie') {
++    // Sleeves slope naturally towards the two openings of the kangaroo pocket.
++    ctx.save();
++    ctx.lineCap = 'round';
++    ctx.lineJoin = 'round';
++    ctx.strokeStyle = strokeColor;
++    ctx.lineWidth = Math.max(4, strokeW * .43);
++    for (const side of [-1, 1]) {
++      ctx.beginPath();
++      ctx.moveTo(side * baseW * .39, -baseH * .36);
++      ctx.quadraticCurveTo(side * baseW * .39, -baseH * .22, side * baseW * .25, -34);
++      ctx.stroke();
++      ctx.fillStyle = renderChar.bodyColor;
++      ctx.beginPath();
++      ctx.arc(side * baseW * .25, -34, Math.max(3, strokeW * .32), 0, Math.PI * 2);
++      ctx.fill();
++    }
++    ctx.restore();
++  }
++
+   // 5. Headgear / Hair plus explicitly unbranded story adornments.
+   drawHeadgear(ctx, char, baseW, baseH, strokeW, strokeColor, flipX);
+-  drawCardboardCrownAdornment(ctx, char, baseW, baseH, strokeW, strokeColor, opts.brandedCardboardCrown);
++  drawCardboardCrownAdornment(ctx, char, baseW, baseH, strokeW, strokeColor, opts.brandedCardboardCrown, flipX);
+ 
+   if (opts.bruisedEye) {
+     ctx.fillStyle = 'rgba(87, 44, 115, .43)';
+diff --git a/src/lib/drawScene.ts b/src/lib/drawScene.ts
+index 910145e..62e163b 100644
+--- a/src/lib/drawScene.ts
++++ b/src/lib/drawScene.ts
+@@ -16,7 +16,7 @@ import type {
+ } from '../types/studio';
+ import { getCachedImage } from './audioStore';
+ import { getSceneMotion } from './sceneMotion';
+-import { directMmaZuliScene, getMmaDriverKnockoutPose } from './mmaZuliDirection';
++import { directMmaZuliScene, getMmaDriverKnockoutPose, getMmaPunchBeat } from './mmaZuliDirection';
+ import { getMmaShotPlan, type MmaSetVariant } from '../data/mmaShotPlan';
+ import { drawCharacter, getCharacterHandPosition, getCharacterMouthLocal } from './drawCharacter';
+ 
+@@ -4210,9 +4210,13 @@ function resolveSlotTransform(slot: StageSlot, w: number, h: number, aspect: Asp
+ }
+ 
+ /** Runtime-only fight choreography. It gives the creator-authorized MMA cast actual actions without changing cloud dialogue or authored scene records. */
+-function getMmaActionPose(sceneId: string, characterId: string, time: number, fallback: ArmPose): ArmPose {
++function getMmaActionPose(sceneId: string, characterId: string, time: number, fallback: ArmPose, duration = 4): ArmPose {
+   const exchange = Math.sin(time * 4.6) > 0;
+-  if (sceneId === 'sc-1796836747297' || sceneId === 'mma-zuli-11-knockout') {
++  if (sceneId === 'mma-zuli-11-knockout') {
++    if (characterId === 'mma-spioch') return getMmaPunchBeat(time, duration).striking ? 'jab' : 'guard';
++    if (characterId === 'mma-kierowca-nocny') return 'guard';
++  }
++  if (sceneId === 'sc-1796836747297') {
+     if (characterId === 'mma-spioch' || characterId === 'mma-typ-z-kregu') return exchange ? 'jab' : 'guard';
+     if (characterId === 'mma-kierowca-nocny') return exchange ? 'guard' : 'jab';
+   }
+@@ -4900,7 +4904,7 @@ function drawSubtitles(
+     ctx.textBaseline = 'middle';
+ 
+     const maxW = w * 0.88;
+-    const lines = wrapLines(ctx, chunkWords.join(' '), maxW);
++    const lines = wrapLines(ctx, chunkWords.join(' '), scene.id.startsWith('praca-') ? maxW - fontSize * .5 : maxW);
+     const lineH = fontSize * 1.22;
+     const bottomSafe = isVert ? h * 0.1 : h * 0.06;
+     const startY = h - bottomSafe - lines.length * lineH + lineH / 2;
+@@ -4908,7 +4912,7 @@ function drawSubtitles(
+     let wordCursor = chunkStart;
+     lines.forEach((line, li) => {
+       const lw = line.split(' ');
+-      const spaceW = ctx.measureText(' ').width;
++      const spaceW = scene.id.startsWith('praca-') ? Math.max(ctx.measureText(' ').width, fontSize * .5) : ctx.measureText(' ').width;
+       const totalW = lw.reduce((a, wd) => a + ctx.measureText(wd).width, 0) + spaceW * Math.max(0, lw.length - 1);
+       let cx = (w - totalW) / 2;
+       const cy = startY + li * lineH;
+@@ -6561,6 +6565,42 @@ function drawSpiderStoryThread(ctx: CanvasRenderingContext2D, beat: SpiderStoryB
+   ctx.restore();
+ }
+ 
++/** Wizualne odpowiedzi kandydatów na biurowej tablicy; bez napisów i dźwięku. */
++function drawInterviewVisual(ctx: CanvasRenderingContext2D, scene: Scene, w: number, h: number, time: number, duration: number) {
++  if (scene.background !== 'room-office' || !['praca-04', 'praca-06', 'praca-08'].includes(scene.id)) return;
++  const vertical = h > w;
++  const x = w * .50, y = h * (vertical ? .31 : .32);
++  const u = Math.min(w, h) / 720;
++  const progress = Math.max(0, Math.min(1, time / Math.max(.4, duration)));
++  ctx.save();
++  ctx.translate(x, y);
++  ctx.scale(u, u);
++  ctx.lineWidth = 6; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
++  ctx.strokeStyle = '#182032';
++  if (scene.id === 'praca-04') {
++    // Obłok myśli pojawia się, potem lekko odpływa.
++    ctx.translate(0, -8 * Math.sin(progress * Math.PI));
++    ctx.fillStyle = '#e7f4ff';
++    ctx.beginPath(); ctx.arc(-50, 6, 29, 0, Math.PI * 2); ctx.arc(-21, -17, 35, 0, Math.PI * 2);
++    ctx.arc(19, -20, 39, 0, Math.PI * 2); ctx.arc(53, 7, 31, 0, Math.PI * 2); ctx.fill();
++    ctx.beginPath(); ctx.ellipse(0, 5, 83, 45, 0, 0, Math.PI * 2); ctx.stroke();
++    ctx.fillStyle = '#182032'; ctx.beginPath(); ctx.arc(-40, 72, 7, 0, Math.PI * 2); ctx.arc(-59, 93, 4, 0, Math.PI * 2); ctx.fill();
++  } else if (scene.id === 'praca-06') {
++    // Wyraźne pojedyncze mrugnięcie odpowiada wypowiadanej odpowiedzi.
++    const blink = progress > .16 && progress < .25;
++    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(0, 0, 88, blink ? 5 : 42, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
++    if (!blink) { ctx.fillStyle = '#1b2434'; ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); ctx.fill(); }
++  } else {
++    // Włączenie lampki dopiero w trakcie ujęcia, bez błysków pełnoekranowych.
++    const lit = progress > .30;
++    ctx.fillStyle = lit ? '#ffe600' : '#e5e7eb';
++    ctx.beginPath(); ctx.arc(0, -12, 46, Math.PI * .15, Math.PI * .85, true); ctx.lineTo(-28, 41); ctx.lineTo(28, 41); ctx.closePath(); ctx.fill(); ctx.stroke();
++    ctx.fillStyle = '#9ca3af'; ctx.fillRect(-23, 42, 46, 18); ctx.strokeRect(-23, 42, 46, 18);
++    if (lit) { ctx.strokeStyle = '#e0a900'; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 70, -12 + Math.sin(a) * 70); ctx.lineTo(Math.cos(a) * 88, -12 + Math.sin(a) * 88); ctx.stroke(); } }
++  }
++  ctx.restore();
++}
++
+ // ============================================================
+ // RENDER SINGLE SCENE FRAME (3-layer 2.5D parallax: BG -> Characters -> Foreground!)
+ // ============================================================
+@@ -6689,7 +6729,7 @@ export function renderSceneFrame(
+ 
+   const hasFg = hasForegroundFurniture(scene);
+   const isCloseup = isCloseupScene(scene);
+-  const entrance = isPlaying ? Math.min(1, sceneTime / 0.19) : 1;
++  const entrance = isPlaying && !scene.id.startsWith('praca-') ? Math.min(1, sceneTime / 0.19) : 1;
+   const rs = Math.min(w, h) / 720;
+ 
+   // 1. Background layer (subtle damped parallax + automatic cinematic shallow DOF blur on closeups in real rooms!)
+@@ -6740,6 +6780,7 @@ export function renderSceneFrame(
+   ctx.save();
+   applyCamera(0.9);
+   drawMmaDirectionLayer(ctx, scene, w, h, sceneTime, 'behind');
++  drawInterviewVisual(ctx, scene, w, h, sceneTime, speakDuration);
+   ctx.restore();
+ 
+   // 2. Character + prop midground layer (1.0x camera)
+@@ -6840,6 +6881,39 @@ export function renderSceneFrame(
+       else if (slot === 'peek-right') x = w * (isVert ? 0.85 : 0.87);
+       scale *= isVert ? 0.86 : 0.91;
+     }
++    // Ruch przypisany wyłącznie do niewydanych, konkretnych ujęć.
++    // Drobne działania aktorskie nie zmieniają tekstu ani nagrań autora.
++    const beat = Math.max(0, Math.min(1, sceneTime / Math.max(.4, speakDuration)));
++    if (scene.id === 'praca-01') {
++      const lineup: Record<string, number> = { odlotek: .18, ziomek: .39, seba: .60, 'spider-mezczyzna': .81 };
++      if (charId && lineup[charId] !== undefined) {
++        const standard = resolveSlotTransform('center', w, h, aspect);
++        x = w * lineup[charId]; y = standard.y; scale = standard.scale * .72;
++      }
++    }
++    if (charId === 'ziomek' && ['wyplata-04-powrot', 'wyplata-05-autopilot'].includes(scene.id)) {
++      x += Math.sin(sceneTime * 2.6) * w * .012;
++      y -= Math.abs(Math.sin(sceneTime * 2.6)) * h * .004;
++      rotation += Math.sin(sceneTime * 2.6) * .095;
++    }
++    if (charId === 'ziomek' && scene.id === 'wyplata-06-bankomat-reveal') {
++      x += w * .07 * easeInOut(beat);
++      rotation += Math.sin(beat * Math.PI * 2) * .055;
++    }
++    if (charId === 'ziomek' && scene.id === 'wyplata-18-scrollowanie') {
++      rotation += Math.sin(sceneTime * 3.5) * .025;
++      y -= Math.abs(Math.sin(sceneTime * 3.5)) * h * .003;
++    }
++    if (charId === 'mma-spioch' && scene.id === 'mma-zuli-05-wakeup') {
++      rotation += Math.sin(sceneTime * 2.2) * .045 * (1 - beat * .5);
++    }
++    if (charId === 'odlotek' && scene.id === 'praca-11') {
++      rotation += Math.sin(sceneTime * 3.2) * .035;
++      y -= Math.abs(Math.sin(sceneTime * 3.2)) * h * .003;
++    }
++    if (charId === 'szef' && scene.id === 'praca-14') {
++      rotation += .07 * easeInOut(sceneTime / .35);
++    }
+     // Choreography for the split creator edit, with clear approach before the grab.
+     const zuliProgress = Math.max(0, Math.min(1, sceneTime / Math.max(.4, speakDuration)));
+     if (scene.id === 'sc-1796836536746' && charId === 'mma-spioch') rotation = -.10 * easeInOut(zuliProgress / .4);
+@@ -6856,7 +6930,7 @@ export function renderSceneFrame(
+     if (scene.id === 'sc-1796836747297' || scene.id === 'mma-zuli-11-knockout') {
+       const isMainFighter = (charId === 'mma-spioch' || charId === 'mma-typ-z-kregu') && slot === 'left';
+       const isDriver = charId === 'mma-kierowca-nocny';
+-      const exchange = Math.sin(sceneTime * 5.2);
++      const exchange = scene.id === 'mma-zuli-11-knockout' ? getMmaPunchBeat(sceneTime, speakDuration).lunge : Math.sin(sceneTime * 5.2);
+       if (isMainFighter) { x = w * (.43 + Math.max(0, exchange) * .035); rotation = exchange * .045; }
+       if (isDriver) {
+         const pose = getMmaDriverKnockoutPose(scene.id, sceneTime, speakDuration);
+@@ -7081,7 +7155,19 @@ export function renderSceneFrame(
+     return aPeek - bPeek;
+   });
+ 
+-  const speaker = characters.find((c) => c.id === scene.speakerId);
++  // Episode-local wardrobe: never modify the shared character definitions used by released films.
++  const interviewCostume = (character: CharacterConfig): CharacterConfig => {
++    if (!scene.id.startsWith('praca-') || scene.background !== 'room-office') return character;
++    const suits: Record<string, [string, string]> = {
++      ziomek: ['#26354c', '#77b9db'], seba: ['#383d4a', '#d75050'],
++      'spider-mezczyzna': ['#41516a', '#94b3cf'], szef: ['#252d39', '#dba83b'],
++    };
++    const suit = suits[character.id];
++    return suit ? { ...character, outfit: 'suit', outfitColor: suit[0], outfitAccent: suit[1], badge: 'none' } : character;
++  };
++  const inInterviewPockets = (character: CharacterConfig) => scene.id.startsWith('praca-') && scene.background === 'room-office' && character.id === 'odlotek' && character.outfit === 'hoodie';
++  const speakerBase = scene.speakerId === 'narrator' ? undefined : characters.find((c) => c.id === scene.speakerId);
++  const speaker = speakerBase ? interviewCostume(speakerBase) : undefined;
+   const popP = isPlaying ? Math.min(1, sceneTime / 0.2) : 1;
+   const popScale = isPlaying ? 0.68 + (1 - Math.pow(1 - popP, 3)) * 0.32 + Math.sin(popP * Math.PI) * 0.07 : 1;
+   const activeSpeaking = Boolean(speaker && isPlaying && sceneTime <= speakDuration && mouthOpen > 0.08);
+@@ -7090,21 +7176,27 @@ export function renderSceneFrame(
+     const baseChar = characters.find((c) => c.id === ex.characterId);
+     if (!baseChar) return;
+     const crowdScenes = ['mma-zuli-06-circle', 'mma-zuli-07-driver', 'sc-1796836747297', 'mma-zuli-08-target', 'mma-zuli-09-ring', 'sc-1796836822009', 'mma-zuli-10-survival', 'mma-zuli-11-knockout', 'sc-1796836905161', 'mma-zuli-12-silence', 'mma-zuli-13-crown'];
+-    const isCrowd = crowdScenes.includes(scene.id) && idx < 4 && ex.characterId === 'mma-typ-z-kregu';
++    const isProcession = scene.id === 'mma-zuli-15-ruler';
++    const isCrowd = (crowdScenes.includes(scene.id) && idx < 4 || isProcession && idx < 3) && ex.characterId === 'mma-typ-z-kregu';
+     const colors = ['#536050', '#76533b', '#464b67', '#734854'];
+     const hats = ['#493c32', '#58614b', '#3d3857', '#473c2e'];
+-    const ch = isCrowd ? { ...baseChar, outfitColor: colors[idx], headgearColor: hats[idx], outfitAccent: '#a79b84' } : baseChar;
++    const ch = isCrowd ? { ...baseChar, outfitColor: colors[idx], headgearColor: hats[idx], outfitAccent: '#a79b84' } : interviewCostume(baseChar);
+     let tr = adjustSlot(ex.slot, ch.id);
+     if (isCrowd) {
+       const bow = scene.id === 'mma-zuli-13-crown' ? easeInOut((sceneTime / Math.max(.4, speakDuration) - .15) / .28) : 0;
+-      const startX = [.11,.27,.76,.91][idx];
+-      tr = { ...tr, x: w * (startX + (idx < 2 ? 1 : -1) * .035 * bow), y: h * (h > w ? .755 : .79), scale: tr.scale * .82, rotation: .32 * bow };
++      const startX = (isProcession ? [.15, .30, .45] : [.11, .27, .76, .91])[idx];
++      const walk = isProcession ? Math.sin(sceneTime * 7 + idx * .9) : 0;
++      tr = { ...tr, x: w * (startX + (isProcession ? .035 * Math.min(1, sceneTime / Math.max(.4, speakDuration)) : (idx < 2 ? 1 : -1) * .035 * bow)), y: h * (h > w ? .755 : .79) - Math.abs(walk) * h * .005, scale: tr.scale * .82, rotation: isProcession ? walk * .035 : .32 * bow };
+     }
+-    const isPeek = ex.slot.startsWith('peek-');
++    if (isProcession && ex.characterId === 'mma-spioch-korona') {
++      tr = { ...tr, x: w * (.70 + .035 * Math.min(1, sceneTime / Math.max(.4, speakDuration))), y: tr.y - Math.abs(Math.sin(sceneTime * 7)) * h * .005, rotation: Math.sin(sceneTime * 7) * .025 };
++    }
++    const isPeek = ex.slot.startsWith('peek-') && scene.id !== 'praca-01';
+     const isBusSeat = Boolean(ex.seated && (scene.background === 'room-bus-night' || scene.background === 'room-bus-morning'));
+     // This is not a generic slot adjustment: the submitted spider moves through the sparse door set on its own silk.
+     // Keep the source scene slots for its default/speaker relationship, then replace its visual transform per story beat.
+     const spiderTransform = ch.id === 'pajaczek-mietek' ? spiderBeat : null;
++    // Preserve this authored lip-sync in the already released spider film.
+     const narratedSpiderQuestion = Boolean(spiderTransform && scene.id === 'sc-1796834420129' && scene.speakerId === 'narrator' && isPlaying && sceneTime <= speakDuration);
+     const baseScale = tr.scale * ex.scale * (isPeek ? (behindCounter ? 0.98 : 0.94) : 1);
+     const visualScale = spiderTransform ? spiderTransform.scale : baseScale;
+@@ -7115,12 +7207,13 @@ export function renderSceneFrame(
+       : isBusSeat ? h * (h > w ? 0.745 : 0.748) : tr.y - (isPeek && !behindCounter ? h * 0.012 : 0);
+     if (spiderTransform) drawSpiderStoryThread(ctx, spiderTransform, ch, w, h, sceneTime, (idx + 1) * 1.45, narratedSpiderQuestion && mouthOpen > 0.08, ex.emotion);
+     drawCharacter(ctx, ch, {
++      handsInPockets: inInterviewPockets(ch),
+       x: visualX,
+       y: visualY,
+       scale: visualScale,
+       rotation: spiderTransform ? 0 : tr.rotation,
+       emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
+-      armPose: isCrowd ? ex.armPose : getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose),
++      armPose: isCrowd ? ex.armPose : getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose, speakDuration),
+       mouthOpen: narratedSpiderQuestion ? mouthOpen : 0,
+       blink: isBlinkingAt(sceneTime, idx + 2.1),
+       eyesClosed: Boolean(ex.eyesClosed),
+@@ -7133,11 +7226,11 @@ export function renderSceneFrame(
+       hideFeet: ex.slot.startsWith('closeup-') || isBusSeat || Boolean(spiderTransform),
+       hideShadow: hasFg || behindCounter || Boolean(spiderTransform) || Math.abs(tr.rotation) > 0.15,
+       phaseOffset: (idx + 1) * 1.45,
+-      entranceProgress: spiderTransform ? 1 : isPlaying ? Math.min(1, Math.max(0, (sceneTime - 0.03 * idx) / 0.22)) : 1,
++      entranceProgress: spiderTransform || scene.id.startsWith('praca-') ? 1 : isPlaying ? Math.min(1, Math.max(0, (sceneTime - 0.03 * idx) / 0.22)) : 1,
+       depthBlurPx: isPeek && !behindCounter && !fastMode && !skipCharBlur ? 1.45 * rs : 0,
+       dimAmount: isPeek ? (behindCounter ? 0.05 : fastMode || skipCharBlur ? 0.12 : 0.1) : ex.slot.startsWith('closeup-') ? 0 : 0.03,
+     });
+-    if (isCrowd && idx === 1) {
++    if (isCrowd && !isProcession && idx === 1) {
+       const hand = getCharacterHandPosition(ch, { x: visualX, y: visualY, scale: visualScale, emotion: ex.emotion, armPose: ex.armPose, flipX: idx >= 2, rotation: tr.rotation, time: sceneTime, phaseOffset: (idx + 1) * 1.45 });
+       const u = Math.min(w, h) / 720;
+       ctx.save(); ctx.translate(hand.x, hand.y); ctx.rotate(-.12);
+@@ -7310,14 +7403,15 @@ export function renderSceneFrame(
+     const spkScale = spiderSpeaker?.scale ?? tr.scale * scene.speakerScale;
+     if (spiderSpeaker) drawSpiderStoryThread(ctx, spiderSpeaker, speaker, w, h, sceneTime, 0, activeSpeaking, scene.emotion);
+     drawCharacter(ctx, speaker, {
++      handsInPockets: inInterviewPockets(speaker),
+       x: spiderSpeaker?.x ?? (tr.x + actionShakeX * 0.35),
+       y: spiderSpeaker?.y ?? (tr.y + actionShakeY * 0.25),
+       scale: spkScale,
+       emotion: getMmaActionEmotion(scene.id, speaker.id, sceneTime, scene.emotion),
+-      armPose: getMmaActionPose(scene.id, speaker.id, sceneTime, scene.armPose),
++      armPose: getMmaActionPose(scene.id, speaker.id, sceneTime, scene.armPose, speakDuration),
+       rotation: spiderSpeaker ? 0 : tr.rotation,
+       mouthOpen: actionMouthOverride,
+-      blink: isBlinkingAt(sceneTime, 0.4),
++      blink: isBlinkingAt(sceneTime, 0.4) || (scene.id === 'praca-06' && sceneTime / Math.max(.4, speakDuration) > .16 && sceneTime / Math.max(.4, speakDuration) < .25),
+       flipX: scene.speakerFlipX,
+       isSpeaking: activeSpeaking,
+       time: sceneTime,
+@@ -7340,7 +7434,7 @@ export function renderSceneFrame(
+       y: tr.y + actionShakeY * 0.25,
+       scale: spkScale,
+       emotion: getMmaActionEmotion(scene.id, speaker.id, sceneTime, scene.emotion),
+-      armPose: getMmaActionPose(scene.id, speaker.id, sceneTime, scene.armPose),
++      armPose: getMmaActionPose(scene.id, speaker.id, sceneTime, scene.armPose, speakDuration),
+       rotation: tr.rotation,
+       mouthOpen: actionMouthOverride,
+       flipX: scene.speakerFlipX,
+@@ -7517,7 +7611,7 @@ export function renderSceneFrame(
+       y: tr.y - (isPeek ? h * 0.012 : 0),
+       scale: holderScale,
+       emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
+-      armPose: getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose),
++      armPose: getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose, speakDuration),
+       flipX: ex.flipX,
+       isSpeaking: false,
+       time: sceneTime,
+diff --git a/src/lib/mmaZuliDirection.ts b/src/lib/mmaZuliDirection.ts
+index 5fecd4f..7031391 100644
+--- a/src/lib/mmaZuliDirection.ts
++++ b/src/lib/mmaZuliDirection.ts
+@@ -9,11 +9,24 @@ const fighter = (slot: StageSlot, emotion: Emotion = 'angry', arm: ArmPose = 'gu
+ const driver = (slot: StageSlot, emotion: Emotion = 'angry', arm: ArmPose = 'guard', scale = .88) => cast('mma-kierowca-nocny', slot, emotion, arm, scale, true);
+ const onlookers = (emotion: Emotion = 'serious'): SceneCastMember[] => [fighter('peek-left', emotion, 'rest', .57), fighter('left', emotion, 'rest', .60), fighter('right', emotion, 'rest', .60), fighter('peek-right', emotion, 'rest', .57)];
+ 
++/** Two distinct punches and a held follow-through; timing is relative to the shot,
++ * so the choreography also scales when the creator changes its duration. */
++export function getMmaPunchBeat(time: number, duration: number) {
++  const p = Math.max(0, Math.min(1, time / Math.max(.4, duration)));
++  const pulse = (start: number, end: number) => {
++    const x = (p - start) / (end - start);
++    return x > 0 && x < 1 ? Math.sin(Math.PI * x) : 0;
++  };
++  const first = pulse(.16, .36);
++  const second = pulse(.46, .68);
++  return { first, second, lunge: Math.max(first * .72, second), striking: first > .2 || second > .2 };
++}
++
+ /** Same final pose and first pose across the knockout cut, then a fall in the next shot. */
+ export function getMmaDriverKnockoutPose(id: string, time: number, duration: number) {
+   const ease = (n: number) => { const p = Math.max(0, Math.min(1, n)); return p * p * (3 - 2 * p); };
+   if (id === 'mma-zuli-11-knockout') {
+-    const recoil = ease((time / Math.max(.4, duration) - .68) / .27);
++    const recoil = ease((time / Math.max(.4, duration) - .57) / .38);
+     return { x: .61 + .05 * recoil, yOffset: -.04 * recoil, rotation: .4 * recoil, recoil };
+   }
+   if (id === 'sc-1796836905161') {
+@@ -38,7 +51,8 @@ export function directMmaZuliScene(original: Scene, time: number, duration: numb
+     case 'mma-zuli-06-circle':
+       return staged(onlookers(), { overlay: 'none' });
+     case 'mma-zuli-07-driver':
+-      return staged([...onlookers(), fighter('left', 'angry', 'guard', .73), driver('right', 'angry', 'guard', .73)]);
++      // Hold the reveal until the next line: the circle fills the frame first.
++      return staged(onlookers(), { overlay: 'none' });
+     case 'sc-1796836747297':
+       return staged([...onlookers(), fighter('left', 'angry', 'jab', .84), driver('right', 'angry', 'guard', .84)], {overlay:'fight-dust'});
+     case 'mma-zuli-08-target':
+@@ -59,6 +73,15 @@ export function directMmaZuliScene(original: Scene, time: number, duration: numb
+       return staged([...onlookers('serious'), time < duration * .58 ? hero('center', 'shock', 'rest', 1) : cast('mma-spioch-korona', 'center', 'chad', 'both-up', 1)]);
+     case 'sc-1796836953106':
+       return staged([cast('mma-spioch-korona', 'closeup-center', 'chad', 'rest', 1.15)]);
++    case 'mma-zuli-15-ruler':
++      // A little procession: the king leads, the others follow rather than
++      // appearing only once everyone has already reached the kebab shop.
++      return staged([
++        fighter('peek-left', 'smile', 'rest', .55),
++        fighter('left', 'smile', 'rest', .57),
++        fighter('center', 'smile', 'rest', .59),
++        cast('mma-spioch-korona', 'right', 'chad', 'rest', .86),
++      ]);
+     case 'mma-zuli-17-credit': {
+       const index = original.text.toLocaleLowerCase('pl').indexOf('dzięki');
+       const fraction = index < 0 ? .5 : index / Math.max(1, original.text.length);
+diff --git a/src/lib/screenplay.ts b/src/lib/screenplay.ts
+new file mode 100644
+index 0000000..fe0d6e5
+--- /dev/null
++++ b/src/lib/screenplay.ts
+@@ -0,0 +1,16 @@
++import type { CharacterConfig, Episode } from '../types/studio';
++import { parseScriptToScenes } from './scriptParser';
++export interface ScriptScene { id: string; action: string; speaker: string; dialogue: string; notes: string }
++export interface Screenplay { title: string; notes: string; aspectRatio: '9:16' | '16:9'; scenes: ScriptScene[] }
++export const blankScriptScene = (): ScriptScene => ({ id: crypto.randomUUID(), action: '', speaker: 'odlotek', dialogue: '', notes: '' });
++export function screenplayEpisode(storyId: string, draft: Screenplay, characters: CharacterConfig[]): Episode {
++  const scenes = draft.scenes.map((item, i) => {
++    const character = characters.find(c => c.id === item.speaker);
++    const scene = parseScriptToScenes(item.dialogue.trim() || ' ', characters)[0] ?? parseScriptToScenes('…', characters)[0];
++    return { ...scene, id: `sc-script-${storyId}-${item.id}`, speakerId: character?.id ?? 'narrator', text: item.dialogue.trim(), bannerText: undefined,
++      collabNote: [item.action && `Akcja: ${item.action}`, item.notes && `Notatki: ${item.notes}`].filter(Boolean).join('\n'),
++      speakerSlot: i % 2 ? 'left' as const : 'center' as const };
++  });
++  return {id:`ep-script-${storyId}`,title:draft.title.trim() || 'Nowy odcinek',description:`Scenariusz historii • ${storyId}${draft.notes ? `\n${draft.notes}` : ''}`,
++    aspectRatio:draft.aspectRatio,subtitleStyle:draft.aspectRatio === '9:16' ? 'shorts-pop':'classic',bgmId:'none',bgmVolume:0,bgmDucking:false,boilEnabled:true,includeIntro:false,includeOutro:true,outroText:'Wyślij swoją historię: odlotek.vercel.app',demoVoiceMode:'silent',updatedAt:Date.now(),scenes};
++}
+diff --git a/supabase/migrations/20261209_shared_agent_profile.sql b/supabase/migrations/20261209_shared_agent_profile.sql
+new file mode 100644
+index 0000000..37b1fc2
+--- /dev/null
++++ b/supabase/migrations/20261209_shared_agent_profile.sql
+@@ -0,0 +1,17 @@
++-- Shared, private cross-project preferences. Access through the authorized
++-- Supabase management connector; this is not a browser-facing API.
++create schema if not exists agent_memory;
++revoke all on schema agent_memory from public, anon, authenticated;
++
++create table agent_memory.preferences (
++  key text primary key,
++  category text not null,
++  preference text not null,
++  updated_at timestamptz not null default now(),
++  constraint preference_not_empty check (length(trim(preference)) > 0)
++);
++
++alter table agent_memory.preferences enable row level security;
++revoke all on table agent_memory.preferences from public, anon, authenticated;
++
++-- Preferences are managed separately through the private connector, not stored in Git.
+diff --git a/supabase/migrations/20261210_story_spam_blocks.sql b/supabase/migrations/20261210_story_spam_blocks.sql
+new file mode 100644
+index 0000000..9c122f1
+--- /dev/null
++++ b/supabase/migrations/20261210_story_spam_blocks.sql
+@@ -0,0 +1,25 @@
++-- Blocks are keyed by the existing pseudonymous IP hash, never the raw IP.
++create table public.odlotek_story_blocks (
++  ip_hash text primary key,
++  created_at timestamptz not null default now(),
++  expires_at timestamptz not null,
++  reason text not null default 'spam'
++);
++alter table public.odlotek_story_blocks enable row level security;
++revoke all on public.odlotek_story_blocks from public, anon, authenticated;
++
++create function public.odlotek_check_story_block() returns trigger
++language plpgsql security definer set search_path = pg_catalog, public as $$
++begin
++  if new.ip_hash is not null and exists (
++    select 1 from public.odlotek_story_blocks b
++    where b.ip_hash = new.ip_hash and b.expires_at > now()
++  ) then
++    raise exception using message = 'STORY_SUBMISSION_BLOCKED', errcode = 'P0001';
++  end if;
++  return new;
++end;
++$$;
++revoke all on function public.odlotek_check_story_block() from public, anon, authenticated;
++create trigger odlotek_check_story_block before insert on public.odlotek_stories
++for each row execute function public.odlotek_check_story_block();
+diff --git a/supabase/migrations/20261211_story_screenplays.sql b/supabase/migrations/20261211_story_screenplays.sql
+new file mode 100644
+index 0000000..a4fc738
+--- /dev/null
++++ b/supabase/migrations/20261211_story_screenplays.sql
+@@ -0,0 +1,9 @@
++-- Private, independently revisioned screenplay; removing the submission removes its draft.
++create table if not exists public.odlotek_story_screenplays (
++  story_id uuid primary key references public.odlotek_stories(id) on delete cascade,
++  revision integer not null default 1 check (revision > 0),
++  payload jsonb not null,
++  updated_at timestamptz not null default now()
++);
++alter table public.odlotek_story_screenplays enable row level security;
++revoke all on public.odlotek_story_screenplays from anon, authenticated;
+diff --git a/vite.config.ts b/vite.config.ts
+index 2cafd57..434ceb2 100644
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -225,6 +225,28 @@ function localFfmpegPlugin(): Plugin {
+         return;
+       }
+ 
++      // Local-only screenplay mock; production uses the authenticated Supabase endpoint.
++      if (req.url?.startsWith('/api/admin/stories?action=screenplay')) {
++        const store: Map<string, any> = ((globalThis as any).__odlotekDevScreenplays ??= new Map());
++        res.setHeader('Content-Type', 'application/json; charset=utf-8');
++        if (req.method === 'GET') {
++          const id = new URL(req.url, 'http://localhost').searchParams.get('id') || '';
++          res.end(JSON.stringify(id ? { draft: store.get(id) ?? null, localDev: true } : { drafts: [...store.entries()].map(([story_id, draft]) => ({ story_id, updated_at: draft.updated_at })), localDev: true })); return;
++        }
++        if (req.method === 'PUT') {
++          const chunks: Buffer[] = []; for await (const chunk of req) chunks.push(Buffer.from(chunk));
++          try {
++            const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
++            const current = store.get(body.id);
++            if ((current?.revision ?? 0) !== body.revision) { res.statusCode = 409; res.end(JSON.stringify({error:'Scenariusz zmienił się w innym miejscu.'})); return; }
++            const draft = { revision: body.revision + 1, payload: body.payload, updated_at: new Date().toISOString() };
++            store.set(body.id, draft); res.end(JSON.stringify({draft, localDev:true}));
++          } catch { res.statusCode = 400; res.end(JSON.stringify({error:'Nieprawidłowe dane.'})); }
++          return;
++        }
++        res.statusCode = 405; res.end('{}'); return;
++      }
++
+       if (req.url?.startsWith('/api/stories') || req.url?.startsWith('/api/admin/stories')) {
+         const mod = await import('node:crypto');
+         const store: any[] = ((globalThis as any).__odlotekDevStories ??= []);
+@@ -321,6 +343,11 @@ function localFfmpegPlugin(): Plugin {
+           const chunks: Buffer[] = [];
+           for await (const ch of req) chunks.push(Buffer.isBuffer(ch) ? ch : Buffer.from(ch));
+           const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
++          if (body.status !== undefined && !['new', 'planned', 'processing', 'recorded'].includes(body.status)) {
++            res.statusCode = 400;
++            res.end(JSON.stringify({ error: 'Nieprawidłowy status.' }));
++            return;
++          }
+           const found = store.find((s) => s.id === body?.id);
+           if (found) {
+             if (body.status) found.status = body.status;

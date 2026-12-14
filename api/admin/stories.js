@@ -1,3 +1,4 @@
+import screenplayHandler from '../_lib/screenplay.js';
 import { safeVideoUrl } from '../_lib/publicStories.js';
 import { readJsonBody, sendJson, verifySessionAsync } from '../_lib/auth.js';
 import { isSupabaseConfigured, supabaseRest } from '../_lib/supabase.js';
@@ -6,6 +7,7 @@ const ALLOWED_STATUSES = new Set(['new', 'planned', 'processing', 'recorded', 'r
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function handler(req, res) {
+  if (new URL(req.url || '/', 'http://localhost').searchParams.get('action') === 'screenplay') return screenplayHandler(req, res);
   const noIndex = { 'X-Robots-Tag': 'noindex, nofollow' };
 
   if (!(await verifySessionAsync(req))) {
