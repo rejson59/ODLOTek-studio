@@ -1885,30 +1885,15 @@ export function drawKrakowSetFront(
   ctx.lineJoin = 'round';
 
   switch (scene.id) {
-    // Karty narratora: kurz w świetle studyjnym, żeby żadna klatka nie stała jak slajd.
+    // Bez dekoracyjnych drobinek: karty i zbliżenia pozostają czyste.
     case 'krakow-01-piatek':
     case 'krakow-04-bulka':
     case 'krakow-16-zbroja':
     case 'krakow-17-paker':
-
-      break;
-    // S8 — monety w kadrze muszą żyć: błyski + kurz (kadr stał 118 klatek).
     case 'krakow-08-honor':
-
-
-      break;
-    // S7b — „stoi jak wryty”: migoczący martwy ekran + kurz w świetle lamp.
     case 'krakow-07b-wryty':
-
-      break;
-    // S19 — krótka karta narratora: kurz musi być gęstszy, żeby kadr żył.
     case 'krakow-19-andrzej':
-
-      break;
-    // S3 — dłoń bohatera (rysowana RAZEM z jego ciałem w drawScene) nurkuje
-    // w kieszeni i wyciąga dwie prawdziwe monety. Tutaj tylko błyski.
     case 'krakow-03-kieszen':
-
       break;
     // S6 — ramię rysuje drawCharacter (handTargetOverride) i dochodzi do gałki;
     // tutaj dokładamy tylko pięść na gałce (ten sam punkt co ramię).
@@ -1932,10 +1917,6 @@ export function drawKrakowSetFront(
       // Gołębie rysujemy w warstwie scenografii, PRZED samolotem — w warstwie
       // przedniej siedziały na kadłubie jak naklejki.
       drawDustRing(ctx, w, h, u, t);
-      break;
-    // S11 — kurz i opary paliwa przy schodach.
-    case 'krakow-11-lebron':
-
       break;
     // S12 — papiery z treningów lecą na bruk.
     case 'krakow-12-rynek-bida':
@@ -1968,9 +1949,8 @@ export function drawKrakowSetFront(
     case 'krakow-20-autobus':
       drawBusStrap(ctx, w, h, u, time);
       break;
-    // S21 — kurz spod murów + złoty łańcuch patrona + dłoń na uchwycie bramy.
+    // S21 — złoty łańcuch patrona i dłoń na uchwycie bramy.
     case 'krakow-21-brama':
-
       drawGoldChain(ctx, w, h, u, time, w * 0.56, h * 0.31, u * 0.052);
       drawGateGrip(ctx, w, h, u, time);
       break;
@@ -1979,10 +1959,9 @@ export function drawKrakowSetFront(
       drawGoldChain(ctx, w, h, u, time, w * 0.52, h * 0.31, u * 0.052);
       drawCoinToss(ctx, w, h, u, t);
       break;
-    // S23 — finał: błyski + tabliczka „ZASTĘPCA”. Andrzej (po prawej) dalej
+    // S23 — finał: tabliczka „ZASTĘPCA”. Andrzej (po prawej) dalej
     // dusi się pięciozłotówką od LeBrona — gulka w gardle zostaje do końca.
     case 'krakow-23-final':
-
       drawCoinChoke(ctx, u, w * 0.832, h * 0.616, u * 0.021, time + 1.7, 1, w * 0.84);
       drawDeputyPlaque(ctx, w, h, u, time);
       break;
