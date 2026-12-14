@@ -25,7 +25,7 @@ export interface DrawCharacterOptions {
   /** Additional world-space body rotation in radians; keeps action beats (for example a controlled knockout fall) physically staged. */
   rotation?: number;
   /** Optional custom right-hand local target (in character local coords: origin at feet, top at -250*heightScale) for keyframed actions */
-  handTargetOverride?: { lx: number; ly: number; bringFront?: boolean };
+  handTargetOverride?: { lx: number; ly: number; bringFront?: boolean; elbow?: { lx: number; ly: number } };
   /** 0..1 cute puffed cheeks for chewing / stuffing huge sushi! */
   puffCheeks?: number;
   /** Small details used by the creator-directed bus story only. */
@@ -1071,18 +1071,69 @@ function drawFace(
     ctx.fill();
     ctx.globalAlpha = 1;
   } else if (char.facialHair === 'beard') {
+    // Broda „chad”: jeden kształt oparty na ŻUCHWIE — prosty bok policzka,
+    // ostry kąt żuchwy i szpic brody. Wcześniej był miękki półksiężyc plus
+    // bokobrody sięgające soczewek okularów, więc broda zlewała się z oczami
+    // i szkłami w jedną czarną masę (zgłoszenie właściciela), a dolna część
+    // twarzy była po prostu czarna — bez linii żuchwy.
+    //
+    // Górna krawędź trzyma się PONIŻEJ soczewek (dolna krawędź szkła to +11,
+    // przy `gh = 24`), a przy ustach wchodzi w wąs: dzięki temu między okiem
+    // a brodą zawsze zostaje pas skóry.
+    // Broda obejmuje CAŁĄ żuchwę (sięga prawie do krawędzi twarzy) — mniejsza
+    // łata wisiała na środku twarzy jak naklejka i żadnej żuchwy z niej nie było.
+    const topW = faceW * 0.3;
+    const jawW = faceW * 0.46;
+    const chinW = faceW * 0.2;
+    // Górna krawędź brody leży pod nosem (nos kończy się na 14, soczewki
+    // okularów na ~9) — dzięki temu między okiem a brodą zawsze widać skórę.
+    const jawTopY = Math.max(16, mouthY - 9);
+    // Kąt żuchwy wysoko, potem prosta do płaskiego podbródka — to daje
+    // „ostrą” żuchwę. Broda schodzi nisko, bo te postacie nie mają szyi:
+    // dolna krawędź brody jest jedyną linią żuchwy, jaką widać.
+    const jawCornerY = mouthY + 18;
+    const chinY = mouthY + 34;
     ctx.fillStyle = strokeColor;
     ctx.beginPath();
-    ctx.arc(0, mouthY + 3, faceW * 0.27, 0.1, Math.PI - 0.1);
+    // Wąs i boki: od linii wąsa broda ROZSZERZA się do kąta żuchwy, a potem
+    // idzie prostą do płaskiego podbródka. Kąt + płaski podbródek = czytelna
+    // ostra żuchwa; wcześniej był szpic, który czytał się jak koźla bródka.
+    ctx.moveTo(-topW, jawTopY);
+    ctx.lineTo(-jawW, jawCornerY);
+    ctx.lineTo(-chinW, chinY);
+    ctx.lineTo(chinW, chinY);
+    ctx.lineTo(jawW, jawCornerY);
+    ctx.lineTo(topW, jawTopY);
+    // Górna krawędź wąsa — płasko pod nosem.
+    ctx.quadraticCurveTo(topW * 0.5, jawTopY + 3, 0, jawTopY + 1);
+    ctx.quadraticCurveTo(-topW * 0.5, jawTopY + 3, -topW, jawTopY);
     ctx.closePath();
     ctx.fill();
+    // Cień szyi pod brodą: bez niego twarz i tors to jedna brązowa plama i
+    // żuchwa nie ma się o co oprzeć. Delikatne przyciemnienie (alpha), żeby
+    // nie zmieniać koloru skóry.
+    ctx.save();
+    ctx.globalAlpha = 0.17;
+    ctx.fillStyle = '#000000';
+    ctx.beginPath();
+    ctx.moveTo(-chinW * 1.16, chinY - 6);
+    ctx.lineTo(chinW * 1.16, chinY - 6);
+    ctx.quadraticCurveTo(chinW * 1.5, chinY + 30, chinW * 0.9, chinY + 40);
+    ctx.lineTo(-chinW * 0.9, chinY + 40);
+    ctx.quadraticCurveTo(-chinW * 1.5, chinY + 30, -chinW * 1.16, chinY - 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   // ---- GLASSES / SHADES (including auto-shades for 'chad'! Always separate beginPath per lens to avoid chord line artifacts!) ----
   if (activeGlasses !== 'none') {
     ctx.save();
     const gw = eyeX * 0.92;
-    const gh = activeGlasses === 'shades' ? 24 : 25;
+    // Brodaty bohater ma niżej linię wąsa, więc szkła są płytsze — przy 24
+    // dolna krawędź soczewki (11) wchodziła w wąs i broda zlewała się
+    // z okularami w jedną czarną plamę.
+    const gh = activeGlasses === 'shades' ? (char.facialHair === 'beard' ? 19 : 24) : 25;
     ctx.strokeStyle = strokeColor;
     ctx.lineWidth = Math.max(3.6, strokeW * (activeGlasses === 'shades' ? 0.38 : 0.31));
 
@@ -1172,7 +1223,9 @@ function drawFace(
 
   // ---- MOUTH + AUTOMATIC 4-STAGE LIP-SYNC ----
   const my = char.facialHair === 'mustache' ? mouthY + 9 : mouthY;
-  const mStroke = char.facialHair === 'beard' ? '#ffffff' : strokeColor;
+  // Usta na brodzie rysujemy kolorem twarzy (nie bielą!): biała kreska na
+  // czarnej brodzie czytała się jak wielki uśmiech — błąd zgłoszony przez właściciela.
+  const mStroke = char.facialHair === 'beard' ? char.bodyColor : strokeColor;
   ctx.strokeStyle = mStroke;
   ctx.fillStyle = mStroke;
   ctx.lineWidth = Math.max(4.5, strokeW * 0.42);
@@ -1500,7 +1553,9 @@ function drawFace(
     const fall = (time * 9) % 10;
     const dx = eyeX + 26;
     const dy = browY - 4 + fall;
-    ctx.fillStyle = '#38d9ff';
+    // Kropelka musiała być jaśniejsza: na jasnozielonych/turkusowych tłach
+    // wypełnienie #38d9ff zlewało się z tłem i zostawał „pływający” kontur.
+    ctx.fillStyle = '#bfe9ff';
     ctx.strokeStyle = strokeColor;
     ctx.lineWidth = 2.9;
     ctx.beginPath();
@@ -1534,7 +1589,7 @@ function drawFace(
   if (emotion === 'awkward' || emotion === 'panic') {
     const sx = eyeX + 26;
     const sy = browY + (emotion === 'panic' ? Math.sin(time * 8) * 3 : 0);
-    ctx.fillStyle = '#2cd4ff';
+    ctx.fillStyle = '#bfe9ff';
     ctx.strokeStyle = strokeColor;
     ctx.lineWidth = 3.8;
     ctx.beginPath();
@@ -1638,7 +1693,7 @@ function drawArms(
   time: number,
   isSpeaking: boolean,
   mouthOpen = 0,
-  handTargetOverride?: { lx: number; ly: number; bringFront?: boolean },
+  handTargetOverride?: { lx: number; ly: number; bringFront?: boolean; elbow?: { lx: number; ly: number } },
   onlySide?: 'left' | 'right'
 ) {
   if (char.bodyShape === 'cat-mask') return;
@@ -1836,8 +1891,9 @@ function drawArms(
     const tx = handTargetOverride.lx;
     const ty = handTargetOverride.ly;
     // Natural outward-and-down elbow bend so the arm arcs smoothly toward face or table!
-    const elbowX = Math.max(shX, tx) + hw * 0.34;
-    const elbowY = Math.max(shY, ty) + (ty < shY ? 18 : 6);
+    // Wołający może podać własny łokieć (np. chwyt wajchy po lewej stronie ciała).
+    const elbowX = handTargetOverride.elbow?.lx ?? Math.max(shX, tx) + hw * 0.34;
+    const elbowY = handTargetOverride.elbow?.ly ?? Math.max(shY, ty) + (ty < shY ? 18 : 6);
     if (onlySide !== 'right') {
       drawStub(-shX, ay + 8, -hw * (isJacked ? 1.18 : 1.08), ay + 36, -hw * (isJacked ? 1.26 : 1.08), ay + 12);
     }

@@ -765,6 +765,8 @@ export const DEFAULT_CHARACTERS: CharacterConfig[] = [
     defaultVoicePreset: 'high',
     demoPitchHz: 335,
   },
+  // Obsada odcinka krakowskiego (Rev 30) — wszystkie postacie są nowe,
+  // ODLOTek pozostaje wyłącznie narratorem (źródło: `src/data/krakowCast.ts`).
   ...KRAKOW_CAST,
 ];
 
@@ -839,6 +841,13 @@ export const BACKGROUNDS: Array<{
   { id: 'room-sushi-bar', label: 'Sushi Bar + Akwarium', swatch: '#0d88b8', group: 'scene' },
   { id: 'room-sushi-table', label: 'Stolik w Sushi Barze', swatch: '#8d552b', group: 'scene' },
   { id: 'room-rice-chaos', label: 'Eksplozja ryżu!', swatch: '#00d8ff', group: 'scene' },
+  // Odcinek krakowski (Rev 30)
+  { id: 'room-kasyno-street', label: 'Kasyno: ulica i neon', swatch: '#1b2450', group: 'scene' },
+  { id: 'room-kasyno', label: 'Kasyno: sala z automatami', swatch: '#3b1f4d', group: 'scene' },
+  { id: 'room-rynek', label: 'Rynek Główny (Mariacki + Sukiennice)', swatch: '#8ec5f0', group: 'scene' },
+  { id: 'room-rynek-gruz', label: 'Rynek po wyburzeniu (gruz)', swatch: '#a89a84', group: 'scene' },
+  { id: 'room-hejnal-tower', label: 'Wieża hejnalisty', swatch: '#5fa8e0', group: 'scene' },
+  { id: 'room-montecassino', label: 'Klasztor Monte Cassino 1:1', swatch: '#efe6d2', group: 'scene' },
 ];
 
 export const CAMERA_MOVES: Array<{ id: CameraMove; label: string }> = [
@@ -898,6 +907,17 @@ export const BUILTIN_PROPS: Array<{ id: BuiltinPropId; label: string }> = [
   { id: 'soy-sauce', label: 'Sos sojowy (miseczka)' },
   { id: 'giant-sushi', label: 'GIGANTYCZNA rolka sushi' },
   { id: 'lopata', label: 'Łopata (pajączkowa zagadka)' },
+  // Rekwizyty odcinka krakowskiego (Rev 30) — wklejki gotowe do podmiany na własne grafiki.
+  { id: 'bulka-z-serem', label: 'Bułka z serem (2,50 zł)' },
+  { id: 'monety-2-50', label: 'Monety 2 zł + 50 gr' },
+  { id: 'moneta-5zl', label: 'Moneta 5 zł (myto)' },
+  { id: 'puszka-harnas', label: 'Puszka HARNAŚ' },
+  { id: 'odrzutowiec', label: 'Prywatny odrzutowiec' },
+  { id: 'pergamin-plan', label: 'Pergamin z planami' },
+  { id: 'papiery-trening', label: 'Papiery z planem treningu' },
+  { id: 'zbroja', label: 'Zbroja rycerska' },
+  { id: 'lampy-led', label: 'Lampy LED (słońce)' },
+  { id: 'trabka', label: 'Trąbka hejnalisty' },
 ];
 
 export function estimatePolishDuration(text: string): number {

@@ -163,6 +163,13 @@ export type BackgroundId =
   | 'room-sushi-bar'
   | 'room-sushi-table'
   | 'room-rice-chaos'
+  // --- Odcinek „Kraków / kasyno / LeBron” (Rev 30) ---
+  | 'room-kasyno-street'
+  | 'room-kasyno'
+  | 'room-rynek'
+  | 'room-rynek-gruz'
+  | 'room-hejnal-tower'
+  | 'room-montecassino'
   | 'custom';
 
 export type CameraMove =
@@ -213,7 +220,18 @@ export type BuiltinPropId =
   | 'mini-sushi'
   | 'soy-sauce'
   | 'giant-sushi'
-  | 'lopata';
+  | 'lopata'
+  // --- Rekwizyty-wklejki odcinka krakowskiego (Rev 30) ---
+  | 'bulka-z-serem'
+  | 'monety-2-50'
+  | 'puszka-harnas'
+  | 'odrzutowiec'
+  | 'pergamin-plan'
+  | 'zbroja'
+  | 'lampy-led'
+  | 'moneta-5zl'
+  | 'papiery-trening'
+  | 'trabka';
 
 export type BgmId = 'none' | 'custom' | 'elevator' | 'lofi' | 'detective' | 'chaos' | 'drama';
 
@@ -230,7 +248,9 @@ export type CastMotionPreset =
   | 'bob'
   | 'shake'
   | 'pulse'
-  | 'spin-in';
+  | 'spin-in'
+  /** Chód: całe ciało kołysze się na boki (postać idzie, kończyny bez zmian). */
+  | 'waddle';
 
 /** Punkt trasy postaci w czasie sceny (t = 0..1 długości sceny). */
 export interface CastKeyframe {
@@ -332,6 +352,13 @@ export interface Scene {
   background: BackgroundId;
   customBgColor?: string;
   customBgImageId?: string;
+  /**
+   * Kamera bliżej scenografii (`1` = bez zmian). Skaluje TYLKO tło wokół
+   * dolnej krawędzi kadru, więc postać stojąca na ziemi zostaje na swoim
+   * miejscu, a budynek „podjeżdża” do widza — zbliżenie bez robienia
+   * z bohatera wielkoluda na tle kamienicy.
+   */
+  bgZoom?: number;
   camera: CameraMove;
   overlay: OverlayEffect;
   prop?: SceneProp;

@@ -15,16 +15,20 @@ globalThis.document = { createElement: (tag) => {
 } };
 
 const requestedEpisode = process.argv.find((arg) => arg.startsWith('--episode='))?.slice('--episode='.length);
-const episodeKey = ['spider', 'salary'].includes(requestedEpisode) ? requestedEpisode : 'mma';
+const episodeKey = ['spider', 'salary', 'krakow'].includes(requestedEpisode) ? requestedEpisode : 'mma';
 const reviewTitle = episodeKey === 'spider'
   ? 'Tajemniczy pajączek'
-  : episodeKey === 'salary' ? 'Najdroższa wypłata w życiu' : 'MMA żuli w autobusie';
+  : episodeKey === 'salary'
+    ? 'Najdroższa wypłata w życiu'
+    : episodeKey === 'krakow' ? '2,50 zł, odrzutowiec i klasztor w Krakowie' : 'MMA żuli w autobusie';
 const bundleDir = path.resolve('tmp/mma-motion-bundle');
 await build({
   entryPoints: [
     'src/lib/drawScene.ts',
     'src/data/featuredEpisodes.ts',
     'src/data/najdrozszaWyplataEpisode.ts',
+    'src/data/krakowMonteCassinoEpisode.ts',
+    'src/data/krakowCast.ts',
     'src/data/presets.ts',
   ],
   bundle: true,
@@ -34,12 +38,15 @@ await build({
 const renderer = await import(path.join(bundleDir, 'lib/drawScene.js'));
 const featured = await import(path.join(bundleDir, 'data/featuredEpisodes.js'));
 const authored = await import(path.join(bundleDir, 'data/najdrozszaWyplataEpisode.js'));
+const krakow = await import(path.join(bundleDir, 'data/krakowMonteCassinoEpisode.js'));
 const presets = await import(path.join(bundleDir, 'data/presets.js'));
 const episode = episodeKey === 'spider'
   ? featured.createPajaczekLopataEpisode()
   : episodeKey === 'salary'
     ? authored.createNajdrozszaWyplataEpisode()
-    : featured.createMmaZuliAutobusEpisode();
+    : episodeKey === 'krakow'
+      ? krakow.createKrakowMonteCassinoEpisode()
+      : featured.createMmaZuliAutobusEpisode();
 
 // Sound effects were retired globally: both fresh productions and every built-in episode must stay free of legacy cue payloads.
 const soundEffectLeaks = presets.DEFAULT_EPISODES.flatMap((candidate) => candidate.scenes
@@ -124,12 +131,126 @@ const salaryStoryChecks = episodeKey === 'salary' ? (() => {
     heldMotherReveal: 'pass',
   };
 })() : null;
+
+// Odcinek krakowski (Rev 31): 24 ujęcia (scena 7 rozbita na 7a i 7b), dokładnie
+// w kolejności scenariusza, nowa obsada (ODLOTek wyłącznie narratorem) i
+// rekwizyty pojawiające się dokładnie na słowach narratora.
+const krakowStoryChecks = episodeKey === 'krakow' ? (() => {
+  const ids = episode.scenes.map((scene) => scene.id);
+  const expected = [...krakow.KRAKOW_MONTE_CASSINO_SCENE_IDS];
+  if (JSON.stringify(ids) !== JSON.stringify(expected)) {
+    throw new Error(`Kraków chronology drifted: expected ${expected.join(', ')}, got ${ids.join(', ')}`);
+  }
+  if (ids.length !== 24) throw new Error(`Kraków episode must stay at 24 authored shots (scena 7 = 7a + 7b); got ${ids.length}.`);
+  const sceneById = new Map(episode.scenes.map((scene) => [scene.id, scene]));
+  const newcomerIds = new Set(presets.DEFAULT_CHARACTERS.map((character) => character.id));
+  const referenced = new Set(episode.scenes.flatMap((scene) => [
+    ...(scene.speakerId === 'narrator' ? [] : [scene.speakerId]),
+    ...scene.extras.map((extra) => extra.characterId),
+  ]));
+  const missingCast = [...referenced].filter((id) => id !== 'odlotek' && !newcomerIds.has(id));
+  if (missingCast.length) throw new Error(`Kraków episode references unknown characters: ${missingCast.join(', ')}`);
+  // Narrator jest narratorem: ODLOTek nigdy nie jest „bohaterem akcji” w tle.
+  const odlotekAsExtra = episode.scenes.filter((scene) => scene.extras.some((extra) => extra.characterId === 'odlotek'));
+  if (odlotekAsExtra.length) throw new Error('ODLOTek must stay narrator-only (found as scene extra).');
+  const expectedBackgrounds = [
+    'room-kasyno-street', 'room-kasyno', 'room-rynek', 'room-rynek-gruz', 'room-hejnal-tower', 'room-montecassino',
+  ];
+  const usedBackgrounds = new Set(episode.scenes.map((scene) => scene.background));
+  const missingBackgrounds = expectedBackgrounds.filter((bg) => !usedBackgrounds.has(bg));
+  if (missingBackgrounds.length) throw new Error(`Kraków episode misses sets: ${missingBackgrounds.join(', ')}`);
+  for (const scene of episode.scenes) {
+    if (!scene.text.trim()) throw new Error(`${scene.id} has no spoken text.`);
+    if (!scene.voiceNote?.trim()) throw new Error(`${scene.id} has no voice direction note.`);
+    if (!(scene.durationSec > 0)) throw new Error(`${scene.id} has no duration.`);
+  }
+  for (const [sceneId, propId] of [
+    ['krakow-04-bulka', 'bulka-z-serem'],
+    ['krakow-08-honor', 'monety-2-50'],
+    ['krakow-12-rynek-bida', 'papiery-trening'],
+    ['krakow-14-hejnal', 'trabka'],
+    ['krakow-15-budowa', 'pergamin-plan'],
+    ['krakow-16-zbroja', 'zbroja'],
+  ]) {
+    if (sceneById.get(sceneId)?.prop?.id !== propId) {
+      throw new Error(`${sceneId} must keep the visible ${propId} prop.`);
+    }
+  }
+  // Rekwizyt musi wejść wtedy, gdy narrator mówi słowo — nie od pierwszej klatki.
+  for (const [sceneId, expected] of [
+    ['krakow-04-bulka', 0.58], // „pół bułki z serem”
+    ['krakow-08-honor', 0.06], // „dwa pięćdziesiąt” — monety od razu
+    ['krakow-16-zbroja', 0.22], // „uzbrojeniem”
+  ]) {
+    const scene = sceneById.get(sceneId);
+    if (scene?.propEnterAt !== expected) {
+      throw new Error(`${sceneId} must reveal its prop at ${expected} of the shot (got ${scene?.propEnterAt}).`);
+    }
+  }
+  // Monety w scenie 3 (dłoń wyciągająca je z kieszeni) i pięciozłotówka w scenie 22
+  // są RUCHOME: rysuje je warstwa animacji (`monteCassino.ts`), więc statyczny
+  // rekwizyt byłby duplikatem.
+  for (const sceneId of ['krakow-03-kieszen', 'krakow-22-pieciozlotowka']) {
+    const scene = sceneById.get(sceneId);
+    if (scene?.prop && scene.prop.id !== 'none') {
+      throw new Error(`${sceneId} must animate its coin instead of pinning a static prop.`);
+    }
+  }
+  // Puenta siedzi na EKRANIE automatu (rysowanym proceduralnie), nie w bannerze —
+  // banner zasłaniałby maszynę, na której ta puenta ma być widoczna.
+  const loserScreen = sceneById.get('krakow-07a-cytryny');
+  if (!loserScreen?.text?.includes('Spróbuj ponownie, frajerze')) {
+    throw new Error('krakow-07a-cytryny must keep the „SPRÓBUJ PONOWNIE, FRAJERZE” punchline.');
+  }
+  if (loserScreen?.prop) {
+    throw new Error('krakow-07a-cytryny must show the machine screen, not a pinned prop.');
+  }
+  // Scena 7b: Andrzej gapi się w PUSTY ekran — bez rekwizytu i bez bannera.
+  const deathStare = sceneById.get('krakow-07b-wryty');
+  if (!deathStare?.text?.includes('pusty ekran')) {
+    throw new Error('krakow-07b-wryty must describe the empty screen.');
+  }
+  if (deathStare?.prop || deathStare?.bannerText) {
+    throw new Error('krakow-07b-wryty must stay a clean close-up (no pinned prop, no banner).');
+  }
+  // LeBron w scenie 17 jest gigantem — i jest w kadrze od pierwszej klatki
+  // (właściciel: postacie nie mogą wjeżdżać dopiero pod koniec ujęcia i znikać).
+  const giant = sceneById.get('krakow-17-paker');
+  const lebronExtra = giant?.extras?.find((extra) => extra.characterId === 'krakow-lebron');
+  // Próg 1,05: gigant ma być wyraźnie większy od ludzi obok, ale nie może
+  // wychodzić czubkiem głowy za górną krawędź kadru (przy 1,25 był ucinany).
+  if (!lebronExtra || !(lebronExtra.scale >= 1.05)) {
+    throw new Error('krakow-17-paker must show the giant LeBron (scale >= 1.05).');
+  }
+  if (typeof lebronExtra.enterAt === 'number' && lebronExtra.enterAt > 0.01) {
+    throw new Error('krakow-17-paker: giant LeBron must be present from the first frame.');
+  }
+  // Scena 23: tabliczka „ZASTĘPCA” jest rysowana proceduralnie, więc postać
+  // awansowanego Andrzeja musi być w kadrze, a biedny Andrzej po drugiej stronie.
+  const finale = sceneById.get('krakow-23-final');
+  const finaleCast = (finale?.extras ?? []).map((extra) => extra.characterId).sort();
+  if (JSON.stringify(finaleCast) !== JSON.stringify(['krakow-andrzej', 'krakow-andrzej-zastepca'])) {
+    throw new Error('krakow-23-final must show both Andrzejs (before/after) in one frame.');
+  }
+  return {
+    sceneCount: ids.length,
+    narratorOnly: 'pass',
+    newCast: [...referenced].filter((id) => id !== 'odlotek').sort(),
+    sets: expectedBackgrounds,
+    slotProps: 'pass',
+  };
+})() : null;
 const fps = 30;
 const output = resolveAuditOutput(process.argv.find((arg) => arg.startsWith('--out='))?.slice('--out='.length), episodeKey);
-const audits = [
-  { id: 'horizontal', aspect: '16:9', frameW: 480, frameH: 270, contactW: 1280, contactH: 654, thumbW: 320, thumbH: 180, sigW: 64, sigH: 36 },
-  { id: 'vertical', aspect: '9:16', frameW: 270, frameH: 480, contactW: 1080, contactH: 1098, thumbW: 270, thumbH: 480, sigW: 36, sigH: 64 },
-];
+// Odcinek powstaje w JEDNYM formacie — tym zapisanym w `aspectRatio`. Audyt
+// renderuje więc tylko ten format; drugi to już inna produkcja (Short), którą
+// robi się świadomie z panelu, a nie przy okazji kontroli jakości.
+const ASPECT_PRESETS = {
+  '16:9': { id: 'horizontal', aspect: '16:9', frameW: 480, frameH: 270, contactW: 1280, contactH: 654, thumbW: 320, thumbH: 180, sigW: 64, sigH: 36 },
+  '9:16': { id: 'vertical', aspect: '9:16', frameW: 270, frameH: 480, contactW: 1080, contactH: 1098, thumbW: 270, thumbH: 480, sigW: 36, sigH: 64 },
+};
+const auditAspect = episode.aspectRatio === '9:16' ? '9:16' : '16:9';
+const audits = [ASPECT_PRESETS[auditAspect]];
 fs.rmSync(output, { recursive: true, force: true });
 fs.mkdirSync(output, { recursive: true });
 
@@ -261,11 +382,22 @@ if (episodeKey === 'spider') {
   }
 }
 
+if (episodeKey === 'krakow') {
+  // W tym odcinku każdy kadr ma realny ruch: bębny, kurz, gołębie, lampy, rzut monetą.
+  const deadShots = allResults.flatMap((aspect) => aspect.scenes
+    .filter((scene) => scene.motionFrames < 6 || scene.maxConsecutiveNearStaticFrames > scene.renderedFrames * 0.72)
+    .map((scene) => `${aspect.aspect}/${scene.id}: ${scene.motionFrames} ruchomych / ${scene.maxConsecutiveNearStaticFrames} statycznych pod rząd`));
+  if (deadShots.length) {
+    throw new Error(`Kraków action audit found dead shots: ${deadShots.join('; ')}`);
+  }
+}
+
 const summary = {
   fps,
   audit: 'Every playback frame is retained as an ordered PNG sequence and can be played back at 30 FPS in review.html. Contact images remain temporal navigation aids, not substitutes for frame-by-frame review.',
   spiderStoryChecks,
   salaryStoryChecks,
+  krakowStoryChecks,
   aspects: allResults,
 };
 fs.writeFileSync(`${output}/summary.json`, JSON.stringify(summary, null, 2));

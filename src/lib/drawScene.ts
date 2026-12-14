@@ -21,7 +21,17 @@ import { getSceneMotion } from './sceneMotion';
 import { directMmaZuliScene, getMmaDriverKnockoutPose } from './mmaZuliDirection';
 import { getMmaShotPlan, type MmaSetVariant } from '../data/mmaShotPlan';
 import { drawCharacter, getCharacterHandPosition, getCharacterMouthLocal } from './drawCharacter';
-import { renderKrakowEpisodeFrame } from './krakowEpisodeRenderer';
+import {
+  drawKrakowBackground,
+  drawKrakowPropArt,
+  drawKrakowSetBack,
+  drawKrakowSetFront,
+  isKrakowScene,
+  KRAKOW_PROP_METRICS,
+  krakowLeverKnob,
+  krakowSlotLayout,
+  paintKrakowPhoto,
+} from './monteCassino';
 
 export const INTRO_DURATION_SEC = 1.65;
 export const OUTRO_DURATION_SEC = 1.9;
@@ -133,7 +143,11 @@ export function isCastPresent(
   // Puste okno (enterAt === exitAt) traktujemy jak „cała scena”, żeby nie zniknęła
   // postać, której twórca tylko musnął suwak.
   if (to - from < 0.05) return true;
-  return time >= from - 1e-6 && time <= to + 1e-6;
+  // Ogon: postać bez własnego `exitAt` zostaje w kadrze także w ostatnich
+  // klatkach (pauza po kwestii) — wcześniej znikała przed cięciem, co zgłaszał
+  // właściciel. Jawne `exitAt` nadal działa co do klatki.
+  const tail = typeof exitAt === 'number' ? 0 : Math.max(0.32, duration * 0.05);
+  return time >= from - 1e-6 && time <= to + tail + 1e-6;
 }
 
 function castMotionTransform(
@@ -168,6 +182,17 @@ function castMotionTransform(
       return { dx: 0, dy: 0, scale: 1 + Math.sin(t * 3.1) * 0.03, rotation: 0 };
     case 'spin-in':
       return { dx: 0, dy: 0, scale: 0.7 + 0.3 * ease, rotation: (1 - ease) * -Math.PI * 0.6 };
+    // Chód „kaczką”: całe ciało przechyla się na boki i podskakuje — dokładnie to,
+    // o co prosił właściciel („kołysanie na boki, kończyny bez zmian”).
+    case 'waddle': {
+      const swing = Math.sin(t * 5.6);
+      return {
+        dx: swing * 0.0075,
+        dy: -Math.abs(Math.cos(t * 5.6)) * 0.007,
+        scale: 1 + Math.sin(t * 11.2) * 0.012,
+        rotation: swing * 0.085,
+      };
+    }
     default:
       return { dx: 0, dy: 0, scale: 1, rotation: 0 };
   }
@@ -253,6 +278,8 @@ function getBgTimeBucket(bg: BackgroundId, time: number, fastMode: boolean): num
   if (bg === 'room-rice-chaos' || bg === 'room-odlot') return Math.floor(time * (fastMode ? 4 : 10));
   if (bg === 'room-sushi-bar' || bg === 'room-zabka-rollers') return Math.floor(time * (fastMode ? 3 : 8));
   if (bg === 'room-sushi-street' || bg === 'room-street') return fastMode ? 0 : Math.floor(time * 4);
+  // Neon KASYNO mruga — 4 klatki na sekundę wystarczą i nadal jest tanio.
+  if (bg === 'room-kasyno-street') return fastMode ? 0 : Math.floor(time * 4);
   if (bg === 'room-studio' || bg === 'room-night' || bg === 'room-night-bench' || bg === 'room-bus-night' || bg === 'room-bus-morning') return fastMode ? 0 : Math.floor(time * 2);
   // Static/near-static rooms & solid-* flat backdrops: draw ONCE and reuse every frame!
   return 0;
@@ -267,11 +294,12 @@ function drawBackgroundCached(
   customColor: string | undefined,
   customImageId: string | undefined,
   blurred: boolean,
-  fastMode: boolean
+  fastMode: boolean,
+  bgZoom = 1
 ) {
   // Custom uploaded images may finish loading asynchronously; skip caching if not loaded yet
   if (bg === 'custom' && customImageId && !getCachedImage(customImageId)) {
-    drawBackground(ctx, bg, w, h, time, customColor, customImageId);
+    drawBackground(ctx, bg, w, h, time, customColor, customImageId, bgZoom);
     return;
   }
 
@@ -283,7 +311,7 @@ function drawBackgroundCached(
   }
 
   const bucket = getBgTimeBucket(bg, time, fastMode);
-  const key = `${bg}|${customColor ?? ''}|${customImageId ?? ''}|${blurred ? 'b' : 's'}`;
+  const key = `${bg}|${customColor ?? ''}|${customImageId ?? ''}|${blurred ? 'b' : 's'}|z${bgZoom}`;
   let entry = bgLayerCache.get(key);
 
   if (!entry || entry.timeBucket !== bucket) {
@@ -302,7 +330,7 @@ function drawBackgroundCached(
     }
     const octx = canvas.getContext('2d');
     if (!octx) {
-      drawBackground(ctx, bg, w, h, time, customColor, customImageId);
+      drawBackground(ctx, bg, w, h, time, customColor, customImageId, bgZoom);
       return;
     }
 
@@ -312,7 +340,7 @@ function drawBackgroundCached(
     const skipInnerBlur = blurred || fastMode;
     if (skipInnerBlur) bypassSafeBlurDepth++;
     try {
-      drawBackground(octx, bg, targetW, targetH, quantizedTime, customColor, customImageId);
+      drawBackground(octx, bg, targetW, targetH, quantizedTime, customColor, customImageId, bgZoom);
     } finally {
       if (skipInnerBlur) bypassSafeBlurDepth--;
     }
@@ -543,7 +571,8 @@ export function drawBackground(
   h: number,
   time: number,
   customColor?: string,
-  customBgImageId?: string
+  customBgImageId?: string,
+  bgZoom = 1
 ) {
   const solids: Partial<Record<BackgroundId, string>> = {
     // Replaced harsh blinding white with sleek eye-friendly Studio Navy Slate so white ODLOTek & yellow subs POP!
@@ -629,6 +658,10 @@ export function drawBackground(
     }
     return;
   }
+
+  // Odcinek krakowski (Rev 30): kasyno, Rynek Główny, wieża Mariacka i klasztor
+  // Monte Cassino rysuje osobny moduł — `drawBackground` tylko deleguje.
+  if (drawKrakowBackground(ctx, bg, w, h, time, bgZoom)) return;
 
   const floorY = h * 0.78;
   const stroke = '#0e1014';
@@ -1593,10 +1626,53 @@ export function drawBackground(
         ctx.fillStyle = sky; ctx.strokeStyle = '#233345'; ctx.lineWidth = sw * 0.75;
         ctx.beginPath(); ctx.roundRect(x, winY, winW, winH, Math.max(6, sw)); ctx.fill(); ctx.stroke();
         if (i === count - 1) { ctx.fillStyle = '#ffd769'; ctx.beginPath(); ctx.arc(x + winW * .74, winY + winH * .23, Math.min(winW, winH) * .12, 0, Math.PI * 2); ctx.fill(); }
-        ctx.fillStyle = '#58758c';
-        ctx.fillRect(x + winW*.04, winY+winH*.64, winW*.24, winH*.36);
-        ctx.fillRect(x + winW*.35, winY+winH*.50, winW*.2, winH*.5);
-        ctx.fillRect(x + winW*.62, winY+winH*.58, winW*.3, winH*.42);
+        // Miasto za szybą — wcześniej trzy płaskie, bezobrysowe prostokąty,
+        // które czytały się jak szara tapeta. Teraz kamienice z dachami,
+        // kominami i oknami, więc za oknem naprawdę widać Kraków.
+        const cityBase = winY + winH * 0.93;
+        const blocks: Array<[number, number, number]> = [
+          [0.03, 0.30, 0.26],
+          [0.30, 0.44, 0.20],
+          [0.52, 0.34, 0.24],
+          [0.75, 0.52, 0.22],
+        ];
+        const winDot = (wx: number, wy: number, ww: number, wh: number) => {
+          if (ww < 1.2 || wh < 1.2) return;
+          ctx.fillStyle = 'rgba(226, 240, 248, 0.55)';
+          ctx.fillRect(wx, wy, ww, wh);
+        };
+        blocks.forEach(([bxR, bhR, bwR], bi) => {
+          const bh2 = winH * bhR * 0.62;
+          const bw2 = winW * bwR;
+          const bx2 = x + winW * bxR;
+          const by2 = cityBase - bh2;
+          ctx.fillStyle = bi % 2 ? '#5d7d96' : '#4c6a83';
+          ctx.fillRect(bx2, by2, bw2, bh2);
+          ctx.strokeStyle = 'rgba(29, 48, 66, 0.55)';
+          ctx.lineWidth = Math.max(1, sw * 0.22);
+          ctx.strokeRect(bx2, by2, bw2, bh2);
+          // Dach dwuspadowy + komin
+          ctx.fillStyle = '#3d556b';
+          ctx.beginPath();
+          ctx.moveTo(bx2 - bw2 * 0.06, by2);
+          ctx.lineTo(bx2 + bw2 * 0.5, by2 - bh2 * 0.26);
+          ctx.lineTo(bx2 + bw2 * 1.06, by2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillRect(bx2 + bw2 * 0.66, by2 - bh2 * 0.32, bw2 * 0.1, bh2 * 0.16);
+          // Okna
+          const cols = bw2 > winW * 0.22 ? 2 : 1;
+          for (let r = 0; r < 2; r++) {
+            for (let c = 0; c < cols; c++) {
+              winDot(
+                bx2 + bw2 * (0.16 + c * 0.46),
+                by2 + bh2 * (0.2 + r * 0.34),
+                bw2 * 0.2,
+                bh2 * 0.2
+              );
+            }
+          }
+        });
       }
       const seatTop = h * (isVert ? .51 : .54), seatW = w*(isVert?.23:.16), seatH=h*.22;
       (isVert?[.03,.74]:[.025,.205,.615,.795]).forEach((ratio, i) => {
@@ -3073,6 +3149,8 @@ export const PROP_METRICS: Record<BuiltinPropId | 'custom', PropMetric> = {
   'soy-sauce': { bottomY: 48, shadowRx: 62, gripX: 0, gripY: 36, badgeR: 84 },
   'giant-sushi': { bottomY: 66, shadowRx: 60, gripX: -14, gripY: 34, badgeR: 84 },
   lopata: { bottomY: 70, shadowRx: 30, gripX: -4, gripY: 24, badgeR: 88 },
+  // Rekwizyty odcinka krakowskiego (Rev 30).
+  ...KRAKOW_PROP_METRICS,
   custom: { bottomY: 78, shadowRx: 60, gripX: 0, gripY: 42, badgeR: 94 },
 };
 
@@ -3261,6 +3339,10 @@ export function drawProp(
       ctx.lineWidth = lw;
       ctx.stroke();
     };
+
+    // Rekwizyty odcinka krakowskiego: bułka z serem, 2,50 zł, puszka HARNAŚ,
+    // odrzutowiec, pergamin z planami, zbroja, lampy LED, 5 zł i papiery.
+    if (drawKrakowPropArt(ctx, id, time, outline)) return;
 
     switch (id) {
       case 'mikrofon': {
@@ -5127,10 +5209,12 @@ function drawOverlay(ctx: CanvasRenderingContext2D, overlay: Scene['overlay'], w
     const seed = Math.floor(time * 9);
     const count = 34;
     const outer = Math.hypot(w, h) * 0.65;
-    ctx.strokeStyle = 'rgba(14,16,20,0.38)';
+    // Lżejsze kreski: przy 0,38 i promieniu wewnętrznym 0,37·min wyglądały jak
+    // rysy na obiektywie przecinające twarz bohatera.
+    ctx.strokeStyle = 'rgba(14,16,20,0.29)';
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + ((seed * 17 + i * 31) % 10) * 0.015;
-      const inner = Math.min(w, h) * (0.37 + ((i * 13 + seed) % 7) * 0.032);
+      const inner = Math.min(w, h) * (0.47 + ((i * 13 + seed) % 7) * 0.03);
       ctx.lineWidth = 2.5 + ((i + seed) % 4) * 1.4;
       ctx.beginPath();
       ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
@@ -7067,6 +7151,198 @@ function drawSpiderStoryThread(ctx: CanvasRenderingContext2D, beat: SpiderStoryB
 // ============================================================
 // RENDER SINGLE SCENE FRAME (3-layer 2.5D parallax: BG -> Characters -> Foreground!)
 // ============================================================
+/**
+ * Scena 6 — chwyt wajchy WŁASNĄ ręką bohatera.
+ *
+ * Gałka żyje w warstwie scenografii (paralaksa 0,9) i jeździ z kamerą, więc
+ * przeliczamy jej pozycję na piksele kadru, a potem na układ lokalny postaci.
+ * `drawCharacter` rysuje wtedy rękę od barku do gałki, a nie doklejone
+ * przedramię z innego zestawu kolorów.
+ */
+function krakowLeverGrabLocal(
+  sceneId: string,
+  charId: string,
+  w: number,
+  h: number,
+  dur: number,
+  sceneTime: number,
+  layerCam: { zoom: number; camX: number; camY: number },
+  visual: { x: number; y: number; scale: number; rotation: number; flipX: boolean }
+) {
+  if (sceneId !== 'krakow-06-wajcha' || charId !== 'krakow-andrzej') return null;
+  const knob = krakowLeverKnob(
+    w,
+    h,
+    Math.min(w, h),
+    Math.min(1, sceneTime / Math.max(0.4, dur)),
+    krakowSlotLayout(w, h)
+  );
+  // Ta sama transformacja, co `applyCamera(0.9)` w warstwie scenografii.
+  const { zoom, camX, camY } = layerCam;
+  const z = zoom === 1 && camX === 0 && camY === 0 ? 1 : Math.max(zoom, 1 + (zoom - 1) * 0.9 + 0.025);
+  const screenX = w / 2 + (knob.x - w / 2) * z + camX * 0.9;
+  const screenY = h / 2 + (knob.y - h / 2) * z + camY * 0.9;
+  // Świat -> lokalnie: odjęcie pozycji, obrót w drugą stronę, podział przez skalę.
+  const dx = screenX - visual.x;
+  const dy = screenY - visual.y;
+  const a = -visual.rotation;
+  const rx = dx * Math.cos(a) - dy * Math.sin(a);
+  const ry = dx * Math.sin(a) + dy * Math.cos(a);
+  const sgn = visual.flipX ? -1 : 1;
+  const lx = (rx / visual.scale) * sgn;
+  const ly = ry / visual.scale;
+  // Łokieć: w połowie drogi bark -> gałka, lekko w dół (naturalne zgięcie).
+  // Wcześniej stał na sztywno z boku i ramię okrążało twarz.
+  const H = 248 * 0.94;
+  const hw = (196 * 0.95) / 2;
+  const shLx = hw * 0.82;
+  const shLy = -H * 0.36 + 2;
+  return {
+    reach: {
+      lx,
+      ly,
+      bringFront: true,
+      elbow: { lx: (shLx + lx) / 2 + hw * 0.1 * sgn, ly: (shLy + ly) / 2 + H * 0.06 },
+    },
+    knobRadius: knob.radius,
+  };
+}
+
+/**
+ * Kraków 03 — bohater sięga **własną** ręką do kieszeni i wyciąga monety.
+ *
+ * Wcześniej scena miała doklejone przedramię i dłoń rysowane w warstwie
+ * scenografii: wychodziła z tego trzecia ręka (i w innym odcieniu skóry),
+ * która zasłaniała twarz. Teraz cel dłoni podajemy do `drawCharacter`
+ * (`handTargetOverride`), więc rysuje ją ta sama funkcja, co resztę ciała.
+ *
+ * Współrzędne są lokalne (0,0 = stopy postaci, jednostka = piksel przy skali 1).
+ */
+function krakowPocketReach(t: number, char: CharacterConfig) {
+  const W = 196 * char.widthScale;
+  const H = 248 * char.heightScale;
+  const hw = W / 2;
+  const smooth = (a: number, b: number, v: number) => {
+    const x = Math.max(0, Math.min(1, (v - a) / Math.max(0.0001, b - a)));
+    return x * x * (3 - 2 * x);
+  };
+  // Kieszeń przy bocznym szwie spodni (po stronie ręki z `handTargetOverride`).
+  const pocketX = hw * 0.6;
+  const pocketY = -H * 0.165;
+  const reach = smooth(0.02, 0.2, t);
+  const dig = Math.sin(Math.max(0, Math.min(1, (t - 0.16) / 0.14)) * Math.PI) * hw * 0.07;
+  const lift = smooth(0.3, 0.5, t);
+  const idleX = hw * 1.06;
+  const idleY = -H * 0.2;
+  let lx = idleX + (pocketX + dig - idleX) * reach;
+  let ly = idleY + (pocketY - idleY) * reach;
+  // Ręka wyjeżdża z monetami W BOK (nie przed twarz) — na tle nocnego nieba
+  // błyszczące monety są czytelne, a dłoń nie zasłania mimiki.
+  lx += (hw * 1.52 - lx) * lift;
+  ly += (-H * 0.235 - ly) * lift;
+  return { lx, ly, lift, pocketX, pocketY, bringFront: true };
+}
+
+/**
+ * Kieszeń + monety w dłoni. Rysowane PO postaci, bo kieszeń musi leżeć
+ * na jej spodniach, a monety w dłoni — przed tułowiem.
+ */
+function drawKrakowPocketCoins(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  char: CharacterConfig,
+  opts: Parameters<typeof getCharacterHandPosition>[1],
+  reach: { lift: number; pocketX: number; pocketY: number },
+  flipX: boolean
+) {
+  const u = Math.min(w, h) / 720;
+  const sign = flipX ? -1 : 1;
+  const scale = opts.scale ?? 1;
+  // 1. Kieszeń: rozcięcie + szew na udzie.
+  const px = opts.x + sign * reach.pocketX * scale;
+  const py = opts.y + reach.pocketY * scale;
+  const k = 34 * u * Math.max(0.8, scale);
+  const pocketW = k * 1.7;
+  const pocketH = k * 0.9;
+  const lipH = Math.max(4, k * 0.26);
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(sign * -0.08);
+  ctx.lineJoin = 'round';
+  // Kieszeń: ciemniejszy mieszek + jasna warga. Warga idzie PO dłoni, więc
+  // ręka naprawdę znika w kieszeni, zamiast leżeć na spodniach.
+  const pouch = () => {
+    ctx.beginPath();
+    ctx.roundRect(-pocketW / 2, -lipH * 0.4, pocketW, pocketH, [lipH * 0.4, lipH * 0.4, pocketW * 0.26, pocketW * 0.26]);
+    ctx.fillStyle = 'rgba(20,24,30,0.35)';
+    ctx.fill();
+  };
+  pouch();
+  ctx.beginPath();
+  ctx.roundRect(-pocketW / 2, -lipH * 0.9, pocketW, lipH, lipH * 0.5);
+  ctx.fillStyle = '#aab0ba';
+  ctx.fill();
+  ctx.strokeStyle = '#0e1014';
+  ctx.lineWidth = Math.max(2, k * 0.09);
+  ctx.stroke();
+  // Nity w narożnikach wargi — czytają się jako kieszeń spodni.
+  ctx.fillStyle = 'rgba(14,20,26,0.5)';
+  for (const dx of [-pocketW * 0.32, pocketW * 0.32]) {
+    ctx.beginPath();
+    ctx.arc(dx, -lipH * 0.4, Math.max(1.4, k * 0.05), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 2. Monety w dłoni — dopiero gdy ręka wychodzi z kieszeni.
+  const show = Math.max(0, Math.min(1, (reach.lift - 0.08) / 0.5));
+  if (show <= 0.01) return;
+  const hand = getCharacterHandPosition(char, opts);
+  const handR = 11 * scale;
+  const coinW = Math.max(26 * u, 196 * char.widthScale * 0.44 * scale);
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, show * 1.5);
+  const drift = Math.sin((opts.time ?? 0) * 1.7) * handR * 0.08;
+  // Najpierw 50 gr (z tyłu), na wierzchu dwuzłotówka — narrator mówi
+  // „dwa złote i pięćdziesiąt groszy”, więc dwuzłotówka ma być czytelna.
+  paintKrakowPhoto(
+    ctx,
+    '/assets/krakow/moneta-50gr.png',
+    hand.x - sign * handR * 1.45,
+    hand.y - handR * 2.2 + drift * 0.6,
+    coinW * 0.8,
+    sign * 0.26
+  );
+  const painted = paintKrakowPhoto(
+    ctx,
+    '/assets/krakow/moneta-2zl.png',
+    hand.x + sign * handR * 0.55,
+    hand.y - handR * 1.15 + drift,
+    coinW,
+    sign * -0.14
+  );
+  if (!painted) {
+    // Zapas: dwa czyste, bimetaliczne krążki (żadnych „gąbek”).
+    const drawCoin = (cx: number, cy: number, r: number, ring: string, ringEdge: string, core: string) => {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = ring;
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.5, r * 0.16);
+      ctx.strokeStyle = ringEdge;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.66, 0, Math.PI * 2);
+      ctx.fillStyle = core;
+      ctx.fill();
+    };
+    drawCoin(hand.x - sign * handR * 1.0, hand.y - handR * 1.9, coinW * 0.4, '#e8c46a', '#b8902f', '#e8c46a');
+    drawCoin(hand.x + sign * handR * 0.7, hand.y - handR * 1.25, coinW * 0.5, '#e8c46a', '#b8902f', '#e6e9ec');
+  }
+  ctx.restore();
+}
+
 export function renderSceneFrame(
   ctx: CanvasRenderingContext2D,
   scene: Scene,
@@ -7080,39 +7356,6 @@ export function renderSceneFrame(
   isPlaying: boolean,
   options?: RenderFrameOptions
 ) {
-  if (renderKrakowEpisodeFrame(ctx, scene, sceneTime, aspect, isPlaying)) {
-    const w = ctx.canvas.width;
-    const h = ctx.canvas.height;
-    if (scene.transitionIn === 'dissolve' && isPlaying && options?.dissolveFrom) {
-      const dissolveDur = Math.min(0.5, Math.max(0.2, speakDuration * 0.2));
-      const blend = Math.min(1, Math.max(0, sceneTime / dissolveDur));
-      if (blend < 1) {
-        const previous = options.dissolveFrom;
-        if (!dissolveScratch || dissolveScratch.width !== w || dissolveScratch.height !== h) {
-          releaseCanvas(dissolveScratch);
-          dissolveScratch = makeOffscreen(w, h);
-        }
-        const transitionContext = dissolveScratch?.getContext('2d');
-        if (dissolveScratch && transitionContext) {
-          transitionContext.setTransform(1, 0, 0, 1, 0, 0);
-          transitionContext.clearRect(0, 0, w, h);
-          renderSceneFrame(transitionContext, previous.scene, characters, aspect, subtitleStyle, boilEnabled,
-            Math.max(0, previous.speakDuration - 0.05), Math.max(0.2, previous.speakDuration), 0, false,
-            { fastMode: true, previewCache: false });
-          ctx.save(); ctx.globalAlpha = 1 - blend; ctx.drawImage(dissolveScratch, 0, 0, w, h); ctx.restore();
-        }
-      }
-    }
-    if (isPlaying && (scene.transitionIn === 'fade' || scene.transitionOut === 'fade')) {
-      const fadeDuration = Math.min(0.45, Math.max(0.15, speakDuration * 0.18));
-      let fadeAlpha = scene.transitionIn === 'fade' ? 1 - Math.min(1, sceneTime / fadeDuration) : 0;
-      if (scene.transitionOut === 'fade') fadeAlpha = Math.max(fadeAlpha, 1 - Math.min(1, Math.max(0, speakDuration - sceneTime) / fadeDuration));
-      if (fadeAlpha > 0.002) {
-        ctx.save(); ctx.fillStyle = `rgba(0,0,0,${fadeAlpha.toFixed(3)})`; ctx.fillRect(0, 0, w, h); ctx.restore();
-      }
-    }
-    return;
-  }
   scene = directMmaZuliScene(scene, sceneTime, Math.max(0.4, speakDuration));
   const usePreviewCache = !!options?.previewCache;
   const fastMode = !!options?.fastMode;
@@ -7196,6 +7439,37 @@ export function renderSceneFrame(
     // Czytelne w ruchu, niewidoczne jako „trzęsienie” — a kadr nigdy nie stoi.
     camX += Math.sin(sceneTime * 1.9 + 0.7) * w * 0.0045;
     camY += Math.sin(sceneTime * 2.7 + 2.1) * h * 0.0045;
+  }
+
+  // 9:16 — odcinki „plenerowe” dostają ciaśniejszy kadr: w pionie kadr 16:9
+  // zostawiał pół ekranu pustego nieba, a postacie stały pod napisami.
+  // Skalujemy CAŁĄ scenę (tło + scenografia + obsada), więc stopy nie odlatują
+  // od linii gruntu.
+  if (aspect === '9:16' && isKrakowScene(scene) && !scene.speakerSlot.startsWith('closeup-')) {
+    zoom *= 1.15;
+    camY -= h * 0.045;
+  }
+
+  // 16:9 — lekkie podniesienie kadru: stopy bohaterów stały na linii napisów
+  // (pasek startuje na 0,80 wysokości), więc postacie wyglądały na ucięte
+  // w połowie łydek.
+  if (aspect === '16:9' && isKrakowScene(scene) && !scene.speakerSlot.startsWith('closeup-')) {
+    camY -= h * 0.028;
+  }
+
+  // Kraków 7a: „wolne zbliżenie na bębny” robi KAMERA, nie skala automatu.
+  // Automat stoi w miejscu, a kadr najeżdża na okno bębnów i na koniec wpada
+  // na cytryny i napis „Spróbuj ponownie, frajerze”.
+  if (scene.id === 'krakow-07a-cytryny') {
+    // Delikatne pchnięcie: bębny rosną, ale Andrzej MUSI zostać w kadrze po
+    // prawej (przy 0,26 wypadał za prawą krawędź — „w 7 on po prostu znika”).
+    const push = Math.max(0, Math.min(1, sceneTime / Math.max(1.4, dur * 0.85)));
+    const z = 1 + 0.11 * (push * push * (3 - 2 * push));
+    const focusX = w * 0.5;
+    const focusY = h * 0.5;
+    camX += w * 0.5 - w / 2 - z * (focusX - w / 2);
+    camY += h * 0.5 - h / 2 - z * (focusY - h / 2);
+    zoom *= z;
   }
 
   // Notatka: „zbliżenie kamery na ten okrąg” — 07-driver wjeżdża na krąg
@@ -7316,8 +7590,18 @@ export function renderSceneFrame(
       scene.background === 'room-bus-night' || scene.background === 'room-bus-morning'
     ))
   );
+  // Kamera bliżej scenografii (`scene.bgZoom`): skalujemy tylko tło, wokół
+  // dolnej krawędzi kadru — postać zostaje na swoim miejscu, budynek rośnie.
+  const applyBgZoom = () => {
+    const z = scene.bgZoom ?? 1;
+    if (z === 1) return;
+    ctx.translate(w / 2, h);
+    ctx.scale(z, z);
+    ctx.translate(-w / 2, -h);
+  };
   ctx.save();
   applyCamera(0.76);
+  applyBgZoom();
   if (hasMmaAuthoredSet) {
     drawMmaScenicBackdrop(ctx, scene, w, h, sceneTime);
   } else if (usePreviewCache) {
@@ -7335,7 +7619,8 @@ export function renderSceneFrame(
       scene.customBgColor,
       scene.customBgImageId,
       shouldBlurBg,
-      fastMode
+      fastMode,
+      scene.bgZoom ?? 1
     );
   } else if (shouldBlurBg) {
     // Extra tiny overscan hides Gaussian blur edge feathering on static closeups!
@@ -7343,12 +7628,23 @@ export function renderSceneFrame(
     ctx.scale(1.035, 1.035);
     ctx.translate(-w / 2, -h / 2);
     withSafeBlur(ctx, 2.8, w, h, () => {
-      drawBackground(ctx, scene.background, w, h, sceneTime, scene.customBgColor, scene.customBgImageId);
+      drawBackground(ctx, scene.background, w, h, sceneTime, scene.customBgColor, scene.customBgImageId, scene.bgZoom ?? 1);
     });
   } else {
-    drawBackground(ctx, scene.background, w, h, sceneTime, scene.customBgColor, scene.customBgImageId);
+    drawBackground(ctx, scene.background, w, h, sceneTime, scene.customBgColor, scene.customBgImageId, scene.bgZoom ?? 1);
   }
   ctx.restore();
+
+  // Scenografia odcinka krakowskiego ZA obsadą: jednoręki bandyta, odrzutowiec,
+  // wyrastający klasztor, klasztorne mury i słońce LED. Rysowane co klatkę,
+  // bo wszystko tu jest animowane (bębny, wajcha, schody, dźwigi).
+  if (isKrakowScene(scene)) {
+    ctx.save();
+    applyCamera(0.9);
+    applyBgZoom();
+    drawKrakowSetBack(ctx, scene, w, h, sceneTime, dur);
+    ctx.restore();
+  }
 
   // Creator-approved treatment beats sit between the room and cast: crowd ring, sleep-window fog, pull lines and coronation court.
   ctx.save();
@@ -7371,7 +7667,7 @@ export function renderSceneFrame(
   // These MMA props belong to story characters or the floor rather than to narrator ODLOTek's generic prop lane.
   // They are rendered below via exact cast/floor anchors, preserving the creator's original scene record untouched.
   const hasDirectedMmaProp = ['mma06-zegarek', 'mma17-bilet-po-kontroli', 'mma22-rollo', 'mma23-szacunek'].includes(scene.id);
-  const activeProp = scene.prop && scene.prop.id !== 'none' && !hasDirectedMmaProp && isCastPresent(scene.propEnterAt, scene.propExitAt, sceneTime, speakDuration) ? scene.prop : null;
+  const activeProp = scene.prop && scene.prop.id !== 'none' && !hasDirectedMmaProp && isCastPresent(scene.propEnterAt, scene.propExitAt, sceneTime, dur) ? scene.prop : null;
   const propAnchor: PropAnchor = activeProp?.anchor ?? 'free';
   const hasCenterFloatingProp =
     aspect === '16:9' &&
@@ -7701,12 +7997,12 @@ export function renderSceneFrame(
     scene.extras.forEach((ex, i) => {
       // Strefa klikania idzie za kluczami ruchu — inaczej przeciąganie łapie
       // miejsce, w którym postać była, a nie w którym jest.
-      if (!isCastPresent(ex.enterAt, ex.exitAt, sceneTime, speakDuration)) return;
+      if (!isCastPresent(ex.enterAt, ex.exitAt, sceneTime, dur)) return;
       const keyed = sampleCastKeys(ex.keys, sceneTime, speakDuration);
       const free = keyed ? { x: keyed.x, y: keyed.y } : { x: ex.x, y: ex.y };
       if (!(spiderBeat && scene.speakerId === 'pajaczek-mietek' && ex.characterId === scene.speakerId)) addCharacter('extra', ex.characterId, ex.slot, ex.scale, i, free);
     });
-    if (scene.speakerId !== 'narrator' && isCastPresent(scene.speakerEnterAt, scene.speakerExitAt, sceneTime, speakDuration)) {
+    if (scene.speakerId !== 'narrator' && isCastPresent(scene.speakerEnterAt, scene.speakerExitAt, sceneTime, dur)) {
       const speakerKeyed = sampleCastKeys(scene.speakerKeys, sceneTime, speakDuration);
       addCharacter('speaker', scene.speakerId, scene.speakerSlot, scene.speakerScale, undefined, speakerKeyed ? { x: speakerKeyed.x, y: speakerKeyed.y } : undefined);
     }
@@ -7753,7 +8049,7 @@ export function renderSceneFrame(
     const baseChar = characters.find((c) => c.id === ex.characterId);
     if (!baseChar) return;
     // Okno obecności: postać wchodzi i schodzi dokładnie wtedy, kiedy chce twórca.
-    if (!isCastPresent(ex.enterAt, ex.exitAt, sceneTime, speakDuration)) return;
+    if (!isCastPresent(ex.enterAt, ex.exitAt, sceneTime, dur)) return;
     const castEnterSec = castPresenceWindow(ex.enterAt, ex.exitAt, speakDuration).from;
     const crowdScenes = ['mma-zuli-07-driver', 'sc-1796836747297', 'mma-zuli-08-target', 'mma-zuli-09-ring', 'sc-1796836822009', 'mma-zuli-10-survival', 'mma-zuli-11-knockout', 'sc-1796836905161', 'mma-zuli-12-silence', 'mma-zuli-13-crown'];
     // Notatka: „kilka RÓŻNYCH postaci meneli, a nie klonuj jednego”. Warianty
@@ -7821,11 +8117,45 @@ export function renderSceneFrame(
     // `y` to punkt styku stóp z podłogą, więc skalowanie wokół niego
     // powiększa postać „w górę”, nie odrywając jej od podłoża.
     const visualYBoosted = visualY;
+    // Sceny z automatem: w 9:16 automat schodzi w lewo (`krakowSlotLayout`),
+    // więc bohater też przesuwa się do środka, a nie wisieć na krawędzi.
+    const slotPairVert =
+      h > w &&
+      ch.id === 'krakow-andrzej' &&
+      (scene.id === 'krakow-06-wajcha' || scene.id === 'krakow-07a-cytryny' || scene.id === 'krakow-07b-wryty');
+    // 0,70 zostaje: przy 0,66 bohater zasłaniał całą wajchę (gałka chowała się
+    // za jego sylwetką). 20 px odległości dłoni od gałki czyta się lepiej niż
+    // wajcha, której nie widać.
+    const putX = slotPairVert ? w * 0.7 : visualX;
+    const putScale = slotPairVert ? visualScale * 0.92 : visualScale;
+    // Kraków 03: dłoń bohatera naprawdę sięga do JEGO kieszeni (jedna ręka, nie trzy).
+    const pocketReach =
+      scene.id === 'krakow-03-kieszen' && ch.id === 'krakow-andrzej'
+        ? krakowPocketReach(Math.max(0, Math.min(1, sceneTime / Math.max(0.5, dur))), ch)
+        : null;
+    // Kraków 06: ta sama sztuczka — dłoń na gałce wajchy, rysowana przez
+    // drawCharacter (wcześniej osobne przedramię czytało się jak ramię robota).
+    const leverGrab = krakowLeverGrabLocal(
+      scene.id,
+      ch.id,
+      w,
+      h,
+      dur,
+      sceneTime,
+      { zoom, camX, camY },
+      {
+        x: putX,
+        y: visualY,
+        scale: putScale,
+        rotation: tr.rotation + motion.rotation + (((keyRotationDeg ?? ex.rotation) ?? 0) * Math.PI) / 180,
+        flipX: Boolean(ex.flipX),
+      }
+    );
     if (spiderTransform) drawSpiderStoryThread(ctx, spiderTransform, ch, w, h, sceneTime, (idx + 1) * 1.45, narratedSpiderQuestion && mouthOpen > 0.08, ex.emotion);
     drawCharacter(ctx, ch, {
-      x: visualX,
+      x: putX,
       y: visualY,
-      scale: visualScale,
+      scale: putScale,
       rotation: spiderTransform ? 0 : tr.rotation + motion.rotation + (((keyRotationDeg ?? ex.rotation) ?? 0) * Math.PI) / 180,
       emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
       armPose: isCrowd ? ex.armPose : getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose),
@@ -7847,7 +8177,30 @@ export function renderSceneFrame(
       entranceProgress: spiderTransform ? 1 : isPlaying ? Math.min(1, Math.max(0, (sceneTime - castEnterSec - 0.03 * idx) / 0.22)) : 1,
       depthBlurPx: isPeek && !behindCounter && !fastMode && !skipCharBlur ? 1.45 * rs : 0,
       dimAmount: isPeek ? (behindCounter ? 0.05 : fastMode || skipCharBlur ? 0.12 : 0.1) : ex.slot.startsWith('closeup-') ? 0 : 0.03,
+      handTargetOverride: pocketReach ?? leverGrab?.reach,
     });
+    if (pocketReach) {
+      drawKrakowPocketCoins(
+        ctx,
+        w,
+        h,
+        ch,
+        {
+          x: visualX,
+          y: visualY,
+          scale: visualScale,
+          emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
+          armPose: getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose),
+          flipX: ex.flipX,
+          rotation: tr.rotation + motion.rotation,
+          time: sceneTime,
+          phaseOffset: (idx + 1) * 1.45,
+          handTargetOverride: pocketReach,
+        },
+        pocketReach,
+        Boolean(ex.flipX)
+      );
+    }
     // Notatka: „dodaj animację, że ziomek patrzy na zegarek”. Ziomek jest tu
     // obsadą (mówi narrator), więc tarczę doliczamy do jego podniesionej dłoni.
     if (!isCrowd && scene.id === 'sc-1796836536746' && ch.id === 'mma-spioch') {
@@ -8043,7 +8396,7 @@ export function renderSceneFrame(
 
   const drawSpeakerBody = (behindCounter: boolean) => {
     if (!speaker) return;
-    if (!isCastPresent(scene.speakerEnterAt, scene.speakerExitAt, sceneTime, speakDuration)) return;
+    if (!isCastPresent(scene.speakerEnterAt, scene.speakerExitAt, sceneTime, dur)) return;
     const speakerEnterSec = castPresenceWindow(scene.speakerEnterAt, scene.speakerExitAt, speakDuration).from;
     let tr = adjustSlot(scene.speakerSlot, speaker.id);
     const speakerKeyed = speaker.id === 'pajaczek-mietek' ? null : sampleCastKeys(scene.speakerKeys, sceneTime, speakDuration);
@@ -8353,7 +8706,7 @@ export function renderSceneFrame(
     orderedExtras.forEach((ex, idx) => {
       const ch = characters.find((c) => c.id === ex.characterId);
       if (!ch) return;
-      if (!isCastPresent(ex.enterAt, ex.exitAt, sceneTime, speakDuration)) return;
+      if (!isCastPresent(ex.enterAt, ex.exitAt, sceneTime, dur)) return;
       const tr = adjustSlot(ex.slot, ch.id);
       const effS = tr.scale * ex.scale;
       sitters.push({ x: tr.x, scale: effS, char: ch, flipX: ex.flipX });
@@ -8376,7 +8729,7 @@ export function renderSceneFrame(
         dimAmount: 0.02,
       });
     });
-    if (speaker && isCastPresent(scene.speakerEnterAt, scene.speakerExitAt, sceneTime, speakDuration)) {
+    if (speaker && isCastPresent(scene.speakerEnterAt, scene.speakerExitAt, sceneTime, dur)) {
       const tr = adjustSlot(scene.speakerSlot, speaker.id);
       const spkScale = tr.scale * scene.speakerScale;
       sitters.push({ x: tr.x, scale: spkScale, char: speaker, flipX: scene.speakerFlipX });
@@ -8919,6 +9272,16 @@ export function renderSceneFrame(
   }
 
   // Foreground treatment details such as the final entourage rollos.
+  // Warstwa PRZED obsadą: moneta wpadająca do automatu, kopnięta puszka,
+  // gołębie, kurz, spadające papiery, nuty hejnału, rzut pięciozłotówką.
+  if (isKrakowScene(scene)) {
+    ctx.save();
+    applyCamera(1.0);
+    applyBgZoom();
+    drawKrakowSetFront(ctx, scene, w, h, sceneTime, dur);
+    ctx.restore();
+  }
+
   drawMmaDirectionLayer(ctx, scene, w, h, sceneTime, 'front', dur);
 
   // Flash invert overlay
