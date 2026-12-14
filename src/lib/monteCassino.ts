@@ -639,7 +639,11 @@ function drawRynek(
   if (!ruined) {
     for (let i = 0; i < 13; i++) {
       const px = w * (0.05 + hash(i * 4.4) * 0.9);
-      const py = groundY + u * (0.025 + hash(i * 6.1) * 0.09);
+      // Gołębie trzymają się dolnego pasa bruku. Wyżej (0,84–0,88h) leżą
+      // rekwizyty kładzione płasko na ziemi — np. czerwony dywan w S12 —
+      // a ptak przecięty ich krawędzią czyta się jak szary guz przyklejony
+      // do dywanu (widać było tułów bez głowy i dzioba).
+      const py = groundY + u * (0.075 + hash(i * 6.1) * 0.07);
       ctx.fillStyle = '#4f5660';
       ctx.beginPath();
       ctx.ellipse(px, py, u * 0.022, u * 0.014, 0, 0, TAU);
@@ -1587,20 +1591,32 @@ export function drawKrakowPropArt(
       ctx.fillStyle = '#c8102e';
       ctx.fillRect(-5, -14, 10, 40);
       ctx.fillRect(-18, -4, 36, 10);
-      // Naramienniki
-      [-42, 42].forEach((px) => {
+      // Naramienniki. Kontur 8 przy elipsie 12×16 zjadał cały kształt i na
+      // ramionach zostawały czarne „opony” z jasnym otworem — dlatego pads
+      // są większe, a kreska cieńsza niż na napierśniku.
+      [-40, 40].forEach((px) => {
         ctx.beginPath();
-        ctx.ellipse(px, -14, 12, 16, px < 0 ? 0.3 : -0.3, 0, TAU);
+        ctx.ellipse(px, -16, 16, 20, px < 0 ? 0.26 : -0.26, 0, TAU);
         ctx.fillStyle = '#b6c2d0';
-        fillStroke(ctx, '#b6c2d0', 8);
+        fillStroke(ctx, '#b6c2d0', 5);
+        // Nit na szczycie — naramiennik ma czytać się jako blacha.
+        ctx.beginPath();
+        ctx.arc(px, -26, 2.6, 0, TAU);
+        ctx.fillStyle = '#7d8794';
+        ctx.fill();
       });
       // Rękawice
       [-40, 40].forEach((px) => {
         ctx.beginPath();
-        ctx.roundRect(px - 9, 8, 18, 18, 7);
+        ctx.roundRect(px - 11, 6, 22, 22, 8);
         ctx.fillStyle = '#c8d2de';
-        fillStroke(ctx, '#c8d2de', 7);
+        fillStroke(ctx, '#c8d2de', 5);
       });
+      // Szyjka (żeby hełm nie wisiał nad napierśnikiem) — pod hełmem, inaczej
+      // jej jasny prostokąt zasłaniał przyłbicę i wracał „ceglany” efekt.
+      ctx.beginPath();
+      ctx.roundRect(-14, -30, 28, 18, 6);
+      fillStroke(ctx, '#9aa6b4', 5);
       // Hełm z przyłbicą
       ctx.beginPath();
       ctx.moveTo(-24, -34);
@@ -1609,18 +1625,18 @@ export function drawKrakowPropArt(
       ctx.quadraticCurveTo(0, -12, -22, -22);
       ctx.closePath();
       ctx.fillStyle = '#d7e0ea';
-      fillStroke(ctx, '#d7e0ea', 9);
-      // Szpara na oczy
+      fillStroke(ctx, '#d7e0ea', 7);
+      // Przyłbica: ciemna maska na całą szerokość hełmu plus czerwony wizjer.
+      // Wcześniej był tylko jasnoszary prostokąt w czarnej masie i czytał się
+      // jak cegła przyklejona do twarzy.
+      ctx.beginPath();
+      ctx.roundRect(-17, -38, 34, 18, 6);
       ctx.fillStyle = '#1b1f29';
-      ctx.fillRect(-16, -34, 32, 6);
-      ctx.fillStyle = '#ff3d1f';
-      ctx.beginPath();
-      ctx.arc(0, -24, 3.4, 0, TAU);
       ctx.fill();
-      // Szyjka (żeby hełm nie wisiał nad napierśnikiem)
       ctx.beginPath();
-      ctx.roundRect(-14, -34, 28, 18, 6);
-      fillStroke(ctx, '#9aa6b4', 7);
+      ctx.roundRect(-13, -32, 26, 4.5, 2.2);
+      ctx.fillStyle = '#ff3d1f';
+      ctx.fill();
       // Pióropusz
       ctx.fillStyle = '#c8102e';
       ctx.beginPath();
@@ -1909,7 +1925,7 @@ export function drawKrakowSetFront(
       break;
     // S9 — kopnięta puszka po HARNAŚIU leci przez kadr.
     case 'krakow-09-wyjscie':
-      drawCanFlight(ctx, w, h, u, t);
+      drawCanFlight(ctx, w, h, u, t, scene.bgZoom ?? 1);
       break;
     // S10 — gołębie i podmuch od lądującego odrzutowca.
     case 'krakow-10-ladowanie':
@@ -2477,11 +2493,17 @@ function drawJet(
 
   // Skrzydło
   // Skrzydło skośne: wcześniej mały, prawie biały trójkącik pod brzuchem
-  // czytał się jak pływak — odrzutowiec wyglądał na łódź podwodną.
+  // czytał się jak pływak — odrzutowiec wyglądał na łódkę podwodną.
+  // Po opuszczeniu podwozia płat nie może zejść poniżej linii kół (y = 0
+  // w układzie sceny) — inaczej samolot „wchodzi” w bruk, a w S12 czerwony
+  // dywan leżący na ziemi przecina wystający płat na pół i spod dywanu
+  // wystaje szaroniebieski placek. `drop` to maksymalne zejście płata pod
+  // brzuch kadłuba: na ziemi kończy się dokładnie na linii kół.
+  const drop = gearLift ? 0.105 : 0.2;
   ctx.beginPath();
   ctx.moveTo(-len * 0.14, len * 0.015);
-  ctx.lineTo(len * 0.03, len * 0.2);
-  ctx.lineTo(len * 0.22, len * 0.2);
+  ctx.lineTo(len * 0.03, len * drop);
+  ctx.lineTo(len * 0.22, len * drop);
   ctx.lineTo(len * 0.06, len * 0.008);
   ctx.closePath();
   ctx.fillStyle = '#cfdae8';
@@ -2491,19 +2513,23 @@ function drawJet(
   ctx.lineWidth = lw * 0.8;
   ctx.beginPath();
   ctx.moveTo(-len * 0.14, len * 0.015);
-  ctx.lineTo(len * 0.03, len * 0.2);
+  ctx.lineTo(len * 0.03, len * drop);
   ctx.stroke();
 
-  // Silnik
-  ctx.beginPath();
-  ctx.roundRect(-len * 0.07, len * 0.115, len * 0.19, len * 0.075, len * 0.037);
-  ctx.fillStyle = '#c3ccd8';
-  fillStroke(ctx, '#c3ccd8', lw * 0.9);
-  // Wlot silnika
-  ctx.beginPath();
-  ctx.ellipse(-len * 0.062, len * 0.152, len * 0.014, len * 0.032, 0, 0, TAU);
-  ctx.fillStyle = '#3b4657';
-  ctx.fill();
+  // Silnik tylko w powietrzu. Na ziemi kadłub siedzi 15 px nad brukiem, więc
+  // gondola wciśnięta między koła czytała się jak bak pod brzuchem — tam płat
+  // wystarcza za sylwetkę skrzydła.
+  if (!gearLift) {
+    ctx.beginPath();
+    ctx.roundRect(-len * 0.07, len * 0.115, len * 0.19, len * 0.075, len * 0.037);
+    ctx.fillStyle = '#c3ccd8';
+    fillStroke(ctx, '#c3ccd8', lw * 0.9);
+    // Wlot silnika
+    ctx.beginPath();
+    ctx.ellipse(-len * 0.062, len * 0.152, len * 0.014, len * 0.032, 0, 0, TAU);
+    ctx.fillStyle = '#3b4657';
+    ctx.fill();
+  }
 
   // Okna
   ctx.fillStyle = '#1f2b40';
@@ -2942,7 +2968,7 @@ function drawHarnasCan(ctx: CanvasRenderingContext2D, x: number, y: number, rot:
   ctx.restore();
 }
 
-function drawCanFlight(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, t: number) {
+function drawCanFlight(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, t: number, zoom = 1) {
   const startX = w * 0.3;
   const groundY = h * 0.86;
   const kickAt = 0.12;
@@ -2957,7 +2983,11 @@ function drawCanFlight(ctx: CanvasRenderingContext2D, w: number, h: number, u: n
     return;
   }
   const p = clamp01((t - kickAt) / 0.88);
-  const dist = w * 0.62 * easeOut(p);
+  // `bgZoom` (1,4 w S9) skaluje całą warstwę scenografii wokół środka kadru,
+  // więc lot 0,62 w jednostkach warstwy wypadał na 0,87 kadru — puszka
+  // wyjeżdżała za prawą krawędź i na końcu ujęcia jej nie było. Dzielimy
+  // dystans przez zoom, żeby na ekranie był taki sam.
+  const dist = (w * 0.62 * easeOut(p)) / Math.max(1, zoom);
   const bounceCount = 3;
   const bounce = p >= 1 ? 0 : Math.abs(Math.sin(p * Math.PI * bounceCount)) * (1 - p) * u * 0.16;
   const x = startX + dist;
@@ -3865,25 +3895,30 @@ function drawTowerRuin(
 ) {
   const p = clamp01((t - 0.22) / 0.55);
   if (p <= 0) return;
-  const cityTop = h * 0.6;
   const cityBottom = h * 0.78;
-
-  // Kurz na Rynku — bazowy, żeby kamienice nie zostały „zdrowe”.
-  const dust = ctx.createLinearGradient(0, cityTop, 0, cityBottom);
-  dust.addColorStop(0, `rgba(176,160,138,${0.28 * p})`);
+  // Kurz zaczyna się dopiero nad dachami i od pełnej przezroczystości.
+  // Wcześniej prostokąt kurzu startował twardą krawędzią na 0,6 h, czyli
+  // dokładnie na wysokości brody hejnalisty — twarz była przecięta jasnym
+  // pasem, jakby przed kamerą stała szyba.
+  const dustTop = h * 0.52;
+  const dust = ctx.createLinearGradient(0, dustTop, 0, cityBottom);
+  dust.addColorStop(0, 'rgba(176,160,138,0)');
+  dust.addColorStop(0.45, `rgba(176,160,138,${0.3 * p})`);
   dust.addColorStop(1, `rgba(150,134,114,${0.46 * p})`);
   ctx.fillStyle = dust;
-  ctx.fillRect(0, cityTop, w, cityBottom - cityTop);
+  ctx.fillRect(0, dustTop, w, cityBottom - dustTop);
 
   // Morze gruzu podnosi się z płyty Rynku i zakrywa dolną część kamienic.
   // W pionie podnosi się płycej — przy 0,155 h zasypywało hejnalistę po szyję.
   const isVert = h > w;
-  const rubbleTop = cityBottom - p * h * (isVert ? 0.085 : 0.155);
+  const rubbleTop = cityBottom - p * h * (isVert ? 0.08 : 0.145);
   ctx.beginPath();
   ctx.moveTo(-2, cityBottom + 2);
   let k = 0;
   for (let x = -2; x <= w + 2; x += w / 26, k++) {
-    const jag = h * (0.012 + hash(k * 3.7) * 0.03);
+    // Niższe zęby: wysoki gruz sięgał hejnaliście do ust i wyglądał jak
+    // deska przeciągnięta przez twarz.
+    const jag = h * (0.008 + hash(k * 3.7) * 0.016);
     const y = rubbleTop + jag + Math.sin(time * 0.6 + k * 1.7) * u * 0.004;
     ctx.lineTo(x, y);
   }
@@ -3906,15 +3941,25 @@ function drawTowerRuin(
     ctx.restore();
   }
 
-  // Kłęby kurzu nad gruzami.
+  // Kłęby kurzu nad gruzami. Miękki brzeg: płaska elipsa z twardą krawędzią
+  // przecinała twarz hejnalisty poziomym pasem i wyglądała jak szyba przed
+  // kamerą.
   for (let i = 0; i < 7; i++) {
     const cx = w * (0.08 + hash(i * 5.1) * 0.86);
     const cy = rubbleTop + h * (0.02 + hash(i * 2.7) * 0.05) - Math.sin(time * 0.8 + i) * u * 0.006;
     const r = u * (0.08 + hash(i * 9.2) * 0.08) * (0.55 + p * 0.65);
-    ctx.fillStyle = `rgba(214,200,178,${0.34 * p})`;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, 0.46);
+    const mist = ctx.createRadialGradient(0, 0, r * 0.12, 0, 0, r);
+    mist.addColorStop(0, `rgba(214,200,178,${0.42 * p})`);
+    mist.addColorStop(0.72, `rgba(214,200,178,${0.2 * p})`);
+    mist.addColorStop(1, 'rgba(214,200,178,0)');
+    ctx.fillStyle = mist;
     ctx.beginPath();
-    ctx.ellipse(cx, cy, r, r * 0.46, 0, 0, TAU);
+    ctx.arc(0, 0, r, 0, TAU);
     ctx.fill();
+    ctx.restore();
   }
 }
 
@@ -3925,7 +3970,12 @@ function drawDebris(ctx: CanvasRenderingContext2D, w: number, h: number, u: numb
   for (let i = 0; i < 16; i++) {
     const seed = hash(i * 3.17);
     const fall = (p * (0.7 + seed * 0.9) + seed) % 1;
-    const x = w * (0.04 + hash(i * 7.3) * 0.92);
+    // Odłamki lecą w warstwie PRZED obsadą, więc nie mogą przelatywać przez
+    // twarz hejnalisty — klocki trafiały dokładnie w źrenice i czytały się
+    // jak taśma na okularach. Środkowy pas kadru (0,3–0,7 w) zostaje wolny.
+    let fx = 0.04 + hash(i * 7.3) * 0.92;
+    if (fx > 0.3 && fx < 0.7) fx = hash(i * 5.9) < 0.5 ? 0.03 + hash(i * 7.3) * 0.25 : 0.72 + hash(i * 7.3) * 0.25;
+    const x = w * fx;
     const y = -u * 0.08 + fall * h * 1.02;
     ctx.save();
     ctx.translate(x, y);

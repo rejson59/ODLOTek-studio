@@ -2067,6 +2067,47 @@ Weryfikacja: `npm run typecheck` czysto, `npm test` **82/82**, `audit:krakow`
 24 ujęcia × 2 formaty bez martwych klatek, `audit:mma` bez regresji,
 `tmp/dbg-qa.mjs` 0 błędów / 0 ostrzeżeń, `npx vite build` OK.
 
+### 2026-12-11 (43) — przegląd odcinka krakowskiego w 16:9, runda poprawek
+
+Po naprawie narzędzi (wpis 42) wróciłem do samego materiału: `npm run
+preview:scenes` (24 ujęcia × 3 klatki, tylko 16:9) + każdy podejrzany kadr
+w 2× (`tmp/dbg-render.mjs … --scale=2`, `tmp/crop.mjs`) i poprawki:
+
+1. **S9 `krakow-09-wyjscie` — puszka wyjeżdżała za kadr.** `bgZoom 1,4`
+   skaluje całą warstwę scenografii, więc lot `0,62 w` liczył się w
+   jednostkach warstwy i wychodził `0,87` kadru. `drawCanFlight(...)` bierze
+   teraz `zoom` i dzieli dystans przez `max(1, zoom)`. Sprawdzone na 0,6 /
+   4,38 / 5,5 / 7,4 s — puszka leży na bruku w kadrze.
+2. **S12 — „szary guz” pod czerwonym dywanem.** To był gołąb z tła
+   (`drawRynek`), któremu krawędź dywanu ucinała głowę i dziób: wystawał sam
+   tułów. Gołębie trzymają się teraz dolnego pasa bruku
+   (`py = groundY + u*(0,075…0,145)`), więc żaden nie wchodzi w pas
+   `0,84–0,88 h`, gdzie kładzione są płasko rekwizyty.
+3. **Odrzutowiec — płat wchodził w bruk.** Po opuszczeniu podwozia skrzydło
+   schodziło do `0,2 len`, czyli ~100 px **poniżej linii kół**; w S12 dywan
+   leżący na ziemi przecinał je na pół i spod niego wystawał szaroniebieski
+   placek. Teraz `drop = gearLift ? 0,105 : 0,2` — na ziemi płat kończy się
+   dokładnie na linii kół. Gondola silnika rysuje się tylko w powietrzu, bo
+   na ziemi (kadłub 15 px nad brukiem) wciśnięta między koła czytała się jak
+   bak pod brzuchem. Dotyczy S10–S13 (wszystkie ujęcia z `gear: true`).
+4. **S16 `zbroja` — „opony” zamiast naramienników.** Kontur 8 przy elipsie
+   12×16 zjadał kształt i na ramionach zostawały czarne pierścienie z jasnym
+   otworem; jasna „szyjka” rysowana po hełmie zasłaniała przyłbicę i wracała
+   „ceglany” efekt. Naramienniki większe (16×20, kontur 5) + nit, rękawice
+   22×22, szyjka **pod** hełmem, przyłbica jako ciemna maska z czerwonym
+   wizjerem zamiast szarego prostokąta.
+5. **S14 `hejnal` — gruz i kurz na twarzy hejnalisty.** Warstwa PRZED obsadą
+   kładła mu na źrenice dwa klocki gruzu (środkowy pas `0,3–0,7 w` jest teraz
+   wolny — gruz leci po bokach), kłęby kurzu miały twardą krawędź elipsy
+   (teraz radialny gradient na `scale(1, 0,46)`, znika bez szwu), a prostokąt
+   kurzu startował twardą linią na `0,6 h`, czyli w połowie twarzy (teraz od
+   `0,52 h` i od `alpha 0`). Zęby gruzu niższe (`0,008–0,024 h` zamiast
+   `0,012–0,042 h`) i sam stos o 1 pkt proc. niższy — nie sięga do ust.
+
+Weryfikacja: `tsc` czysto, `npm test` **83/83**, `tmp/dbg-qa.mjs` 0/0,
+`audit:krakow` 24 ujęcia (jeden format, bez martwych klatek), `audit:mma`
+bez regresji, `npx vite build` OK.
+
 ### 2026-12-11 (42) — JEDEN format filmu: 16:9 (koniec z podwójnymi wersjami)
 
 Powód (właściciel): „przecież ten film ma być robiony tylko w poziomie […]
