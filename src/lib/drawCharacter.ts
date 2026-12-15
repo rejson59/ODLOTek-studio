@@ -1,3 +1,4 @@
+import { drawPatronHabit } from './patronHabit';
 import type { ArmPose, CharacterConfig, Emotion } from '../types/studio';
 
 export interface DrawCharacterOptions {
@@ -33,6 +34,8 @@ export interface DrawCharacterOptions {
   /** Small details used by the creator-directed bus story only. */
   brandedCardboardCrown?: boolean;
   bruisedEye?: boolean;
+  /** Bespoke Monte costume; defaults off for every existing character. */
+  patronHabit?: boolean;
 }
 
 /** Deterministic tiny jitter for 6 FPS hand-drawn boiling-line feel */
@@ -2875,7 +2878,8 @@ export function drawCharacter(
 
   const shockHopY = (emotion === 'shock' && time < 0.22) ? -Math.sin((time / 0.22) * Math.PI) * 9 * scale : 0;
   const effectiveBodyColor = emotion === 'sick' ? '#95e066' : char.bodyColor;
-  const renderChar = emotion === 'sick' ? { ...char, bodyColor: effectiveBodyColor } : char;
+  const baseRenderChar = emotion === 'sick' ? { ...char, bodyColor: effectiveBodyColor } : char;
+  const renderChar = opts.patronHabit ? { ...baseRenderChar, outfitColor: '#e9dfc5' } : baseRenderChar;
 
   ctx.save();
   if (depthBlurPx > 0.1 && 'filter' in ctx) {
@@ -2940,7 +2944,8 @@ export function drawCharacter(
     ctx.save();
     traceBodyPath(ctx, renderChar, baseW, baseH, boilSeed, boilAmp, hideFeet);
     ctx.clip();
-    drawOutfit(ctx, renderChar, baseW, baseH, strokeW, strokeColor);
+    if (opts.patronHabit) drawPatronHabit(ctx, baseW, baseH, strokeColor, flipX, 'robe');
+    else drawOutfit(ctx, renderChar, baseW, baseH, strokeW, strokeColor);
     ctx.restore();
   }
 
@@ -2958,7 +2963,8 @@ export function drawCharacter(
   }
 
   // 5. Headgear / Hair plus explicitly unbranded story adornments.
-  drawHeadgear(ctx, char, baseW, baseH, strokeW, strokeColor, flipX);
+  if (opts.patronHabit) drawPatronHabit(ctx, baseW, baseH, strokeColor, flipX, 'hood');
+  else drawHeadgear(ctx, char, baseW, baseH, strokeW, strokeColor, flipX);
   drawCardboardCrownAdornment(ctx, char, baseW, baseH, strokeW, strokeColor, opts.brandedCardboardCrown, Boolean(opts.flipX));
 
   if (opts.bruisedEye) {
