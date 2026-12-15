@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 
 const result = await build({ entryPoints: ['src/lib/unreleasedVisualDirection.ts'], bundle: true, write: false, format: 'esm', platform: 'node' });
-const { directUnreleasedVisuals: direct } = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`);
+const { directUnreleasedVisuals: direct, unreleasedBodyHeight } = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`);
 
 test('visual staging preserves story, text, audio, timing and source objects', () => {
   const scene = { id: 'wyplata-13-post-na-grupie', speakerId: 'odlotek', text: 'Bez zmian.', bannerText: 'SPOTTED: OSIEDLE', durationSec: 7, pauseAfterSec: .3, audio: { url: 'recording' }, camera: 'micro-shake', armPose: 'point', prop: { id: 'telefon', anchor: 'free', scale: 1, stickerOutline: true } };
@@ -42,4 +42,30 @@ test('phone pose and surface phone are kept distinct', () => {
   assert.equal(direct(scene).extras[0].armPose, 'hold');
   const resting = { ...scene, prop: { ...scene.prop, anchor: 'surface' } };
   assert.equal(direct(resting).extras[0].armPose, 'facepalm');
+});
+
+
+test('world height fixes are explicit, keep the intentional giant comparison and spare published actors', () => {
+  assert.equal(unreleasedBodyHeight('krakow-18-patron', 'krakow-lebron-habit'), .28);
+  assert.equal(unreleasedBodyHeight('krakow-11-lebron', 'krakow-lebron'), .18);
+  assert.equal(unreleasedBodyHeight('mma-zuli-07-driver', 'mma-kierowca-nocny'), .34);
+  for (const scene of ['krakow-17-paker', 'spider-01', 'sushi-01', 'unrelated']) {
+    assert.equal(unreleasedBodyHeight(scene, 'krakow-lebron'), undefined);
+  }
+});
+
+test('exiting actor shares aircraft door sill and stair ground plane in both orientations', async () => {
+  const bundle = await build({ entryPoints: ['src/lib/monteCassino.ts'], bundle: true, write: false, format: 'esm', platform: 'node' });
+  const { krakowJetExitPosition } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+  for (const [w, h] of [[960, 540], [540, 960], [1920, 1080]]) {
+    const start = krakowJetExitPosition(w, h, 0), end = krakowJetExitPosition(w, h, 1);
+    assert.equal(end.y, h * .82);
+    assert(end.x < start.x && end.y > start.y, 'actor must descend left along the stairs');
+    const middle = krakowJetExitPosition(w, h, .5);
+    assert(Math.abs(middle.y - (start.y + end.y) / 2) < 1e-8);
+    for (const p of [start, middle, end]) {
+      assert(Number.isFinite(p.x) && Number.isFinite(p.y));
+      assert(p.x > 0 && p.x < w && p.y > 0 && p.y < h);
+    }
+  }
 });

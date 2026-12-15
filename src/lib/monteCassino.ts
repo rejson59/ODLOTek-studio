@@ -1824,7 +1824,7 @@ export function drawKrakowSetBack(
       drawJet(ctx, w, h, u, {
         cx: 0.38,
         baseY: 0.82,
-        scale: lerp(1.45, 1.75, easeOut(t)),
+        scale: 1.6,
         stairs: easeOut(lerp01(t, 0, 0.4)),
         doorOpen: 1,
         time,
@@ -1935,7 +1935,6 @@ export function drawKrakowSetFront(
       drawBuildDust(ctx, w, h, u, time, t);
       break;
     case 'krakow-18-patron':
-      drawGoldChain(ctx, w, h, u, time, w * 0.5, h * 0.585, u * 0.085);
       drawBirds(ctx, w, h, u, time, t);
       break;
     // S20 — Andrzej łapie rurę przy hamowaniu autobusu.
@@ -1944,12 +1943,10 @@ export function drawKrakowSetFront(
       break;
     // S21 — złoty łańcuch patrona i dłoń na uchwycie bramy.
     case 'krakow-21-brama':
-      drawGoldChain(ctx, w, h, u, time, w * 0.56, h * 0.31, u * 0.052);
       drawGateGrip(ctx, w, h, u, time);
       break;
     // S22 — złota pięciozłotówka leci z murów.
     case 'krakow-22-pieciozlotowka':
-      drawGoldChain(ctx, w, h, u, time, w * 0.52, h * 0.31, u * 0.052);
       drawCoinToss(ctx, w, h, u, t);
       break;
     // S23 — finał: tabliczka „ZASTĘPCA”. Andrzej (po prawej) dalej
@@ -2345,6 +2342,18 @@ function drawCoinInsert(ctx: CanvasRenderingContext2D, w: number, h: number, u: 
 // 3b. ODRZUTOWIEC: lądowanie, schody, parkowanie
 // ---------------------------------------------------------------------------
 
+/** Shared physical anchors for the parked aircraft and the exiting actor. */
+export function krakowJetExitPosition(w: number, h: number, progress: number) {
+  const len = Math.min(Math.min(w, h) * .62 * 1.6, w * .64);
+  const span = len * .58;
+  const cx = Math.max(span + w * .02, Math.min(w - span - w * .02, w * .38));
+  const p = Math.max(0, Math.min(1, progress));
+  return {
+    x: cx - len * (.3 + .17 * p),
+    y: h * .82 - len * .075 * (1 - p),
+  };
+}
+
 function drawJet(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -2505,14 +2514,17 @@ function drawJet(
   // Schody
   if (opts.stairs > 0) {
     const steps = 5;
-    const stairH = len * 0.19 * opts.stairs;
-    const stairW = len * 0.22 * opts.stairs;
+    // Door sill is at .03 * len; deployed stairs must terminate on the
+    // wheel contact plane, not .19 * len below the pavement.
+    const sillY = len * 0.03;
+    const stairH = Math.max(0, gearLift - sillY) * opts.stairs;
+    const stairW = len * 0.17 * opts.stairs;
     ctx.strokeStyle = INK;
     ctx.lineWidth = lw;
     ctx.fillStyle = '#dfe6ef';
     for (let i = 0; i < steps; i++) {
       const sx = -len * 0.3 - (stairW * i) / steps;
-      const sy = len * 0.1 + (stairH * i) / steps;
+      const sy = sillY + (stairH * i) / steps;
       ctx.beginPath();
       ctx.rect(sx - stairW / steps, sy, stairW / steps, stairH / steps);
       ctx.fill();
@@ -2521,7 +2533,7 @@ function drawJet(
     // Poręcz
     ctx.beginPath();
     ctx.moveTo(-len * 0.3, len * 0.02);
-    ctx.lineTo(-len * 0.3 - stairW, len * 0.1 + stairH);
+    ctx.lineTo(-len * 0.3 - stairW, sillY + stairH);
     ctx.stroke();
   }
 
@@ -2911,36 +2923,41 @@ function drawHarnasCan(ctx: CanvasRenderingContext2D, x: number, y: number, rot:
 }
 
 function drawCanFlight(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, t: number, zoom = 1) {
-  const startX = w * 0.3;
-  const groundY = h * 0.86;
-  const kickAt = 0.12;
+  // Inverse of the scenery zoom: contact is at the actor's right foot,
+  // rather than behind his back. The can scales with export resolution.
+  const z = Math.max(1, zoom);
+  const startX = w * (.5 + (.44 - .5) / z);
+  const groundY = h * (1 - (1 - .79) / z);
+  const canScale = u * .045 / (96 * z);
+  const kickAt = 0.52;
   // Puszka leży na bruku od pierwszej klatki, dopiero potem leci po kopnięciu.
   if (t < kickAt) {
     const wobble = Math.sin(t * 9) * 0.02;
     ctx.fillStyle = 'rgba(10, 10, 14, 0.25)';
     ctx.beginPath();
-    ctx.ellipse(startX, groundY, u * 0.032, u * 0.008, 0, 0, TAU);
+    ctx.ellipse(startX, groundY, u * 0.014, u * 0.004, 0, 0, TAU);
     ctx.fill();
-    drawHarnasCan(ctx, startX, groundY - u * 0.045, wobble, 0.75, t);
+    drawHarnasCan(ctx, startX, groundY - 44 * canScale, wobble, canScale, t);
     return;
   }
-  const p = clamp01((t - kickAt) / 0.88);
+  const p = clamp01((t - kickAt) / (1 - kickAt));
   // `bgZoom` (1,4 w S9) skaluje całą warstwę scenografii wokół środka kadru,
   // więc lot 0,62 w jednostkach warstwy wypadał na 0,87 kadru — puszka
   // wyjeżdżała za prawą krawędź i na końcu ujęcia jej nie było. Dzielimy
   // dystans przez zoom, żeby na ekranie był taki sam.
-  const dist = (w * 0.62 * easeOut(p)) / Math.max(1, zoom);
+  const dist = (w * 0.46 * easeOut(p)) / z;
   const bounceCount = 3;
   const bounce = p >= 1 ? 0 : Math.abs(Math.sin(p * Math.PI * bounceCount)) * (1 - p) * u * 0.16;
   const x = startX + dist;
-  const y = groundY - u * 0.03 - bounce;
-  const spin = p * 18;
+  const spin = p >= 1 ? Math.PI * .5 : p * 18;
+  const radiusY = (Math.abs(Math.cos(spin)) * 48 + Math.abs(Math.sin(spin)) * 22) * canScale;
+  const y = groundY - radiusY - bounce;
   // Cień na bruku
   ctx.fillStyle = 'rgba(10, 10, 14, 0.25)';
   ctx.beginPath();
-  ctx.ellipse(x, groundY, u * 0.03 * (1 - p * 0.4), u * 0.008, 0, 0, TAU);
+  ctx.ellipse(x, groundY, u * 0.014 * (1 - p * 0.4), u * 0.004, 0, 0, TAU);
   ctx.fill();
-  drawHarnasCan(ctx, x, y, p >= 1 ? Math.PI * 0.5 : spin, 0.75, t);
+  drawHarnasCan(ctx, x, y, spin, canScale, t);
   // Iskry po kopnięciu
   if (p < 0.25) {
     for (let i = 0; i < 6; i++) {
@@ -3775,7 +3792,7 @@ function drawRedCarpet(ctx: CanvasRenderingContext2D, w: number, h: number, u: n
  * przed obsadą, bo w scenariuszu patron „wrzuca go na szyję” już po habicie —
  * postać nie ma własnego akcesorium, więc łańcuch jest osobną animacją.
  */
-function drawGoldChain(
+export function drawGoldChain(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,

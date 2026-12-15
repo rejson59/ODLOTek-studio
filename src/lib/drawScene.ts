@@ -1,4 +1,4 @@
-import { directUnreleasedVisuals } from './unreleasedVisualDirection';
+import { directUnreleasedVisuals, unreleasedBodyHeight } from './unreleasedVisualDirection';
 import type {
   ArmPose,
   AspectRatio,
@@ -24,6 +24,7 @@ import { getMmaShotPlan, type MmaSetVariant } from '../data/mmaShotPlan';
 import { drawCharacter, getCharacterHandPosition, getCharacterMouthLocal } from './drawCharacter';
 import {
   drawKrakowBackground,
+  drawGoldChain,
   drawKrakowPropArt,
   drawKrakowSetBack,
   drawKrakowSetFront,
@@ -31,6 +32,7 @@ import {
   KRAKOW_PROP_METRICS,
   krakowLeverKnob,
   krakowSlotLayout,
+  krakowJetExitPosition,
   paintKrakowPhoto,
 } from './monteCassino';
 
@@ -7416,7 +7418,7 @@ export function renderSceneFrame(
   // meneli, zamiast trzymać całą szerokość autobusu.
   if (scene.id === 'mma-zuli-07-driver') {
     const push = Math.max(0, Math.min(1, sceneTime / 1.5));
-    const z = 1 + .20 * (push * push * (3 - 2 * push));
+    const z = 1 + .12 * (push * push * (3 - 2 * push));
     const ringX = w * .5;
     const ringY = h * .60;
     camX += w * .5 - w / 2 - z * (ringX - w / 2);
@@ -7607,8 +7609,10 @@ export function renderSceneFrame(
   // These MMA props belong to story characters or the floor rather than to narrator ODLOTek's generic prop lane.
   // They are rendered below via exact cast/floor anchors, preserving the creator's original scene record untouched.
   const hasDirectedMmaProp = ['mma06-zegarek', 'mma17-bilet-po-kontroli', 'mma22-rollo', 'mma23-szacunek'].includes(scene.id);
-  const salaryExtraPhone = scene.id.startsWith('wyplata-') && scene.speakerId === 'narrator' && scene.prop?.id === 'telefon' && scene.prop.anchor !== 'surface' && scene.extras.some(ex => ex.characterId === 'ziomek');
-  const activeProp = scene.prop && scene.prop.id !== 'none' && !hasDirectedMmaProp && !salaryExtraPhone && isCastPresent(scene.propEnterAt, scene.propExitAt, sceneTime, dur) ? scene.prop : null;
+  const salaryPhoneHolder = scene.id === 'wyplata-15-dwiescie-komentarzy' && scene.prop?.id === 'telefon'
+    ? 'seba'
+    : scene.id.startsWith('wyplata-') && scene.speakerId === 'narrator' && scene.prop?.id === 'telefon' && scene.prop.anchor !== 'surface' && scene.extras.some(ex => ex.characterId === 'ziomek') ? 'ziomek' : null;
+  const activeProp = scene.prop && scene.prop.id !== 'none' && !hasDirectedMmaProp && !salaryPhoneHolder && isCastPresent(scene.propEnterAt, scene.propExitAt, sceneTime, dur) ? scene.prop : null;
   const propAnchor: PropAnchor = activeProp?.anchor ?? 'free';
   const hasCenterFloatingProp =
     aspect === '16:9' &&
@@ -8013,7 +8017,8 @@ export function renderSceneFrame(
       tr = { ...tr, x: w * px, y: h * py, scale: tr.scale * 1.3, rotation: 0 };
     } else if (isCrowd) {
       const bow = scene.id === 'mma-zuli-13-crown' ? easeInOut((sceneTime / Math.max(.4, speakDuration) - .15) / .28) : 0;
-      const startX = [.11,.27,.76,.91][idx];
+      const crowdIndex = scene.extras.slice(0, idx).filter(member => member.characterId.startsWith('mma-typ-z-kregu')).length;
+      const startX = [.12,.28,.72,.88][crowdIndex % 4];
       tr = { ...tr, x: w * (startX + (idx < 2 ? 1 : -1) * .035 * bow), y: h * (h > w ? .755 : .79), scale: tr.scale * .82, rotation: .32 * bow };
       // Notatka: „jeden z nich podchodzi i nakłada mu koronę na głowę” — menel
       // z prawej idzie do środka w pierwszej połowie ujęcia, a po koronacji
@@ -8029,6 +8034,10 @@ export function renderSceneFrame(
           rotation: .10 * Math.sin(walk * Math.PI) - .10 * back,
         };
       }
+    }
+    if (scene.id === 'mma-zuli-07-driver' && isCrowd) {
+      const crowdIndex = scene.extras.slice(0, idx).filter(member => member.characterId.startsWith('mma-typ-z-kregu')).length;
+      tr = { ...tr, x: w * [.23, .37, .63, .77][crowdIndex % 4], y: h * (crowdIndex % 2 ? .80 : .77) };
     }
     const isPeek = ex.slot.startsWith('peek-');
     const isBusSeat = Boolean(ex.seated && (scene.background === 'room-bus-night' || scene.background === 'room-bus-morning'));
@@ -8049,9 +8058,17 @@ export function renderSceneFrame(
         if (typeof keyed.rotation === 'number') keyRotationDeg = keyed.rotation;
       }
     }
+    if (scene.id === 'krakow-11-lebron' && ch.id === 'krakow-lebron') {
+      const exit = krakowJetExitPosition(w, h, sceneTime / Math.max(.4, speakDuration));
+      tr = { ...tr, x: exit.x, y: exit.y };
+    }
+    if (scene.id === 'krakow-18-patron') tr = { ...tr, y: h * .84 };
     const motion = castMotionTransform(ex.motion, sceneTime, speakDuration);
     const baseScale = tr.scale * ex.scale * (isPeek ? (behindCounter ? 0.98 : 0.94) : 1) * actBodyBoost * motion.scale;
-    const visualScale = spiderTransform ? spiderTransform.scale : baseScale;
+    const bodyHeight = unreleasedBodyHeight(scene.id, ch.id);
+    const visualScale = bodyHeight !== undefined
+      ? Math.min(w, h) * bodyHeight / (248 * ch.heightScale) * motion.scale
+      : spiderTransform ? spiderTransform.scale : baseScale;
     const visualX = spiderTransform ? spiderTransform.x : tr.x + motion.dx * w;
     const visualY = spiderTransform
       ? spiderTransform.y
@@ -8125,6 +8142,10 @@ export function renderSceneFrame(
     };
     renderedExtraHands.set(ch.id, extraDrawOptions);
     drawCharacter(ctx, ch, extraDrawOptions);
+    if (ch.id === 'krakow-lebron-habit' && ['krakow-18-patron', 'krakow-21-brama', 'krakow-22-pieciozlotowka'].includes(scene.id)) {
+      const bodyH = 248 * ch.heightScale * putScale;
+      drawGoldChain(ctx, w, h, bodyH * .75, sceneTime, putX, visualY - bodyH * .38, bodyH * .14);
+    }
     if (pocketReach) {
       drawKrakowPocketCoins(
         ctx,
@@ -8715,8 +8736,8 @@ export function renderSceneFrame(
     // Put that object in the on-stage extra's hand before the spider descends to ask the repeated question.
     // Notatka twórcy: „2 łopaty — on ma wejść przez drzwi z łopatą”. Rekwizyt
     // trafia do rąk mężczyzny i NIE jest rysowany drugi raz w dłoni mówcy.
-    if (salaryExtraPhone && scene.prop && isCastPresent(scene.propEnterAt, scene.propExitAt, sceneTime, dur)) {
-      drawExtraHandProp('ziomek', { ...scene.prop, scale: Math.min(scene.prop.scale, 0.55) });
+    if (salaryPhoneHolder && scene.prop && isCastPresent(scene.propEnterAt, scene.propExitAt, sceneTime, dur)) {
+      drawExtraHandProp(salaryPhoneHolder, { ...scene.prop, scale: Math.min(scene.prop.scale, 0.55) });
     }
     const shovelInManHand = scene.background === 'room-spider-door' && scene.speakerId !== 'spider-mezczyzna' && scene.prop?.id === 'lopata' && scene.prop.anchor === 'hand';
     if (shovelInManHand) {

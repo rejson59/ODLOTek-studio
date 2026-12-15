@@ -43,3 +43,24 @@ Stan: roboczy, bez merge i wdrożenia produkcyjnego.
 - Regresja opublikowanych: `node scripts/check-published-visual-regression.mjs tmp/visual-baseline` — 366 pikselowo identycznych klatek Spider/Sushi względem bazowego produkcyjnego SHA20b368ae, oba formaty, 3 momenty na scenę z domyślnych danych repozytorium. Nie jest to porównanie eksportów cloud z nagraniami.
 
 Dalszy pełny przegląd pozostałych animacji i rzeczywistych eksportów z audio jest nadal otwarty. Bez merge/deploy.
+
+## Etap 3 — proporcje, architektura, punkty kontaktu
+
+- Ponownie wygenerowane próbki 2x dla wszystkich 64 scen. Obejrzane arkusze Monte 01–24, MMA 05–12, Wypłata 05–08 i 13–20; dodatkowo sześć porównań bazowa produkcja / robocza wersja.
+- Monte11: wzrost względem drzwi odrzutowca zamiast niezależnej skali slotu. Wspólny geometryczny punkt drzwi i końca schodów dla postaci w obu orientacjach. Usunięte samoczynne zwiększanie samolotu 1.45→1.75 w obrębie ujęcia.
+- Schody odrzutowca: kończą się na poziomie kół, nie poniżej bruku. Ta sama scenografia w Monte12/13 korzysta z poprawionej geometrii.
+- Monte12/13: dopasowane proporcje postaci pierwszego planu (robotnicy vs LeBron), bez zmiany kostiumów i obsady.
+- Monte18: wzrost odpowiada wejściu do klasztoru; stopy na wspólnej płaszczyźnie, gapie odsunięci od krawędzi. Skala odniesiona do krótszego boku obrazu, aby w pionie nie zmieniać postaci w olbrzymów.
+- Łańcuch patrona w Monte18/21/22 rysowany z rzeczywistej pozycji i skali postaci, zamiast z osobnych stałych ekranowych. Zachowano złoty łańcuch i medalik.
+- Celowe porównanie z olbrzymim koszykarzem w Monte17 pozostaje nietknięte — nie należy mylić planszy porównawczej z postacią stojącą przy fizycznych drzwiach.
+- MMA06/07: spójne wysokości postaci, ciaśniejsze, bezpieczniejsze ustawienie grupy; mniejszy najazd w 07. Naprawiony indeks tłumu: piąty element obsady nie dostaje już x=undefined/NaN wskutek indeksowania czteroelementowej tablicy.
+- Monte09: puszka skaluje się z rozdzielczością, ma rozmiar puszki, punkt kontaktu przy stopie i właściwą wysokość po obrocie na bok. Kopnięcie dopasowane do już istniejącego gestu w środku ujęcia (bez zmiany czasu sceny/audio).
+- Wypłata15: dotychczas pionowo stojący na ulicy telefon trafia do dłoni Seby. Tekst, role mówców i miniatura narratora bez zmian.
+
+Dowody lokalne (ignorowany tmp, można odtworzyć):
+- `node scripts/render-scale-review.mjs tmp/visual-baseline` → `tmp/review-deliverables/scale-review/porownanie-skali.png`, 6 par przed/po. Baseline: produkcyjny SHA20b368ae, źródła wyodrębnione przez git archive.
+- Pełne sekwencje 12 fps bez audio: `tmp/scene-preview-krakow/motion-krakow-11-lebron/index.html` i `motion-krakow-09-wyjscie/index.html`. Kontrola klatek nie oznacza odsłuchu ani akceptacji wszystkich animacji.
+- Wybrane pionowe Monte18 i MMA07 obejrzane po poprawkach; nie deklarujemy pełnego przeglądu każdego pionowego ujęcia.
+
+Bramki etapu 3: 97 testów PASS; build (z TypeScript) PASS, ostrzeżenie dużych chunków jak wcześniej; porównanie 366 klatek wydanych Spider/Sushi PASS; diff-check PASS.
+Brak zmian danych scen, nagrań, tekstów, migracji i produkcyjnych zapisów SQL. Bez merge/deploy. Pełna kontrola nagranych eksportów cloud pozostaje otwarta.

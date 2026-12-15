@@ -19,12 +19,18 @@ export function directUnreleasedVisuals(original: Scene, time = 0, duration = 1)
     if (['wyplata-03-stawka', 'wyplata-04-powrot', 'wyplata-05-autopilot', 'wyplata-06-bankomat-reveal'].includes(scene.id)) {
       scene = { ...scene, extras: scene.extras.map(ex => ex.characterId === 'ziomek' ? { ...ex, armPose: 'rest' } : ex) };
     }
+    if (scene.id === 'wyplata-15-dwiescie-komentarzy' && scene.prop?.id === 'telefon') {
+      scene = { ...scene, prop: { ...scene.prop, anchor: 'hand', scale: .5 }, extras: scene.extras.map(ex => ex.characterId === 'seba' ? { ...ex, armPose: 'hold' } : ex) };
+    }
     if (scene.id === 'wyplata-02-zapowiedz') {
       scene = { ...scene, speakerSlot: 'closeup-center', speakerScale: 0.92 };
     }
     // Ruch kamery nie zastępuje gry postaci w zwykłej rozmowie.
     if (scene.camera === 'micro-shake') scene = { ...scene, camera: 'static' };
     return scene;
+  }
+  if (original.id === 'krakow-18-patron') {
+    return { ...original, extras: original.extras.map(ex => ex.characterId === 'krakow-gap' ? { ...ex, x: .26 } : ex.characterId === 'krakow-gap-drugi' ? { ...ex, x: .74 } : ex) };
   }
   if (original.id === 'krakow-04-bulka' && original.prop?.id === 'bulka-z-serem') {
     return { ...original, armPose: 'hold', prop: { ...original.prop, anchor: 'hand', scale: 0.78, stickerOutline: false } };
@@ -33,4 +39,24 @@ export function directUnreleasedVisuals(original: Scene, time = 0, duration = 1)
     return { ...original, camera: 'static' };
   }
   return original;
+}
+
+/** Body height as a fraction of the shorter frame edge, independent of a character's slot or rig height. */
+export function unreleasedBodyHeight(sceneId: string, characterId: string): number | undefined {
+  if (sceneId === 'krakow-11-lebron' && characterId === 'krakow-lebron') return .18;
+  if (sceneId === 'krakow-12-rynek-bida' && characterId === 'krakow-lebron') return .28;
+  if (sceneId === 'krakow-13-ekipy') {
+    if (characterId === 'krakow-lebron') return .36;
+    if (characterId.startsWith('krakow-budowlaniec')) return .25;
+  }
+  if (sceneId === 'krakow-18-patron') {
+    if (characterId === 'krakow-lebron-habit') return .28;
+    if (characterId.startsWith('krakow-gap')) return .23;
+  }
+  if (sceneId === 'mma-zuli-06-circle') return characterId.startsWith('mma-typ-z-kregu') ? .28 : undefined;
+  if (sceneId === 'mma-zuli-07-driver') {
+    if (characterId === 'mma-kierowca-nocny') return .34;
+    if (characterId.startsWith('mma-typ-z-kregu')) return .28;
+  }
+  return undefined;
 }
