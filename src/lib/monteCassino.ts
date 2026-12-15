@@ -1852,7 +1852,7 @@ export function drawKrakowSetBack(
       drawLedRig(ctx, w, h, u, time, easeOut(lerp01(t, 0.6, 0.86)));
       break;
     case 'krakow-18-patron':
-      drawLedBeams(ctx, w, h, u, time);
+      // Static LED sun is baked into the backdrop; no full-frame additive rays.
       break;
     // S21–S22 — Andrzej wrzeszczy spod bramy, LeBron stoi na murze NAD nim.
     case 'krakow-21-brama':

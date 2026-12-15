@@ -1,3 +1,4 @@
+import { directPatronScene } from './patronScene';
 import type { Scene } from '../types/studio';
 
 /** Korekty wyłącznie renderowanej kopii. Bez migracji biblioteki i naruszania audio. */
@@ -30,7 +31,7 @@ export function directUnreleasedVisuals(original: Scene, time = 0, duration = 1)
     return scene;
   }
   if (original.id === 'krakow-18-patron') {
-    return { ...original, extras: original.extras.map(ex => ex.characterId === 'krakow-gap' ? { ...ex, x: .26 } : ex.characterId === 'krakow-gap-drugi' ? { ...ex, x: .74 } : ex) };
+    return directPatronScene(original, time, duration);
   }
   if (original.id === 'krakow-04-bulka' && original.prop?.id === 'bulka-z-serem') {
     return { ...original, armPose: 'hold', prop: { ...original.prop, anchor: 'hand', scale: 0.78, stickerOutline: false } };
@@ -50,7 +51,7 @@ export function unreleasedBodyHeight(sceneId: string, characterId: string): numb
     if (characterId.startsWith('krakow-budowlaniec')) return .25;
   }
   if (sceneId === 'krakow-18-patron') {
-    if (characterId === 'krakow-lebron-habit') return .28;
+    if (characterId === 'krakow-lebron-habit' || characterId === 'krakow-lebron') return .28;
     if (characterId.startsWith('krakow-gap')) return .23;
   }
   if (sceneId === 'mma-zuli-06-circle') return characterId.startsWith('mma-typ-z-kregu') ? .28 : undefined;
