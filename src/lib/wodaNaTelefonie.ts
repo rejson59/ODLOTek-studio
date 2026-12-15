@@ -1,4 +1,6 @@
-import type { ArmPose, BackgroundId, Emotion, Scene, StageSlot } from '../types/studio';
+import type { ArmPose, BackgroundId, CharacterConfig, Emotion, Scene, StageSlot } from '../types/studio';
+import { drawCharacter } from './drawCharacter';
+import { WODA_CAST_BY_ID, WODA_ODLOTEK_CZAPKA } from '../data/wodaNaTelefonieCast';
 
 /**
  * ODCINEK „WODA NA TELEFONIE” („Wylałem wodę na telefon… i sprzedała mnie na Vinted”)
@@ -17,6 +19,23 @@ const INK = '#0e1014';
 const TAU = Math.PI * 2;
 const FONT_UI = '"Space Grotesk", "DejaVu Sans", system-ui, sans-serif';
 const FONT_HAND = '"Shantell Sans", "Comic Sans MS", "DejaVu Sans", cursive, sans-serif';
+
+/** Proporcje prawdziwego smartfona w pionie (szerokość / wysokość ≈ 9 : 17,5 — smukły, nie kwadratowy!). */
+const PHONE_ASPECT = 0.515;
+
+function phoneRect(cx: number, py: number, ph: number) {
+  const pw = ph * PHONE_ASPECT;
+  return { px: cx - pw / 2, py, pw, ph };
+}
+
+/** Prawdziwy konfig ODLOTka (z czapką i bez czapki) do zdjęć na TikToku i ogłoszeń na Vinted. */
+const ODLOTEK_PHOTO_WITH_CAP: CharacterConfig = WODA_CAST_BY_ID.get(WODA_ODLOTEK_CZAPKA)!;
+const ODLOTEK_PHOTO_NO_CAP: CharacterConfig = {
+  ...ODLOTEK_PHOTO_WITH_CAP,
+  id: 'odlotek',
+  headgear: 'none',
+  capLabel: undefined,
+};
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -630,7 +649,7 @@ function drawKropla(
   ctx.restore();
 }
 
-/** Duży, czytelny smartfon z czarną ramką, paskiem stanu i przyciętym ekranem. */
+/** Prawdziwy, smukły smartfon w proporcjach pionowych (wąskie ramki, przyciski po obu stronach, Dynamic Island, pasek domowy). */
 function drawPhoneFrame(
   ctx: CanvasRenderingContext2D,
   px: number,
@@ -641,14 +660,16 @@ function drawPhoneFrame(
   opts: { tilt?: number; statusBg?: string; darkStatus?: boolean; wetDrops?: boolean },
   drawScreen: (sx: number, sy: number, sw: number, sh: number) => void
 ) {
-  const sw = Math.max(3.5, u * 0.0075);
-  const padX = pw * 0.048;
-  const padTop = ph * 0.044;
-  const padBot = ph * 0.046;
+  const sw = Math.max(3.2, Math.min(u * 0.0072, pw * 0.025));
+  const outerR = pw * 0.145;
+  const padX = pw * 0.052;
+  const padTop = ph * 0.024;
+  const padBot = ph * 0.024;
   const sx = px + padX;
   const sy = py + padTop;
   const scW = pw - padX * 2;
   const scH = ph - padTop - padBot;
+  const innerR = scW * 0.11;
 
   ctx.save();
   if (opts.tilt) {
@@ -657,88 +678,182 @@ function drawPhoneFrame(
     ctx.translate(-(px + pw / 2), -(py + ph / 2));
   }
 
-  // Płaski komiksowy cień pod telefonem
+  // Płaski komiksowy cień pod smartfonem
   ctx.fillStyle = 'rgba(14, 16, 20, 0.28)';
-  rr(ctx, px + u * 0.014, py + u * 0.016, pw, ph, u * 0.042);
+  rr(ctx, px + sw * 1.9, py + sw * 2.1, pw, ph, outerR);
   ctx.fill();
 
-  // Obudowa smartfona
-  rr(ctx, px, py, pw, ph, u * 0.04);
-  fillStroke(ctx, '#1b1f29', sw * 1.05);
-
-  // Przyciski boczne
-  ctx.fillStyle = '#2d3344';
-  rr(ctx, px + pw - u * 0.002, py + ph * 0.22, u * 0.01, ph * 0.11, u * 0.004);
-  ctx.fill();
+  // Przyciski boczne (lewa krawędź: wyciszenie + głośność +/-; prawa krawędź: przycisk zasilania)
+  const btnW = Math.max(3, pw * 0.026);
+  const btnR = btnW * 0.45;
+  ctx.fillStyle = '#2d3446';
   ctx.strokeStyle = INK;
-  ctx.lineWidth = sw * 0.55;
+  ctx.lineWidth = Math.max(1.8, sw * 0.55);
+  // Wyciszenie (lewa góra)
+  rr(ctx, px - btnW * 0.72, py + ph * 0.155, btnW, ph * 0.042, btnR);
+  ctx.fill();
+  ctx.stroke();
+  // Głośność + i - (lewy bok)
+  rr(ctx, px - btnW * 0.72, py + ph * 0.225, btnW, ph * 0.072, btnR);
+  ctx.fill();
+  ctx.stroke();
+  rr(ctx, px - btnW * 0.72, py + ph * 0.312, btnW, ph * 0.072, btnR);
+  ctx.fill();
+  ctx.stroke();
+  // Zasilanie (prawy bok)
+  rr(ctx, px + pw - btnW * 0.28, py + ph * 0.245, btnW, ph * 0.115, btnR);
+  ctx.fill();
+  ctx.stroke();
+
+  // Obudowa smartfona (ciemny grafit + metaliczny błysk ramki)
+  rr(ctx, px, py, pw, ph, outerR);
+  fillStroke(ctx, '#171a22', sw * 1.05);
+  rr(ctx, px + sw * 0.52, py + sw * 0.52, pw - sw * 1.04, ph - sw * 1.04, Math.max(4, outerR - sw * 0.5));
+  ctx.strokeStyle = '#384155';
+  ctx.lineWidth = Math.max(1.4, sw * 0.34);
   ctx.stroke();
 
   // Ekran (clip!)
   ctx.save();
-  rr(ctx, sx, sy, scW, scH, u * 0.024);
+  rr(ctx, sx, sy, scW, scH, innerR);
   ctx.clip();
 
   // Zawartość ekranu
   drawScreen(sx, sy, scW, scH);
 
-  // Pasek stanu (godzina + bateria)
-  const barH = scH * 0.068;
+  // Pasek stanu (godzina + Dynamic Island z obiektywem + zasięg + bateria)
+  const barH = scH * 0.058;
   if (opts.statusBg) {
     ctx.fillStyle = opts.statusBg;
     ctx.fillRect(sx, sy, scW, barH);
   }
   const fg = opts.darkStatus ? '#ffffff' : INK;
   ctx.fillStyle = fg;
-  ctx.font = `700 ${Math.round(scH * 0.036)}px ${FONT_UI}`;
+  ctx.font = `700 ${Math.max(7, Math.round(scW * 0.065))}px ${FONT_UI}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('14:20', sx + scW * 0.06, sy + barH * 0.55);
+  ctx.fillText('14:20', sx + scW * 0.065, sy + barH * 0.56, scW * 0.24);
 
-  // Bateria po prawej
-  const bx = sx + scW * 0.84;
-  const by = sy + barH * 0.34;
-  const bw = scW * 0.095;
-  const bh = barH * 0.36;
+  // Górna wyspa aparatu (Dynamic Island) + drobny błysk soczewki
+  const islW = scW * 0.31;
+  const islH = barH * 0.52;
+  const islX = sx + (scW - islW) / 2;
+  const islY = sy + (barH - islH) * 0.52;
+  rr(ctx, islX, islY, islW, islH, islH * 0.5);
+  ctx.fillStyle = '#0e1014';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(islX + islW * 0.76, islY + islH * 0.5, islH * 0.24, 0, TAU);
+  ctx.fillStyle = '#243b6b';
+  ctx.fill();
+
+  // Mini słupki zasięgu + bateria po prawej
+  const sigX = sx + scW * 0.725;
+  const sigBaseY = sy + barH * 0.72;
+  for (let i = 0; i < 3; i++) {
+    const sh = barH * (0.15 + i * 0.1);
+    ctx.fillStyle = fg;
+    ctx.fillRect(sigX + i * scW * 0.022, sigBaseY - sh, scW * 0.015, sh);
+  }
+  const bx = sx + scW * 0.815;
+  const by = sy + barH * 0.35;
+  const bw = scW * 0.11;
+  const bh = barH * 0.34;
   ctx.strokeStyle = fg;
-  ctx.lineWidth = Math.max(1.6, sw * 0.35);
+  ctx.lineWidth = Math.max(1.3, sw * 0.3);
   rr(ctx, bx, by, bw, bh, 2);
   ctx.stroke();
+  ctx.fillStyle = fg;
+  ctx.fillRect(bx + bw + 1, by + bh * 0.26, Math.max(1.5, scW * 0.012), bh * 0.48);
   ctx.fillStyle = '#22c55e';
-  ctx.fillRect(bx + 2, by + 2, (bw - 4) * 0.72, bh - 4);
+  ctx.fillRect(bx + 1.8, by + 1.8, Math.max(2, (bw - 3.6) * 0.74), Math.max(2, bh - 3.6));
 
-  // Górna wyspa kamery
-  rr(ctx, sx + scW * 0.38, sy + barH * 0.2, scW * 0.24, barH * 0.55, barH * 0.28);
-  ctx.fillStyle = '#0e1014';
+  // Dolny pasek gestu „Home” jak w prawdziwym smartfonie
+  const homeW = scW * 0.34;
+  const homeH = Math.max(2.6, scH * 0.0082);
+  rr(ctx, sx + (scW - homeW) / 2, sy + scH - scH * 0.024, homeW, homeH, homeH * 0.5);
+  ctx.fillStyle = opts.darkStatus ? 'rgba(255,255,255,0.45)' : 'rgba(14,16,20,0.32)';
+  ctx.fill();
+
+  // Delikatny ukośny refleks szkła w lewym górnym narożniku (nie pogarsza czytelności)
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(sx + scW * 0.52, sy);
+  ctx.lineTo(sx, sy + scH * 0.26);
+  ctx.closePath();
   ctx.fill();
 
   ctx.restore();
 
   // Obrys ekranu
-  rr(ctx, sx, sy, scW, scH, u * 0.024);
+  rr(ctx, sx, sy, scW, scH, innerR);
   ctx.strokeStyle = INK;
-  ctx.lineWidth = sw * 0.65;
+  ctx.lineWidth = sw * 0.6;
   ctx.stroke();
 
-  // Drobne kropelki wody na krawędziach mokrego telefonu
+  // Drobne kropelki wody na krawędziach mokrego telefonu (poza linią nagłówków i przycisków)
   if (opts.wetDrops !== false) {
     const spots = [
-      [0.08, 0.14, 0.011],
-      [0.92, 0.22, 0.013],
-      [0.12, 0.86, 0.01],
-      [0.88, 0.88, 0.012],
+      [0.045, 0.24, 0.024],
+      [0.955, 0.20, 0.028],
+      [0.055, 0.94, 0.022],
+      [0.945, 0.94, 0.026],
     ];
     for (const [fx, fy, fr] of spots) {
       ctx.beginPath();
-      ctx.arc(sx + scW * fx, sy + scH * fy, u * fr, 0, TAU);
+      ctx.arc(sx + scW * fx, sy + scH * fy, scW * fr, 0, TAU);
       ctx.fillStyle = 'rgba(120, 232, 255, 0.72)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(14, 16, 20, 0.55)';
-      ctx.lineWidth = Math.max(1.4, sw * 0.3);
+      ctx.lineWidth = Math.max(1.2, sw * 0.28);
       ctx.stroke();
     }
   }
 
+  ctx.restore();
+}
+
+/** Smukły smartfon leżący płasko na biurku albo podłodze (z metaliczną krawędzią i wyspą aparatu). */
+function drawFlatPhone(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  pw: number,
+  ph: number,
+  screenColor: string,
+  u: number
+) {
+  const sw = Math.max(2.6, u * 0.0058);
+  ctx.save();
+  // Lekki cień na blacie/podłodze
+  ctx.fillStyle = 'rgba(14, 16, 20, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(x + pw * 0.5, y + ph + u * 0.003, pw * 0.52, u * 0.009, 0, 0, TAU);
+  ctx.fill();
+
+  // Cienka obudowa w lekkiej perspektywie (trapez)
+  ctx.beginPath();
+  ctx.moveTo(x + pw * 0.08, y);
+  ctx.lineTo(x + pw * 0.92, y);
+  ctx.lineTo(x + pw, y + ph);
+  ctx.lineTo(x, y + ph);
+  ctx.closePath();
+  fillStroke(ctx, '#171a22', sw);
+
+  // Metaliczna dolna krawędź obudowy
+  ctx.fillStyle = '#384155';
+  ctx.fillRect(x + sw * 0.4, y + ph * 0.68, pw - sw * 0.8, ph * 0.28);
+
+  // Świecący ekran na górnej płaszczyźnie
+  ctx.beginPath();
+  ctx.moveTo(x + pw * 0.13, y + ph * 0.16);
+  ctx.lineTo(x + pw * 0.87, y + ph * 0.16);
+  ctx.lineTo(x + pw * 0.92, y + ph * 0.66);
+  ctx.lineTo(x + pw * 0.08, y + ph * 0.66);
+  ctx.closePath();
+  ctx.fillStyle = screenColor;
+  ctx.fill();
   ctx.restore();
 }
 
@@ -1449,80 +1564,201 @@ function drawChest(
   ctx.restore();
 }
 
-/** Miniaturowy portret ODLOTka do ogłoszeń Vinted (S23, S28) i podglądu selfie (S15). */
-function drawMiniOdlotekFace(
+/**
+ * Prawdziwy ODLOTek na zdjęciu selfie z przedniej kamery (S15 i miniaturka TikToka w S16).
+ * Rysowany bezpośrednio przez `drawCharacter` — identyczna sylwetka, czapka ODLOT, bluza,
+ * oczy, nos i ręce co główna postać w odcinku; Kropla wchodzi w pierwszy plan, zostawiając
+ * jedno zdziwione oko i czapkę ODLOTka.
+ */
+function drawRealOdlotekSelfie(
   ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  size: number,
-  opts: { withCap?: boolean; emotion?: 'neutral' | 'surprised' | 'sad' } = {}
-) {
-  const sw = Math.max(2.2, size * 0.065);
-  const bw = size * 0.62;
-  const bh = size * 0.78;
-  ctx.save();
-  ctx.translate(cx, cy);
-
-  // Biała kapsuła ciała
-  rr(ctx, -bw / 2, -bh * 0.46, bw, bh, [bw * 0.48, bw * 0.48, bw * 0.22, bw * 0.22]);
-  fillStroke(ctx, '#ffffff', sw);
-
-  // Ciemna bluza
-  rr(ctx, -bw * 0.48, bh * 0.02, bw * 0.96, bh * 0.34, bw * 0.14);
-  fillStroke(ctx, '#1b1f29', sw * 0.85);
-  // Żółte sznurki
-  ctx.strokeStyle = '#ffe600';
-  ctx.lineWidth = sw * 0.55;
-  ctx.beginPath();
-  ctx.moveTo(-bw * 0.1, bh * 0.04);
-  ctx.lineTo(-bw * 0.1, bh * 0.18);
-  ctx.moveTo(bw * 0.1, bh * 0.04);
-  ctx.lineTo(bw * 0.1, bh * 0.18);
-  ctx.stroke();
-
-  // Oczy
-  ctx.fillStyle = INK;
-  const eyeR = opts.emotion === 'surprised' ? size * 0.048 : size * 0.036;
-  ctx.beginPath();
-  ctx.arc(-bw * 0.22, -bh * 0.15, eyeR, 0, TAU);
-  ctx.arc(bw * 0.22, -bh * 0.15, eyeR, 0, TAU);
-  ctx.fill();
-
-  // Nosek
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = sw * 0.65;
-  ctx.beginPath();
-  ctx.arc(0, -bh * 0.12, bw * 0.07, -0.8, 1.3);
-  ctx.stroke();
-
-  // Usta
-  ctx.beginPath();
-  if (opts.emotion === 'surprised') {
-    ctx.arc(0, -bh * 0.01, size * 0.045, 0, TAU);
-    ctx.fill();
-  } else if (opts.emotion === 'sad') {
-    ctx.arc(0, bh * 0.03, bw * 0.11, Math.PI * 1.15, Math.PI * 1.85);
-    ctx.stroke();
-  } else {
-    ctx.moveTo(-bw * 0.12, -bh * 0.02);
-    ctx.lineTo(bw * 0.12, -bh * 0.02);
-    ctx.stroke();
+  rx: number,
+  ry: number,
+  rw: number,
+  rh: number,
+  time: number,
+  opts: {
+    peekShift: number;
+    kroplaXFrac: number;
+    kroplaYFrac: number;
+    kroplaRadius: number;
+    radius?: number;
   }
+) {
+  ctx.save();
+  if (opts.radius && opts.radius > 0) {
+    rr(ctx, rx, ry, rw, rh, opts.radius);
+  } else {
+    ctx.beginPath();
+    ctx.rect(rx, ry, rw, rh);
+  }
+  ctx.clip();
 
-  // Czapka opcjonalnie
-  if (opts.withCap) {
+  // Tło pokoju w przedniej kamerze (jasna ściana + rozmyte okno z tyłu po lewej)
+  const bg = ctx.createLinearGradient(rx, ry, rx, ry + rh);
+  bg.addColorStop(0, '#c7daee');
+  bg.addColorStop(0.75, '#a8c3de');
+  bg.addColorStop(1, '#8eaac7');
+  ctx.fillStyle = bg;
+  ctx.fillRect(rx, ry, rw, rh);
+
+  // Okno pokoju w tle kadru zdjęcia
+  const wx = rx + rw * 0.06;
+  const wy = ry + rh * 0.08;
+  const ww = rw * 0.34;
+  const wh = rh * 0.34;
+  rr(ctx, wx, wy, ww, wh, rw * 0.03);
+  ctx.fillStyle = '#e0f2fe';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(14, 16, 20, 0.22)';
+  ctx.lineWidth = Math.max(1.5, rw * 0.012);
+  ctx.stroke();
+
+  // Prawdziwy ODLOTek w czapce ODLOT pochylony do kamery z lewej strony!
+  // Pełna czapka ODLOT + jedno zdziwione oko + bluza ze sznurkami widoczne za lśniącą Kroplą.
+  const charScale = Math.min(rw / 235, rh / 285);
+  const charX = rx + rw * lerp(0.36, 0.43, clamp01(opts.peekShift));
+  const charY = ry + rh * 0.96;
+  drawCharacter(ctx, ODLOTEK_PHOTO_WITH_CAP, {
+    x: charX,
+    y: charY,
+    scale: charScale,
+    emotion: 'shock',
+    armPose: 'rest',
+    hideFeet: true,
+    hideShadow: true,
+    boilEnabled: false,
+    time: 0,
+    rotation: 0.05,
+  });
+
+  // Lśniąca Kropla w pierwszym planie — zasłania mu prawą część twarzy i zostawia jedno zdziwione oko!
+  drawKropla(
+    ctx,
+    rx + rw * opts.kroplaXFrac,
+    ry + rh * opts.kroplaYFrac,
+    opts.kroplaRadius,
+    time,
+    { glamour: true }
+  );
+
+  ctx.restore();
+}
+
+/**
+ * Prawdziwy ODLOTek na zdjęciu ogłoszenia Vinted (S23 i telefon Kupującego w S28).
+ * Rysowany przez `drawCharacter` (bez czapki — bo czapka już poszła w S19!) na wyrazistym,
+ * czytelnym tle fotograficznym z pełną bluzą, sznurkami, samolocikiem i prawdziwą miną.
+ */
+function drawRealOdlotekVintedPhoto(
+  ctx: CanvasRenderingContext2D,
+  rx: number,
+  ry: number,
+  rw: number,
+  rh: number,
+  u: number,
+  opts: {
+    emotion?: Emotion;
+    armPose?: ArmPose;
+    radius?: number;
+    showMeta?: boolean;
+  } = {}
+) {
+  const rad = opts.radius ?? u * 0.016;
+  ctx.save();
+  rr(ctx, rx, ry, rw, rh, rad);
+  ctx.clip();
+
+  // Wyraziste studyjne tło zdjęcia (żółty ODLOTek z lekkim świetlnym gradientem i krawędzią pokoju)
+  const bg = ctx.createRadialGradient(
+    rx + rw * 0.5,
+    ry + rh * 0.36,
+    rw * 0.06,
+    rx + rw * 0.5,
+    ry + rh * 0.45,
+    Math.max(rw, rh) * 0.78
+  );
+  bg.addColorStop(0, '#fff478');
+  bg.addColorStop(1, '#ffd400');
+  ctx.fillStyle = bg;
+  ctx.fillRect(rx, ry, rw, rh);
+
+  // Delikatna listwa tła u dołu kadru (efekt prawdziwego zdjęcia zrobionego w mieszkaniu)
+  ctx.fillStyle = 'rgba(14, 16, 20, 0.08)';
+  ctx.fillRect(rx, ry + rh * 0.82, rw, rh * 0.18);
+
+  // Prawdziwy ODLOTek (pełny portret od pasa w górę — widoczna głowa, mina, bluza, sznurki, samolocik, ręce!)
+  const charScale = Math.min(rw / 258, rh / 238);
+  drawCharacter(ctx, ODLOTEK_PHOTO_NO_CAP, {
+    x: rx + rw * 0.5,
+    y: ry + rh * 1.11,
+    scale: charScale,
+    emotion: opts.emotion ?? 'awkward',
+    armPose: opts.armPose ?? 'rest',
+    hideFeet: true,
+    hideShadow: true,
+    boilEnabled: false,
+    time: 0,
+  });
+
+  // Drobne detale zdjęcia z Vinted (znacznik „1/1” w rogu i małe białe serduszko)
+  if (opts.showMeta) {
+    const pillW = rw * 0.22;
+    const pillH = rh * 0.12;
+    rr(ctx, rx + rw * 0.05, ry + rh * 0.06, pillW, pillH, pillH * 0.45);
+    ctx.fillStyle = 'rgba(14, 16, 20, 0.65)';
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 ${Math.max(9, Math.round(pillH * 0.58))}px ${FONT_UI}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('1/1', rx + rw * 0.05 + pillW / 2, ry + rh * 0.06 + pillH * 0.52);
+
+    // Pigułka polubienia w prawym dolnym rogu zdjęcia
+    const hr = rh * 0.075;
     ctx.beginPath();
-    ctx.moveTo(-bw * 0.52, -bh * 0.34);
-    ctx.quadraticCurveTo(0, -bh * 0.68, bw * 0.52, -bh * 0.34);
-    ctx.closePath();
-    fillStroke(ctx, '#1b1f29', sw * 0.85);
-    ctx.beginPath();
-    ctx.moveTo(-bw * 0.52, -bh * 0.34);
-    ctx.lineTo(bw * 0.72, -bh * 0.36);
-    ctx.stroke();
+    ctx.arc(rx + rw - hr * 1.6, ry + rh - hr * 1.5, hr, 0, TAU);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.fill();
+    drawHeart(ctx, rx + rw - hr * 1.6, ry + rh - hr * 1.46, hr * 0.52, '#ef233c');
   }
 
   ctx.restore();
+
+  // Czysty obrys ramki zdjęcia
+  rr(ctx, rx, ry, rw, rh, rad);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = Math.max(2, u * 0.0042);
+  ctx.stroke();
+}
+
+/** Okrągły avatar prawdziwego ODLOTka w nagłówku czatu Vinted (S25, S26a, S26b). */
+function drawRealOdlotekAvatarCircle(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, TAU);
+  ctx.clip();
+  ctx.fillStyle = '#ffe600';
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+  drawCharacter(ctx, ODLOTEK_PHOTO_NO_CAP, {
+    x: cx,
+    y: cy + r * 1.68,
+    scale: (r * 2) / 172,
+    emotion: 'awkward',
+    armPose: 'rest',
+    hideArms: true,
+    hideFeet: true,
+    hideShadow: true,
+    boilEnabled: false,
+    time: 0,
+  });
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, TAU);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = Math.max(1.6, r * 0.14);
+  ctx.stroke();
 }
 
 // ============================================================================
@@ -1823,14 +2059,10 @@ function drawFrontS01Zalanie(
 
   // Telefon leżący płasko na biurku (lekko w perspektywie)
   const phX = w * 0.615;
-  const phY = deskY - u * 0.022;
+  const phY = deskY - u * 0.024;
   const phW = w * 0.16;
-  const phH = u * 0.024;
-  rr(ctx, phX, phY, phW, phH, u * 0.009);
-  fillStroke(ctx, '#1b1f29', sw * 0.85);
-  rr(ctx, phX + u * 0.012, phY + u * 0.004, phW - u * 0.024, phH - u * 0.008, u * 0.005);
-  ctx.fillStyle = '#38bdf8';
-  ctx.fill();
+  const phH = u * 0.025;
+  drawFlatPhone(ctx, phX, phY, phW, phH, '#38bdf8', u);
 
   // Zeszyt/przekąska po prawej stronie biurka (po co sięga ODLOTek!)
   rr(ctx, w * 0.79, deskY - u * 0.044, u * 0.095, u * 0.044, u * 0.01);
@@ -1912,18 +2144,22 @@ function drawFrontS02Zycie(
   t: number,
   time: number
 ) {
-  const px = w * 0.48;
-  const py = h * 0.06;
-  const pw = w * 0.40;
-  const ph = h * 0.74;
+  const { px, py, pw, ph } = phoneRect(w * 0.67, h * 0.04, h * 0.78);
 
   drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: 'rgba(255,255,255,0.85)' }, (sx, sy, scW, scH) => {
     // Tapeta ekranu głównego
     const grad = ctx.createLinearGradient(sx, sy, sx, sy + scH);
     grad.addColorStop(0, '#dbeafe');
-    grad.addColorStop(1, '#bfdbfe');
+    grad.addColorStop(1, '#93c5fd');
     ctx.fillStyle = grad;
     ctx.fillRect(sx, sy, scW, scH);
+
+    // Zegar na ekranie głównym (wygląda jak prawdziwy pulpit smartfona!)
+    ctx.fillStyle = '#1e3a8a';
+    ctx.font = `900 ${Math.round(scW * 0.16)}px ${FONT_UI}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('14:20', sx + scW * 0.5, sy + scH * 0.145);
 
     // Siatka ikonek aplikacji (czyste wektorowe ikony — zero tofu!)
     const icons: Array<{
@@ -1933,44 +2169,55 @@ function drawFrontS02Zycie(
       gy: number;
       kind: 'globe' | 'gallery' | 'chat' | 'music' | 'note' | 'gear';
     }> = [
-      { label: 'Przeglądarka', color: '#2563eb', gx: 0.25, gy: 0.26, kind: 'globe' },
-      { label: 'Galeria', color: '#f59e0b', gx: 0.55, gy: 0.26, kind: 'gallery' },
-      { label: 'Wiadomości', color: '#10b981', gx: 0.82, gy: 0.26, kind: 'chat' },
-      { label: 'Muzyka', color: '#ec4899', gx: 0.25, gy: 0.52, kind: 'music' },
-      { label: 'Notatki', color: '#eab308', gx: 0.55, gy: 0.52, kind: 'note' },
-      { label: 'Ustawienia', color: '#64748b', gx: 0.82, gy: 0.52, kind: 'gear' },
+      { label: 'Sieć', color: '#2563eb', gx: 0.22, gy: 0.30, kind: 'globe' },
+      { label: 'Galeria', color: '#f59e0b', gx: 0.50, gy: 0.30, kind: 'gallery' },
+      { label: 'Czaty', color: '#10b981', gx: 0.78, gy: 0.30, kind: 'chat' },
+      { label: 'Muzyka', color: '#ec4899', gx: 0.22, gy: 0.49, kind: 'music' },
+      { label: 'Notatki', color: '#eab308', gx: 0.50, gy: 0.49, kind: 'note' },
+      { label: 'Opcje', color: '#64748b', gx: 0.78, gy: 0.49, kind: 'gear' },
     ];
-    const ic = scW * 0.17;
+    const ic = scW * 0.21;
     for (const icon of icons) {
       const ix = sx + scW * icon.gx - ic / 2;
       const iy = sy + scH * icon.gy - ic / 2;
       rr(ctx, ix, iy, ic, ic, ic * 0.24);
-      fillStroke(ctx, icon.color, Math.max(2, u * 0.0045));
-      drawVectorIcon(ctx, icon.kind, ix + ic / 2, iy + ic / 2, ic * 0.7, '#ffffff');
+      fillStroke(ctx, icon.color, Math.max(2, u * 0.0042));
+      drawVectorIcon(ctx, icon.kind, ix + ic / 2, iy + ic / 2, ic * 0.68, '#ffffff');
 
       ctx.fillStyle = INK;
-      ctx.font = `700 ${Math.round(scH * 0.027)}px ${FONT_UI}`;
+      ctx.font = `700 ${Math.round(scW * 0.056)}px ${FONT_UI}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(icon.label, ix + ic / 2, iy + ic + scH * 0.032, ic * 1.45);
+      ctx.fillText(icon.label, ix + ic / 2, iy + ic + scH * 0.028, ic * 1.35);
     }
+
+    // Dolny pasek docka (4 pigułki jak w prawdziwym smartfonie)
+    rr(ctx, sx + scW * 0.08, sy + scH * 0.80, scW * 0.84, scH * 0.11, scW * 0.08);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.58)';
+    ctx.fill();
+    const dockColors = ['#22c55e', '#2563eb', '#ec4899', '#f59e0b'];
+    dockColors.forEach((dc, i) => {
+      const ds = scW * 0.145;
+      rr(ctx, sx + scW * (0.14 + i * 0.192), sy + scH * 0.855 - ds / 2, ds, ds, ds * 0.26);
+      fillStroke(ctx, dc, Math.max(1.8, u * 0.0036));
+    });
 
     // Pozycja Kropli: jedzie w lewo (0..0.32), w prawo (0.32..0.64), i klika przeglądarkę (0.64..0.82)
     let kx = 0.5;
-    let ky = 0.62;
+    let ky = 0.65;
     let tapping = false;
     if (t < 0.32) {
       const p = easeInOut(t / 0.32);
-      kx = lerp(0.55, 0.2, p);
-      ky = lerp(0.68, 0.62, p);
+      kx = lerp(0.56, 0.18, p);
+      ky = lerp(0.68, 0.64, p);
     } else if (t < 0.64) {
       const p = easeInOut((t - 0.32) / 0.32);
-      kx = lerp(0.2, 0.82, p);
-      ky = lerp(0.62, 0.56, p);
+      kx = lerp(0.18, 0.82, p);
+      ky = lerp(0.64, 0.58, p);
     } else {
       const p = easeInOut(lerp01(t, 0.64, 0.78));
-      kx = lerp(0.82, 0.25, p);
-      ky = lerp(0.56, 0.26, p);
+      kx = lerp(0.82, 0.22, p);
+      ky = lerp(0.58, 0.30, p);
       tapping = t >= 0.75 && t <= 0.9;
     }
 
@@ -1978,29 +2225,29 @@ function drawFrontS02Zycie(
     const open = easeBackOut(lerp01(t, 0.78, 0.96));
     if (open > 0.02) {
       ctx.save();
-      const bx = sx + scW * 0.25;
-      const by = sy + scH * 0.26;
-      ctx.translate(lerp(bx, sx + scW * 0.5, open), lerp(by, sy + scH * 0.53, open));
+      const bx = sx + scW * 0.22;
+      const by = sy + scH * 0.30;
+      ctx.translate(lerp(bx, sx + scW * 0.5, open), lerp(by, sy + scH * 0.52, open));
       ctx.scale(open, open);
-      rr(ctx, -scW * 0.46, -scH * 0.41, scW * 0.92, scH * 0.82, u * 0.018);
-      fillStroke(ctx, '#ffffff', Math.max(2.5, u * 0.005));
+      rr(ctx, -scW * 0.45, -scH * 0.41, scW * 0.90, scH * 0.82, u * 0.016);
+      fillStroke(ctx, '#ffffff', Math.max(2.4, u * 0.0046));
       // Pasek adresu
-      rr(ctx, -scW * 0.4, -scH * 0.34, scW * 0.8, scH * 0.1, u * 0.012);
-      fillStroke(ctx, '#f1f5f9', Math.max(2, u * 0.004));
-      drawVectorIcon(ctx, 'search', -scW * 0.32, -scH * 0.29, scH * 0.052, '#334155');
+      rr(ctx, -scW * 0.39, -scH * 0.34, scW * 0.78, scH * 0.09, u * 0.012);
+      fillStroke(ctx, '#f1f5f9', Math.max(1.8, u * 0.0036));
+      drawVectorIcon(ctx, 'search', -scW * 0.29, -scH * 0.295, scW * 0.095, '#334155');
       ctx.fillStyle = '#334155';
-      ctx.font = `700 ${Math.round(scH * 0.04)}px ${FONT_UI}`;
+      ctx.font = `700 ${Math.round(scW * 0.072)}px ${FONT_UI}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText('Szukaj w sieci…', -scW * 0.24, -scH * 0.29, scW * 0.62);
+      ctx.fillText('Szukaj w sieci…', -scW * 0.20, -scH * 0.295, scW * 0.56);
       ctx.restore();
     }
 
-    drawKropla(ctx, sx + scW * kx, sy + scH * ky, u * 0.036, time, {
+    drawKropla(ctx, sx + scW * kx, sy + scH * ky, scW * 0.095, time, {
       tapping,
       trail: [
-        { x: sx + scW * (kx - 0.04), y: sy + scH * (ky + 0.03) },
-        { x: sx + scW * (kx - 0.08), y: sy + scH * (ky + 0.05) },
+        { x: sx + scW * (kx - 0.05), y: sy + scH * (ky + 0.025) },
+        { x: sx + scW * (kx - 0.10), y: sy + scH * (ky + 0.04) },
       ],
     });
   });
@@ -2015,51 +2262,48 @@ function drawFrontS03Groza(
   t: number,
   time: number
 ) {
-  const px = w * 0.48;
-  const py = h * 0.06;
-  const pw = w * 0.40;
-  const ph = h * 0.74;
+  const { px, py, pw, ph } = phoneRect(w * 0.67, h * 0.04, h * 0.78);
 
   drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#f8fafc' }, (sx, sy, scW, scH) => {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(sx, sy, scW, scH);
 
     // Pasek wyszukiwania
-    const barY = sy + scH * 0.11;
-    const barH = scH * 0.11;
+    const barY = sy + scH * 0.095;
+    const barH = scH * 0.088;
     rr(ctx, sx + scW * 0.06, barY, scW * 0.88, barH, barH * 0.46);
-    fillStroke(ctx, '#f1f5f9', Math.max(2.5, u * 0.005), '#2563eb');
+    fillStroke(ctx, '#f1f5f9', Math.max(2.2, u * 0.0045), '#2563eb');
 
     const typedFull = 'historia...';
     const typedCount = Math.min(typedFull.length, Math.floor(t * (typedFull.length + 2)));
     const typed = typedFull.slice(0, typedCount);
     const caret = Math.sin(time * 12) > 0 ? '|' : '';
 
-    drawVectorIcon(ctx, 'search', sx + scW * 0.13, barY + barH * 0.5, scH * 0.056, '#2563eb');
+    drawVectorIcon(ctx, 'search', sx + scW * 0.145, barY + barH * 0.5, scW * 0.09, '#2563eb');
     ctx.fillStyle = INK;
-    ctx.font = `700 ${Math.round(scH * 0.046)}px ${FONT_UI}`;
+    ctx.font = `700 ${Math.round(scW * 0.085)}px ${FONT_UI}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`${typed}${caret}`, sx + scW * 0.21, barY + barH * 0.52, scW * 0.70);
+    ctx.fillText(`${typed}${caret}`, sx + scW * 0.23, barY + barH * 0.52, scW * 0.68);
 
     // Sugestie „grozy” (zacierane / budzące panikę!)
     const suggestions = ['Ostatnio odwiedzane…', 'Historia przeglądania…', 'Otwórz karty prywatne…'];
     suggestions.forEach((sg, idx) => {
-      const ry = barY + barH + scH * (0.045 + idx * 0.088);
+      const ry = barY + barH + scH * (0.036 + idx * 0.085);
       if (t > 0.15 + idx * 0.18) {
-        rr(ctx, sx + scW * 0.07, ry, scW * 0.86, scH * 0.072, u * 0.01);
+        rr(ctx, sx + scW * 0.06, ry, scW * 0.88, scH * 0.072, u * 0.01);
         ctx.fillStyle = idx === 1 ? '#fee2e2' : '#f8fafc';
         ctx.fill();
-        drawVectorIcon(ctx, 'clock', sx + scW * 0.125, ry + scH * 0.036, scH * 0.04, idx === 1 ? '#b91c1c' : '#64748b');
+        drawVectorIcon(ctx, 'clock', sx + scW * 0.135, ry + scH * 0.036, scW * 0.072, idx === 1 ? '#b91c1c' : '#64748b');
         ctx.fillStyle = idx === 1 ? '#b91c1c' : '#475569';
-        ctx.font = `700 ${Math.round(scH * 0.034)}px ${FONT_UI}`;
-        ctx.fillText(sg, sx + scW * 0.19, ry + scH * 0.038, scW * 0.72);
+        ctx.font = `700 ${Math.round(scW * 0.064)}px ${FONT_UI}`;
+        ctx.fillText(sg, sx + scW * 0.21, ry + scH * 0.038, scW * 0.70);
       }
     });
 
     // Klawiatura ekranowa u dołu — klawisze same podskakują!
-    const kbY = sy + scH * 0.57;
-    const kbH = scH * 0.41;
+    const kbY = sy + scH * 0.60;
+    const kbH = scH * 0.36;
     ctx.fillStyle = '#cbd5e1';
     ctx.fillRect(sx, kbY, scW, kbH);
 
@@ -2069,27 +2313,31 @@ function drawFrontS03Groza(
     let activePos = { x: sx + scW * 0.5, y: kbY + kbH * 0.4 };
 
     rows.forEach((row, rIdx) => {
-      const kw = (scW * 0.92) / 10;
-      const kh = kbH * 0.25;
+      const kw = (scW * 0.94) / 10;
+      const kh = kbH * 0.225;
       const startX = sx + (scW - row.length * kw) / 2;
-      const ry = kbY + kbH * (0.07 + rIdx * 0.29);
+      const ry = kbY + kbH * (0.06 + rIdx * 0.255);
       for (let c = 0; c < row.length; c++) {
-        const kx = startX + c * kw + 2;
+        const kx = startX + c * kw + 1.5;
         const isHit = keyCounter === activeKeyIdx;
         if (isHit) activePos = { x: kx + kw * 0.5, y: ry + kh * 0.5 };
-        rr(ctx, kx, isHit ? ry - u * 0.01 : ry, kw - 4, kh - 4, u * 0.008);
-        fillStroke(ctx, isHit ? '#38d3ff' : '#ffffff', Math.max(1.5, u * 0.003));
+        rr(ctx, kx, isHit ? ry - u * 0.008 : ry, kw - 3, kh - 3, scW * 0.018);
+        fillStroke(ctx, isHit ? '#38d3ff' : '#ffffff', Math.max(1.2, u * 0.0024));
         ctx.fillStyle = INK;
-        ctx.font = `800 ${Math.round(kh * 0.48)}px ${FONT_UI}`;
+        ctx.font = `800 ${Math.round(kw * 0.58)}px ${FONT_UI}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(row[c], kx + (kw - 4) / 2, (isHit ? ry - u * 0.01 : ry) + (kh - 4) / 2);
+        ctx.fillText(row[c], kx + (kw - 3) / 2, (isHit ? ry - u * 0.008 : ry) + (kh - 3) / 2);
         keyCounter++;
       }
     });
 
+    // Spacja na dole klawiatury
+    rr(ctx, sx + scW * 0.22, kbY + kbH * 0.83, scW * 0.56, kbH * 0.125, scW * 0.02);
+    fillStroke(ctx, '#ffffff', Math.max(1.2, u * 0.0024));
+
     // Kropla skacze po klawiaturze!
-    drawKropla(ctx, activePos.x, activePos.y, u * 0.032, time, { tapping: true });
+    drawKropla(ctx, activePos.x, activePos.y, scW * 0.088, time, { tapping: true });
   });
 }
 
@@ -2119,10 +2367,7 @@ function drawFrontS04Kasyno(
     ctx.restore();
   }
 
-  const px = w * 0.48;
-  const py = h * 0.06;
-  const pw = w * 0.40;
-  const ph = h * 0.74;
+  const { px, py, pw, ph } = phoneRect(w * 0.67, h * 0.04, h * 0.78);
 
   drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#2e1065', darkStatus: true }, (sx, sy, scW, scH) => {
     // Kolorowe tło kasyna
@@ -2134,65 +2379,65 @@ function drawFrontS04Kasyno(
     ctx.fillRect(sx, sy, scW, scH);
 
     // Szyld neonowy z migającymi żarówkami
-    rr(ctx, sx + scW * 0.07, sy + scH * 0.11, scW * 0.86, scH * 0.2, u * 0.02);
-    fillStroke(ctx, '#facc15', Math.max(3, u * 0.006), '#ff3d8b');
+    rr(ctx, sx + scW * 0.07, sy + scH * 0.10, scW * 0.86, scH * 0.18, u * 0.018);
+    fillStroke(ctx, '#facc15', Math.max(2.8, u * 0.0055), '#ff3d8b');
     ctx.fillStyle = '#1e1b4b';
-    ctx.font = `900 ${Math.round(scH * 0.072)}px ${FONT_UI}`;
+    ctx.font = `900 ${Math.round(scW * 0.135)}px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('KASYNO 777', sx + scW * 0.5, sy + scH * 0.21, scW * 0.78);
+    ctx.fillText('KASYNO 777', sx + scW * 0.5, sy + scH * 0.195, scW * 0.78);
 
     // Żarówki po obwodzie szyldu
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 7; i++) {
       const lit = (Math.floor(time * 6) + i) % 2 === 0;
       ctx.beginPath();
-      ctx.arc(sx + scW * (0.12 + i * 0.108), sy + scH * 0.125, u * 0.007, 0, TAU);
+      ctx.arc(sx + scW * (0.14 + i * 0.12), sy + scH * 0.118, scW * 0.018, 0, TAU);
       ctx.fillStyle = lit ? '#ffffff' : '#f59e0b';
       ctx.fill();
     }
 
-    // 3 kafelki kolorowych automatów
+    // 3 pionowe kafelki kolorowych automatów
     const games = [
       { title: 'MEGA 7', bg: '#ef4444', kind: 'seven' as const },
       { title: 'OWOCKI', bg: '#22c55e', kind: 'cherry' as const },
       { title: 'JACKPOT', bg: '#3b82f6', kind: 'star' as const },
     ];
     games.forEach((g, idx) => {
-      const gx = sx + scW * (0.07 + idx * 0.30);
-      const gy = sy + scH * 0.37;
-      const gw = scW * 0.26;
-      const gh = scH * 0.28;
-      rr(ctx, gx, gy, gw, gh, u * 0.016);
-      fillStroke(ctx, g.bg, Math.max(2.5, u * 0.005));
+      const gx = sx + scW * (0.065 + idx * 0.298);
+      const gy = sy + scH * 0.35;
+      const gw = scW * 0.27;
+      const gh = scH * 0.27;
+      rr(ctx, gx, gy, gw, gh, u * 0.014);
+      fillStroke(ctx, g.bg, Math.max(2.2, u * 0.0045));
       if (g.kind === 'seven') {
         ctx.fillStyle = '#ffe600';
-        ctx.font = `900 ${Math.round(gh * 0.34)}px ${FONT_UI}`;
-        ctx.fillText('777', gx + gw / 2, gy + gh * 0.42, gw * 0.85);
+        ctx.font = `900 ${Math.round(gw * 0.46)}px ${FONT_UI}`;
+        ctx.fillText('777', gx + gw / 2, gy + gh * 0.42, gw * 0.86);
       } else if (g.kind === 'cherry') {
-        drawVectorIcon(ctx, 'cherry', gx + gw / 2, gy + gh * 0.42, gh * 0.48);
+        drawVectorIcon(ctx, 'cherry', gx + gw / 2, gy + gh * 0.42, gw * 0.72);
       } else {
-        drawVectorIcon(ctx, 'star', gx + gw / 2, gy + gh * 0.42, gh * 0.48, '#ffe600');
+        drawVectorIcon(ctx, 'star', gx + gw / 2, gy + gh * 0.42, gw * 0.72, '#ffe600');
       }
       ctx.fillStyle = '#ffffff';
-      ctx.font = `800 ${Math.round(gh * 0.16)}px ${FONT_UI}`;
-      ctx.fillText(g.title, gx + gw / 2, gy + gh * 0.78, gw * 0.88);
+      ctx.font = `800 ${Math.round(gw * 0.22)}px ${FONT_UI}`;
+      ctx.fillText(g.title, gx + gw / 2, gy + gh * 0.80, gw * 0.88);
     });
 
     // Pulsujący przycisk ZAGRAJ
     const pulse = 1 + Math.sin(time * 7) * 0.04;
     ctx.save();
-    ctx.translate(sx + scW * 0.5, sy + scH * 0.8);
+    ctx.translate(sx + scW * 0.5, sy + scH * 0.78);
     ctx.scale(pulse, pulse);
-    rr(ctx, -scW * 0.36, -scH * 0.08, scW * 0.72, scH * 0.16, u * 0.02);
-    fillStroke(ctx, '#22c55e', Math.max(3, u * 0.006));
+    rr(ctx, -scW * 0.40, -scH * 0.068, scW * 0.80, scH * 0.136, u * 0.018);
+    fillStroke(ctx, '#22c55e', Math.max(2.6, u * 0.0055));
     ctx.fillStyle = '#ffffff';
-    ctx.font = `900 ${Math.round(scH * 0.056)}px ${FONT_UI}`;
-    ctx.fillText('ZAGRAJ TERAZ!', 0, 2, scW * 0.64);
+    ctx.font = `900 ${Math.round(scW * 0.098)}px ${FONT_UI}`;
+    ctx.fillText('ZAGRAJ TERAZ!', 0, 2, scW * 0.72);
     ctx.restore();
 
-    const kx = lerp(0.32, 0.58, easeInOut(t));
-    const ky = lerp(0.55, 0.78, easeInOut(t));
-    drawKropla(ctx, sx + scW * kx, sy + scH * ky, u * 0.036, time, { tapping: t > 0.7 });
+    const kx = lerp(0.32, 0.56, easeInOut(t));
+    const ky = lerp(0.55, 0.77, easeInOut(t));
+    drawKropla(ctx, sx + scW * kx, sy + scH * ky, scW * 0.095, time, { tapping: t > 0.7 });
   });
 }
 
@@ -2205,10 +2450,7 @@ function drawFrontS05Gracz(
   t: number,
   time: number
 ) {
-  const px = w * 0.48;
-  const py = h * 0.06;
-  const pw = w * 0.40;
-  const ph = h * 0.74;
+  const { px, py, pw, ph } = phoneRect(w * 0.67, h * 0.04, h * 0.78);
 
   drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#3b0764', darkStatus: true }, (sx, sy, scW, scH) => {
     ctx.fillStyle = '#f8fafc';
@@ -2216,78 +2458,79 @@ function drawFrontS05Gracz(
 
     // Nagłówek rejestracji
     ctx.fillStyle = '#581c87';
-    ctx.fillRect(sx, sy + scH * 0.068, scW, scH * 0.13);
+    ctx.fillRect(sx, sy + scH * 0.058, scW, scH * 0.115);
     ctx.fillStyle = '#ffe600';
-    ctx.font = `900 ${Math.round(scH * 0.05)}px ${FONT_UI}`;
+    ctx.font = `900 ${Math.round(scW * 0.082)}px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('REJESTRACJA GRACZA', sx + scW * 0.5, sy + scH * 0.135, scW * 0.88);
+    ctx.fillText('REJESTRACJA GRACZA', sx + scW * 0.5, sy + scH * 0.118, scW * 0.88);
 
     // Pole 1: Nazwa użytkownika -> KROPELKA
     const nameStr = 'KROPELKA';
     const nChars = Math.min(nameStr.length, Math.floor(lerp01(t, 0.04, 0.34) * (nameStr.length + 1)));
     ctx.fillStyle = '#475569';
-    ctx.font = `700 ${Math.round(scH * 0.032)}px ${FONT_UI}`;
+    ctx.font = `700 ${Math.round(scW * 0.062)}px ${FONT_UI}`;
     ctx.textAlign = 'left';
-    ctx.fillText('Nazwa użytkownika:', sx + scW * 0.08, sy + scH * 0.255);
-    rr(ctx, sx + scW * 0.08, sy + scH * 0.285, scW * 0.84, scH * 0.11, u * 0.012);
-    fillStroke(ctx, '#ffffff', Math.max(2.5, u * 0.005), t < 0.38 ? '#00b4ff' : INK);
+    ctx.fillText('Nazwa użytkownika:', sx + scW * 0.08, sy + scH * 0.235);
+    rr(ctx, sx + scW * 0.08, sy + scH * 0.265, scW * 0.84, scH * 0.095, u * 0.012);
+    fillStroke(ctx, '#ffffff', Math.max(2.2, u * 0.0046), t < 0.38 ? '#00b4ff' : INK);
     ctx.fillStyle = '#0f172a';
-    ctx.font = `900 ${Math.round(scH * 0.055)}px ${FONT_UI}`;
-    ctx.fillText(nameStr.slice(0, nChars), sx + scW * 0.12, sy + scH * 0.343, scW * 0.76);
+    ctx.font = `900 ${Math.round(scW * 0.105)}px ${FONT_UI}`;
+    ctx.fillText(nameStr.slice(0, nChars), sx + scW * 0.13, sy + scH * 0.315, scW * 0.74);
 
     // Pole 2: Hasło
     const passCount = Math.min(10, Math.floor(lerp01(t, 0.34, 0.56) * 11));
     ctx.fillStyle = '#475569';
-    ctx.font = `700 ${Math.round(scH * 0.032)}px ${FONT_UI}`;
-    ctx.fillText('Hasło:', sx + scW * 0.08, sy + scH * 0.445);
-    rr(ctx, sx + scW * 0.08, sy + scH * 0.475, scW * 0.84, scH * 0.10, u * 0.012);
-    fillStroke(ctx, '#ffffff', Math.max(2.5, u * 0.005), t >= 0.34 && t < 0.58 ? '#00b4ff' : INK);
+    ctx.font = `700 ${Math.round(scW * 0.062)}px ${FONT_UI}`;
+    ctx.fillText('Hasło:', sx + scW * 0.08, sy + scH * 0.425);
+    rr(ctx, sx + scW * 0.08, sy + scH * 0.455, scW * 0.84, scH * 0.09, u * 0.012);
+    fillStroke(ctx, '#ffffff', Math.max(2.2, u * 0.0046), t >= 0.34 && t < 0.58 ? '#00b4ff' : INK);
     ctx.fillStyle = INK;
-    ctx.font = `900 ${Math.round(scH * 0.052)}px ${FONT_UI}`;
-    ctx.fillText('•'.repeat(passCount), sx + scW * 0.12, sy + scH * 0.53, scW * 0.76);
+    ctx.font = `900 ${Math.round(scW * 0.095)}px ${FONT_UI}`;
+    ctx.fillText('•'.repeat(passCount), sx + scW * 0.13, sy + scH * 0.503, scW * 0.74);
 
     // Checkbox regulaminu
     const checked = t >= 0.6;
-    rr(ctx, sx + scW * 0.08, sy + scH * 0.62, scH * 0.068, scH * 0.068, u * 0.008);
-    fillStroke(ctx, checked ? '#22c55e' : '#ffffff', Math.max(2.2, u * 0.0045));
+    const cb = scW * 0.115;
+    rr(ctx, sx + scW * 0.08, sy + scH * 0.60, cb, cb, u * 0.008);
+    fillStroke(ctx, checked ? '#22c55e' : '#ffffff', Math.max(2, u * 0.0042));
     if (checked) {
       ctx.fillStyle = '#ffffff';
-      ctx.font = `900 ${Math.round(scH * 0.05)}px ${FONT_UI}`;
+      ctx.font = `900 ${Math.round(cb * 0.78)}px ${FONT_UI}`;
       ctx.textAlign = 'center';
-      ctx.fillText('✓', sx + scW * 0.08 + scH * 0.034, sy + scH * 0.656);
+      ctx.fillText('✓', sx + scW * 0.08 + cb / 2, sy + scH * 0.60 + cb * 0.54);
     }
     ctx.fillStyle = '#334155';
-    ctx.font = `700 ${Math.round(scH * 0.032)}px ${FONT_UI}`;
+    ctx.font = `700 ${Math.round(scW * 0.062)}px ${FONT_UI}`;
     ctx.textAlign = 'left';
-    ctx.fillText('Akceptuję regulamin', sx + scW * 0.21, sy + scH * 0.656, scW * 0.72);
+    ctx.fillText('Akceptuję regulamin', sx + scW * 0.23, sy + scH * 0.60 + cb * 0.52, scW * 0.70);
 
     // Przycisk ZAREJESTRUJ -> KONTO GOTOWE ✓
     const done = t >= 0.76;
-    rr(ctx, sx + scW * 0.08, sy + scH * 0.76, scW * 0.84, scH * 0.14, u * 0.018);
-    fillStroke(ctx, done ? '#16a34a' : '#7c3aed', Math.max(2.8, u * 0.0055));
+    rr(ctx, sx + scW * 0.08, sy + scH * 0.75, scW * 0.84, scH * 0.125, u * 0.016);
+    fillStroke(ctx, done ? '#16a34a' : '#7c3aed', Math.max(2.5, u * 0.005));
     ctx.fillStyle = '#ffffff';
-    ctx.font = `900 ${Math.round(scH * 0.05)}px ${FONT_UI}`;
+    ctx.font = `900 ${Math.round(scW * 0.088)}px ${FONT_UI}`;
     ctx.textAlign = 'center';
-    ctx.fillText(done ? 'KONTO GOTOWE ✓' : 'ZAŁÓŻ KONTO', sx + scW * 0.5, sy + scH * 0.832, scW * 0.76);
+    ctx.fillText(done ? 'KONTO GOTOWE ✓' : 'ZAŁÓŻ KONTO', sx + scW * 0.5, sy + scH * 0.814, scW * 0.76);
 
     // Kropla błyskawicznie przeskakuje po polach!
     let kx = 0.75;
-    let ky = 0.34;
+    let ky = 0.31;
     if (t < 0.34) {
       kx = lerp(0.18, 0.78, t / 0.34);
-      ky = 0.34;
+      ky = 0.31;
     } else if (t < 0.58) {
       kx = lerp(0.78, 0.65, (t - 0.34) / 0.24);
-      ky = lerp(0.34, 0.52, (t - 0.34) / 0.24);
+      ky = lerp(0.31, 0.50, (t - 0.34) / 0.24);
     } else if (t < 0.74) {
       kx = lerp(0.65, 0.14, (t - 0.58) / 0.16);
-      ky = lerp(0.52, 0.65, (t - 0.58) / 0.16);
+      ky = lerp(0.50, 0.63, (t - 0.58) / 0.16);
     } else {
       kx = lerp(0.14, 0.52, Math.min(1, (t - 0.74) / 0.14));
-      ky = lerp(0.65, 0.83, Math.min(1, (t - 0.74) / 0.14));
+      ky = lerp(0.63, 0.81, Math.min(1, (t - 0.74) / 0.14));
     }
-    drawKropla(ctx, sx + scW * kx, sy + scH * ky, u * 0.032, time, { tapping: true });
+    drawKropla(ctx, sx + scW * kx, sy + scH * ky, scW * 0.088, time, { tapping: true });
   });
 }
 
@@ -2309,15 +2552,15 @@ function drawPhoneSlotScreen(
   ctx.fillRect(sx, sy, scW, scH);
 
   // Korpus automatu
-  rr(ctx, sx + scW * 0.06, sy + scH * 0.11, scW * 0.88, scH * 0.58, u * 0.022);
-  fillStroke(ctx, '#4c1d95', Math.max(3, u * 0.006), '#facc15');
+  rr(ctx, sx + scW * 0.055, sy + scH * 0.095, scW * 0.89, scH * 0.58, u * 0.02);
+  fillStroke(ctx, '#4c1d95', Math.max(2.6, u * 0.0055), '#facc15');
 
   // Nagłówek JACKPOT
   ctx.fillStyle = '#ffe600';
-  ctx.font = `900 ${Math.round(scH * 0.056)}px ${FONT_UI}`;
+  ctx.font = `900 ${Math.round(scW * 0.095)}px ${FONT_UI}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('★  JACKPOT 777  ★', sx + scW * 0.5, sy + scH * 0.175, scW * 0.78);
+  ctx.fillText('★ JACKPOT 777 ★', sx + scW * 0.5, sy + scH * 0.16, scW * 0.80);
 
   // 3 bębny (wektorowe symbole: 7, wisienki, gwiazdka, dzwonek, diament)
   const symbols: Array<'seven' | 'cherry' | 'star' | 'bell' | 'diamond'> = [
@@ -2327,18 +2570,18 @@ function drawPhoneSlotScreen(
     'bell',
     'diamond',
   ];
-  const rw = scW * 0.24;
+  const rw = scW * 0.255;
   const rh = scH * 0.39;
-  const ry = sy + scH * 0.24;
+  const ry = sy + scH * 0.225;
 
   reelPositions.forEach((pos, idx) => {
-    const rx = sx + scW * (0.11 + idx * 0.27);
+    const rx = sx + scW * (0.095 + idx * 0.278);
     ctx.save();
-    rr(ctx, rx, ry, rw, rh, u * 0.014);
-    fillStroke(ctx, '#ffffff', Math.max(2.5, u * 0.005));
+    rr(ctx, rx, ry, rw, rh, u * 0.012);
+    fillStroke(ctx, '#ffffff', Math.max(2.2, u * 0.0045));
     ctx.clip();
 
-    const stepH = rh * 0.52;
+    const stepH = rh * 0.44;
     const baseIdx = Math.floor(pos);
     const frac = pos - baseIdx;
 
@@ -2347,18 +2590,18 @@ function drawPhoneSlotScreen(
       const cy = ry + rh * 0.5 + (k - frac) * stepH;
       if (sym === 'seven') {
         ctx.fillStyle = '#ef233c';
-        ctx.font = `900 ${Math.round(rw * 0.74)}px ${FONT_UI}`;
+        ctx.font = `900 ${Math.round(rw * 0.92)}px ${FONT_UI}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('7', rx + rw / 2, cy);
       } else {
-        drawVectorIcon(ctx, sym, rx + rw / 2, cy, rw * 0.68, sym === 'star' ? '#facc15' : '#ffffff');
+        drawVectorIcon(ctx, sym, rx + rw / 2, cy, rw * 0.78, sym === 'star' ? '#facc15' : '#ffffff');
       }
     }
 
     // Linia środka wygranej
     ctx.strokeStyle = 'rgba(239, 35, 60, 0.35)';
-    ctx.lineWidth = Math.max(2, u * 0.004);
+    ctx.lineWidth = Math.max(1.8, u * 0.0036);
     ctx.beginPath();
     ctx.moveTo(rx, ry + rh / 2);
     ctx.lineTo(rx + rw, ry + rh / 2);
@@ -2368,14 +2611,14 @@ function drawPhoneSlotScreen(
   });
 
   // Czerwony przycisk SPIN
-  const btnY = sy + scH * (spinPressed ? 0.765 : 0.75);
-  rr(ctx, sx + scW * 0.16, btnY, scW * 0.68, scH * 0.15, u * 0.022);
-  fillStroke(ctx, spinPressed ? '#b91c1c' : '#ef233c', Math.max(3, u * 0.006));
+  const btnY = sy + scH * (spinPressed ? 0.755 : 0.74);
+  rr(ctx, sx + scW * 0.14, btnY, scW * 0.72, scH * 0.135, u * 0.02);
+  fillStroke(ctx, spinPressed ? '#b91c1c' : '#ef233c', Math.max(2.8, u * 0.0055));
   ctx.fillStyle = '#ffffff';
-  ctx.font = `900 ${Math.round(scH * 0.064)}px ${FONT_UI}`;
+  ctx.font = `900 ${Math.round(scW * 0.13)}px ${FONT_UI}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('SPIN', sx + scW * 0.5, btnY + scH * 0.078);
+  ctx.fillText('SPIN', sx + scW * 0.5, btnY + scH * 0.07);
 }
 
 // ---------- SCENA 6 — Automat + kropla potu na czole ODLOTka! ----------
@@ -2404,10 +2647,7 @@ function drawFrontS06Automat(
     ctx.restore();
   }
 
-  const px = w * 0.48;
-  const py = h * 0.06;
-  const pw = w * 0.40;
-  const ph = h * 0.74;
+  const { px, py, pw, ph } = phoneRect(w * 0.67, h * 0.04, h * 0.78);
 
   drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#2e1065', darkStatus: true }, (sx, sy, scW, scH) => {
     // Bębny najpierw przyspieszają po kliknięciu, potem zwalniają pod koniec ujęcia
@@ -2422,8 +2662,8 @@ function drawFrontS06Automat(
     drawPhoneSlotScreen(ctx, sx, sy, scW, scH, u, reels, pressed);
 
     const kx = lerp(0.28, 0.52, easeOut(lerp01(t, 0.02, 0.18)));
-    const ky = lerp(0.55, 0.82, easeOut(lerp01(t, 0.02, 0.18)));
-    drawKropla(ctx, sx + scW * kx, sy + scH * ky, u * 0.036, time, { tapping: pressed });
+    const ky = lerp(0.55, 0.80, easeOut(lerp01(t, 0.02, 0.18)));
+    drawKropla(ctx, sx + scW * kx, sy + scH * ky, scW * 0.095, time, { tapping: pressed });
   });
 }
 
@@ -2436,10 +2676,7 @@ function drawFrontS07Wygrana(
   t: number,
   time: number
 ) {
-  const px = w * 0.48;
-  const py = h * 0.06;
-  const pw = w * 0.40;
-  const ph = h * 0.74;
+  const { px, py, pw, ph } = phoneRect(w * 0.67, h * 0.04, h * 0.78);
 
   drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#2e1065', darkStatus: true }, (sx, sy, scW, scH) => {
     // Bębny zatrzymują się kolejno na „7” (indeks 0 = 0, 5, 10…)
@@ -2460,7 +2697,7 @@ function drawFrontS07Wygrana(
 
       // Papierowe prostokątne konfetti (zgodne ze scenariuszem!)
       const colors = ['#ffe600', '#ff3d8b', '#00d8ff', '#22c55e', '#ff6b2b'];
-      for (let i = 0; i < 24; i++) {
+      for (let i = 0; i < 20; i++) {
         const cx = sx + scW * (0.06 + hash(i * 5.3) * 0.88);
         const cy = sy + scH * ((hash(i * 11.7) * 0.4 + winP * (0.65 + hash(i * 3.1) * 0.55)) % 1.05);
         const rot = time * (3 + hash(i) * 4) + i;
@@ -2468,34 +2705,34 @@ function drawFrontS07Wygrana(
         ctx.translate(cx, cy);
         ctx.rotate(rot);
         ctx.fillStyle = colors[i % colors.length];
-        ctx.fillRect(-u * 0.014, -u * 0.007, u * 0.028, u * 0.014);
+        ctx.fillRect(-scW * 0.036, -scW * 0.018, scW * 0.072, scW * 0.036);
         ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.4;
-        ctx.strokeRect(-u * 0.014, -u * 0.007, u * 0.028, u * 0.014);
+        ctx.lineWidth = 1.3;
+        ctx.strokeRect(-scW * 0.036, -scW * 0.018, scW * 0.072, scW * 0.036);
         ctx.restore();
       }
 
       // Wielki napis WYGRANA: 20 000 ZŁ
       const pop = easeBackOut(lerp01(t, 0.45, 0.62));
       ctx.save();
-      ctx.translate(sx + scW * 0.5, sy + scH * 0.46);
+      ctx.translate(sx + scW * 0.5, sy + scH * 0.45);
       ctx.scale(pop, pop);
-      rr(ctx, -scW * 0.45, -scH * 0.18, scW * 0.9, scH * 0.36, u * 0.024);
-      fillStroke(ctx, '#ffe600', Math.max(3.5, u * 0.0075));
+      rr(ctx, -scW * 0.45, -scH * 0.145, scW * 0.9, scH * 0.29, u * 0.02);
+      fillStroke(ctx, '#ffe600', Math.max(3, u * 0.0065));
       ctx.fillStyle = '#b91c1c';
-      ctx.font = `900 ${Math.round(scH * 0.062)}px ${FONT_UI}`;
+      ctx.font = `900 ${Math.round(scW * 0.115)}px ${FONT_UI}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('WYGRANA:', 0, -scH * 0.068, scW * 0.8);
+      ctx.fillText('WYGRANA:', 0, -scH * 0.055, scW * 0.82);
       ctx.fillStyle = INK;
-      ctx.font = `900 ${Math.round(scH * 0.115)}px ${FONT_UI}`;
-      ctx.fillText('20 000 ZŁ', 0, scH * 0.068, scW * 0.84);
+      ctx.font = `900 ${Math.round(scW * 0.175)}px ${FONT_UI}`;
+      ctx.fillText('20 000 ZŁ', 0, scH * 0.05, scW * 0.84);
       ctx.restore();
     }
 
     // Kropla spokojnie przesuwa się przez ekran z przyklejonym kawałkiem konfetti!
     const kx = lerp(0.18, 0.84, easeInOut(lerp01(t, 0.48, 0.96)));
-    drawKropla(ctx, sx + scW * kx, sy + scH * 0.8, u * 0.038, time, { confettiStuck: winP > 0.05 });
+    drawKropla(ctx, sx + scW * kx, sy + scH * 0.79, scW * 0.10, time, { confettiStuck: winP > 0.05 });
   });
 }
 
@@ -2512,23 +2749,27 @@ function drawFrontS08Szacunek(
   drawDeskFront(ctx, w * 0.10, deskY, w * 0.56, h * 0.84, u);
   drawDeskLamp(ctx, w * 0.16, deskY, u);
 
-  // Powiększony kadr telefonu po prawej, żeby widać było, jak Kropla obojętnie przejeżdża obok
-  drawPhoneFrame(ctx, w * 0.58, h * 0.12, w * 0.33, h * 0.64, u, { statusBg: '#2e1065', darkStatus: true }, (sx, sy, scW, scH) => {
+  // Powiększony kadr smartfona po prawej, żeby widać było, jak Kropla obojętnie przejeżdża obok
+  const { px, py, pw, ph } = phoneRect(w * 0.74, h * 0.07, h * 0.72);
+  drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#2e1065', darkStatus: true }, (sx, sy, scW, scH) => {
     ctx.fillStyle = '#3b0764';
     ctx.fillRect(sx, sy, scW, scH);
-    rr(ctx, sx + scW * 0.08, sy + scH * 0.18, scW * 0.84, scH * 0.28, u * 0.018);
-    fillStroke(ctx, '#ffe600', Math.max(2.5, u * 0.005));
-    ctx.fillStyle = INK;
-    ctx.font = `900 ${Math.round(scH * 0.085)}px ${FONT_UI}`;
+    rr(ctx, sx + scW * 0.08, sy + scH * 0.18, scW * 0.84, scH * 0.26, u * 0.016);
+    fillStroke(ctx, '#ffe600', Math.max(2.4, u * 0.0048));
+    ctx.fillStyle = '#b91c1c';
+    ctx.font = `900 ${Math.round(scW * 0.095)}px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('20 000 ZŁ', sx + scW * 0.5, sy + scH * 0.32, scW * 0.78);
+    ctx.fillText('WYGRANA', sx + scW * 0.5, sy + scH * 0.255, scW * 0.76);
+    ctx.fillStyle = INK;
+    ctx.font = `900 ${Math.round(scW * 0.16)}px ${FONT_UI}`;
+    ctx.fillText('20 000 ZŁ', sx + scW * 0.5, sy + scH * 0.355, scW * 0.78);
 
     // Kropla przejeżdża obojętnie z lewej na prawą
     const kx = lerp(0.14, 0.88, easeInOut(t));
-    drawKropla(ctx, sx + scW * kx, sy + scH * 0.68, u * 0.036, time, {
+    drawKropla(ctx, sx + scW * kx, sy + scH * 0.68, scW * 0.10, time, {
       confettiStuck: true,
-      trail: [{ x: sx + scW * (kx - 0.07), y: sy + scH * 0.69 }],
+      trail: [{ x: sx + scW * (kx - 0.08), y: sy + scH * 0.69 }],
     });
   });
 }
@@ -2573,10 +2814,7 @@ function drawFrontS09Bank(
   ctx.stroke();
   ctx.restore();
 
-  const px = w * 0.48;
-  const py = h * 0.06;
-  const pw = w * 0.40;
-  const ph = h * 0.74;
+  const { px, py, pw, ph } = phoneRect(w * 0.67, h * 0.04, h * 0.78);
 
   drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#065f46', darkStatus: true }, (sx, sy, scW, scH) => {
     ctx.fillStyle = '#ecfdf5';
@@ -2584,63 +2822,67 @@ function drawFrontS09Bank(
 
     // Pasek banku
     ctx.fillStyle = '#047857';
-    ctx.fillRect(sx, sy + scH * 0.068, scW, scH * 0.13);
+    ctx.fillRect(sx, sy + scH * 0.058, scW, scH * 0.115);
     ctx.fillStyle = '#ffffff';
-    ctx.font = `900 ${Math.round(scH * 0.05)}px ${FONT_UI}`;
+    ctx.font = `900 ${Math.round(scW * 0.095)}px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('BANK KROPLA', sx + scW * 0.5, sy + scH * 0.135, scW * 0.86);
+    ctx.fillText('BANK KROPLA', sx + scW * 0.5, sy + scH * 0.118, scW * 0.86);
 
     // 3 błyskawiczne ekrany bankowe!
     if (t < 0.34) {
       // Ekran 1: Otwieranie konta
-      rr(ctx, sx + scW * 0.08, sy + scH * 0.27, scW * 0.84, scH * 0.48, u * 0.018);
-      fillStroke(ctx, '#ffffff', Math.max(2.5, u * 0.005));
+      rr(ctx, sx + scW * 0.07, sy + scH * 0.24, scW * 0.86, scH * 0.44, u * 0.016);
+      fillStroke(ctx, '#ffffff', Math.max(2.2, u * 0.0046));
       ctx.fillStyle = '#065f46';
-      ctx.font = `900 ${Math.round(scH * 0.052)}px ${FONT_UI}`;
-      ctx.fillText('NOWE KONTO', sx + scW * 0.5, sy + scH * 0.36, scW * 0.76);
+      ctx.font = `900 ${Math.round(scW * 0.098)}px ${FONT_UI}`;
+      ctx.fillText('NOWE KONTO', sx + scW * 0.5, sy + scH * 0.33, scW * 0.78);
+      ctx.fillStyle = '#475569';
+      ctx.font = `700 ${Math.round(scW * 0.064)}px ${FONT_UI}`;
+      ctx.fillText('Właściciel:', sx + scW * 0.5, sy + scH * 0.425, scW * 0.78);
       ctx.fillStyle = INK;
-      ctx.font = `700 ${Math.round(scH * 0.04)}px ${FONT_UI}`;
-      ctx.fillText('Właściciel: KROPELKA', sx + scW * 0.5, sy + scH * 0.49, scW * 0.76);
-      rr(ctx, sx + scW * 0.18, sy + scH * 0.59, scW * 0.64, scH * 0.1, u * 0.014);
-      fillStroke(ctx, '#10b981', Math.max(2.2, u * 0.0045));
+      ctx.font = `900 ${Math.round(scW * 0.095)}px ${FONT_UI}`;
+      ctx.fillText('KROPELKA', sx + scW * 0.5, sy + scH * 0.485, scW * 0.78);
+      rr(ctx, sx + scW * 0.16, sy + scH * 0.555, scW * 0.68, scH * 0.088, u * 0.014);
+      fillStroke(ctx, '#10b981', Math.max(2, u * 0.004));
       ctx.fillStyle = '#ffffff';
-      ctx.fillText('OTWARTE ✓', sx + scW * 0.5, sy + scH * 0.642);
+      ctx.font = `900 ${Math.round(scW * 0.078)}px ${FONT_UI}`;
+      ctx.fillText('OTWARTE ✓', sx + scW * 0.5, sy + scH * 0.60);
     } else if (t < 0.68) {
       // Ekran 2: Przelew przychodzący
       const barP = lerp01(t, 0.36, 0.64);
-      rr(ctx, sx + scW * 0.08, sy + scH * 0.27, scW * 0.84, scH * 0.48, u * 0.018);
-      fillStroke(ctx, '#ffffff', Math.max(2.5, u * 0.005));
+      rr(ctx, sx + scW * 0.07, sy + scH * 0.24, scW * 0.86, scH * 0.44, u * 0.016);
+      fillStroke(ctx, '#ffffff', Math.max(2.2, u * 0.0046));
       ctx.fillStyle = '#047857';
-      ctx.font = `800 ${Math.round(scH * 0.044)}px ${FONT_UI}`;
-      ctx.fillText('PRZELEW WYGRANEJ', sx + scW * 0.5, sy + scH * 0.36, scW * 0.76);
+      ctx.font = `800 ${Math.round(scW * 0.076)}px ${FONT_UI}`;
+      ctx.fillText('PRZELEW WYGRANEJ', sx + scW * 0.5, sy + scH * 0.33, scW * 0.78);
       ctx.fillStyle = '#16a34a';
-      ctx.font = `900 ${Math.round(scH * 0.082)}px ${FONT_UI}`;
-      ctx.fillText('+20 000 ZŁ', sx + scW * 0.5, sy + scH * 0.49, scW * 0.78);
+      ctx.font = `900 ${Math.round(scW * 0.145)}px ${FONT_UI}`;
+      ctx.fillText('+20 000 ZŁ', sx + scW * 0.5, sy + scH * 0.455, scW * 0.80);
       // Pasek postępu
-      rr(ctx, sx + scW * 0.14, sy + scH * 0.61, scW * 0.72, scH * 0.075, scH * 0.036);
-      fillStroke(ctx, '#d1fae5', Math.max(2, u * 0.004));
-      rr(ctx, sx + scW * 0.14, sy + scH * 0.61, scW * 0.72 * barP, scH * 0.075, scH * 0.036);
+      rr(ctx, sx + scW * 0.13, sy + scH * 0.565, scW * 0.74, scH * 0.06, scH * 0.03);
+      fillStroke(ctx, '#d1fae5', Math.max(1.8, u * 0.0038));
+      rr(ctx, sx + scW * 0.13, sy + scH * 0.565, scW * 0.74 * barP, scH * 0.06, scH * 0.03);
       ctx.fillStyle = '#10b981';
       ctx.fill();
     } else {
       // Ekran 3: Zaksięgowane saldo
-      rr(ctx, sx + scW * 0.08, sy + scH * 0.27, scW * 0.84, scH * 0.50, u * 0.018);
-      fillStroke(ctx, '#ffffff', Math.max(2.5, u * 0.005));
+      rr(ctx, sx + scW * 0.07, sy + scH * 0.24, scW * 0.86, scH * 0.46, u * 0.016);
+      fillStroke(ctx, '#ffffff', Math.max(2.2, u * 0.0046));
       ctx.fillStyle = '#475569';
-      ctx.font = `700 ${Math.round(scH * 0.038)}px ${FONT_UI}`;
-      ctx.fillText('DOSTĘPNE ŚRODKI', sx + scW * 0.5, sy + scH * 0.38);
+      ctx.font = `700 ${Math.round(scW * 0.068)}px ${FONT_UI}`;
+      ctx.fillText('DOSTĘPNE ŚRODKI', sx + scW * 0.5, sy + scH * 0.34, scW * 0.78);
       ctx.fillStyle = '#065f46';
-      ctx.font = `900 ${Math.round(scH * 0.085)}px ${FONT_UI}`;
-      ctx.fillText('20 000,00 ZŁ', sx + scW * 0.5, sy + scH * 0.51, scW * 0.78);
+      ctx.font = `900 ${Math.round(scW * 0.135)}px ${FONT_UI}`;
+      ctx.fillText('20 000,00 ZŁ', sx + scW * 0.5, sy + scH * 0.465, scW * 0.80);
       ctx.fillStyle = '#10b981';
-      ctx.font = `800 ${Math.round(scH * 0.04)}px ${FONT_UI}`;
-      ctx.fillText('ZAKSIĘGOWANO ✓', sx + scW * 0.5, sy + scH * 0.65);
+      ctx.font = `800 ${Math.round(scW * 0.075)}px ${FONT_UI}`;
+      ctx.fillText('ZAKSIĘGOWANO ✓', sx + scW * 0.5, sy + scH * 0.60, scW * 0.78);
     }
 
     const kx = 0.25 + ((t * 2.2) % 0.58);
-    const ky = 0.62 + Math.sin(time * 9) * 0.14;
-    drawKropla(ctx, sx + scW * kx, sy + scH * ky, u * 0.034, time, { tapping: true });
+    const ky = 0.62 + Math.sin(time * 9) * 0.12;
+    drawKropla(ctx, sx + scW * kx, sy + scH * ky, scW * 0.092, time, { tapping: true });
   });
 }
 
@@ -2670,39 +2912,39 @@ function drawFrontS10Podzial(
     ctx.restore();
   }
 
-  const px = w * 0.48;
-  const py = h * 0.06;
-  const pw = w * 0.40;
-  const ph = h * 0.74;
+  const { px, py, pw, ph } = phoneRect(w * 0.67, h * 0.04, h * 0.78);
 
   drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#065f46', darkStatus: true }, (sx, sy, scW, scH) => {
     ctx.fillStyle = '#ecfdf5';
     ctx.fillRect(sx, sy, scW, scH);
 
     ctx.fillStyle = '#047857';
-    ctx.fillRect(sx, sy + scH * 0.068, scW, scH * 0.13);
+    ctx.fillRect(sx, sy + scH * 0.058, scW, scH * 0.115);
     ctx.fillStyle = '#ffffff';
-    ctx.font = `900 ${Math.round(scH * 0.048)}px ${FONT_UI}`;
+    ctx.font = `900 ${Math.round(scW * 0.09)}px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('SALDO KONTA', sx + scW * 0.5, sy + scH * 0.135);
+    ctx.fillText('SALDO KONTA', sx + scW * 0.5, sy + scH * 0.118);
 
-    rr(ctx, sx + scW * 0.07, sy + scH * 0.25, scW * 0.86, scH * 0.26, u * 0.018);
-    fillStroke(ctx, '#ffffff', Math.max(2.5, u * 0.005));
+    rr(ctx, sx + scW * 0.07, sy + scH * 0.23, scW * 0.86, scH * 0.24, u * 0.016);
+    fillStroke(ctx, '#ffffff', Math.max(2.2, u * 0.0046));
+    ctx.fillStyle = '#475569';
+    ctx.font = `700 ${Math.round(scW * 0.062)}px ${FONT_UI}`;
+    ctx.fillText('KROPELKA', sx + scW * 0.5, sy + scH * 0.295);
     ctx.fillStyle = '#065f46';
-    ctx.font = `900 ${Math.round(scH * 0.088)}px ${FONT_UI}`;
-    ctx.fillText('20 000,00 ZŁ', sx + scW * 0.5, sy + scH * 0.38, scW * 0.78);
+    ctx.font = `900 ${Math.round(scW * 0.135)}px ${FONT_UI}`;
+    ctx.fillText('20 000,00 ZŁ', sx + scW * 0.5, sy + scH * 0.385, scW * 0.80);
 
     // W S10a Kropla stoi i patrzy; w S10b zatrzymuje się na moment, po czym odjeżdża na drugi koniec ekranu!
     let kx = 0.44;
-    let ky = 0.68;
+    let ky = 0.66;
     if (walkAway) {
       const slide = easeInOut(lerp01(t, 0.30, 0.76));
-      kx = lerp(0.44, 0.86, slide);
-      ky = lerp(0.68, 0.86, slide);
+      kx = lerp(0.44, 0.84, slide);
+      ky = lerp(0.66, 0.85, slide);
     }
-    drawKropla(ctx, sx + scW * kx, sy + scH * ky, u * 0.038, time, {
-      trail: walkAway && t > 0.32 ? [{ x: sx + scW * (kx - 0.07), y: sy + scH * (ky - 0.03) }] : undefined,
+    drawKropla(ctx, sx + scW * kx, sy + scH * ky, scW * 0.10, time, {
+      trail: walkAway && t > 0.32 ? [{ x: sx + scW * (kx - 0.08), y: sy + scH * (ky - 0.03) }] : undefined,
     });
   });
 }
@@ -2720,7 +2962,8 @@ function drawFrontS11Fortnite(
   drawDeskFront(ctx, w * 0.10, deskY, w * 0.56, h * 0.84, u);
   drawDeskLamp(ctx, w * 0.16, deskY, u);
 
-  drawPhoneFrame(ctx, w * 0.58, h * 0.10, w * 0.34, h * 0.66, u, { statusBg: '#1d4ed8', darkStatus: true }, (sx, sy, scW, scH) => {
+  const { px, py, pw, ph } = phoneRect(w * 0.74, h * 0.07, h * 0.72);
+  drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#1d4ed8', darkStatus: true }, (sx, sy, scW, scH) => {
     const launch = easeOut(lerp01(t, 0.22, 0.52));
 
     // Tło Fortnite (niebo + wyspa)
@@ -2734,41 +2977,41 @@ function drawFrontS11Fortnite(
     // Zielone wzgórze
     ctx.fillStyle = '#22c55e';
     ctx.beginPath();
-    ctx.ellipse(sx + scW * 0.5, sy + scH * 0.94, scW * 0.66, scH * 0.25, 0, Math.PI, 0);
+    ctx.ellipse(sx + scW * 0.5, sy + scH * 0.94, scW * 0.72, scH * 0.24, 0, Math.PI, 0);
     ctx.fill();
 
     // Tytuł gry
     ctx.fillStyle = '#ffe600';
     ctx.strokeStyle = INK;
-    ctx.lineWidth = Math.max(3, u * 0.006);
-    ctx.font = `900 ${Math.round(scH * 0.11)}px ${FONT_UI}`;
+    ctx.lineWidth = Math.max(3, u * 0.0055);
+    ctx.font = `900 ${Math.round(scW * 0.175)}px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.strokeText('FORTNITE', sx + scW * 0.5, sy + scH * 0.28, scW * 0.86);
     ctx.fillText('FORTNITE', sx + scW * 0.5, sy + scH * 0.28, scW * 0.86);
 
     // Przycisk GRAJ!
-    rr(ctx, sx + scW * 0.18, sy + scH * 0.66, scW * 0.64, scH * 0.15, u * 0.018);
-    fillStroke(ctx, '#ffe600', Math.max(2.8, u * 0.0055));
+    rr(ctx, sx + scW * 0.16, sy + scH * 0.66, scW * 0.68, scH * 0.13, u * 0.016);
+    fillStroke(ctx, '#ffe600', Math.max(2.5, u * 0.005));
     ctx.fillStyle = INK;
-    ctx.font = `900 ${Math.round(scH * 0.064)}px ${FONT_UI}`;
-    ctx.fillText('GRAJ!', sx + scW * 0.5, sy + scH * 0.738);
+    ctx.font = `900 ${Math.round(scW * 0.12)}px ${FONT_UI}`;
+    ctx.fillText('GRAJ!', sx + scW * 0.5, sy + scH * 0.728);
 
     // Zamykająca się karta banku (odsuwa się w górę 0..0.32)
     if (launch < 0.99) {
       ctx.save();
       ctx.translate(0, -launch * scH);
       ctx.fillStyle = '#ecfdf5';
-      ctx.fillRect(sx, sy + scH * 0.068, scW, scH);
+      ctx.fillRect(sx, sy + scH * 0.058, scW, scH);
       ctx.fillStyle = '#065f46';
-      ctx.font = `900 ${Math.round(scH * 0.075)}px ${FONT_UI}`;
-      ctx.fillText('20 000 ZŁ', sx + scW * 0.5, sy + scH * 0.45);
+      ctx.font = `900 ${Math.round(scW * 0.145)}px ${FONT_UI}`;
+      ctx.fillText('20 000 ZŁ', sx + scW * 0.5, sy + scH * 0.45, scW * 0.82);
       ctx.restore();
     }
 
     const kx = lerp(0.5, 0.52, t);
-    const ky = lerp(0.58, 0.74, easeInOut(lerp01(t, 0.45, 0.76)));
-    drawKropla(ctx, sx + scW * kx, sy + scH * ky, u * 0.036, time, { tapping: t > 0.72 });
+    const ky = lerp(0.56, 0.73, easeInOut(lerp01(t, 0.45, 0.76)));
+    drawKropla(ctx, sx + scW * kx, sy + scH * ky, scW * 0.10, time, { tapping: t > 0.72 });
   });
 }
 
@@ -2781,10 +3024,7 @@ function drawFrontS12Skrzynka(
   t: number,
   time: number
 ) {
-  const px = w * 0.48;
-  const py = h * 0.06;
-  const pw = w * 0.42;
-  const ph = h * 0.74;
+  const { px, py, pw, ph } = phoneRect(w * 0.67, h * 0.04, h * 0.78);
 
   drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#1e3a8a', darkStatus: true }, (sx, sy, scW, scH) => {
     // Krajobraz gry
@@ -2799,7 +3039,7 @@ function drawFrontS12Skrzynka(
     ctx.fillStyle = '#22c55e';
     ctx.fillRect(sx, sy + scH * 0.68, scW, scH * 0.34);
     ctx.strokeStyle = INK;
-    ctx.lineWidth = Math.max(2.5, u * 0.005);
+    ctx.lineWidth = Math.max(2.2, u * 0.0046);
     ctx.beginPath();
     ctx.moveTo(sx, sy + scH * 0.68);
     ctx.lineTo(sx + scW, sy + scH * 0.68);
@@ -2812,34 +3052,34 @@ function drawFrontS12Skrzynka(
     if (land < 0.92) {
       // Lotnia
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.moveTo(charX - u * 0.055, charY - u * 0.09);
-      ctx.lineTo(charX + u * 0.055, charY - u * 0.09);
-      ctx.moveTo(charX - u * 0.035, charY - u * 0.09);
-      ctx.lineTo(charX, charY - u * 0.045);
-      ctx.moveTo(charX + u * 0.035, charY - u * 0.09);
-      ctx.lineTo(charX, charY - u * 0.045);
+      ctx.moveTo(charX - scW * 0.14, charY - scW * 0.22);
+      ctx.lineTo(charX + scW * 0.14, charY - scW * 0.22);
+      ctx.moveTo(charX - scW * 0.09, charY - scW * 0.22);
+      ctx.lineTo(charX, charY - scW * 0.11);
+      ctx.moveTo(charX + scW * 0.09, charY - scW * 0.22);
+      ctx.lineTo(charX, charY - scW * 0.11);
       ctx.stroke();
     }
     // Mini ludzik w grze
-    rr(ctx, charX - u * 0.02, charY - u * 0.058, u * 0.04, u * 0.058, u * 0.016);
-    fillStroke(ctx, '#3b82f6', Math.max(2, u * 0.004));
+    rr(ctx, charX - scW * 0.055, charY - scW * 0.15, scW * 0.11, scW * 0.15, scW * 0.045);
+    fillStroke(ctx, '#3b82f6', Math.max(1.8, u * 0.0038));
 
     // Złota skrzynka tuż obok — otwiera się na 0.32..0.44!
     const chestOpen = easeOut(lerp01(t, 0.30, 0.44));
-    drawChest(ctx, sx + scW * 0.62, sy + scH * 0.78, scW * 0.28, scH * 0.19, chestOpen, true, u);
+    drawChest(ctx, sx + scW * 0.64, sy + scH * 0.77, scW * 0.36, scW * 0.27, chestOpen, true, u);
 
     // Kropla podjeżdża i otwiera skrzynkę!
-    const kx = lerp(0.22, 0.62, easeInOut(lerp01(t, 0.16, 0.34)));
-    const ky = lerp(0.84, 0.74, easeInOut(lerp01(t, 0.16, 0.34)));
-    drawKropla(ctx, sx + scW * kx, sy + scH * ky, u * 0.032, time, { tapping: t >= 0.30 && t <= 0.44 });
+    const kx = lerp(0.22, 0.64, easeInOut(lerp01(t, 0.16, 0.34)));
+    const ky = lerp(0.84, 0.73, easeInOut(lerp01(t, 0.16, 0.34)));
+    drawKropla(ctx, sx + scW * kx, sy + scH * ky, scW * 0.09, time, { tapping: t >= 0.30 && t <= 0.44 });
 
     // PRZESADNIE MOCNY ZŁOTY BLASK + LEGENDARNY TOKEN (0.42..1.0)!
     const tokenP = easeBackOut(lerp01(t, 0.42, 0.66));
     if (tokenP > 0.02) {
       const cx = sx + scW * 0.5;
-      const cy = sy + scH * 0.46;
+      const cy = sy + scH * 0.44;
 
       // Obracające się komiksowe złote promienie (bez luźnych kuleczek!)
       ctx.save();
@@ -2862,26 +3102,26 @@ function drawFrontS12Skrzynka(
       ctx.save();
       ctx.translate(cx, cy);
       ctx.scale(tokenP, tokenP);
-      const tr = Math.min(scW, scH) * 0.33;
+      const tr = scW * 0.35;
       ctx.beginPath();
       ctx.arc(0, 0, tr, 0, TAU);
-      fillStroke(ctx, '#facc15', Math.max(4, u * 0.008));
+      fillStroke(ctx, '#facc15', Math.max(3.5, u * 0.0072));
       ctx.beginPath();
       ctx.arc(0, 0, tr * 0.78, 0, TAU);
-      fillStroke(ctx, '#fef08a', Math.max(2.5, u * 0.005));
+      fillStroke(ctx, '#fef08a', Math.max(2.2, u * 0.0046));
 
       ctx.fillStyle = '#b45309';
-      ctx.font = `900 ${Math.round(tr * 0.9)}px ${FONT_UI}`;
+      ctx.font = `900 ${Math.round(tr * 0.95)}px ${FONT_UI}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('★', 0, -tr * 0.05);
+      ctx.fillText('★', 0, -tr * 0.04);
 
       // Pasek „LEGENDARNY TOKEN”
-      rr(ctx, -scW * 0.43, tr * 0.78, scW * 0.86, scH * 0.13, u * 0.016);
-      fillStroke(ctx, '#ff9800', Math.max(3, u * 0.006));
+      rr(ctx, -scW * 0.44, tr * 1.15, scW * 0.88, scH * 0.105, u * 0.015);
+      fillStroke(ctx, '#ff9800', Math.max(2.6, u * 0.0055));
       ctx.fillStyle = '#ffffff';
-      ctx.font = `900 ${Math.round(scH * 0.048)}px ${FONT_UI}`;
-      ctx.fillText('LEGENDARNY TOKEN!', 0, tr * 0.78 + scH * 0.067, scW * 0.78);
+      ctx.font = `900 ${Math.round(scW * 0.082)}px ${FONT_UI}`;
+      ctx.fillText('LEGENDARNY TOKEN!', 0, tr * 1.15 + scH * 0.055, scW * 0.80);
       ctx.restore();
     }
   });
@@ -2900,20 +3140,22 @@ function drawFrontS13Niesprawiedliwosc(
   drawDeskFront(ctx, w * 0.12, deskY, w * 0.74, h * 0.84, u);
   drawDeskLamp(ctx, w * 0.18, deskY, u);
 
-  // Telefon na biurku ze świecącym złotym tokenem
-  drawPhoneFrame(ctx, w * 0.61, h * 0.16, w * 0.27, h * 0.52, u, { statusBg: '#b45309', darkStatus: true }, (sx, sy, scW, scH) => {
+  // Smukły smartfon stojący na biurku ze świecącym złotym tokenem
+  const ph13 = h * 0.55;
+  const { px, py, pw, ph } = phoneRect(w * 0.74, deskY - ph13 + u * 0.008, ph13);
+  drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#b45309', darkStatus: true }, (sx, sy, scW, scH) => {
     ctx.fillStyle = '#fde047';
     ctx.fillRect(sx, sy, scW, scH);
-    const tr = Math.min(scW, scH) * 0.34;
+    const tr = scW * 0.36;
     ctx.beginPath();
-    ctx.arc(sx + scW * 0.5, sy + scH * 0.5, tr, 0, TAU);
-    fillStroke(ctx, '#f59e0b', Math.max(3, u * 0.006));
+    ctx.arc(sx + scW * 0.5, sy + scH * 0.46, tr, 0, TAU);
+    fillStroke(ctx, '#f59e0b', Math.max(2.6, u * 0.0055));
     ctx.fillStyle = '#fffbeb';
-    ctx.font = `900 ${Math.round(tr * 1.1)}px ${FONT_UI}`;
+    ctx.font = `900 ${Math.round(tr * 1.15)}px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('★', sx + scW * 0.5, sy + scH * 0.52);
-    drawKropla(ctx, sx + scW * 0.74, sy + scH * 0.78, u * 0.026, time);
+    ctx.fillText('★', sx + scW * 0.5, sy + scH * 0.48);
+    drawKropla(ctx, sx + scW * 0.72, sy + scH * 0.78, scW * 0.10, time);
   });
 
   // Na koniec ujęcia (0.68..0.90) górna pusta skrzynka spada ODLOTkowi prosto na głowę!
@@ -2951,61 +3193,61 @@ function drawFrontS14TikTok(
   t: number,
   time: number
 ) {
-  // Telefon stoi bardziej pośrodku (x = 0.38..0.79), więc ODLOTek rysowany wcześniej w warstwie postaci naprawdę WYCHYLA SIĘ ZZA JEGO LEWEJ KRAWĘDZI!
-  const px = w * 0.39;
-  const py = h * 0.06;
-  const pw = w * 0.41;
-  const ph = h * 0.74;
+  // Pionowy smartfon zaczyna się na x = 0.37, więc ODLOTek naprawdę WYCHYLA SIĘ ZZA JEGO LEWEJ KRAWĘDZI!
+  const ph14 = h * 0.78;
+  const pw14 = ph14 * PHONE_ASPECT;
+  const px = w * 0.37;
+  const py = h * 0.04;
 
-  drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#09090b', darkStatus: true }, (sx, sy, scW, scH) => {
+  drawPhoneFrame(ctx, px, py, pw14, ph14, u, { statusBg: '#09090b', darkStatus: true }, (sx, sy, scW, scH) => {
     ctx.fillStyle = '#09090b';
     ctx.fillRect(sx, sy, scW, scH);
 
     // Logo TikTok (nutka z cyjanowo-różowym przesunięciem)
-    ctx.font = `900 ${Math.round(scH * 0.12)}px ${FONT_UI}`;
+    ctx.font = `900 ${Math.round(scW * 0.175)}px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#00f2ea';
-    ctx.fillText('♪ TikTok', sx + scW * 0.5 - 3, sy + scH * 0.21 - 2, scW * 0.8);
+    ctx.fillText('♪ TikTok', sx + scW * 0.5 - 2.5, sy + scH * 0.21 - 2, scW * 0.84);
     ctx.fillStyle = '#ff0050';
-    ctx.fillText('♪ TikTok', sx + scW * 0.5 + 3, sy + scH * 0.21 + 2, scW * 0.8);
+    ctx.fillText('♪ TikTok', sx + scW * 0.5 + 2.5, sy + scH * 0.21 + 2, scW * 0.84);
     ctx.fillStyle = '#ffffff';
-    ctx.fillText('♪ TikTok', sx + scW * 0.5, sy + scH * 0.21, scW * 0.8);
+    ctx.fillText('♪ TikTok', sx + scW * 0.5, sy + scH * 0.21, scW * 0.84);
 
     // Avatar profilu @kropelka
     const profPop = easeBackOut(lerp01(t, 0.24, 0.48));
     if (profPop > 0.02) {
       ctx.save();
-      ctx.translate(sx + scW * 0.5, sy + scH * 0.44);
+      ctx.translate(sx + scW * 0.5, sy + scH * 0.43);
       ctx.scale(profPop, profPop);
       ctx.beginPath();
-      ctx.arc(0, 0, scH * 0.11, 0, TAU);
-      fillStroke(ctx, '#18181b', Math.max(2.5, u * 0.005), '#00f2ea');
-      drawKropla(ctx, 0, 2, scH * 0.065, time);
+      ctx.arc(0, 0, scW * 0.22, 0, TAU);
+      fillStroke(ctx, '#18181b', Math.max(2.2, u * 0.0046), '#00f2ea');
+      drawKropla(ctx, 0, 2, scW * 0.125, time);
       ctx.restore();
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = `800 ${Math.round(scH * 0.052)}px ${FONT_UI}`;
-      ctx.fillText('@kropelka', sx + scW * 0.5, sy + scH * 0.61);
+      ctx.font = `800 ${Math.round(scW * 0.105)}px ${FONT_UI}`;
+      ctx.fillText('@kropelka', sx + scW * 0.5, sy + scH * 0.60, scW * 0.86);
       ctx.fillStyle = '#a1a1aa';
-      ctx.font = `700 ${Math.round(scH * 0.036)}px ${FONT_UI}`;
-      ctx.fillText('Nowe konto utworzone ✓', sx + scW * 0.5, sy + scH * 0.68, scW * 0.84);
+      ctx.font = `700 ${Math.round(scW * 0.068)}px ${FONT_UI}`;
+      ctx.fillText('Nowe konto utworzone ✓', sx + scW * 0.5, sy + scH * 0.665, scW * 0.86);
     }
 
     // Przycisk nagrywania/aparatu „+”
-    rr(ctx, sx + scW * 0.34, sy + scH * 0.77, scW * 0.32, scH * 0.11, u * 0.018);
-    fillStroke(ctx, '#ffffff', Math.max(2.5, u * 0.005), '#ff0050');
+    rr(ctx, sx + scW * 0.30, sy + scH * 0.77, scW * 0.40, scH * 0.095, u * 0.016);
+    fillStroke(ctx, '#ffffff', Math.max(2.2, u * 0.0046), '#ff0050');
     ctx.fillStyle = INK;
-    ctx.font = `900 ${Math.round(scH * 0.08)}px ${FONT_UI}`;
-    ctx.fillText('+', sx + scW * 0.5, sy + scH * 0.83);
+    ctx.font = `900 ${Math.round(scW * 0.15)}px ${FONT_UI}`;
+    ctx.fillText('+', sx + scW * 0.5, sy + scH * 0.82);
 
     const kx = lerp(0.24, 0.52, easeInOut(lerp01(t, 0.18, 0.78)));
     const ky = lerp(0.32, 0.82, easeInOut(lerp01(t, 0.18, 0.78)));
-    drawKropla(ctx, sx + scW * kx, sy + scH * ky, u * 0.034, time, { tapping: t > 0.74 });
+    drawKropla(ctx, sx + scW * kx, sy + scH * ky, scW * 0.095, time, { tapping: t > 0.74 });
   });
 }
 
-// ---------- SCENA 15 — Sesja zdjęciowa (przednia kamera + zasłonięta twarz + 1 zdziwione oko!) ----------
+// ---------- SCENA 15 — Sesja zdjęciowa (prawdziwy pionowy smartfon + prawdziwy ODLOTek!) ----------
 function drawFrontS15Sesja(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -3014,43 +3256,43 @@ function drawFrontS15Sesja(
   t: number,
   time: number
 ) {
-  // Ogromny wycentrowany telefon w trybie przedniej kamery!
-  const px = w * 0.26;
-  const py = h * 0.05;
-  const pw = w * 0.48;
-  const ph = h * 0.76;
+  // Prawdziwy pionowy smartfon wycentrowany w trybie przedniej kamery!
+  const { px, py, pw, ph } = phoneRect(w * 0.50, h * 0.03, h * 0.795);
 
-  drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: 'rgba(9,9,11,0.75)', darkStatus: true }, (sx, sy, scW, scH) => {
+  drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: 'rgba(9,9,11,0.82)', darkStatus: true }, (sx, sy, scW, scH) => {
     const snapped = t >= 0.54;
+    const peekShift = snapped ? 1 : easeInOut(lerp01(t, 0.08, 0.48));
+    const photoX = snapped ? sx + scW * 0.045 : sx;
+    const photoY = sy + scH * 0.058;
+    const photoW = snapped ? scW * 0.91 : scW;
+    const photoH = scH * 0.745;
+    const kroplaXFrac = snapped ? 0.59 : lerp(0.82, 0.59, easeInOut(lerp01(t, 0.14, 0.48)));
+    const kroplaYFrac = 0.57;
+    const kroplaR = photoW * 0.27;
 
-    // Tło wizjera aparatu (jasny pokój w odbiciu)
-    const bg = ctx.createLinearGradient(sx, sy, sx, sy + scH);
-    bg.addColorStop(0, '#c7d9ec');
-    bg.addColorStop(1, '#94b2d0');
-    ctx.fillStyle = bg;
+    // Ciemne tło aplikacji aparatu / podglądu
+    ctx.fillStyle = '#09090b';
     ctx.fillRect(sx, sy, scW, scH);
 
-    // Odbicie ODLOTka pochylonego nad telefonem — próbuje zajrzeć z boku (0..0.52),
-    // ale Kropla podjeżdża tak, żeby zasłonić mu twarz i zostawić JEDNO zdziwione oko!
-    const peekShift = snapped ? 1 : easeInOut(lerp01(t, 0.08, 0.48));
-    const faceX = sx + scW * lerp(0.34, 0.43, peekShift);
-    const faceY = sy + scH * 0.52;
-    drawMiniOdlotekFace(ctx, faceX, faceY, scH * 0.62, { withCap: true, emotion: 'surprised' });
-
-    // Kropla przesuwa się na środek pierwszego planu dokładnie przed twarz ODLOTka!
-    const kroplaX = sx + scW * (snapped ? 0.53 : lerp(0.74, 0.53, easeInOut(lerp01(t, 0.14, 0.48))));
-    const kroplaY = sy + scH * 0.52;
-    drawKropla(ctx, kroplaX, kroplaY, scH * 0.24, time, { glamour: true });
+    // Wizjer aparatu z PRAWDZIWYM ODLOTkiem (`drawCharacter`) i lśniącą Kroplą w pierwszym planie!
+    drawRealOdlotekSelfie(ctx, photoX, photoY, photoW, photoH, time, {
+      peekShift,
+      kroplaXFrac,
+      kroplaYFrac,
+      kroplaRadius: kroplaR,
+      radius: snapped ? u * 0.012 : 0,
+    });
 
     if (!snapped) {
-      // Interfejs przedniej kamery
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-      ctx.lineWidth = Math.max(2, u * 0.004);
-      const fx = kroplaX - scH * 0.26;
-      const fy = kroplaY - scH * 0.26;
-      const fs = scH * 0.52;
-      // Narożniki autofokusu na Kropli!
-      const c = fs * 0.16;
+      // Interfejs przedniej kamery — ramka autofokusu wokół Kropli
+      const kroplaX = photoX + photoW * kroplaXFrac;
+      const kroplaY = photoY + photoH * kroplaYFrac;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = Math.max(2, u * 0.0038);
+      const fs = kroplaR * 2.3;
+      const fx = kroplaX - fs / 2;
+      const fy = kroplaY - fs / 2;
+      const c = fs * 0.18;
       ctx.beginPath();
       ctx.moveTo(fx, fy + c); ctx.lineTo(fx, fy); ctx.lineTo(fx + c, fy);
       ctx.moveTo(fx + fs - c, fy); ctx.lineTo(fx + fs, fy); ctx.lineTo(fx + fs, fy + c);
@@ -3058,29 +3300,28 @@ function drawFrontS15Sesja(
       ctx.moveTo(fx + fs - c, fy + fs); ctx.lineTo(fx + fs, fy + fs); ctx.lineTo(fx + fs, fy + fs - c);
       ctx.stroke();
 
-      // Biały spust migawki na dole
+      // Dolna belka kamery + spust migawki
       ctx.beginPath();
-      ctx.arc(sx + scW * 0.5, sy + scH * 0.88, scH * 0.065, 0, TAU);
-      fillStroke(ctx, '#ffffff', Math.max(3, u * 0.006), '#ff0050');
+      ctx.arc(sx + scW * 0.5, sy + scH * 0.895, scW * 0.11, 0, TAU);
+      fillStroke(ctx, '#ffffff', Math.max(3, u * 0.0055), '#ff0050');
     } else {
-      // Podgląd gotowego zdjęcia w białej ramce Polaroid/TikTok!
+      // Podgląd gotowego zdjęcia w czystej białej ramce Polaroid/TikTok!
+      rr(ctx, photoX, photoY, photoW, photoH, u * 0.012);
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = scW * 0.045;
-      ctx.strokeRect(sx + scW * 0.022, sy + scH * 0.09, scW * 0.956, scH * 0.77);
+      ctx.lineWidth = scW * 0.04;
+      ctx.stroke();
 
-      // Pasek „ZDJĘCIE GOTOWE • OPUBLIKUJ”
-      ctx.fillStyle = '#09090b';
-      ctx.fillRect(sx, sy + scH * 0.84, scW, scH * 0.17);
-      rr(ctx, sx + scW * 0.22, sy + scH * 0.865, scW * 0.56, scH * 0.10, u * 0.016);
+      // Pasek „OPUBLIKUJ NA TIKTOK”
+      rr(ctx, sx + scW * 0.10, sy + scH * 0.84, scW * 0.80, scH * 0.098, u * 0.015);
       fillStroke(ctx, '#ff0050', Math.max(2, u * 0.004));
       ctx.fillStyle = '#ffffff';
-      ctx.font = `900 ${Math.round(scH * 0.044)}px ${FONT_UI}`;
+      ctx.font = `900 ${Math.round(scW * 0.072)}px ${FONT_UI}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('OPUBLIKUJ NA TIKTOK', sx + scW * 0.5, sy + scH * 0.916, scW * 0.5);
+      ctx.fillText('OPUBLIKUJ NA TIKTOK', sx + scW * 0.5, sy + scH * 0.891, scW * 0.74);
     }
 
-    // Błysk migawki (0.50..0.60)
+    // Błysk migawki (0.50..0.62)
     const flash = t >= 0.50 && t <= 0.62 ? Math.sin(lerp01(t, 0.50, 0.62) * Math.PI) : 0;
     if (flash > 0.01) {
       ctx.fillStyle = `rgba(255, 255, 255, ${(flash * 0.95).toFixed(3)})`;
@@ -3098,20 +3339,28 @@ function drawFrontS16Miliony(
   t: number,
   time: number
 ) {
-  const px = w * 0.48;
-  const py = h * 0.06;
-  const pw = w * 0.40;
-  const ph = h * 0.74;
+  const { px, py, pw, ph } = phoneRect(w * 0.67, h * 0.04, h * 0.78);
 
   drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#09090b', darkStatus: true }, (sx, sy, scW, scH) => {
     ctx.fillStyle = '#11131a';
     ctx.fillRect(sx, sy, scW, scH);
 
-    // Miniaturka kultowego selfie Kropli
-    rr(ctx, sx + scW * 0.12, sy + scH * 0.11, scW * 0.76, scH * 0.40, u * 0.016);
-    fillStroke(ctx, '#a6c4e0', Math.max(2.5, u * 0.005), '#ffffff');
-    drawMiniOdlotekFace(ctx, sx + scW * 0.41, sy + scH * 0.34, scH * 0.27, { withCap: true, emotion: 'surprised' });
-    drawKropla(ctx, sx + scW * 0.54, sy + scH * 0.34, scH * 0.12, time, { glamour: true });
+    // Miniaturka tego samego kultowego selfie z PRAWDZIWYM ODLOTkiem i Kroplą!
+    const cardX = sx + scW * 0.08;
+    const cardY = sy + scH * 0.085;
+    const cardW = scW * 0.84;
+    const cardH = scH * 0.49;
+    drawRealOdlotekSelfie(ctx, cardX, cardY, cardW, cardH, time, {
+      peekShift: 1,
+      kroplaXFrac: 0.58,
+      kroplaYFrac: 0.53,
+      kroplaRadius: cardW * 0.28,
+      radius: u * 0.015,
+    });
+    rr(ctx, cardX, cardY, cardW, cardH, u * 0.015);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = Math.max(2.2, u * 0.0046);
+    ctx.stroke();
 
     // Błyskawicznie rosnący licznik wyświetleń: 1 000 -> 100 000 -> 1 000 000 -> 5 000 000!
     let viewLabel = '1 000';
@@ -3129,24 +3378,24 @@ function drawFrontS16Miliony(
 
     const pulse = t >= 0.64 ? 1 + Math.sin(time * 12) * 0.045 : 1;
     ctx.save();
-    ctx.translate(sx + scW * 0.5, sy + scH * 0.71);
+    ctx.translate(sx + scW * 0.5, sy + scH * 0.745);
     ctx.scale(pulse, pulse);
-    rr(ctx, -scW * 0.43, -scH * 0.14, scW * 0.86, scH * 0.28, u * 0.02);
-    fillStroke(ctx, badgeColor, Math.max(3, u * 0.006));
+    rr(ctx, -scW * 0.43, -scH * 0.125, scW * 0.86, scH * 0.25, u * 0.018);
+    fillStroke(ctx, badgeColor, Math.max(2.6, u * 0.0055));
     ctx.fillStyle = '#ffffff';
-    ctx.font = `700 ${Math.round(scH * 0.036)}px ${FONT_UI}`;
+    ctx.font = `700 ${Math.round(scW * 0.068)}px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('WYŚWIETLENIA', 0, -scH * 0.068);
-    ctx.font = `900 ${Math.round(scH * 0.095)}px ${FONT_UI}`;
-    ctx.fillText(viewLabel, 0, scH * 0.042, scW * 0.78);
+    ctx.fillText('WYŚWIETLENIA', 0, -scH * 0.055);
+    ctx.font = `900 ${Math.round(scW * 0.16)}px ${FONT_UI}`;
+    ctx.fillText(viewLabel, 0, scH * 0.04, scW * 0.78);
     ctx.restore();
   });
 
   // Fontanna serduszek wysypująca się z telefonu!
   for (let i = 0; i < 11; i++) {
     const phase = (t * 1.6 + hash(i * 7.3)) % 1;
-    const hx = w * (0.52 + hash(i * 3.9) * 0.36) + Math.sin(time * 4 + i) * u * 0.02;
+    const hx = w * (0.55 + hash(i * 3.9) * 0.24) + Math.sin(time * 4 + i) * u * 0.02;
     const hy = h * (0.72 - phase * 0.68);
     drawHeart(ctx, hx, hy, u * (0.024 + hash(i) * 0.016), i % 3 === 0 ? '#ff4d7d' : '#ff1f5a', Math.sin(time * 3 + i) * 0.25);
   }
@@ -3158,7 +3407,7 @@ function drawFrontS16Miliony(
     let rot: number;
     if (t < 0.54) {
       const p = lerp01(t, 0.26, 0.54);
-      bx = lerp(w * 0.56, w * 0.24, p);
+      bx = lerp(w * 0.58, w * 0.24, p);
       by = lerp(h * 0.44, h * 0.50, p) - Math.sin(p * Math.PI) * h * 0.14;
       rot = -p * 0.8;
     } else if (t < 0.64) {
@@ -3251,46 +3500,47 @@ function drawFrontS18Vinted(
   drawDeskFront(ctx, w * 0.10, deskY, w * 0.56, h * 0.84, u);
   drawDeskLamp(ctx, w * 0.16, deskY, u);
 
-  drawPhoneFrame(ctx, w * 0.58, h * 0.10, w * 0.34, h * 0.66, u, { statusBg: '#09b1ba', darkStatus: true }, (sx, sy, scW, scH) => {
+  const { px, py, pw, ph } = phoneRect(w * 0.74, h * 0.07, h * 0.72);
+  drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#09b1ba', darkStatus: true }, (sx, sy, scW, scH) => {
     const open = easeOut(lerp01(t, 0.18, 0.46));
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(sx, sy, scW, scH);
 
     // Pasek Vinted
     ctx.fillStyle = '#09b1ba';
-    ctx.fillRect(sx, sy + scH * 0.068, scW, scH * 0.15);
+    ctx.fillRect(sx, sy + scH * 0.058, scW, scH * 0.13);
     ctx.fillStyle = '#ffffff';
-    ctx.font = `900 ${Math.round(scH * 0.075)}px ${FONT_HAND}`;
+    ctx.font = `900 ${Math.round(scW * 0.145)}px ${FONT_HAND}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Vinted', sx + scW * 0.5, sy + scH * 0.145);
+    ctx.fillText('Vinted', sx + scW * 0.5, sy + scH * 0.125);
 
     // Przycisk „+ SPRZEDAJ”
-    rr(ctx, sx + scW * 0.14, sy + scH * 0.34, scW * 0.72, scH * 0.16, u * 0.018);
-    fillStroke(ctx, '#09b1ba', Math.max(2.8, u * 0.0055));
+    rr(ctx, sx + scW * 0.11, sy + scH * 0.34, scW * 0.78, scH * 0.135, u * 0.016);
+    fillStroke(ctx, '#09b1ba', Math.max(2.4, u * 0.005));
     ctx.fillStyle = '#ffffff';
-    ctx.font = `900 ${Math.round(scH * 0.056)}px ${FONT_UI}`;
-    ctx.fillText('+ SPRZEDAJ', sx + scW * 0.5, sy + scH * 0.422);
+    ctx.font = `900 ${Math.round(scW * 0.105)}px ${FONT_UI}`;
+    ctx.fillText('+ SPRZEDAJ', sx + scW * 0.5, sy + scH * 0.41);
 
     ctx.fillStyle = '#64748b';
-    ctx.font = `700 ${Math.round(scH * 0.036)}px ${FONT_UI}`;
-    ctx.fillText('Wystaw swoje rzeczy w 3 sek!', sx + scW * 0.5, sy + scH * 0.62, scW * 0.86);
+    ctx.font = `700 ${Math.round(scW * 0.068)}px ${FONT_UI}`;
+    ctx.fillText('Wystaw rzeczy w 3 sek!', sx + scW * 0.5, sy + scH * 0.58, scW * 0.86);
 
     // Zamykający się TikTok (0..0.24)
     if (open < 0.99) {
       ctx.save();
       ctx.translate(0, -open * scH);
       ctx.fillStyle = '#09090b';
-      ctx.fillRect(sx, sy + scH * 0.068, scW, scH);
+      ctx.fillRect(sx, sy + scH * 0.058, scW, scH);
       ctx.fillStyle = '#ff0050';
-      ctx.font = `900 ${Math.round(scH * 0.08)}px ${FONT_UI}`;
-      ctx.fillText('5 000 000 ♥', sx + scW * 0.5, sy + scH * 0.45);
+      ctx.font = `900 ${Math.round(scW * 0.145)}px ${FONT_UI}`;
+      ctx.fillText('5 000 000 ♥', sx + scW * 0.5, sy + scH * 0.45, scW * 0.84);
       ctx.restore();
     }
 
     const kx = lerp(0.24, 0.52, easeInOut(lerp01(t, 0.35, 0.76)));
-    const ky = lerp(0.75, 0.42, easeInOut(lerp01(t, 0.35, 0.76)));
-    drawKropla(ctx, sx + scW * kx, sy + scH * ky, u * 0.036, time, { tapping: t > 0.72 });
+    const ky = lerp(0.75, 0.41, easeInOut(lerp01(t, 0.35, 0.76)));
+    drawKropla(ctx, sx + scW * kx, sy + scH * ky, scW * 0.10, time, { tapping: t > 0.72 });
   });
 }
 
@@ -3307,35 +3557,36 @@ function drawFrontS19Czapka(
   drawDeskFront(ctx, w * 0.10, deskY, w * 0.54, h * 0.84, u);
   drawDeskLamp(ctx, w * 0.16, deskY, u);
 
-  // Telefon z ogłoszeniem Vinted: zdjęcie czapki ODLOTka + pieczątka SPRZEDANE (0.38)!
-  drawPhoneFrame(ctx, w * 0.58, h * 0.10, w * 0.34, h * 0.66, u, { statusBg: '#09b1ba', darkStatus: true }, (sx, sy, scW, scH) => {
+  // Smukły smartfon z ogłoszeniem Vinted: zdjęcie czapki ODLOTka + pieczątka SPRZEDANE (0.38)!
+  const { px, py, pw, ph } = phoneRect(w * 0.74, h * 0.07, h * 0.72);
+  drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#09b1ba', darkStatus: true }, (sx, sy, scW, scH) => {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(sx, sy, scW, scH);
 
     ctx.fillStyle = '#09b1ba';
-    ctx.fillRect(sx, sy + scH * 0.068, scW, scH * 0.11);
+    ctx.fillRect(sx, sy + scH * 0.058, scW, scH * 0.105);
     ctx.fillStyle = '#ffffff';
-    ctx.font = `900 ${Math.round(scH * 0.055)}px ${FONT_HAND}`;
+    ctx.font = `900 ${Math.round(scW * 0.115)}px ${FONT_HAND}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Vinted', sx + scW * 0.5, sy + scH * 0.125);
+    ctx.fillText('Vinted', sx + scW * 0.5, sy + scH * 0.112);
 
     // Karta ze zdjęciem czapki
-    rr(ctx, sx + scW * 0.08, sy + scH * 0.21, scW * 0.84, scH * 0.45, u * 0.016);
-    fillStroke(ctx, '#f1f5f9', Math.max(2.2, u * 0.0045));
-    drawOdlotekCap(ctx, sx + scW * 0.47, sy + scH * 0.41, (scW / 320) * 0.72);
+    rr(ctx, sx + scW * 0.07, sy + scH * 0.195, scW * 0.86, scH * 0.44, u * 0.014);
+    fillStroke(ctx, '#f1f5f9', Math.max(2, u * 0.0042));
+    drawOdlotekCap(ctx, sx + scW * 0.45, sy + scH * 0.39, (scW / 245) * 0.66);
 
     ctx.fillStyle = INK;
-    ctx.font = `800 ${Math.round(scH * 0.044)}px ${FONT_UI}`;
-    ctx.fillText('Czapka ODLOTka', sx + scW * 0.5, sy + scH * 0.74, scW * 0.84);
+    ctx.font = `800 ${Math.round(scW * 0.088)}px ${FONT_UI}`;
+    ctx.fillText('Czapka ODLOTka', sx + scW * 0.5, sy + scH * 0.725, scW * 0.86);
     ctx.fillStyle = '#09b1ba';
-    ctx.font = `900 ${Math.round(scH * 0.062)}px ${FONT_UI}`;
-    ctx.fillText('10 ZŁ', sx + scW * 0.5, sy + scH * 0.84);
+    ctx.font = `900 ${Math.round(scW * 0.135)}px ${FONT_UI}`;
+    ctx.fillText('10 ZŁ', sx + scW * 0.5, sy + scH * 0.825);
 
-    drawKropla(ctx, sx + scW * 0.82, sy + scH * 0.82, u * 0.03, time);
+    drawKropla(ctx, sx + scW * 0.82, sy + scH * 0.83, scW * 0.088, time);
 
     // Pieczątka SPRZEDANE!
-    drawSoldStamp(ctx, sx + scW * 0.5, sy + scH * 0.44, scW * 0.82, u, lerp01(t, 0.36, 0.48));
+    drawSoldStamp(ctx, sx + scW * 0.5, sy + scH * 0.42, scW * 0.84, u, lerp01(t, 0.36, 0.48));
   });
 
   // CZAPKA NA GŁOWIE ODLOTka -> WYSKAKUJE I WYLATUJE POZA KADR (t = 0.38..0.80)!
@@ -3396,32 +3647,33 @@ function drawFrontS20Krzeslo(
   }
 
   // Ogłoszenie krzesła + SPRZEDANE!
-  drawPhoneFrame(ctx, w * 0.58, h * 0.10, w * 0.34, h * 0.66, u, { statusBg: '#09b1ba', darkStatus: true }, (sx, sy, scW, scH) => {
+  const { px, py, pw, ph } = phoneRect(w * 0.74, h * 0.07, h * 0.72);
+  drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#09b1ba', darkStatus: true }, (sx, sy, scW, scH) => {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(sx, sy, scW, scH);
 
     ctx.fillStyle = '#09b1ba';
-    ctx.fillRect(sx, sy + scH * 0.068, scW, scH * 0.11);
+    ctx.fillRect(sx, sy + scH * 0.058, scW, scH * 0.105);
     ctx.fillStyle = '#ffffff';
-    ctx.font = `900 ${Math.round(scH * 0.055)}px ${FONT_HAND}`;
+    ctx.font = `900 ${Math.round(scW * 0.115)}px ${FONT_HAND}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Vinted', sx + scW * 0.5, sy + scH * 0.125);
+    ctx.fillText('Vinted', sx + scW * 0.5, sy + scH * 0.112);
 
-    rr(ctx, sx + scW * 0.08, sy + scH * 0.21, scW * 0.84, scH * 0.45, u * 0.016);
-    fillStroke(ctx, '#f1f5f9', Math.max(2.2, u * 0.0045));
-    drawDeskChair(ctx, sx + scW * 0.5, sy + scH * 0.61, scH * 0.82);
+    rr(ctx, sx + scW * 0.07, sy + scH * 0.195, scW * 0.86, scH * 0.44, u * 0.014);
+    fillStroke(ctx, '#f1f5f9', Math.max(2, u * 0.0042));
+    drawDeskChair(ctx, sx + scW * 0.5, sy + scH * 0.59, scW * 1.48);
 
     ctx.fillStyle = INK;
-    ctx.font = `800 ${Math.round(scH * 0.044)}px ${FONT_UI}`;
-    ctx.fillText('Fotel do biurka', sx + scW * 0.5, sy + scH * 0.74, scW * 0.84);
+    ctx.font = `800 ${Math.round(scW * 0.088)}px ${FONT_UI}`;
+    ctx.fillText('Fotel do biurka', sx + scW * 0.5, sy + scH * 0.725, scW * 0.86);
     ctx.fillStyle = '#09b1ba';
-    ctx.font = `900 ${Math.round(scH * 0.062)}px ${FONT_UI}`;
-    ctx.fillText('15 ZŁ', sx + scW * 0.5, sy + scH * 0.84);
+    ctx.font = `900 ${Math.round(scW * 0.135)}px ${FONT_UI}`;
+    ctx.fillText('15 ZŁ', sx + scW * 0.5, sy + scH * 0.825);
 
-    drawKropla(ctx, sx + scW * 0.82, sy + scH * 0.82, u * 0.03, time);
+    drawKropla(ctx, sx + scW * 0.82, sy + scH * 0.83, scW * 0.088, time);
 
-    drawSoldStamp(ctx, sx + scW * 0.5, sy + scH * 0.44, scW * 0.82, u, lerp01(t, 0.30, 0.42));
+    drawSoldStamp(ctx, sx + scW * 0.5, sy + scH * 0.42, scW * 0.84, u, lerp01(t, 0.30, 0.42));
   });
 }
 
@@ -3457,17 +3709,13 @@ function drawFrontS21Wyprzedaz(
     );
   }
 
-  // Telefon zostaje na ziemi z Kroplą na ekranie i co chwilę strzela powiadomieniami „SPRZEDANE!”
+  // Smukły smartfon zostaje na ziemi z Kroplą na ekranie i co chwilę strzela powiadomieniami „SPRZEDANE!”
   const phX = w * 0.56;
-  const phY = h * 0.76;
-  const phW = w * 0.16;
-  const phH = u * 0.044;
-  rr(ctx, phX, phY, phW, phH, u * 0.012);
-  fillStroke(ctx, '#1b1f29', sw * 0.85);
-  rr(ctx, phX + u * 0.012, phY + u * 0.008, phW - u * 0.024, phH - u * 0.016, u * 0.006);
-  ctx.fillStyle = '#09b1ba';
-  ctx.fill();
-  drawKropla(ctx, phX + phW * 0.52, phY - u * 0.008, u * 0.024, time, { tapping: true });
+  const phY = h * 0.775;
+  const phW = w * 0.155;
+  const phH = u * 0.028;
+  drawFlatPhone(ctx, phX, phY, phW, phH, '#09b1ba', u);
+  drawKropla(ctx, phX + phW * 0.52, phY - u * 0.006, u * 0.024, time, { tapping: true });
 
   // Dymki powiadomień wyskakujące z telefonu dokładnie w rytmie znikających rzeczy!
   const pings = [
@@ -3502,55 +3750,55 @@ function drawFrontS22Mieszkanie(
   t: number,
   time: number
 ) {
-  const px = w * 0.48;
-  const py = h * 0.07;
-  const pw = w * 0.41;
-  const ph = h * 0.73;
+  const { px, py, pw, ph } = phoneRect(w * 0.67, h * 0.04, h * 0.78);
 
   drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#09b1ba', darkStatus: true }, (sx, sy, scW, scH) => {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(sx, sy, scW, scH);
 
     ctx.fillStyle = '#09b1ba';
-    ctx.fillRect(sx, sy + scH * 0.068, scW, scH * 0.11);
+    ctx.fillRect(sx, sy + scH * 0.058, scW, scH * 0.105);
     ctx.fillStyle = '#ffffff';
-    ctx.font = `900 ${Math.round(scH * 0.055)}px ${FONT_HAND}`;
+    ctx.font = `900 ${Math.round(scW * 0.082)}px ${FONT_HAND}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Vinted • Nowe ogłoszenie', sx + scW * 0.5, sy + scH * 0.125, scW * 0.88);
+    ctx.fillText('Vinted • Ogłoszenie', sx + scW * 0.5, sy + scH * 0.112, scW * 0.88);
 
     // Miniatura pustego mieszkania
-    rr(ctx, sx + scW * 0.08, sy + scH * 0.21, scW * 0.84, scH * 0.38, u * 0.016);
-    fillStroke(ctx, '#dce9f5', Math.max(2.2, u * 0.0045));
+    rr(ctx, sx + scW * 0.07, sy + scH * 0.195, scW * 0.86, scH * 0.39, u * 0.014);
+    fillStroke(ctx, '#dce9f5', Math.max(2, u * 0.0042));
     // Podłoga i okno w miniaturze
     ctx.fillStyle = '#c49666';
-    ctx.fillRect(sx + scW * 0.085, sy + scH * 0.48, scW * 0.83, scH * 0.105);
-    rr(ctx, sx + scW * 0.15, sy + scH * 0.25, scW * 0.22, scH * 0.17, u * 0.008);
-    fillStroke(ctx, '#9ad7ff', Math.max(1.8, u * 0.004));
+    ctx.fillRect(sx + scW * 0.076, sy + scH * 0.47, scW * 0.848, scH * 0.11);
+    rr(ctx, sx + scW * 0.14, sy + scH * 0.235, scW * 0.26, scH * 0.16, u * 0.008);
+    fillStroke(ctx, '#9ad7ff', Math.max(1.8, u * 0.0038));
 
     // Tekst ogłoszenia: MIESZKANIE — 25 ZŁ
     ctx.fillStyle = INK;
-    ctx.font = `900 ${Math.round(scH * 0.055)}px ${FONT_UI}`;
-    ctx.fillText('MIESZKANIE — 25 ZŁ', sx + scW * 0.5, sy + scH * 0.675, scW * 0.86);
+    ctx.font = `900 ${Math.round(scW * 0.095)}px ${FONT_UI}`;
+    ctx.fillText('MIESZKANIE', sx + scW * 0.5, sy + scH * 0.645, scW * 0.86);
+    ctx.fillStyle = '#09b1ba';
+    ctx.font = `900 ${Math.round(scW * 0.125)}px ${FONT_UI}`;
+    ctx.fillText('25 ZŁ', sx + scW * 0.5, sy + scH * 0.715, scW * 0.86);
 
     // Przycisk DODAJ -> OPUBLIKOWANO
     const posted = t >= 0.34;
-    rr(ctx, sx + scW * 0.14, sy + scH * 0.76, scW * 0.72, scH * 0.13, u * 0.016);
-    fillStroke(ctx, posted ? '#16a34a' : '#09b1ba', Math.max(2.5, u * 0.005));
+    rr(ctx, sx + scW * 0.10, sy + scH * 0.785, scW * 0.80, scH * 0.11, u * 0.015);
+    fillStroke(ctx, posted ? '#16a34a' : '#09b1ba', Math.max(2.2, u * 0.0046));
     ctx.fillStyle = '#ffffff';
-    ctx.font = `900 ${Math.round(scH * 0.048)}px ${FONT_UI}`;
-    ctx.fillText(posted ? 'OPUBLIKOWANO ✓' : 'DODAJ OGŁOSZENIE', sx + scW * 0.5, sy + scH * 0.827, scW * 0.66);
+    ctx.font = `900 ${Math.round(scW * 0.076)}px ${FONT_UI}`;
+    ctx.fillText(posted ? 'OPUBLIKOWANO ✓' : 'DODAJ OGŁOSZENIE', sx + scW * 0.5, sy + scH * 0.842, scW * 0.74);
 
     const kx = lerp(0.32, 0.54, easeInOut(lerp01(t, 0.05, 0.34)));
-    const ky = lerp(0.66, 0.82, easeInOut(lerp01(t, 0.05, 0.34)));
-    drawKropla(ctx, sx + scW * kx, sy + scH * ky, u * 0.034, time, { tapping: t >= 0.26 && t <= 0.40 });
+    const ky = lerp(0.66, 0.84, easeInOut(lerp01(t, 0.05, 0.34)));
+    drawKropla(ctx, sx + scW * kx, sy + scH * ky, scW * 0.095, time, { tapping: t >= 0.26 && t <= 0.40 });
 
     // SPRZEDANE! (t = 0.56)
-    drawSoldStamp(ctx, sx + scW * 0.5, sy + scH * 0.42, scW * 0.84, u, lerp01(t, 0.56, 0.68));
+    drawSoldStamp(ctx, sx + scW * 0.5, sy + scH * 0.40, scW * 0.84, u, lerp01(t, 0.56, 0.68));
   });
 }
 
-// ---------- SCENA 23 — Kolejne ogłoszenie: ODLOTEK — 20 ZŁ ----------
+// ---------- SCENA 23 — Kolejne ogłoszenie: ODLOTEK — 20 ZŁ (PRAWDZIWY ODLOTek!) ----------
 function drawFrontS23Ogloszenie(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -3559,51 +3807,64 @@ function drawFrontS23Ogloszenie(
   t: number,
   time: number
 ) {
-  const px = w * 0.48;
-  const py = h * 0.07;
-  const pw = w * 0.41;
-  const ph = h * 0.73;
+  const { px, py, pw, ph } = phoneRect(w * 0.67, h * 0.04, h * 0.78);
 
   drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#09b1ba', darkStatus: true }, (sx, sy, scW, scH) => {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(sx, sy, scW, scH);
 
     ctx.fillStyle = '#09b1ba';
-    ctx.fillRect(sx, sy + scH * 0.068, scW, scH * 0.11);
+    ctx.fillRect(sx, sy + scH * 0.058, scW, scH * 0.105);
     ctx.fillStyle = '#ffffff';
-    ctx.font = `900 ${Math.round(scH * 0.055)}px ${FONT_HAND}`;
+    ctx.font = `900 ${Math.round(scW * 0.082)}px ${FONT_HAND}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Vinted • Ogłoszenie', sx + scW * 0.5, sy + scH * 0.125, scW * 0.88);
+    ctx.fillText('Vinted • Ogłoszenie', sx + scW * 0.5, sy + scH * 0.112, scW * 0.88);
 
-    // Zdjęcie ODLOTka pojawia się (0.24..0.44)
+    // Karta ze zdjęciem PRAWDZIWEGO ODLOTka pojawia się (0.24..0.44)
     const reveal = easeBackOut(lerp01(t, 0.24, 0.44));
-    rr(ctx, sx + scW * 0.10, sy + scH * 0.21, scW * 0.80, scH * 0.44, u * 0.018);
-    fillStroke(ctx, '#ffe600', Math.max(2.5, u * 0.005));
+    const cardX = sx + scW * 0.07;
+    const cardY = sy + scH * 0.19;
+    const cardW = scW * 0.86;
+    const cardH = scH * 0.465;
+
     if (reveal > 0.05) {
       ctx.save();
-      ctx.translate(sx + scW * 0.5, sy + scH * 0.44);
+      ctx.translate(cardX + cardW / 2, cardY + cardH / 2);
       ctx.scale(reveal, reveal);
-      drawMiniOdlotekFace(ctx, 0, 0, scH * 0.37, { withCap: false, emotion: 'neutral' });
+      drawRealOdlotekVintedPhoto(ctx, -cardW / 2, -cardH / 2, cardW, cardH, u, {
+        emotion: 'awkward',
+        armPose: 'rest',
+        radius: u * 0.015,
+        showMeta: true,
+      });
       ctx.restore();
+    } else {
+      rr(ctx, cardX, cardY, cardW, cardH, u * 0.015);
+      fillStroke(ctx, '#fff478', Math.max(2, u * 0.0042));
     }
+
+    // Podpis stanu produktu
+    ctx.fillStyle = '#64748b';
+    ctx.font = `700 ${Math.round(scW * 0.062)}px ${FONT_UI}`;
+    ctx.fillText('Stan: używany • odbiór dziś', sx + scW * 0.5, sy + scH * 0.70, scW * 0.86);
 
     // Cena: ODLOTEK — 20 ZŁ
     const pricePop = easeBackOut(lerp01(t, 0.42, 0.6));
     if (pricePop > 0.02) {
       ctx.save();
-      ctx.translate(sx + scW * 0.5, sy + scH * 0.78);
+      ctx.translate(sx + scW * 0.5, sy + scH * 0.815);
       ctx.scale(pricePop, pricePop);
-      rr(ctx, -scW * 0.42, -scH * 0.095, scW * 0.84, scH * 0.19, u * 0.016);
-      fillStroke(ctx, '#1b1f29', Math.max(2.8, u * 0.0055));
+      rr(ctx, -scW * 0.44, -scH * 0.075, scW * 0.88, scH * 0.15, u * 0.015);
+      fillStroke(ctx, '#1b1f29', Math.max(2.5, u * 0.005));
       ctx.fillStyle = '#ffe600';
-      ctx.font = `900 ${Math.round(scH * 0.064)}px ${FONT_UI}`;
-      ctx.fillText('ODLOTEK — 20 ZŁ', 0, 2, scW * 0.78);
+      ctx.font = `900 ${Math.round(scW * 0.102)}px ${FONT_UI}`;
+      ctx.fillText('ODLOTEK — 20 ZŁ', 0, 2, scW * 0.80);
       ctx.restore();
     }
 
     const kx = lerp(0.24, 0.82, easeInOut(t));
-    drawKropla(ctx, sx + scW * kx, sy + scH * 0.62, u * 0.032, time);
+    drawKropla(ctx, sx + scW * kx, sy + scH * 0.63, scW * 0.09, time);
   });
 }
 
@@ -3640,48 +3901,48 @@ function drawVintedChatBase(
   ctx.fillStyle = '#f8fafc';
   ctx.fillRect(sx, sy, scW, scH);
 
-  // Nagłówek czatu (wektorowa ikona czatu zamiast emoji)
+  // Nagłówek czatu z okrągłym avatarem PRAWDZIWEGO ODLOTka z ogłoszenia!
   ctx.fillStyle = '#09b1ba';
-  ctx.fillRect(sx, sy + scH * 0.068, scW, scH * 0.115);
-  drawVectorIcon(ctx, 'chat', sx + scW * 0.105, sy + scH * 0.126, scH * 0.056, '#ffffff');
+  ctx.fillRect(sx, sy + scH * 0.058, scW, scH * 0.112);
+  drawRealOdlotekAvatarCircle(ctx, sx + scW * 0.13, sy + scH * 0.114, scW * 0.075);
   ctx.fillStyle = '#ffffff';
-  ctx.font = `900 ${Math.round(scH * 0.045)}px ${FONT_UI}`;
+  ctx.font = `900 ${Math.round(scW * 0.076)}px ${FONT_UI}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('Kupujący • ODLOTEK', sx + scW * 0.175, sy + scH * 0.128, scW * 0.78);
+  ctx.fillText('Kupujący • ODLOTEK', sx + scW * 0.235, sy + scH * 0.116, scW * 0.72);
 
-  // Wiadomości (ciasny, czytelny rozkład — mieści 4 dymki bez kolizji z dolnym przyciskiem!)
-  let cursorY = sy + scH * 0.21;
+  // Wiadomości (dopasowane do pionowego ekranu smartfona — zero kolizji i zero ścisku!)
+  let cursorY = sy + scH * 0.205;
   for (const m of messages) {
     if (m.pop <= 0.02) continue;
-    const bw = scW * (m.text.length > 12 ? 0.74 : 0.48);
-    const bh = scH * 0.102;
+    const bw = scW * (m.text.length > 12 ? 0.82 : 0.56);
+    const bh = scH * 0.098;
     const bx = m.from === 'buyer' ? sx + scW * 0.06 : sx + scW * 0.94 - bw;
     ctx.save();
     ctx.translate(bx + bw / 2, cursorY + bh / 2);
     ctx.scale(m.pop, m.pop);
-    rr(ctx, -bw / 2, -bh / 2, bw, bh, u * 0.018);
-    fillStroke(ctx, m.from === 'buyer' ? '#e2e8f0' : '#09b1ba', Math.max(2.2, u * 0.0045));
+    rr(ctx, -bw / 2, -bh / 2, bw, bh, u * 0.016);
+    fillStroke(ctx, m.from === 'buyer' ? '#e2e8f0' : '#09b1ba', Math.max(2, u * 0.0042));
     ctx.fillStyle = m.from === 'buyer' ? INK : '#ffffff';
-    ctx.font = `800 ${Math.round(scH * 0.046)}px ${FONT_UI}`;
+    ctx.font = `800 ${Math.round(scW * 0.078)}px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(m.text, 0, 1, bw * 0.88);
     ctx.restore();
-    cursorY += bh + scH * 0.024;
+    cursorY += bh + scH * 0.026;
   }
 
   // Przycisk szybkiej odpowiedzi lub pigułka statusu u dołu ekranu (zero nachodzenia!)
   if (quickReply) {
     const ry = sy + scH * 0.815;
-    const rh = scH * 0.12;
-    rr(ctx, sx + scW * 0.14, ry, scW * 0.72, rh, rh * 0.45);
-    fillStroke(ctx, quickReply.active ? '#ef233c' : '#ffffff', Math.max(2.6, u * 0.005), quickReply.active ? INK : '#09b1ba');
+    const rh = scH * 0.105;
+    rr(ctx, sx + scW * 0.08, ry, scW * 0.84, rh, rh * 0.45);
+    fillStroke(ctx, quickReply.active ? '#ef233c' : '#ffffff', Math.max(2.4, u * 0.0048), quickReply.active ? INK : '#09b1ba');
     ctx.fillStyle = quickReply.active ? '#ffffff' : '#09b1ba';
-    ctx.font = `900 ${Math.round(scH * 0.046)}px ${FONT_UI}`;
+    ctx.font = `900 ${Math.round(scW * 0.074)}px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(quickReply.label, sx + scW * 0.5, ry + rh * 0.52, scW * 0.66);
+    ctx.fillText(quickReply.label, sx + scW * 0.5, ry + rh * 0.52, scW * 0.78);
   }
 }
 
@@ -3694,10 +3955,7 @@ function drawFrontS25Wiadomosc(
   t: number,
   time: number
 ) {
-  const px = w * 0.48;
-  const py = h * 0.07;
-  const pw = w * 0.41;
-  const ph = h * 0.73;
+  const { px, py, pw, ph } = phoneRect(w * 0.67, h * 0.04, h * 0.78);
 
   drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#09b1ba', darkStatus: true }, (sx, sy, scW, scH) => {
     const msg1 = easeBackOut(lerp01(t, 0.06, 0.22));
@@ -3722,7 +3980,7 @@ function drawFrontS25Wiadomosc(
     const slide = easeInOut(lerp01(t, 0.48, 0.68));
     const kx = lerp(0.24, 0.52, slide);
     const ky = lerp(0.56, 0.86, slide);
-    drawKropla(ctx, sx + scW * kx, sy + scH * ky, u * 0.036, time, { tapping: t >= 0.65 && t <= 0.78 });
+    drawKropla(ctx, sx + scW * kx, sy + scH * ky, scW * 0.095, time, { tapping: t >= 0.65 && t <= 0.78 });
   });
 }
 
@@ -3752,10 +4010,7 @@ function drawFrontS26Negocjacje(
     ctx.restore();
   }
 
-  const px = w * 0.48;
-  const py = h * 0.07;
-  const pw = w * 0.41;
-  const ph = h * 0.73;
+  const { px, py, pw, ph } = phoneRect(w * 0.67, h * 0.04, h * 0.78);
 
   drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#09b1ba', darkStatus: true }, (sx, sy, scW, scH) => {
     const msg3 = accepted ? 1 : easeBackOut(lerp01(t, 0.10, 0.28));
@@ -3781,11 +4036,11 @@ function drawFrontS26Negocjacje(
 
     if (accepted) {
       const slide = easeInOut(lerp01(t, 0.04, 0.26));
-      drawKropla(ctx, sx + scW * lerp(0.24, 0.52, slide), sy + scH * lerp(0.68, 0.86, slide), u * 0.036, time, {
+      drawKropla(ctx, sx + scW * lerp(0.24, 0.52, slide), sy + scH * lerp(0.68, 0.86, slide), scW * 0.095, time, {
         tapping: t >= 0.22 && t <= 0.36,
       });
     } else {
-      drawKropla(ctx, sx + scW * 0.24, sy + scH * 0.70, u * 0.036, time);
+      drawKropla(ctx, sx + scW * 0.24, sy + scH * 0.70, scW * 0.095, time);
     }
   });
 }
@@ -3800,8 +4055,6 @@ function drawFrontS27Final(
   time: number,
   secondBeat: boolean
 ) {
-  const sw = Math.max(3, u * 0.0065);
-
   // Metka „15 ZŁ” wisząca na koszulce/bluzie ODLOTka (x=0.38, y=0.84, slot='left', scale=0.92)
   const cScale = charPxScale(h, 'left', 0.92);
   const tagX = w * 0.38;
@@ -3811,17 +4064,13 @@ function drawFrontS27Final(
     accent: '#ef233c',
   });
 
-  // Telefon leżący na podłodze z Kroplą i kolejnymi serduszkami pod jej zdjęciem!
+  // Smukły smartfon leżący na podłodze z Kroplą i kolejnymi serduszkami pod jej zdjęciem!
   const phX = w * 0.55;
-  const phY = h * 0.765;
+  const phY = h * 0.778;
   const phW = w * 0.15;
-  const phH = u * 0.042;
-  rr(ctx, phX, phY, phW, phH, u * 0.012);
-  fillStroke(ctx, '#1b1f29', sw * 0.85);
-  rr(ctx, phX + u * 0.01, phY + u * 0.008, phW - u * 0.02, phH - u * 0.016, u * 0.006);
-  ctx.fillStyle = '#09090b';
-  ctx.fill();
-  drawKropla(ctx, phX + phW * 0.52, phY - u * 0.008, u * 0.022, time);
+  const phH = u * 0.026;
+  drawFlatPhone(ctx, phX, phY, phW, phH, '#09090b', u);
+  drawKropla(ctx, phX + phW * 0.52, phY - u * 0.006, u * 0.022, time);
 
   // Serduszka unoszące się nad telefonem (w drugiej części jeszcze gęściej!)
   const count = secondBeat ? 6 : 4;
@@ -3836,7 +4085,7 @@ function drawFrontS27Final(
   }
 }
 
-// ---------- SCENA 28 — Ostatni gag: Kupujący pokazuje telefon z ogłoszeniem! ----------
+// ---------- SCENA 28 — Ostatni gag: Kupujący pokazuje prawdziwy smartfon z ogłoszeniem PRAWDZIWEGO ODLOTka! ----------
 function drawFrontS28Kupujacy(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -3852,32 +4101,41 @@ function drawFrontS28Kupujacy(
     accent: '#ef233c',
   });
 
-  // Zbliżenie na telefon, który pokazuje Kupujący (pomiędzy postaciami u góry)
+  // Zbliżenie na pionowy smartfon, który pokazuje Kupujący (pomiędzy postaciami u góry)
   const pop = easeBackOut(lerp01(t, 0.14, 0.34));
   if (pop > 0.02) {
+    const ph28 = h * 0.44;
+    const pw28 = ph28 * PHONE_ASPECT;
     ctx.save();
     ctx.translate(w * 0.50, h * 0.27);
     ctx.scale(pop, pop);
-    drawPhoneFrame(ctx, -w * 0.095, -h * 0.18, w * 0.19, h * 0.36, u * 0.80, { statusBg: '#09b1ba', darkStatus: true, wetDrops: false }, (sx, sy, scW, scH) => {
+    drawPhoneFrame(ctx, -pw28 / 2, -ph28 / 2, pw28, ph28, u * 0.72, { statusBg: '#09b1ba', darkStatus: true, wetDrops: false }, (sx, sy, scW, scH) => {
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(sx, sy, scW, scH);
       ctx.fillStyle = '#09b1ba';
-      ctx.fillRect(sx, sy + scH * 0.068, scW, scH * 0.14);
+      ctx.fillRect(sx, sy + scH * 0.058, scW, scH * 0.12);
       ctx.fillStyle = '#ffffff';
-      ctx.font = `900 ${Math.round(scH * 0.07)}px ${FONT_HAND}`;
+      ctx.font = `900 ${Math.round(scW * 0.135)}px ${FONT_HAND}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('Vinted', sx + scW * 0.5, sy + scH * 0.14);
+      ctx.fillText('Vinted', sx + scW * 0.5, sy + scH * 0.12);
 
-      rr(ctx, sx + scW * 0.12, sy + scH * 0.25, scW * 0.76, scH * 0.42, u * 0.01);
-      fillStroke(ctx, '#ffe600', Math.max(1.8, u * 0.004));
-      drawMiniOdlotekFace(ctx, sx + scW * 0.5, sy + scH * 0.47, scH * 0.34, { withCap: false, emotion: 'neutral' });
+      // Zdjęcie PRAWDZIWEGO ODLOTka z ogłoszenia Vinted!
+      drawRealOdlotekVintedPhoto(
+        ctx,
+        sx + scW * 0.08,
+        sy + scH * 0.21,
+        scW * 0.84,
+        scH * 0.47,
+        u * 0.72,
+        { emotion: 'awkward', armPose: 'rest', radius: u * 0.01 }
+      );
 
       ctx.fillStyle = INK;
-      ctx.font = `900 ${Math.round(scH * 0.08)}px ${FONT_UI}`;
-      ctx.fillText('ODLOTEK', sx + scW * 0.5, sy + scH * 0.76, scW * 0.86);
+      ctx.font = `900 ${Math.round(scW * 0.13)}px ${FONT_UI}`;
+      ctx.fillText('ODLOTEK', sx + scW * 0.5, sy + scH * 0.765, scW * 0.86);
       ctx.fillStyle = '#ef233c';
-      ctx.font = `900 ${Math.round(scH * 0.095)}px ${FONT_UI}`;
+      ctx.font = `900 ${Math.round(scW * 0.165)}px ${FONT_UI}`;
       ctx.fillText('15 ZŁ ✓', sx + scW * 0.5, sy + scH * 0.88, scW * 0.86);
     });
     ctx.restore();
