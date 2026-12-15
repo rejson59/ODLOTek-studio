@@ -1,4 +1,4 @@
-import { GATE_CALL, COIN_THROW, COIN_FINAL, COIN_TOUCH, COIN_GULP, coinProgress, isCoinChoking } from './gateCoinDirection';
+import { GATE_CALL, COIN_THROW, COIN_FINAL, COIN_GULP, coinProgress, isCoinChoking, coinSurpriseMouth } from './gateCoinDirection';
 import { PATRON_SCENE_ID, drawPatronHoop, drawPatronBall } from './patronScene';
 import { directUnreleasedVisuals, unreleasedBodyHeight } from './unreleasedVisualDirection';
 import type {
@@ -8133,7 +8133,7 @@ export function renderSceneFrame(
       emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
       armPose: isCrowd ? ex.armPose : getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose, speakDuration),
       gaze: lookingUp ? {x: ex.flipX ? -.65 : .65, y: -1} : undefined,
-      mouthOpen: choking ? .35 + .35 * (.5 + .5 * Math.sin(sceneTime * 14)) : scene.id === COIN_THROW && ch.id === 'krakow-andrzej' && coinP >= COIN_TOUCH - .15 ? 1 : lookingUp && scene.id === GATE_CALL ? .3 + .5 * Math.abs(Math.sin(sceneTime * 8)) : narratedSpiderQuestion ? mouthOpen : 0,
+      mouthOpen: choking ? .35 + .35 * (.5 + .5 * Math.sin(sceneTime * 14)) : coinSurpriseMouth(scene.id, ch.id, coinP) ?? (lookingUp && scene.id === GATE_CALL ? .3 + .5 * Math.abs(Math.sin(sceneTime * 8)) : narratedSpiderQuestion ? mouthOpen : 0),
       blink: isBlinkingAt(sceneTime, idx + 2.1),
       eyesClosed: Boolean(ex.eyesClosed),
       brandedCardboardCrown: (scene.id.startsWith('mma-zuli-') || scene.id === 'sc-1796836953106') && ch.id === 'mma-spioch-korona',
@@ -9282,7 +9282,7 @@ export function renderSceneFrame(
           const thrower = characters.find(ch => ch.id === 'krakow-lebron-habit');
           const throwPose = renderedExtraHands.get('krakow-lebron-habit');
           if (thrower && throwPose) drawCoinToss(ctx, w, h, Math.min(w,h), coinProgress(sceneTime,dur), {from:getCharacterHandPosition(thrower,throwPose),mouth});
-        } else drawCoinChoke(ctx, Math.min(w,h), mouth.x, mouth.y, Math.min(w,h) * .018, sceneTime);
+        } else drawCoinChoke(ctx, Math.min(w,h), mouth.x, mouth.y, sceneTime);
       }
     }
     ctx.restore();
