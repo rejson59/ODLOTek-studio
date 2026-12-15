@@ -67,4 +67,6 @@ for(const variant of [1,2,3]) {
  ctx.fillStyle='#ffcf38';ctx.fillRect(0,H-8,W,8);
  fs.writeFileSync(`${dest}/monte-${variant}.jpg`,c.toBuffer('image/jpeg',94));
 }
+fs.mkdirSync('public/assets/krakow/thumbnails',{recursive:true});
+for(const variant of [1,2,3]) fs.copyFileSync(`${dest}/monte-${variant}.jpg`, `public/assets/krakow/thumbnails/monte-${variant}.jpg`);
 console.log(`Gotowe: ${dest}/monte-{1,2,3}.jpg (1280×720)`);

@@ -1640,6 +1640,7 @@ export const App: React.FC<AppProps> = ({ onLogout, localDev }) => {
         )}
         {tab === 'thumbnail' && (
           <ThumbnailTab
+            episodeId={activeEpisodeId}
             config={thumbnail}
             onChange={setThumbnail}
             characters={minimalCharacters}

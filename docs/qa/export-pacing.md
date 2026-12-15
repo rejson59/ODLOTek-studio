@@ -10,3 +10,9 @@
 Dowody: test zegara przez godzinę dla 24/30/60 FPS; model samego chłodzenia 300 klatek przy 12 ms pracy: 375 → 74 ms wymuszonego snu. **To nie jest pomiar przyspieszenia pełnego MP4**. Nie wykonano browserowego WebCodecs exportu ani odsłuchu pliku. Do próby na urządzeniu właściciela: ten sam fragment, FPS/rozdzielczość, onTwos off, porównać Balanced przed/po oraz Turbo, czas całkowity i audio-sync na początku/końcu.
 
 112 testów/typecheck/build PASS, 366 klatek opublikowanych Spider/Sushi identycznych pikselowo. Build ma istniejące ostrzeżenie rozmiaru chunków. Miniatury: `deliverables/monte-miniaturki` — trzy pliki JPG i opis; nie zapisano ich do chmurowej biblioteki.
+
+## Galeria miniaturek w aplikacji
+
+Po uwadze właściciela: trzy gotowe JPG są teraz także w `public/assets/krakow/thumbnails`, a zakładka Miniatury aktywnego odcinka Monte pokazuje je na górze: trzy karty, wybór powiększenia i osobny link pobrania dla każdego JPG. `activeEpisodeId` przekazywany z App; inne odcinki nie otrzymują tej galerii. Obrazy nie są edytowalnym ThumbnailConfig: wybór powiększenia celowo nie nadpisuje edytora ani YouTube. Brak zapisu do biblioteki/SQL.
+
+114 testów/typecheck/build PASS. Test galerii renderuje HTML przez React SSR, sprawdza linki download, scope epizodu oraz wszystkie trzy rzeczywiste assety (1280×720, <2MB, identyczne z dostarczonymi JPG). Brak interaktywnego przeglądu w uwierzytelnionym studio.
