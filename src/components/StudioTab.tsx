@@ -287,7 +287,7 @@ interface StudioTabProps {
   onAudioDeleted?: (audioId: string) => void;
 }
 
-type InspectorTab = 'voice' | 'scene' | 'motion' | 'background' | 'fx' | 'props';
+type InspectorTab = 'text' | 'voice' | 'scene' | 'motion' | 'background' | 'fx' | 'props';
 type MobileSheetTab = 'scenes' | InspectorTab;
 
 const SLOT_OPTIONS: Array<{ id: StageSlot; label: string }> = [
@@ -2670,6 +2670,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           showUndoToast('📱 Kadr dopasowany do pionu');
         }
         break;
+      case 'view.tab.text': setInspectorTab('text'); setMobileSheetTab('text'); setMobilePanelOpen(true); setTabletInspectorOpen(true); break;
       case 'view.tab.voice': setInspectorTab('voice'); setMobileSheetTab('voice'); setMobilePanelOpen(true); setTabletInspectorOpen(true); break;
       case 'view.tab.scene': setInspectorTab('scene'); setMobileSheetTab('scene'); setMobilePanelOpen(true); setTabletInspectorOpen(true); break;
       case 'view.tab.motion': setInspectorTab('motion'); setMobileSheetTab('motion'); setMobilePanelOpen(true); setTabletInspectorOpen(true); break;
@@ -2744,7 +2745,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   const focusElement = (element: 'speaker' | 'prop' | 'text' | 'background' | `extra-${number}`) => {
     setFocusedElement(element);
     setStageEdit('none');
-    const tab: InspectorTab = element === 'speaker' || element.startsWith('extra-') ? 'scene' : element === 'prop' ? 'props' : element === 'text' ? 'voice' : 'background';
+    const tab: InspectorTab = element === 'speaker' || element.startsWith('extra-') ? 'scene' : element === 'prop' ? 'props' : element === 'text' ? 'text' : 'background';
     setInspectorTab(tab);
     setMobileSheetTab(tab);
     setMobilePanelOpen(true);
@@ -3877,7 +3878,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           )}
           <div className="mobile-panel-handle lg:hidden shrink-0 border-b border-white/5" onTouchStart={(e) => { e.currentTarget.dataset.startY = String(e.touches[0].clientY); }} onTouchEnd={(e) => { const start = Number(e.currentTarget.dataset.startY); const delta = e.changedTouches[0].clientY - start; if (Number.isFinite(start) && delta < -45) setMobilePanelExpanded(true); if (Number.isFinite(start) && delta > 45) { if (mobilePanelExpanded) setMobilePanelExpanded(false); else setMobilePanelOpen(false); } }}>
             <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-slate-600" />
-            <div className="flex items-center justify-between px-3 py-1"><div><p className="text-[10px] font-bold uppercase text-slate-400">Scena {selectedSceneIndex + 1}</p><p className="text-sm font-bold text-white">{({ voice: 'Tekst i głos', scene: 'Postacie', motion: 'Animacja', background: 'Tło', fx: 'Kamera', props: 'Rekwizyty' } as const)[inspectorTab]}</p></div><div className="flex"><button type="button" onClick={() => setMobilePanelExpanded(v => !v)} aria-label={mobilePanelExpanded ? 'Zmniejsz panel' : 'Powiększ panel'} className="grid h-10 w-10 place-items-center rounded-lg text-slate-300">{mobilePanelExpanded ? <ChevronDown className="h-5 w-5" /> : <Maximize2 className="h-4 w-4" />}</button><button type="button" onClick={() => setMobilePanelOpen(false)} aria-label="Zamknij panel" className="grid h-10 w-10 place-items-center rounded-lg text-slate-300"><X className="h-5 w-5" /></button></div></div>
+            <div className="flex items-center justify-between px-3 py-1"><div><p className="text-[10px] font-bold uppercase text-slate-400">Scena {selectedSceneIndex + 1}</p><p className="text-sm font-bold text-white">{({ text: 'Tekst', voice: 'Głos', scene: 'Postacie', motion: 'Animacja', background: 'Tło', fx: 'Kamera', props: 'Rekwizyty' } as const)[inspectorTab]}</p></div><div className="flex"><button type="button" onClick={() => setMobilePanelExpanded(v => !v)} aria-label={mobilePanelExpanded ? 'Zmniejsz panel' : 'Powiększ panel'} className="grid h-10 w-10 place-items-center rounded-lg text-slate-300">{mobilePanelExpanded ? <ChevronDown className="h-5 w-5" /> : <Maximize2 className="h-4 w-4" />}</button><button type="button" onClick={() => setMobilePanelOpen(false)} aria-label="Zamknij panel" className="grid h-10 w-10 place-items-center rounded-lg text-slate-300"><X className="h-5 w-5" /></button></div></div>
           </div>
           {/* PIONOWY PASEK NARZĘDZI (desktop)
               Wcześniej był tu rozwijany poziomy pasek z podpisami pod ikonami:
@@ -3888,7 +3889,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
             aria-label="Narzędzia sceny"
             className="studio-tool-rail hidden shrink-0 flex-col gap-1 border-l border-[#242936] bg-[#0d1015] p-1.5 lg:flex lg:order-last"
           >
-            {([['voice', 'Tekst i głos', Mic], ['scene', 'Postacie', Users], ['motion', 'Animacja', Sparkles], ['background', 'Tło', Image], ['fx', 'Kamera', Camera], ['props', 'Rekwizyty', Package]] as const).map(([id, label, Icon]) => (
+            {([['text', 'Tekst', Pencil], ['voice', 'Głos', Mic], ['scene', 'Postacie', Users], ['motion', 'Animacja', Sparkles], ['background', 'Tło', Image], ['fx', 'Kamera', Camera], ['props', 'Rekwizyty', Package]] as const).map(([id, label, Icon]) => (
               <button
                 key={id}
                 type="button"
@@ -3916,7 +3917,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
           {selectedScene && (
             <div key={`${selectedScene.id}-${inspectorTab}-${focusedElement ?? 'all'}`} className="studio-inspector-reveal min-w-0 flex-1 space-y-4 overflow-y-auto p-4 pb-8 lg:p-5">
               <div className="hidden lg:flex items-center justify-between border-b border-white/[.06] pb-4">
-                <div><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-slate-500">Scena {selectedSceneIndex + 1}</p><h2 className="mt-1 text-base font-bold text-white">{focusedElement === 'speaker' ? (characters.find(c => c.id === selectedScene.speakerId)?.name ?? 'Postać') : focusedElement?.startsWith('extra-') ? (characters.find(c => c.id === selectedScene.extras[Number(focusedElement.slice(6))]?.characterId)?.name ?? 'Postać') : ({ voice: 'Tekst i głos', scene: 'Postacie', motion: 'Animacja', background: 'Tło', fx: 'Kamera', props: 'Rekwizyty' } as const)[inspectorTab]}</h2></div>
+                <div><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-slate-500">Scena {selectedSceneIndex + 1}</p><h2 className="mt-1 text-base font-bold text-white">{focusedElement === 'speaker' ? (characters.find(c => c.id === selectedScene.speakerId)?.name ?? 'Postać') : focusedElement?.startsWith('extra-') ? (characters.find(c => c.id === selectedScene.extras[Number(focusedElement.slice(6))]?.characterId)?.name ?? 'Postać') : ({ text: 'Tekst', voice: 'Głos', scene: 'Postacie', motion: 'Animacja', background: 'Tło', fx: 'Kamera', props: 'Rekwizyty' } as const)[inspectorTab]}</h2></div>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
@@ -3962,9 +3963,10 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 <button type="button" disabled={!selectedScene.audioId} onClick={() => testingVoice ? stopVoicePreview() : handlePreviewProcessedVoice()} aria-label={testingVoice ? 'Stop' : 'Odsłuch'} title={testingVoice ? 'Stop' : 'Odsłuch'} className="grid min-h-12 w-12 place-items-center rounded-xl bg-[#222a39] text-white disabled:opacity-40">{testingVoice ? <Square className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</button>
                 <button type="button" onClick={goNextUnrecorded} aria-label="Następna scena bez nagrania" title="Następna scena bez nagrania" className="grid min-h-12 w-12 place-items-center rounded-xl bg-[#222a39] text-[#ffe600]"><SkipForward className="h-4 w-4" /></button>
               </div>}
-              {/* TAB 1: VOICE & SCRIPT */}
-              {inspectorTab === 'voice' && (
+              {/* Osobne narzędzia tekstu i nagrań, bez zmiany danych sceny. */}
+              {(inspectorTab === 'voice' || inspectorTab === 'text') && (
                 <>
+                  {inspectorTab === 'voice' && <>
                   <div className="grid grid-cols-1 gap-2">
                     <div>
                       <label className="mb-1 block text-[10px] font-bold uppercase text-slate-400">
@@ -4000,6 +4002,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                     </div></details>
                   )}
 
+                  </>}
+                  {inspectorTab === 'text' && <>
                   <div>
                     <div className="mb-1 flex items-center justify-between gap-2">
                       <label className="text-[10px] font-bold uppercase text-slate-400">
@@ -4184,6 +4188,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                     </div>
                   </details>
 
+                  </>}
+                  {inspectorTab === 'voice' && <>
                   {/* MICROPHONE RECORDER CARD */}
                   <div className="space-y-2.5 rounded-xl border border-[#2d3446] bg-[#161a24] p-3">
                     <div className="flex items-center justify-between"><span className="inline-flex items-center gap-1.5 text-sm font-semibold text-white"><Mic className="h-4 w-4 text-[#ff3d1f]" />Nagranie</span><button type="button" onClick={goNextUnrecorded} aria-label="Następna scena bez nagrania" title="Następna scena bez nagrania" className="grid h-9 w-9 place-items-center rounded-lg bg-[#222a39] text-[#ffe600]"><SkipForward className="h-4 w-4" /></button></div>
@@ -4540,6 +4546,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                     </div>
                     {selectedScene.audioId && <button type="button" disabled={batchTrimming} onClick={handleAutoTrimAllScenes} className="text-[11px] text-slate-400 hover:text-white disabled:opacity-50"><Scissors className="mr-1 inline h-3 w-3" />{batchTrimming ? 'Przycinam...' : 'Przytnij ciszę w całym odcinku'}</button>}
                   </div>
+                  </>}
                 </>
               )}
 
@@ -4563,7 +4570,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                     </div>
                     <p className="text-[10px] text-slate-500">Wyjście następuje na końcu sceny, także po pauzie.</p>
                   </div>
-                  {selectedScene.speakerId === 'narrator' && <p className="rounded-xl bg-amber-500/10 p-3 text-xs text-amber-200">To plansza narratora — poza i emocja będą widoczne po wybraniu postaci w panelu Głos i tekst.</p>}
+                  {selectedScene.speakerId === 'narrator' && <p className="rounded-xl bg-amber-500/10 p-3 text-xs text-amber-200">To plansza narratora — poza i emocja będą widoczne po wybraniu postaci w panelu Głos.</p>}
                   <div className="grid grid-cols-2 gap-2">
                     {([
                       { icon: '💬', title: 'Rozmowa', hint: 'Spokojne ujęcie', patch: { emotion: 'chill', armPose: 'wave', camera: 'static', overlay: 'none' } },
@@ -5591,7 +5598,8 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         return <StudioContextMenu x={sceneMenu.x} y={sceneMenu.y} title={`Scena ${idx + 1}`} onClose={() => setSceneMenu(null)} items={[
           { label: 'Wybierz scenę', icon: <Film />, action: () => selectSceneAndSnap(scene.id) },
           { label: 'Odtwórz od tej sceny', icon: <Play />, action: () => startPlayback('episode', scene.id) },
-          { label: 'Tekst i głos', icon: <Mic />, action: () => openTab('voice') },
+          { label: 'Tekst', icon: <Pencil />, action: () => openTab('text') },
+          { label: 'Głos', icon: <Mic />, action: () => openTab('voice') },
           { label: 'Postacie i kadr', icon: <Users />, action: () => openTab('scene') },
           { label: 'Tło i kamera', icon: <Image />, action: () => openTab('background') },
           { label: 'Dodaj scenę po tej', icon: <Plus />, action: () => addSceneAfter(scene) },

@@ -1,9 +1,9 @@
 import React, { useEffect, useRef } from 'react';
-import { Film, Image, Layers, Mic, MoreHorizontal, Plus, SlidersHorizontal, Sparkles, Users, type LucideIcon } from 'lucide-react';
+import { Film, Image, Layers, Mic, Pencil, MoreHorizontal, Plus, SlidersHorizontal, Sparkles, Users, type LucideIcon } from 'lucide-react';
 import type { CharacterConfig, Episode, Scene } from '../types/studio';
 import { SceneThumbnail } from './SceneThumbnail';
 
-type Tab = 'voice' | 'scene' | 'background';
+type Tab = 'text' | 'voice' | 'scene' | 'background';
 
 export function MobileStoryboard({ episode, characters, selectedId, expanded, templatesOpen, onToggle, onSelect, onOptions, onAdd, onTemplates, onTemplate, onNarrator }: {
   episode: Episode; characters: CharacterConfig[]; selectedId: string; expanded: boolean; templatesOpen: boolean;
@@ -42,10 +42,11 @@ export function MobileEditorDock({ activeTab, panelOpen, moreOpen, storyboardOpe
   // który zabierał 18px pionu na każdej scenie.
   const entries: Array<{ label: string; icon: LucideIcon; active: boolean; action: () => void }> = [
     { label: 'Sceny', icon: Layers, active: storyboardOpen && !panelOpen && !moreOpen, action: onScenes },
-    { label: 'Tekst i głos', icon: Mic, active: panelOpen && activeTab === 'voice', action: () => onTab('voice') },
+    { label: 'Tekst', icon: Pencil, active: panelOpen && activeTab === 'text', action: () => onTab('text') },
+    { label: 'Głos', icon: Mic, active: panelOpen && activeTab === 'voice', action: () => onTab('voice') },
     { label: 'Postacie', icon: Users, active: panelOpen && activeTab === 'scene', action: () => onTab('scene') },
     { label: 'Tło', icon: Image, active: panelOpen && activeTab === 'background', action: () => onTab('background') },
-    { label: 'Więcej narzędzi', icon: SlidersHorizontal, active: moreOpen || (panelOpen && !['voice', 'scene', 'background'].includes(activeTab)), action: onMore },
+    { label: 'Więcej narzędzi', icon: SlidersHorizontal, active: moreOpen || (panelOpen && !['text', 'voice', 'scene', 'background'].includes(activeTab)), action: onMore },
   ];
   return <nav aria-label="Narzędzia sceny" className="mobile-editor-dock order-4 lg:hidden">{entries.map(({ label, icon: Icon, active, action }) => <button type="button" key={label} aria-pressed={active} aria-label={label} title={label} onClick={action} className={`grid place-items-center rounded-xl transition-colors ${active ? 'bg-[#ffe600]/10 text-[#ffe600]' : 'text-slate-300 active:bg-white/10'}`}><Icon className="h-[22px] w-[22px]" strokeWidth={active ? 2.4 : 1.9} /></button>)}{moreOpen && <span className="sr-only">Otwarto więcej narzędzi</span>}</nav>;
 }

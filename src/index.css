@@ -618,7 +618,7 @@ html {
      na dole, nad paskiem działów. Aktywne narzędzie dostaje żółtą kreskę pod ikoną,
      a nie ciężkie żółte tło. */
   .mobile-editor-dock {
-    position: relative; z-index: 44; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    position: relative; z-index: 44; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 2px; flex: 0 0 auto; height: var(--mobile-tool-h); padding: 0 6px;
     border-top: 1px solid #262d3b; background: linear-gradient(0deg, #141a25, #10141b);
   }
