@@ -1,0 +1,22 @@
+{
+  "deleted": [
+    {
+      "branch": "arena/5e9c74a4-odlotek-studio",
+      "sha": "468fcedcb23cfbbbaefc26a254e4d6714de8b7df",
+      "deleted": true,
+      "reason": "Exact SHA checked; ancestor of base main9ce3f03; no unique commits"
+    },
+    {
+      "branch": "arena/7a9c516d-odlotek-studio",
+      "sha": "3e7cc38cd0a0b5bd37fc40bd9ec4f8f585a15c40",
+      "deleted": true,
+      "reason": "Exact SHA checked; ancestor of base main9ce3f03; no unique commits"
+    }
+  ],
+  "protected": [
+    "main",
+    "arena/7add34f0-odlotek-studio",
+    "arena/99b5c071-odlotek-studio"
+  ],
+  "note": "Only remote references removed; no Arena chats or local sandboxes deleted."
+}

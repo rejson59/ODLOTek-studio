@@ -6,4 +6,6 @@
 - Kadry w pikselach źródła: 2 zł (22, 76, 794, 847), 50 gr (840, 98, 1570, 829).
 - Maska eliptyczna z antyaliasingiem usuwa narożniki tła; bez generatywnego przerysowania napisów lub nominału.
 - 2 zł ma złoty pierścień i srebrny środek; 50 gr jest srebrne.
-- Zdjęcie nie zawiera 5 zł: obecny asset 5 zł nie został zastąpiony i wymaga osobnego rzeczywistego zdjęcia, jeśli właściciel chce go także wymienić.
+- 5 zł pochodzi z drugiego zdjęcia właściciela (`image-2.png`, 1038×1030); kadr (110, 136, 936, 958), antyaliasowana maska eliptyczna, bez generowania lub przerysowania monety.
+- SHA-256 źródła 5 zł: `e3f7737031e43c92164769b20488cedc6c9ed9e66c94103e2330053c30add6c8`.
+- Warstwy pary monet: najpierw większe 2 zł (80 jednostek), potem mniejsze 50 gr (52 jednostki). Pięciozłotówka jest współdzielona przez rekwizyt i rzut w scenie 22.
