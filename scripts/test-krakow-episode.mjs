@@ -320,7 +320,7 @@ test('kraków: bez dekoracyjnych rombów i unoszących się kulek', () => {
 });
 
 test('kraków: zdjęcia prawdziwych monet mają przezroczyste narożniki i srebrne 50 gr', async () => {
-  for (const name of ['moneta-2zl.png', 'moneta-50gr.png']) {
+  for (const name of ['moneta-2zl.png', 'moneta-50gr.png', 'moneta-5zl.png']) {
     const img = await loadImage(readFileSync(`public/assets/krakow/${name}`));
     const canvas = createCanvas(100, 100);
     const ctx = canvas.getContext('2d');
@@ -332,4 +332,9 @@ test('kraków: zdjęcia prawdziwych monet mają przezroczyste narożniki i srebr
       assert.ok(Math.max(r,g,b)-Math.min(r,g,b)<40, '50 gr nie może być złote');
     }
   }
+});
+
+test('kraków: 2 zł rysuje się z tyłu, a mniejsze 50 gr z przodu', () => {
+  const art = readFileSync('src/lib/monteCassino.ts', 'utf8');
+  assert.match(art, /drawPhoto\(ctx, img!, -8, 10, 80, -0\.12\);\s*if \(photoReady\(silver\)\) drawPhoto\(ctx, silver!, 20, -8, 52, 0\.14\);/);
 });

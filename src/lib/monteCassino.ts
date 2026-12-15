@@ -1225,8 +1225,9 @@ export function drawKrakowPropArt(
         drawPhoto(ctx, img!, 0, 0, 84, -0.16);
       } else {
         const silver = getKrakowPhoto('/assets/krakow/moneta-50gr.png');
-        if (photoReady(silver)) drawPhoto(ctx, silver!, 20, -8, 52, 0.14);
+        // Większe 2 zł z tyłu, mniejsze 50 gr przed nim — kolejność warstw jest istotna.
         drawPhoto(ctx, img!, -8, 10, 80, -0.12);
+        if (photoReady(silver)) drawPhoto(ctx, silver!, 20, -8, 52, 0.14);
       }
       return true;
     }
