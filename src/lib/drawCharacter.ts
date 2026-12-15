@@ -301,16 +301,9 @@ function drawOutfit(
     ctx.moveTo(0, collarY + 15);
     ctx.lineTo(0, -18);
     ctx.stroke();
-  } else if (char.outfit === 'sweater') {
-    // Clean turtleneck / collar band
-    ctx.fillStyle = char.outfitColor;
-    ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = strokeW * 0.55;
-    ctx.beginPath();
-    ctx.roundRect(-W * 0.34, collarY - 2, W * 0.68, 22, 10);
-    ctx.fill();
-    ctx.stroke();
   }
+  // `sweater` korzysta wyłącznie z czystej bryły ubrania (bez poziomego paska-golfu,
+  // który zasłaniał dolną część twarzy i nie wyglądał jak część stroju).
 
   // Clean subtle cartoon chest / pec definition for athletic & buff gym-bro builds (reads "jacked", never chubby!)
   if ((isAthletic || isBuff) && (char.outfit === 'tshirt' || char.outfit === 'tracksuit')) {
