@@ -53,3 +53,9 @@ for (const [w,h,aspect] of /** @type {const} */ ([[1280,720,'16:9'],[720,1280,'9
   frame('sc-1796836953106',1);
 }
 console.log('MMA creator scenes: source preserved, story order and rendering checked in both formats');
+// Monolithic 17-shot edit contains the fall in its knockout narration, unlike the split edit.
+const fullStart = getMmaDriverKnockoutPose('mma-zuli-11-knockout', 0, 10, true);
+const fullEnd = getMmaDriverKnockoutPose('mma-zuli-11-knockout', 9, 10, true);
+assert(Math.abs(fullStart.rotation) < 0.0001);
+assert.equal(fullEnd.rotation, -1.5);
+assert.deepEqual(fullEnd, getMmaDriverKnockoutPose('mma-zuli-11-knockout', 10, 10, true), 'fallen body must settle, not oscillate');

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Podgląd CAŁEGO odcinka krakowskiego klatka po klatce — do oglądania oczami,
+ * Podgląd niewydanego odcinka (--episode=krakow|mma|salary) klatka po klatce — do oglądania oczami,
  * nie tylko przez bramki audytu.
  *
  *   npm run preview:scenes                 # 16:9, wszystkie ujęcia
@@ -9,9 +9,9 @@
  *   npm run preview:scenes -- --frames=4    # ile klatek na ujęcie (domyślnie 3)
  *
  * Wynik:
- *   tmp/scene-preview/<aspect>/<sceneId>@<sec>.png   — pojedyncze klatki
- *   tmp/scene-preview/sheet-<aspect>-NN.png          — arkusze kontaktowe (4 ujęcia × 3 klatki)
- *   tmp/scene-preview/index.html                     — galeria do klikania w przeglądarce
+ *   tmp/scene-preview-<episode>/<aspect>/<sceneId>@<sec>.png   — pojedyncze klatki
+ *   tmp/scene-preview-<episode>/sheet-<aspect>-NN.png          — arkusze kontaktowe (4 ujęcia × 3 klatki)
+ *   tmp/scene-preview-<episode>/index.html                     — galeria do klikania w przeglądarce
  *
  * Dlaczego tak: audyt liczy „ruchomość” pikseli, ale nie widzi, że ręka nie
  * trzyma wajchy albo że moneta wygląda jak gąbka. Arkusze pokazują każdą scenę
@@ -35,7 +35,10 @@ const opt = (name, fallback) => {
 const aspectFlag = flag('vertical') ? ['9:16'] : flag('both') ? ['16:9', '9:16'] : null;
 const FRAMES = Math.max(1, Math.min(6, Number(opt('frames', 3))));
 const ONLY = opt('only', null);
-const OUT = path.resolve('tmp/scene-preview');
+const EPISODE = opt('episode', 'krakow');
+const EPISODE_IDS = { krakow: 'ep-krakow-monte-cassino', mma: 'ep-mma-zuli-w-autobusie', salary: 'ep-najdrozsza-wyplata' };
+if (!Object.hasOwn(EPISODE_IDS, EPISODE)) throw new Error('Dozwolone odcinki: krakow, mma, salary (tylko niewydane).');
+const OUT = path.resolve(`tmp/scene-preview-${EPISODE}`);
 
 // --- środowisko canvas w node -----------------------------------------------
 // Zdjęcia rekwizytów podajemy przez `setKrakowPhotoResolver` (niżej), więc nie
@@ -57,7 +60,6 @@ await build({
 
 const renderer = await import(path.join(dir, 'lib/drawScene.js'));
 const mc = await import(path.join(dir, 'lib/monteCassino.js'));
-const ep = await import(path.join(dir, 'data/krakowMonteCassinoEpisode.js'));
 const presets = await import(path.join(dir, 'data/presets.js'));
 
 // Zdjęciowe rekwizyty muszą być wczytane PRZED rysowaniem (inaczej leci wektor).
@@ -75,7 +77,8 @@ for (const [src, file] of Object.entries(photoFiles)) {
 }
 mc.setKrakowPhotoResolver((src) => photos.get(src) ?? null);
 
-const episode = ep.createKrakowMonteCassinoEpisode();
+const episode = presets.DEFAULT_EPISODES.find(item => item.id === EPISODE_IDS[EPISODE]);
+if (!episode || episode.published) throw new Error("Brak niewydanego odcinka do przeglądu");
 const ASPECTS = aspectFlag ?? [episode.aspectRatio === '9:16' ? '9:16' : '16:9'];
 const scenes = episode.scenes.filter((s) => !ONLY || s.id === ONLY);
 if (!scenes.length) {
@@ -85,6 +88,31 @@ if (!scenes.length) {
 
 fs.mkdirSync(OUT, { recursive: true });
 const gallery = [];
+
+// Sekwencje 12 fps do kontroli ruchu; domyślnie wymagają jawnego --only.
+// PNG + HTML nie potrzebują ffmpeg ani serwera produkcyjnego.
+if (flag('motion')) {
+  if (!ONLY) throw new Error('--motion wymaga --only=<sceneId>');
+  const scene = scenes[0];
+  const aspect = ASPECTS[0];
+  const [w, h] = aspect === '16:9' ? [640, 360] : [360, 640];
+  const duration = Math.max(.5, scene.durationSec ?? 3);
+  const frames = [];
+  const motionDir = path.join(OUT, `motion-${scene.id}`);
+  fs.mkdirSync(motionDir, { recursive: true });
+  for (let i = 0; i < Math.ceil(duration * 12); i++) {
+    const t = i / 12;
+    const canvas = createCanvas(w, h);
+    renderer.renderSceneFrame(canvas.getContext('2d'), scene, presets.DEFAULT_CHARACTERS, aspect, episode.subtitleStyle, episode.boilEnabled, t, duration, .25 + .2 * Math.sin(t * 11) ** 2, true, {});
+    const file = `${String(i).padStart(4, '0')}.png`;
+    fs.writeFileSync(path.join(motionDir, file), canvas.toBuffer('image/png'));
+    frames.push(file);
+  }
+  fs.writeFileSync(path.join(motionDir, 'index.html'), `<!doctype html><meta charset="utf-8"><title>Kontrola ruchu</title><style>body{background:#121820;color:white;font:16px sans-serif;max-width:960px;margin:30px auto}img{width:100%}input{width:100%}</style><h1>${scene.id}</h1><p>Sekwencja kontrolna 12 fps • dane domyślne • bez audio</p><img id="frame" src="0000.png"><button id="play">Pauza / odtwarzaj</button><input id="seek" type="range" min="0" max="${frames.length - 1}" value="0"><output id="clock"></output><script>const files=${JSON.stringify(frames)};files.forEach(src=>{new Image().src=src});let n=0,playing=true;const image=document.getElementById('frame'),seek=document.getElementById('seek'),clock=document.getElementById('clock');function show(){image.src=files[n];seek.value=n;clock.textContent=(n/12).toFixed(2)+' s'}document.getElementById('play').onclick=()=>playing=!playing;seek.oninput=()=>{playing=false;n=+seek.value;show()};setInterval(()=>{if(playing){n=(n+1)%files.length;show()}},1000/12);</script>`);
+  console.log(`Sekwencja ruchu: ${motionDir}/index.html`);
+  process.exit(0);
+}
+
 
 for (const aspect of ASPECTS) {
   const [W, H] = aspect === '16:9' ? [960, 540] : [540, 960];
@@ -167,7 +195,7 @@ for (const aspect of ASPECTS) {
 // --- galeria HTML ---
 const html = `<!doctype html>
 <html lang="pl"><head><meta charset="utf-8">
-<title>Podgląd odcinka krakowskiego</title>
+<title>Podgląd niewydanego odcinka</title>
 <style>
   :root { color-scheme: dark; }
   body { margin: 0; padding: 24px; background: #0b0d12; color: #e8ecf4;
