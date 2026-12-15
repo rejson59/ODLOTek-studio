@@ -43,7 +43,7 @@ test('gate, flight, impact and sustained choking render in both aspect ratios',(
 test('Andrzej opens his mouth when the coin is first shown and stays surprised until swallowing',()=>{
  const scene=ep.scenes.find(s=>s.id===COIN_THROW);
  for(const p of [0,.05,.16,.3,.49,.64,.779]) {
- assert.equal(coinSurpriseMouth(COIN_THROW,'krakow-andrzej',p),1);
+ assert.equal(coinSurpriseMouth(COIN_THROW,'krakow-andrzej',p),.4);
  assert.equal(directGateCoinScene(scene,p*10,10).extras.find(ex=>ex.characterId==='krakow-andrzej').emotion,'shock');
  }
  assert.equal(coinSurpriseMouth(COIN_THROW,'krakow-andrzej',.78),undefined);
@@ -83,4 +83,24 @@ test('gate: Andrzej uses lip envelope only for his quote, never narration or tra
  assert.equal(gateDialogueMouth({...scene,id:COIN_THROW},'krakow-andrzej',0,12,.8),undefined);
  assert.equal(gateDialogueMouth({...scene,text:'Narracja bez cytatu.'},'krakow-andrzej',5,12,.8),0);
  assert.deepEqual(scene,before);
+});
+
+test('owner timing correction excludes the previously early i krzyknął lead-in',async()=>{
+ const {gateQuoteWindow,gateDialogueMouth}=await import(`${outdir}/lib/gateCoinDirection.js`);
+ const scene=ep.scenes.find(s=>s.id===GATE_CALL);
+ const raw=gateQuoteWindow(scene.text.replace('i krzyknął:', 'i powiedział:'));
+ const corrected=gateQuoteWindow(scene.text);
+ assert(corrected.from>raw.from+.03);
+ const early=(corrected.from-.025)*12;
+ assert.equal(gateDialogueMouth(scene,'krakow-andrzej',early,12,1),0);
+ assert.equal(gateDialogueMouth(scene,'krakow-andrzej',(corrected.from+.005)*12,12,1),1);
+});
+test('quiet astonishment draws a small round O, not the wide talking/eating mouth',async()=>{
+ const {drawCharacter}=await import(`${outdir}/lib/drawCharacter.js`);
+ const char=DEFAULT_CHARACTERS.find(c=>c.id==='krakow-andrzej');
+ const ctx=createCanvas(480,600).getContext('2d');
+ let roundO=0;const ellipse=ctx.ellipse.bind(ctx);
+ ctx.ellipse=(x,y,rx,ry,...args)=>{if(rx===9&&ry===13)roundO++;ellipse(x,y,rx,ry,...args);};
+ drawCharacter(ctx,char,{x:240,y:520,emotion:'shock',mouthOpen:.4,surprisedO:true,time:2});
+ assert.equal(roundO,1);
 });

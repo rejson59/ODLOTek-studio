@@ -23,7 +23,7 @@ export function directGateCoinScene(scene: Scene, time: number, duration: number
 
 /** The surprise starts when the coin is shown, not just before impact. */
 export function coinSurpriseMouth(sceneId: string, characterId: string, progress: number): number | undefined {
-  return sceneId === COIN_THROW && characterId === 'krakow-andrzej' && progress < COIN_GULP ? 1 : undefined;
+  return sceneId === COIN_THROW && characterId === 'krakow-andrzej' && progress < COIN_GULP ? .4 : undefined;
 }
 
 /** Estimated quote window on the existing weighted subtitle clock (no forced alignment stored). */
@@ -40,7 +40,11 @@ export function gateQuoteWindow(text: string): { from: number; to: number } | un
     if (word.index! + word[0].length <= start) before += w;
     if (word.index! <= end) through += w;
   }
-  return total > 0 ? { from: before / total, to: through / total } : undefined;
+  // Owner playback review: the subtitle estimate starts on “i krzyknął”.
+  // Delay by that lead-in's weight, keeping audio and scene duration untouched.
+  const leadIn = /i\s+krzyknął:\s*$/i.exec(text.slice(0, start));
+  const correction = leadIn ? leadIn[0].trim().split(/\s+/).reduce((sum, word) => sum + weight(word), 0) : 0;
+  return total > 0 ? { from: Math.min((before + correction) / total, through / total), to: through / total } : undefined;
 }
 
 /** Pass the existing audio/text lip envelope only during Andrzej's quoted line. */

@@ -24,3 +24,11 @@ Usunięty całoscenowy sinus ust przy bramie. `gateDialogueMouth` przepuszcza is
 Okno jest estymowane wagami słów jak napisy shorts-pop i skalowane do rzeczywistego speakDuration (bez pauzy końcowej). Nie ma tu forced alignment ani odsłuchowego potwierdzenia granicy cytatu w zapisanym nagraniu. W razie rozbieżności z głosem potrzebna będzie korekta po odsłuchu, bez zmiany audio.
 
 108 testów/typecheck/build PASS, 366 opublikowanych klatek identycznych z e8c6af46. Testy obejmują narrację, początek cytatu, ciszę wewnątrz cytatu, koniec audio i pauzę dla trzech długości nagrania oraz brak wpływu na pozostałe postacie/sceny. Render obu formatów po 6 momentów; obejrzany arkusz pionowy. Bez tekstu/audio/timingów/SQL.
+
+## Korekta wejścia po odsłuchu właściciela + nieme zdumienie
+
+Właściciel wskazał, że dotychczasowa estymata otwierała usta już na „i krzyknął”. Dodano opóźnienie o wagę tego wprowadzenia, wyłącznie dla tekstu z takim wprowadzeniem przed cytatem. To korekta estymaty według zgłoszenia, nie wynik forced alignment ani własnego odsłuchu.
+
+Zdziwienie przy pokazaniu monety ma osobny opt-in `surprisedO`: małe pionowe „o”, bez języka i bez szerokiej gadającej/jedzącej buzi. Oczy pozostają otwarte i skierowane w górę. Po połknięciu nadal panic/krztuszenie. Opt-in wyłącznie w ujęciu monety dla Andrzeja.
+
+110 testów, typecheck/build PASS; 366 opublikowanych klatek bez różnic z b5db49f6. Dodane testy opóźnienia wejścia i geometrii małego O. Obejrzano lokalny arkusz pionowy rzutu (6 momentów); oba formaty wyrenderowane. Bez zmian scenariusza/audio/czasów/SQL. Dokładna granica wejścia względem zapisanego głosu pozostaje do potwierdzenia odsłuchem właściciela.
