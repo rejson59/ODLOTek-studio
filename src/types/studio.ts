@@ -170,6 +170,11 @@ export type BackgroundId =
   | 'room-rynek-gruz'
   | 'room-hejnal-tower'
   | 'room-montecassino'
+  // --- Odcinek „Woda na telefonie” ---
+  | 'room-woda-desk'
+  | 'room-woda-phone'
+  | 'room-woda-empty'
+  | 'room-woda-door'
   | 'custom';
 
 export type CameraMove =

@@ -32,6 +32,14 @@ import {
   krakowSlotLayout,
   paintKrakowPhoto,
 } from './monteCassino';
+import {
+  drawWodaBackground,
+  drawWodaSetBack,
+  drawWodaSetFront,
+  getWodaActionEmotion,
+  getWodaActionPose,
+  isWodaScene,
+} from './wodaNaTelefonie';
 
 export const INTRO_DURATION_SEC = 1.65;
 export const OUTRO_DURATION_SEC = 1.9;
@@ -662,6 +670,8 @@ export function drawBackground(
   // Odcinek krakowski (Rev 30): kasyno, Rynek Główny, wieża Mariacka i klasztor
   // Monte Cassino rysuje osobny moduł — `drawBackground` tylko deleguje.
   if (drawKrakowBackground(ctx, bg, w, h, time, bgZoom)) return;
+  // Odcinek „Woda na telefonie”: pokój ODLOTka, zbliżenie na mokry telefon, puste mieszkanie i drzwi.
+  if (drawWodaBackground(ctx, bg, w, h, time, bgZoom)) return;
 
   const floorY = h * 0.78;
   const stroke = '#0e1014';
@@ -7645,6 +7655,13 @@ export function renderSceneFrame(
     drawKrakowSetBack(ctx, scene, w, h, sceneTime, dur);
     ctx.restore();
   }
+  if (isWodaScene(scene)) {
+    ctx.save();
+    applyCamera(0.9);
+    applyBgZoom();
+    drawWodaSetBack(ctx, scene, w, h, sceneTime, dur);
+    ctx.restore();
+  }
 
   // Creator-approved treatment beats sit between the room and cast: crowd ring, sleep-window fog, pull lines and coronation court.
   ctx.save();
@@ -8157,8 +8174,14 @@ export function renderSceneFrame(
       y: visualY,
       scale: putScale,
       rotation: spiderTransform ? 0 : tr.rotation + motion.rotation + (((keyRotationDeg ?? ex.rotation) ?? 0) * Math.PI) / 180,
-      emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
-      armPose: isCrowd ? ex.armPose : getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose),
+      emotion: isWodaScene(scene)
+        ? getWodaActionEmotion(scene.id, ch.id, sceneTime, dur, ex.emotion)
+        : getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
+      armPose: isCrowd
+        ? ex.armPose
+        : isWodaScene(scene)
+          ? getWodaActionPose(scene.id, ch.id, sceneTime, dur, ex.armPose)
+          : getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose),
       mouthOpen: narratedSpiderQuestion ? mouthOpen : 0,
       blink: isBlinkingAt(sceneTime, idx + 2.1),
       eyesClosed: Boolean(ex.eyesClosed),
@@ -9279,6 +9302,13 @@ export function renderSceneFrame(
     applyCamera(1.0);
     applyBgZoom();
     drawKrakowSetFront(ctx, scene, w, h, sceneTime, dur);
+    ctx.restore();
+  }
+  if (isWodaScene(scene)) {
+    ctx.save();
+    applyCamera(1.0);
+    applyBgZoom();
+    drawWodaSetFront(ctx, scene, w, h, sceneTime, dur);
     ctx.restore();
   }
 

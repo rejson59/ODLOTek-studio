@@ -2,6 +2,8 @@ import { createMmaZuliAutobusEpisode, createPajaczekLopataEpisode } from './feat
 import { createNajdrozszaWyplataEpisode } from './najdrozszaWyplataEpisode';
 import { createKrakowMonteCassinoEpisode } from './krakowMonteCassinoEpisode';
 import { KRAKOW_CAST } from './krakowCast';
+import { createWodaNaTelefonieEpisode } from './wodaNaTelefonieEpisode';
+import { WODA_CAST } from './wodaNaTelefonieCast';
 import type {
   ArmPose,
   BackgroundId,
@@ -768,6 +770,8 @@ export const DEFAULT_CHARACTERS: CharacterConfig[] = [
   // Obsada odcinka krakowskiego (Rev 30) — wszystkie postacie są nowe,
   // ODLOTek pozostaje wyłącznie narratorem (źródło: `src/data/krakowCast.ts`).
   ...KRAKOW_CAST,
+  // Obsada odcinka „Woda na telefonie” (ODLOTek w czapce + Kupujący z Vinted)
+  ...WODA_CAST,
 ];
 
 export const EMOTIONS: Array<{ id: Emotion; label: string; badge: string }> = [
@@ -848,6 +852,11 @@ export const BACKGROUNDS: Array<{
   { id: 'room-rynek-gruz', label: 'Rynek po wyburzeniu (gruz)', swatch: '#a89a84', group: 'scene' },
   { id: 'room-hejnal-tower', label: 'Wieża hejnalisty', swatch: '#5fa8e0', group: 'scene' },
   { id: 'room-montecassino', label: 'Klasztor Monte Cassino 1:1', swatch: '#efe6d2', group: 'scene' },
+  // Odcinek „Woda na telefonie”
+  { id: 'room-woda-desk', label: 'Woda: Pokój i biurko ODLOTka', swatch: '#d2e2f2', group: 'scene' },
+  { id: 'room-woda-phone', label: 'Woda: Zbliżenie na mokry telefon', swatch: '#233149', group: 'scene' },
+  { id: 'room-woda-empty', label: 'Woda: Puste mieszkanie (po Vinted)', swatch: '#dce7f3', group: 'scene' },
+  { id: 'room-woda-door', label: 'Woda: Drzwi i klatka schodowa', swatch: '#8b5e38', group: 'scene' },
 ];
 
 export const CAMERA_MOVES: Array<{ id: CameraMove; label: string }> = [
@@ -1825,6 +1834,7 @@ export const DEFAULT_EPISODES: Episode[] = [
   createPajaczekLopataEpisode(),
   createNajdrozszaWyplataEpisode(),
   createKrakowMonteCassinoEpisode(),
+  createWodaNaTelefonieEpisode(),
 ];
 
 export const DEFAULT_THUMBNAIL: ThumbnailConfig = {
