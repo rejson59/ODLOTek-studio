@@ -1895,18 +1895,8 @@ export function drawKrakowSetFront(
     case 'krakow-19-andrzej':
     case 'krakow-03-kieszen':
       break;
-    // S6 — ramię rysuje drawCharacter (handTargetOverride) i dochodzi do gałki;
-    // tutaj dokładamy tylko pięść na gałce (ten sam punkt co ramię).
-    // Scena 6: pięść na gałce rysuje drawCharacter (handTargetOverride).
-    // Doklejona tutaj druga dłoń w innym odcieniu skóry była „trzecią ręką”.
-    // S7a — błysk automatu i komunikat „Spróbuj ponownie, frajerze”.
+    // Wynik automatu bez błysków, orbitujących iskier i dymnych kół.
     case 'krakow-07a-cytryny':
-      drawWinFlash(ctx, w, h, u, time, t);
-      break;
-    // S7b — dym w kasynie, żeby zbliżenie na Andrzeja żyło.
-    case 'krakow-07b-wryty':
-
-      drawCasinoSmoke(ctx, w, h, u, time);
       break;
     // S9 — kopnięta puszka po HARNAŚIU leci przez kadr.
     case 'krakow-09-wyjscie':
@@ -2345,38 +2335,6 @@ function drawCoinInsert(ctx: CanvasRenderingContext2D, w: number, h: number, u: 
     ctx.arc(endX, endY, u * 0.02 + ping * u * 0.08, 0, TAU);
     ctx.stroke();
     ctx.restore();
-  }
-}
-
-/** Błysk i iskry po zatrzymaniu bębnów na cytrynach. */
-function drawWinFlash(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number, t: number) {
-  const start = 0.54;
-  // Krótki błysk (0,05 ujęcia ≈ 0,3 s), nie biała zasłona na pół sceny.
-  const p = lerp01(t, start, start + 0.05);
-  if (p > 0 && p < 1) {
-    ctx.save();
-    ctx.globalAlpha = (1 - p) * 0.26;
-    ctx.fillStyle = '#fff3b0';
-    ctx.fillRect(0, 0, w, h);
-    ctx.restore();
-  }
-  // Iskry wokół ekranu
-  if (t > start) {
-    for (let i = 0; i < 10; i++) {
-      const ang = (i / 10) * TAU + time * 0.9;
-      // Iskry krążą wokół EKRANU automatu, nie po twarzy bohatera.
-      const rad = u * (0.115 + 0.03 * Math.sin(time * 3 + i));
-      const sx = w * 0.52 + Math.cos(ang) * rad;
-      const sy = h * 0.55 + Math.sin(ang) * rad * 0.55;
-      const blink = 0.5 + 0.5 * Math.sin(time * 7 + i * 1.7);
-      ctx.save();
-      ctx.globalAlpha = 0.35 + 0.45 * blink;
-      ctx.fillStyle = '#ffe14a';
-      ctx.beginPath();
-      ctx.arc(sx, sy, u * 0.008 * (0.6 + blink), 0, TAU);
-      ctx.fill();
-      ctx.restore();
-    }
   }
 }
 
@@ -3557,25 +3515,6 @@ function drawCoinChoke(
       ctx.lineTo(mouthX + Math.cos(a) * r1, mouthY + Math.sin(a) * r1 * 0.7);
       ctx.stroke();
     }
-  }
-  ctx.restore();
-}
-
-/** Pasmo dymu unoszące się nad automatem w kasynie. */
-function drawCasinoSmoke(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number) {
-  ctx.save();
-  for (let i = 0; i < 3; i++) {
-    const ph = (time * 0.22 + i * 0.33) % 1;
-    const x = w * (0.68 + i * 0.06) + Math.sin(time * 0.8 + i) * u * 0.05;
-    const y = h * (0.8 - ph * 0.58);
-    const r = u * (0.05 + ph * 0.11);
-    const grad = ctx.createRadialGradient(x, y, r * 0.2, x, y, r);
-    grad.addColorStop(0, `rgba(220, 226, 240, ${0.13 * (1 - ph)})`);
-    grad.addColorStop(1, 'rgba(220, 226, 240, 0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, TAU);
-    ctx.fill();
   }
   ctx.restore();
 }

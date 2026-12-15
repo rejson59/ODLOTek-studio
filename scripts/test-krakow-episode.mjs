@@ -316,5 +316,5 @@ test('kraków: odcinek jest produkowany tylko w 16:9 (jedna wersja filmu)', () =
 
 test('kraków: bez dekoracyjnych rombów i unoszących się kulek', () => {
   const art = readFileSync('src/lib/monteCassino.ts', 'utf8');
-  assert.doesNotMatch(art, /drawSparkles|drawAmbientMotes/);
+  assert.doesNotMatch(art, /drawSparkles|drawAmbientMotes|drawWinFlash|drawCasinoSmoke/);
 });
