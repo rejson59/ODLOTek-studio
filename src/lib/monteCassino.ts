@@ -1941,18 +1941,18 @@ export function drawKrakowSetFront(
     case 'krakow-20-autobus':
       drawBusStrap(ctx, w, h, u, time);
       break;
-    // S21 — złoty łańcuch patrona i dłoń na uchwycie bramy.
+    // S21 — ręce należą wyłącznie do rigów postaci.
     case 'krakow-21-brama':
-      drawGateGrip(ctx, w, h, u, time);
+      // No detached fist: the actor owns his hands.
       break;
     // S22 — złota pięciozłotówka leci z murów.
     case 'krakow-22-pieciozlotowka':
-      drawCoinToss(ctx, w, h, u, t);
+      // Coin uses actual rendered hand/mouth anchors in drawScene.
       break;
     // S23 — finał: tabliczka „ZASTĘPCA”. Andrzej (po prawej) dalej
     // dusi się pięciozłotówką od LeBrona — gulka w gardle zostaje do końca.
     case 'krakow-23-final':
-      drawCoinChoke(ctx, u, w * 0.832, h * 0.616, u * 0.021, time + 1.7, 1, w * 0.84);
+      // Choking follows the deputy actor, not a screen-space sticker.
       drawDeputyPlaque(ctx, w, h, u, time);
       break;
     default:
@@ -3391,19 +3391,19 @@ function drawCameraFlashes(ctx: CanvasRenderingContext2D, w: number, h: number, 
 }
 
 /** Rzut pięciozłotówką od LeBrona do Andrzeja — z obrotem i błyskiem. */
-function drawCoinToss(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, t: number) {
+export function drawCoinToss(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, t: number, anchors: { from: { x: number; y: number }; mouth: { x: number; y: number } }) {
   // Złota pięciozłotówka leci z balkonu (dłoń LeBrona) prosto w ROZDZIAWIONE
   // usta Andrzeja, wpada do środka — a od 0,78 t Andrzej dusi się nią do
   // końca ujęcia (gulka w gardle zostaje).
-  const fromX = w * 0.5;
-  const fromY = h * 0.46;
+  const fromX = anchors.from.x;
+  const fromY = anchors.from.y;
   // Usta Andrzeja. Wcześniej moneta kończyła bieg na brodzie (0,34/0,752),
   // czyli dokładnie na linii ust, i wyglądała jak przyklejona do twarzy tarcza.
-  const mouthX = w * 0.336;
-  const mouthY = h * 0.736;
+  const mouthX = anchors.mouth.x;
+  const mouthY = anchors.mouth.y;
   const touchAt = 0.64; // moneta dotyka ust
   const gulpAt = 0.78; // znika w gardle
-  if (t < 0.16) return;
+  // Before release the coin rests in the thrower's actual hand.
   const flight = easeInOut(lerp01(t, 0.16, touchAt));
   const spin = flight * Math.PI * 5;
   // W ustach moneta maleje i gaśnie (perspektywa), więc naprawdę „wpada”.
@@ -3473,7 +3473,7 @@ function drawCoinToss(ctx: CanvasRenderingContext2D, w: number, h: number, u: nu
  * krople potu i kreski dławienia. Rysowane w warstwie PRZED obsadą, więc
  * leży NA postaci — tak samo jak moneta w locie.
  */
-function drawCoinChoke(
+export function drawCoinChoke(
   ctx: CanvasRenderingContext2D,
   u: number,
   mouthX: number,
@@ -3549,55 +3549,6 @@ function drawCoinChoke(
  * Rysowane w warstwie ZA obsadą (narrator mówi na pierwszym planie), ale to
  * dłoń jest bohaterem ujęcia, więc dostaje cały kadr.
  */
-/**
- * Scena 21–22: Andrzej naprawdę trzyma uchwyt bramy (nie „lata” z rękami
- * w górze). Dłoń rysowana jest dokładnie na mosiężnym kółku z tła.
- */
-function drawGateGrip(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, time: number) {
-  const hx = w * 0.452;
-  const hy = h * 0.745;
-  const r = u * 0.026;
-  // Mosiężne kółko
-  ctx.beginPath();
-  ctx.arc(hx, hy, r, 0, TAU);
-  ctx.strokeStyle = '#0e1014';
-  ctx.lineWidth = Math.max(4, u * 0.012);
-  ctx.stroke();
-  ctx.strokeStyle = '#e5c04a';
-  ctx.lineWidth = Math.max(2, u * 0.006);
-  ctx.stroke();
-  // Dłoń zaciśnięta na kółku + krótkie przedramię do sylwetki
-  const fist = u * 0.03;
-  ctx.strokeStyle = '#0e1014';
-  ctx.lineWidth = u * 0.032;
-  ctx.beginPath();
-  ctx.moveTo(hx + fist * 0.6, hy + fist * 0.5);
-  ctx.lineTo(hx + fist * 1.5, hy + fist * 1.9);
-  ctx.stroke();
-  ctx.strokeStyle = '#8f959f';
-  ctx.lineWidth = u * 0.022;
-  ctx.beginPath();
-  ctx.moveTo(hx + fist * 0.6, hy + fist * 0.5);
-  ctx.lineTo(hx + fist * 1.5, hy + fist * 1.9);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(hx, hy, fist, 0, TAU);
-  fillStroke(ctx, '#f2bb8f', Math.max(3, u * 0.007));
-  ctx.strokeStyle = 'rgba(14,16,20,0.5)';
-  ctx.lineWidth = Math.max(2, fist * 0.14);
-  for (let i = -1; i <= 1; i++) {
-    ctx.beginPath();
-    ctx.arc(hx + i * fist * 0.4, hy, fist * 0.38, -0.4, 1.0);
-    ctx.stroke();
-  }
-  // Lekkie drżenie zmęczonej ręki
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = `rgba(255,255,255,${0.10 + 0.08 * Math.sin(time * 3)})`;
-  ctx.beginPath();
-  ctx.arc(hx - fist * 0.35, hy - fist * 0.45, fist * 0.3, 0, TAU);
-  ctx.fill();
-}
-
 /**
  * Scena 15: wieża, na której stoi hejnalista, łamie się pod nim. Górna część
  * przechyla się i odpada, na bruk lecą cegły, a hejnalista (osobna postać)

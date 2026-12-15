@@ -1,3 +1,4 @@
+import { GATE_CALL, COIN_THROW, COIN_FINAL, COIN_TOUCH, COIN_GULP, coinProgress, isCoinChoking } from './gateCoinDirection';
 import { PATRON_SCENE_ID, drawPatronHoop, drawPatronBall } from './patronScene';
 import { directUnreleasedVisuals, unreleasedBodyHeight } from './unreleasedVisualDirection';
 import type {
@@ -22,8 +23,9 @@ import { getCachedImage } from './audioStore';
 import { getSceneMotion } from './sceneMotion';
 import { directMmaZuliScene, getMmaDriverKnockoutPose } from './mmaZuliDirection';
 import { getMmaShotPlan, type MmaSetVariant } from '../data/mmaShotPlan';
-import { drawCharacter, getCharacterHandPosition, getCharacterMouthLocal } from './drawCharacter';
+import { drawCharacter, getCharacterHandPosition, getCharacterMouthLocal, getCharacterMouthPosition } from './drawCharacter';
 import {
+  drawCoinToss, drawCoinChoke,
   drawKrakowBackground,
   drawGoldChain,
   drawKrakowPropArt,
@@ -7992,7 +7994,7 @@ export function renderSceneFrame(
   const popScale = isPlaying ? 0.68 + (1 - Math.pow(1 - popP, 3)) * 0.32 + Math.sin(popP * Math.PI) * 0.07 : 1;
   const activeSpeaking = Boolean(speaker && isPlaying && sceneTime <= speakDuration && mouthOpen > 0.08);
 
-  const renderedExtraHands = new Map<string, Parameters<typeof getCharacterHandPosition>[1]>();
+  const renderedExtraHands = new Map<string, Parameters<typeof getCharacterHandPosition>[1] & {gaze?: {x:number;y:number}}>();
   const drawOneExtra = (ex: Scene['extras'][number], idx: number, behindCounter: boolean) => {
     const baseChar = characters.find((c) => c.id === ex.characterId);
     if (!baseChar) return;
@@ -8114,6 +8116,14 @@ export function renderSceneFrame(
     );
     if (spiderTransform) drawSpiderStoryThread(ctx, spiderTransform, ch, w, h, sceneTime, (idx + 1) * 1.45, narratedSpiderQuestion && mouthOpen > 0.08, ex.emotion);
     const fallenDriver = scene.id === 'mma-zuli-11-knockout' && ch.id === 'mma-kierowca-nocny' && /leży na podłodze/i.test(scene.text) && sceneTime >= speakDuration * .8;
+    const coinP = coinProgress(sceneTime, dur);
+    const choking = isCoinChoking(scene.id, ch.id, coinP);
+    const lookingUp = ch.id === 'krakow-andrzej' && (scene.id === GATE_CALL || (scene.id === COIN_THROW && coinP < COIN_GULP));
+    const rigW = 196 * ch.widthScale, rigH = 248 * ch.heightScale;
+    const throatReach = choking ? { lx: rigW * .05, ly: -rigH * .50, bringFront: true } : undefined;
+    const tossReach = scene.id === COIN_THROW && ch.id === 'krakow-lebron-habit' ? {
+      lx: rigW * (.40 + .16 * Math.min(1, coinP / .16)), ly: -rigH * (.62 - .12 * Math.min(1, coinP / .16)), bringFront: true,
+    } : undefined;
     const extraDrawOptions = {
       x: putX,
       y: visualY,
@@ -8121,7 +8131,8 @@ export function renderSceneFrame(
       rotation: spiderTransform ? 0 : tr.rotation + motion.rotation + (((keyRotationDeg ?? ex.rotation) ?? 0) * Math.PI) / 180,
       emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
       armPose: isCrowd ? ex.armPose : getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose, speakDuration),
-      mouthOpen: narratedSpiderQuestion ? mouthOpen : 0,
+      gaze: lookingUp ? {x: ex.flipX ? -.65 : .65, y: -1} : undefined,
+      mouthOpen: choking ? .35 + .35 * (.5 + .5 * Math.sin(sceneTime * 14)) : scene.id === COIN_THROW && ch.id === 'krakow-andrzej' && coinP >= COIN_TOUCH - .15 ? 1 : lookingUp && scene.id === GATE_CALL ? .3 + .5 * Math.abs(Math.sin(sceneTime * 8)) : narratedSpiderQuestion ? mouthOpen : 0,
       blink: isBlinkingAt(sceneTime, idx + 2.1),
       eyesClosed: Boolean(ex.eyesClosed),
       brandedCardboardCrown: (scene.id.startsWith('mma-zuli-') || scene.id === 'sc-1796836953106') && ch.id === 'mma-spioch-korona',
@@ -8139,7 +8150,7 @@ export function renderSceneFrame(
       entranceProgress: spiderTransform || (/^(wyplata-|krakow-|mma-zuli-)/.test(scene.id) && castEnterSec === 0) ? 1 : isPlaying ? Math.min(1, Math.max(0, (sceneTime - castEnterSec - 0.03 * idx) / 0.22)) : 1,
       depthBlurPx: isPeek && !behindCounter && !fastMode && !skipCharBlur ? 1.45 * rs : 0,
       dimAmount: isPeek ? (behindCounter ? 0.05 : fastMode || skipCharBlur ? 0.12 : 0.1) : ex.slot.startsWith('closeup-') ? 0 : 0.03,
-      handTargetOverride: pocketReach ?? leverGrab?.reach,
+      handTargetOverride: throatReach ?? tossReach ?? pocketReach ?? leverGrab?.reach,
     };
     renderedExtraHands.set(ch.id, extraDrawOptions);
     drawCharacter(ctx, ch, extraDrawOptions);
@@ -9260,6 +9271,19 @@ export function renderSceneFrame(
     applyCamera(1.0);
     applyBgZoom();
     drawKrakowSetFront(ctx, scene, w, h, sceneTime, dur);
+    if (scene.id === COIN_THROW || scene.id === COIN_FINAL) {
+      const receiverId = scene.id === COIN_THROW ? 'krakow-andrzej' : 'krakow-andrzej-zastepca';
+      const receiver = characters.find(ch => ch.id === receiverId);
+      const pose = renderedExtraHands.get(receiverId);
+      if (receiver && pose) {
+        const mouth = getCharacterMouthPosition(receiver, pose);
+        if (scene.id === COIN_THROW) {
+          const thrower = characters.find(ch => ch.id === 'krakow-lebron-habit');
+          const throwPose = renderedExtraHands.get('krakow-lebron-habit');
+          if (thrower && throwPose) drawCoinToss(ctx, w, h, Math.min(w,h), coinProgress(sceneTime,dur), {from:getCharacterHandPosition(thrower,throwPose),mouth});
+        } else drawCoinChoke(ctx, Math.min(w,h), mouth.x, mouth.y, Math.min(w,h) * .018, sceneTime);
+      }
+    }
     ctx.restore();
   }
 
