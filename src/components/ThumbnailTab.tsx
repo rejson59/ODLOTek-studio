@@ -1,3 +1,5 @@
+import { MonteThumbnailGallery } from './MonteThumbnailGallery';
+import { MONTE_THUMBNAIL_EPISODE } from '../data/monteThumbnailGallery';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Download,
@@ -33,6 +35,7 @@ import {
 } from '../lib/thumbnailAB';
 
 interface ThumbnailTabProps {
+  episodeId?: string;
   config: ThumbnailConfig;
   onChange: (next: ThumbnailConfig) => void;
   characters: CharacterConfig[];
@@ -326,7 +329,7 @@ const THUMB_PRESETS: Array<{ label: string; cfg: Partial<ThumbnailConfig> }> = [
   },
 ];
 
-export const ThumbnailTab: React.FC<ThumbnailTabProps> = ({ config, onChange, characters }) => {
+export const ThumbnailTab: React.FC<ThumbnailTabProps> = ({ config, onChange, characters, episodeId }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const miniCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -444,6 +447,7 @@ export const ThumbnailTab: React.FC<ThumbnailTabProps> = ({ config, onChange, ch
 
   return (
     <div className="mx-auto max-w-[1440px] space-y-3 lg:space-y-5 p-3 lg:p-6">
+      {episodeId === MONTE_THUMBNAIL_EPISODE && <MonteThumbnailGallery />}
       {/* A/B miniatur (#22): dwa układy obok siebie, wynik zapisywany lokalnie. */}
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#2d3446] bg-[#14171e] px-3 py-2">
         <span className="text-[10px] font-extrabold uppercase tracking-wide text-slate-400">Test A/B</span>
