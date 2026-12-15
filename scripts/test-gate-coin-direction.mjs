@@ -65,3 +65,22 @@ test('swallowed coin never appears as gold throat bump or photo in either final 
  assert(fills.includes('#8fd0f2'),'sweat remains');
  assert(!fills.some(color=>['#f4e6ae','#c9a227','#e8c33c'].includes(color)),'no visible coin or gold lump');
 });
+
+test('gate: Andrzej uses lip envelope only for his quote, never narration or trailing pause',async()=>{
+ const {gateQuoteWindow,gateDialogueMouth}=await import(`${outdir}/lib/gateCoinDirection.js`);
+ const scene=ep.scenes.find(s=>s.id===GATE_CALL);
+ const before=structuredClone(scene);
+ const window=gateQuoteWindow(scene.text);
+ assert(window && window.from>.4 && window.from<.8);
+ assert.equal(window.to,1);
+ for(const duration of [6,12,24]) {
+ for(const p of [0,.1,window.from-.001]) assert.equal(gateDialogueMouth(scene,'krakow-andrzej',p*duration,duration,.8),0);
+ assert.equal(gateDialogueMouth(scene,'krakow-andrzej',(window.from+.01)*duration,duration,.8),.8);
+ assert.equal(gateDialogueMouth(scene,'krakow-andrzej',.9*duration,duration,0),0,'audio silence keeps mouth shut even within quote');
+ for(const p of [1,1.05,1.2]) assert.equal(gateDialogueMouth(scene,'krakow-andrzej',p*duration,duration,.8),0);
+ }
+ assert.equal(gateDialogueMouth(scene,'krakow-lebron-habit',8,12,.8),undefined);
+ assert.equal(gateDialogueMouth({...scene,id:COIN_THROW},'krakow-andrzej',0,12,.8),undefined);
+ assert.equal(gateDialogueMouth({...scene,text:'Narracja bez cytatu.'},'krakow-andrzej',5,12,.8),0);
+ assert.deepEqual(scene,before);
+});

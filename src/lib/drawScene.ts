@@ -1,4 +1,4 @@
-import { GATE_CALL, COIN_THROW, COIN_FINAL, COIN_GULP, coinProgress, isCoinChoking, coinSurpriseMouth } from './gateCoinDirection';
+import { GATE_CALL, COIN_THROW, COIN_FINAL, COIN_GULP, coinProgress, isCoinChoking, coinSurpriseMouth, gateDialogueMouth } from './gateCoinDirection';
 import { PATRON_SCENE_ID, drawPatronHoop, drawPatronBall } from './patronScene';
 import { directUnreleasedVisuals, unreleasedBodyHeight } from './unreleasedVisualDirection';
 import type {
@@ -8119,6 +8119,7 @@ export function renderSceneFrame(
     const coinP = coinProgress(sceneTime, dur);
     const choking = isCoinChoking(scene.id, ch.id, coinP);
     const lookingUp = ch.id === 'krakow-andrzej' && (scene.id === GATE_CALL || (scene.id === COIN_THROW && coinP < COIN_GULP));
+    const gateMouth = gateDialogueMouth(scene, ch.id, sceneTime, speakDuration, mouthOpen);
     const rigW = 196 * ch.widthScale, rigH = 248 * ch.heightScale;
     const throatReach = choking ? { lx: rigW * .05, ly: -rigH * .50, bringFront: true } : undefined;
     const tossReach = scene.id === COIN_THROW && ch.id === 'krakow-lebron-habit' ? {
@@ -8133,7 +8134,7 @@ export function renderSceneFrame(
       emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
       armPose: isCrowd ? ex.armPose : getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose, speakDuration),
       gaze: lookingUp ? {x: ex.flipX ? -.65 : .65, y: -1} : undefined,
-      mouthOpen: choking ? .35 + .35 * (.5 + .5 * Math.sin(sceneTime * 14)) : coinSurpriseMouth(scene.id, ch.id, coinP) ?? (lookingUp && scene.id === GATE_CALL ? .3 + .5 * Math.abs(Math.sin(sceneTime * 8)) : narratedSpiderQuestion ? mouthOpen : 0),
+      mouthOpen: choking ? .35 + .35 * (.5 + .5 * Math.sin(sceneTime * 14)) : coinSurpriseMouth(scene.id, ch.id, coinP) ?? gateMouth ?? (narratedSpiderQuestion ? mouthOpen : 0),
       blink: isBlinkingAt(sceneTime, idx + 2.1),
       eyesClosed: Boolean(ex.eyesClosed),
       brandedCardboardCrown: (scene.id.startsWith('mma-zuli-') || scene.id === 'sc-1796836953106') && ch.id === 'mma-spioch-korona',
@@ -8142,7 +8143,7 @@ export function renderSceneFrame(
       // przez co napis „TYSKIE” na kartonowej koronie czytał się jako „EKSIYT”.
       // Różnorodność robimy kolorem ubrania i pozycją, nie odbiciem.
       flipX: spiderTransform ? false : isCrowd ? false : ex.flipX,
-      isSpeaking: narratedSpiderQuestion && mouthOpen > 0.08,
+      isSpeaking: (gateMouth !== undefined ? gateMouth > .08 : narratedSpiderQuestion && mouthOpen > 0.08),
       time: fallenDriver ? speakDuration * .8 : sceneTime,
       boilEnabled,
       hideFeet: ex.slot.startsWith('closeup-') || isBusSeat || Boolean(spiderTransform),
