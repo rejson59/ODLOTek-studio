@@ -41,7 +41,7 @@ const hash = (n: number) => {
  * wektorową — eksport i audyty nigdy nie pokazują dziury w kadrze.
  */
 const KRAKOW_PHOTOS: Partial<Record<BuiltinPropId, { src: string; kind: 'single' | 'coins' | 'five' }>> = {
-  'bulka-z-serem': { src: '/assets/krakow/bulka-z-serem.png', kind: 'single' },
+  'bulka-z-serem': { src: '/assets/krakow/kanapka-z-serem.png', kind: 'single' },
   'monety-2-50': { src: '/assets/krakow/moneta-2zl.png', kind: 'coins' },
   'moneta-5zl': { src: '/assets/krakow/moneta-5zl.png', kind: 'five' },
 };
@@ -1743,7 +1743,7 @@ export function drawKrakowPropArt(
 
 /** Metryki nowych rekwizytów — wkładane do `PROP_METRICS` w `drawScene.ts`. */
 export const KRAKOW_PROP_METRICS = {
-  'bulka-z-serem': { bottomY: 34, shadowRx: 58, gripX: 0, gripY: 18, badgeR: 86 },
+  'bulka-z-serem': { bottomY: 58, shadowRx: 58, gripX: 0, gripY: 48, badgeR: 86 },
   'monety-2-50': { bottomY: 44, shadowRx: 56, gripX: 0, gripY: 18, badgeR: 82 },
   'moneta-5zl': { bottomY: 40, shadowRx: 46, gripX: 0, gripY: 16, badgeR: 78 },
   'puszka-harnas': { bottomY: 46, shadowRx: 28, gripX: 0, gripY: 0, badgeR: 76 },

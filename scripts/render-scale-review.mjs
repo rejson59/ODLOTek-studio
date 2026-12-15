@@ -12,7 +12,7 @@ async function load(root, name) {
   await build({ entryPoints: [`${root}/src/lib/drawScene.ts`, `${root}/src/lib/monteCassino.ts`, `${root}/src/data/presets.ts`], bundle: true, splitting: true, platform: 'node', format: 'esm', outdir, outbase: `${root}/src`, logLevel: 'silent' });
   const art = await import(`${outdir}/lib/monteCassino.js`);
   const photos = new Map();
-  for (const name of ['moneta-2zl', 'moneta-50gr', 'moneta-5zl', 'bulka-z-serem']) {
+  for (const name of ['moneta-2zl', 'moneta-50gr', 'moneta-5zl', 'kanapka-z-serem']) {
     const url = `/assets/krakow/${name}.png`;
     photos.set(url, await loadImage(path.resolve(`public${url}`)));
   }
