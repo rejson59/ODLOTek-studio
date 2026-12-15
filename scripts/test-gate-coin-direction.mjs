@@ -5,8 +5,8 @@ import {createCanvas} from '@napi-rs/canvas';
 import path from 'node:path';
 globalThis.document={createElement:()=>createCanvas(300,150)};
 const outdir=path.resolve('tmp/gate-tests');
-await build({entryPoints:['src/lib/gateCoinDirection.ts','src/lib/drawCharacter.ts','src/lib/drawScene.ts','src/data/presets.ts'],bundle:true,splitting:true,format:'esm',platform:'node',outdir,logLevel:'silent'});
-const {directGateCoinScene,COIN_THROW,COIN_FINAL,GATE_CALL}=await import(`${outdir}/lib/gateCoinDirection.js`);
+await build({entryPoints:['src/lib/gateCoinDirection.ts','src/lib/drawCharacter.ts','src/lib/monteCassino.ts','src/lib/drawScene.ts','src/data/presets.ts'],bundle:true,splitting:true,format:'esm',platform:'node',outdir,logLevel:'silent'});
+const {directGateCoinScene,COIN_THROW,COIN_FINAL,GATE_CALL,coinSurpriseMouth}=await import(`${outdir}/lib/gateCoinDirection.js`);
 const {getCharacterMouthPosition,getCharacterHandPosition}=await import(`${outdir}/lib/drawCharacter.js`);
 const {renderSceneFrame}=await import(`${outdir}/lib/drawScene.js`);
 const {DEFAULT_EPISODES,DEFAULT_CHARACTERS}=await import(`${outdir}/data/presets.js`);
@@ -38,4 +38,30 @@ test('gate, flight, impact and sustained choking render in both aspect ratios',(
  const ctx=createCanvas(w,h).getContext('2d');
  for(const id of [GATE_CALL,COIN_THROW,COIN_FINAL]) for(const t of [0,1.6,4,6.4,7.79,7.8,9.99]) renderSceneFrame(ctx,ep.scenes.find(s=>s.id===id),DEFAULT_CHARACTERS,aspect,'none',false,t,10,0,true,{previewCache:true,fastMode:false});
  }
+});
+
+test('Andrzej opens his mouth when the coin is first shown and stays surprised until swallowing',()=>{
+ const scene=ep.scenes.find(s=>s.id===COIN_THROW);
+ for(const p of [0,.05,.16,.3,.49,.64,.779]) {
+ assert.equal(coinSurpriseMouth(COIN_THROW,'krakow-andrzej',p),1);
+ assert.equal(directGateCoinScene(scene,p*10,10).extras.find(ex=>ex.characterId==='krakow-andrzej').emotion,'shock');
+ }
+ assert.equal(coinSurpriseMouth(COIN_THROW,'krakow-andrzej',.78),undefined);
+ assert.equal(coinSurpriseMouth(GATE_CALL,'krakow-andrzej',0),undefined);
+});
+test('swallowed coin never appears as gold throat bump or photo in either final shot',async()=>{
+ const {drawCoinChoke,drawCoinToss}=await import(`${outdir}/lib/monteCassino.js`);
+ const c=createCanvas(960,540),native=c.getContext('2d');
+ let photos=0;const fills=[];
+ const ctx=new Proxy(native,{
+ get(target,key){if(key==='drawImage')return ()=>{photos++;};const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;},
+ set(target,key,value){if(key==='fillStyle')fills.push(value);return Reflect.set(target,key,value,target);},
+ });
+ for(const p of [.78,.8,.9,1]) {
+ drawCoinToss(ctx,960,540,540,p,{from:{x:500,y:200},mouth:{x:300,y:400}});
+ drawCoinChoke(ctx,540,700,300,p*10);
+ }
+ assert.equal(photos,0);
+ assert(fills.includes('#8fd0f2'),'sweat remains');
+ assert(!fills.some(color=>['#f4e6ae','#c9a227','#e8c33c'].includes(color)),'no visible coin or gold lump');
 });

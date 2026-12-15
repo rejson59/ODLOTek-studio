@@ -15,8 +15,13 @@ export function directGateCoinScene(scene: Scene, time: number, duration: number
   const p = coinProgress(time, duration);
   return { ...scene, ...(scene.id === GATE_CALL || scene.id === COIN_THROW ? {camera: 'static' as const} : {}), extras: scene.extras.map(ex => {
     if (isCoinChoking(scene.id, ex.characterId, p)) return {...ex, emotion: 'panic', armPose: 'hold', motion: 'none'};
-    if (ex.characterId === 'krakow-andrzej' && scene.id !== COIN_FINAL) return {...ex, emotion: 'serious', armPose: 'rest', motion: 'none', keys: ex.keys?.map(key => ({...key, rotation: 0}))};
+    if (ex.characterId === 'krakow-andrzej' && scene.id !== COIN_FINAL) return {...ex, emotion: scene.id === COIN_THROW ? 'shock' : 'serious', armPose: 'rest', motion: 'none', keys: ex.keys?.map(key => ({...key, rotation: 0}))};
     if (ex.characterId === 'krakow-lebron-habit' && scene.id === COIN_THROW) return {...ex, armPose: 'hold'};
     return ex;
   }) };
+}
+
+/** The surprise starts when the coin is shown, not just before impact. */
+export function coinSurpriseMouth(sceneId: string, characterId: string, progress: number): number | undefined {
+  return sceneId === COIN_THROW && characterId === 'krakow-andrzej' && progress < COIN_GULP ? 1 : undefined;
 }

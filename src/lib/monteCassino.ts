@@ -1950,7 +1950,7 @@ export function drawKrakowSetFront(
       // Coin uses actual rendered hand/mouth anchors in drawScene.
       break;
     // S23 — finał: tabliczka „ZASTĘPCA”. Andrzej (po prawej) dalej
-    // dusi się pięciozłotówką od LeBrona — gulka w gardle zostaje do końca.
+    // dusi się pięciozłotówką od LeBrona, bez widocznej monety.
     case 'krakow-23-final':
       // Choking follows the deputy actor, not a screen-space sticker.
       drawDeputyPlaque(ctx, w, h, u, time);
@@ -3394,7 +3394,7 @@ function drawCameraFlashes(ctx: CanvasRenderingContext2D, w: number, h: number, 
 export function drawCoinToss(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, t: number, anchors: { from: { x: number; y: number }; mouth: { x: number; y: number } }) {
   // Złota pięciozłotówka leci z balkonu (dłoń LeBrona) prosto w ROZDZIAWIONE
   // usta Andrzeja, wpada do środka — a od 0,78 t Andrzej dusi się nią do
-  // końca ujęcia (gulka w gardle zostaje).
+  // końca ujęcia, ale połknięta moneta nie jest już widoczna.
   const fromX = anchors.from.x;
   const fromY = anchors.from.y;
   // Usta Andrzeja. Wcześniej moneta kończyła bieg na brodzie (0,34/0,752),
@@ -3458,52 +3458,27 @@ export function drawCoinToss(ctx: CanvasRenderingContext2D, w: number, h: number
     ctx.stroke();
     ctx.restore();
   }
-  // Duszenie do końca ujęcia. Gulka najpierw zjeżdża z ust do krtani —
-  // sam ruch czyta się jak „przełknął”, stojąca kulka wyglądała jak guzik
-  // na kołnierzu koszuli.
+  // Sustained choking after the coin disappears completely.
   if (t >= gulpAt) {
     const k = clamp01((t - gulpAt) / 0.12);
-    const slide = clamp01((t - gulpAt) / 0.09);
-    drawCoinChoke(ctx, u, mouthX, mouthY, u * (0.002 + 0.016 * slide), t, 0.4 + 0.6 * k);
+    drawCoinChoke(ctx, u, mouthX, mouthY, t, 0.4 + 0.6 * k);
   }
 }
 
-/**
- * Skutek połknięcia pięciozłotówki: moneta widoczna jako gulka w krtani,
- * krople potu i kreski dławienia. Rysowane w warstwie PRZED obsadą, więc
- * leży NA postaci — tak samo jak moneta w locie.
- */
+/** Choking reaction only: never draw a visible coin or gold throat bump. */
 export function drawCoinChoke(
   ctx: CanvasRenderingContext2D,
   u: number,
   mouthX: number,
   mouthY: number,
-  throatDrop: number,
   time: number,
   intensity = 1,
   // Poziomy środek twarzy (skronie do potu) — twarze w kadrach są przesunięte
   // względem ust, a bez tego kropla potu wypadała za policzkiem.
   templeX = mouthX - u * 0.028
 ) {
-  // Gulka siedzi w KRTANI: mniejsza i niżej niż usta, inaczej czyta się jak
-  // moneta zatkana w wargach (zgłoszenie właściciela: „zatrzymuje się w ustach”).
+  // After swallowing the coin is invisible. Only sweat and choking marks remain.
   const r = u * 0.016 * intensity;
-  const bumpY = mouthY + throatDrop;
-  // Gulka: moneta utkwiła w gardle i prześwituje przez skórę.
-  ctx.save();
-  ctx.beginPath();
-  ctx.ellipse(mouthX, bumpY, r, r * 0.92, 0, 0, TAU);
-  fillStroke(ctx, '#f4e6ae', u * 0.0045);
-  ctx.beginPath();
-  ctx.ellipse(mouthX, bumpY, r * 0.62, r * 0.56, 0, 0, TAU);
-  ctx.strokeStyle = '#c9a227';
-  ctx.lineWidth = u * 0.0036;
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(mouthX - r * 0.3, bumpY - r * 0.32, r * 0.15, 0, TAU);
-  ctx.fillStyle = 'rgba(255,255,255,0.9)';
-  ctx.fill();
-  ctx.restore();
   // Pot: krople spływają po SKRONIACH (przy oczach wyglądały jak niebieski
   // cień do powiek, a nie pot).
   for (let i = 0; i < 3; i++) {
