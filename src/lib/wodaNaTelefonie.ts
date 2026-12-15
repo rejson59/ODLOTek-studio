@@ -124,7 +124,7 @@ export function getWodaActionEmotion(
     case 'woda-08-szacunek':
       return t < 0.28 ? 'confused' : 'smile';
     case 'woda-09-bank':
-      return t < 0.68 ? 'serious' : 'tired';
+      return t < 0.60 ? 'serious' : 'tired';
     case 'woda-10a-podzial':
       return 'fake-smile';
     case 'woda-10b-cisza':
@@ -180,7 +180,7 @@ export function getWodaActionPose(
     case 'woda-08-szacunek':
       return t < 0.34 ? 'crossed' : t < 0.78 ? 'wave' : 'rest';
     case 'woda-09-bank':
-      return t < 0.7 ? 'hold' : 'rest';
+      return 'rest';
     case 'woda-10a-podzial':
       return t < 0.36 ? 'point' : 'shrug';
     case 'woda-10b-cisza':
@@ -2774,7 +2774,547 @@ function drawFrontS08Szacunek(
   });
 }
 
-// ---------- SCENA 9 — Sprawy bankowe + notatnik i długopis u ODLOTka ----------
+// ---------- SCENA 9 — Sprawy bankowe: notatnik na biurku + ręka ODLOTka z długopisem ----------
+interface WodaBankNotesState {
+  cx: number;
+  cy: number;
+  nw: number;
+  nh: number;
+  rot: number;
+  u: number;
+  t: number;
+  /** Czy dłoń ODLOTka trzyma jeszcze długopis (0..0.78: pisanie + odłożenie). */
+  holding: boolean;
+  /** Czy końcówka długopisu właśnie kreśli linię po kartce. */
+  isWriting: boolean;
+  /** Pozycja stalówki długopisu w świecie sceny. */
+  nibX: number;
+  nibY: number;
+  /** Pozycja tylnego końca długopisu (dla odłożonego długopisu lub kierunku trzymania). */
+  tailX: number;
+  tailY: number;
+  /** Punkt uchwytu dłoni ODLOTka w świecie sceny (zanim dłoń wróci na bok). */
+  gripX: number;
+  gripY: number;
+  /** 0..1 postęp powrotu dłoni na bok po odłożeniu długopisu (0.78..0.92). */
+  releaseP: number;
+  /** Postęp (0..1) każdej z 4 odręcznych linijek notatek. */
+  lineProgress: [number, number, number, number];
+  /** Pomocnicza transformacja ze współrzędnych kartki do świata sceny. */
+  pageToWorld: (px: number, py: number) => { x: number; y: number };
+  /** Punkty wybranej linijki notatek w układzie lokalnym kartki. */
+  sampleLineLocal: (lineIdx: number, s: number) => { x: number; y: number };
+}
+
+const WODA_BANK_LINE_WINDOWS: ReadonlyArray<[number, number]> = [
+  [0.02, 0.15],
+  [0.17, 0.30],
+  [0.32, 0.45],
+  [0.47, 0.60],
+];
+
+function computeWodaBankNotesState(w: number, h: number, sceneTime: number, dur: number): WodaBankNotesState {
+  const u = Math.min(w, h);
+  const t = clamp01(sceneTime / Math.max(0.5, dur));
+  // Notatnik spiralny leżący stabilnie na biurku między ODLOTkiem a telefonem (całkowicie nad napisami)
+  const cx = w * 0.442;
+  const cy = h * 0.722;
+  const nw = u * 0.225;
+  const nh = u * 0.268;
+  const rot = -0.075;
+  const cosR = Math.cos(rot);
+  const sinR = Math.sin(rot);
+
+  const pageToWorld = (px: number, py: number) => ({
+    x: cx + px * cosR - py * sinR,
+    y: cy + px * sinR + py * cosR,
+  });
+
+  const lineLengths = [0.64, 0.68, 0.62, 0.54];
+  const sampleLineLocal = (lineIdx: number, sRaw: number) => {
+    const s = clamp01(sRaw);
+    const x0 = -nw * 0.33;
+    const x1 = x0 + nw * lineLengths[lineIdx];
+    const baseY = -nh * 0.145 + lineIdx * nh * 0.142;
+    const frantic = lineIdx === 3 ? 1.45 : 1.0;
+    const wave =
+      Math.sin(s * 24 + lineIdx * 2.3) * nh * 0.017 * frantic +
+      Math.cos(s * 43 + lineIdx * 1.1) * nh * 0.008 * frantic;
+    return { x: lerp(x0, x1, s), y: baseY + wave };
+  };
+
+  const lineProgress: [number, number, number, number] = [
+    lerp01(t, WODA_BANK_LINE_WINDOWS[0][0], WODA_BANK_LINE_WINDOWS[0][1]),
+    lerp01(t, WODA_BANK_LINE_WINDOWS[1][0], WODA_BANK_LINE_WINDOWS[1][1]),
+    lerp01(t, WODA_BANK_LINE_WINDOWS[2][0], WODA_BANK_LINE_WINDOWS[2][1]),
+    lerp01(t, WODA_BANK_LINE_WINDOWS[3][0], WODA_BANK_LINE_WINDOWS[3][1]),
+  ];
+
+  // Docelowa pozycja odłożonego długopisu u dołu kartki notatnika (czysto pod 4. linią i „?!”)
+  const restNib = pageToWorld(nw * 0.30, nh * 0.42);
+  const restTail = pageToWorld(-nw * 0.28, nh * 0.38);
+  const penLen = u * 0.145;
+
+  let nibX = restNib.x;
+  let nibY = restNib.y;
+  let tailX = restTail.x;
+  let tailY = restTail.y;
+  let gripX = lerp(restNib.x, restTail.x, 0.34);
+  let gripY = lerp(restNib.y, restTail.y, 0.34);
+  let isWriting = false;
+
+  const setDownStart = 0.60;
+  const setDownEnd = 0.70;
+  const releaseEnd = 0.80;
+  const holding = t < setDownEnd;
+  const releaseP = lerp01(t, setDownEnd, releaseEnd);
+
+  // Naturalny praworęczny kąt pisania (`/`): korpus długopisu odchyla się lekko w górę-prawo,
+  // dzięki czemu zapisywane linijki na lewo od stalówki i nagłówek „NOTATKI:” pozostają czytelne!
+  const writeDirX = 0.42;
+  const writeDirY = -0.908;
+
+  if (t < setDownStart) {
+    // Wyznacz aktualną pozycję stalówki w trakcie pisania albo przeskoku do kolejnej linii
+    let activeIdx = -1;
+    for (let i = 0; i < WODA_BANK_LINE_WINDOWS.length; i++) {
+      const [a, b] = WODA_BANK_LINE_WINDOWS[i];
+      if (t >= a && t <= b) {
+        activeIdx = i;
+        break;
+      }
+    }
+
+    let lift = 0;
+    if (activeIdx >= 0) {
+      const p = lineProgress[activeIdx];
+      const pt = pageToWorld(sampleLineLocal(activeIdx, p).x, sampleLineLocal(activeIdx, p).y);
+      nibX = pt.x;
+      nibY = pt.y;
+      isWriting = true;
+    } else if (t < WODA_BANK_LINE_WINDOWS[0][0]) {
+      const pt = pageToWorld(sampleLineLocal(0, 0).x, sampleLineLocal(0, 0).y);
+      nibX = pt.x;
+      nibY = pt.y;
+      lift = u * 0.012;
+    } else {
+      // Przeskok stalówki między końcem linii i początkiem kolejnej (z naturalnym uniesieniem!)
+      let fromPt = pageToWorld(sampleLineLocal(3, 1).x, sampleLineLocal(3, 1).y);
+      let toPt = fromPt;
+      let sweepP = 1;
+      for (let i = 0; i < WODA_BANK_LINE_WINDOWS.length - 1; i++) {
+        const endA = WODA_BANK_LINE_WINDOWS[i][1];
+        const startB = WODA_BANK_LINE_WINDOWS[i + 1][0];
+        if (t > endA && t < startB) {
+          const endLoc = sampleLineLocal(i, 1);
+          const startLoc = sampleLineLocal(i + 1, 0);
+          fromPt = pageToWorld(endLoc.x, endLoc.y);
+          toPt = pageToWorld(startLoc.x, startLoc.y);
+          sweepP = easeInOut(lerp01(t, endA, startB));
+          lift = Math.sin(sweepP * Math.PI) * u * 0.022;
+          break;
+        }
+      }
+      nibX = lerp(fromPt.x, toPt.x, sweepP);
+      nibY = lerp(fromPt.y, toPt.y, sweepP) - lift;
+    }
+
+    // Drobne realistyczne drganie kąta długopisu przy pisaniu
+    const wobble = isWriting ? Math.sin(sceneTime * 34) * 0.055 : 0;
+    const dx = writeDirX * Math.cos(wobble) - writeDirY * Math.sin(wobble);
+    const dy = writeDirX * Math.sin(wobble) + writeDirY * Math.cos(wobble);
+    tailX = nibX + dx * penLen;
+    tailY = nibY + dy * penLen;
+    // Dłoń chwyta długopis na gumowym uchwycie tuż nad srebrnym stożkiem,
+    // więc sam czubek i stalówka pisząca po papierze są zawsze w 100% widoczne!
+    gripX = nibX + dx * (penLen * 0.34) - u * 0.008;
+    gripY = nibY + dy * (penLen * 0.34);
+  } else if (t < setDownEnd) {
+    // ODLOTek rezygnuje i płynnie kładzie długopis na kartce notatnika!
+    const p = easeInOut(lerp01(t, setDownStart, setDownEnd));
+    const endLoc = sampleLineLocal(3, 1);
+    const endPt = pageToWorld(endLoc.x, endLoc.y);
+    const startTailX = endPt.x + writeDirX * penLen;
+    const startTailY = endPt.y + writeDirY * penLen;
+    const arcLift = Math.sin(p * Math.PI) * u * 0.016;
+
+    nibX = lerp(endPt.x, restNib.x, p);
+    nibY = lerp(endPt.y, restNib.y, p) - arcLift;
+    tailX = lerp(startTailX, restTail.x, p);
+    tailY = lerp(startTailY, restTail.y, p) - arcLift;
+    gripX = lerp(nibX, tailX, 0.34);
+    gripY = lerp(nibY, tailY, 0.34);
+  }
+
+  return {
+    cx,
+    cy,
+    nw,
+    nh,
+    rot,
+    u,
+    t,
+    holding,
+    isWriting,
+    nibX,
+    nibY,
+    tailX,
+    tailY,
+    gripX,
+    gripY,
+    releaseP,
+    lineProgress,
+    pageToWorld,
+    sampleLineLocal,
+  };
+}
+
+/**
+ * Sterowanie prawdziwą prawą dłonią ODLOTka (`handTargetOverride`) w scenie 9:
+ * ręka fizycznie trzyma długopis i kreśli notatki na biurku, a potem odkłada go i wraca na bok.
+ */
+export function getWodaBankHandOverride(
+  sceneId: string,
+  charId: string,
+  w: number,
+  h: number,
+  dur: number,
+  sceneTime: number,
+  visual: { x: number; y: number; scale: number; rotation: number; flipX: boolean }
+): { lx: number; ly: number; bringFront?: boolean; elbow?: { lx: number; ly: number } } | null {
+  if (sceneId !== 'woda-09-bank' || charId !== WODA_ODLOTEK_CZAPKA) return null;
+  const st = computeWodaBankNotesState(w, h, sceneTime, dur);
+  if (st.releaseP >= 1) return null;
+
+  // Świat -> współrzędne lokalne ODLOTka (identyczna kamera `applyCamera(1.0)` jak notatnik)
+  const dx = st.gripX - visual.x;
+  const dy = st.gripY - visual.y;
+  const a = -visual.rotation;
+  const rx = dx * Math.cos(a) - dy * Math.sin(a);
+  const ry = dx * Math.sin(a) + dy * Math.cos(a);
+  const sgn = visual.flipX ? -1 : 1;
+  const rawLx = (rx / visual.scale) * sgn;
+  const rawLy = ry / visual.scale;
+
+  const baseW = 196 * ODLOTEK_PHOTO_WITH_CAP.widthScale;
+  const baseH = 248 * ODLOTEK_PHOTO_WITH_CAP.heightScale;
+  const hw = baseW / 2;
+  const shLx = hw * 0.82;
+  const shLy = -baseH * 0.36 + 2;
+
+  // Pozycja spoczynkowa (`rest`) prawej dłoni — płynny powrót po odłożeniu długopisu
+  const restLx = hw * 1.12;
+  const restLy = -baseH * 0.36 + 34;
+  const relEase = easeInOut(st.releaseP);
+  const lx = lerp(rawLx, restLx, relEase);
+  const ly = lerp(rawLy, restLy, relEase);
+
+  // Naturalnie opuszczony w dół łokieć (przedramię idzie pod linią nagłówka „NOTATKI:”)
+  const elbowLx = lerp((shLx + rawLx) * 0.5 + hw * 0.04, hw * 1.08, relEase);
+  const elbowLy = lerp(Math.max(shLy, rawLy) + baseH * 0.16, -baseH * 0.36 + 14, relEase);
+
+  return {
+    lx,
+    ly,
+    bringFront: false,
+    elbow: { lx: elbowLx, ly: elbowLy },
+  };
+}
+
+/**
+ * Rysuje spiralny notatnik leżący na biurku w scenie 9 (warstwa TUŻ PRZED ODLOTkiem,
+ * w tej samej kamerze `applyCamera(1.0)`, więc ręka ODLOTka naturalnie nachodzi na kartkę).
+ */
+export function drawWodaBankNotebook(
+  ctx: CanvasRenderingContext2D,
+  sceneId: string,
+  w: number,
+  h: number,
+  sceneTime: number,
+  dur: number
+) {
+  if (sceneId !== 'woda-09-bank') return;
+  const st = computeWodaBankNotesState(w, h, sceneTime, dur);
+  const { cx, cy, nw, nh, rot, u } = st;
+  const sw = Math.max(2.4, u * 0.0052);
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.translate(cx, cy);
+  ctx.rotate(rot);
+
+  // Miękki cień notatnika na drewnianym blacie biurka
+  rr(ctx, -nw * 0.48 + u * 0.012, -nh * 0.46 + u * 0.018, nw * 1.02, nh * 0.99, u * 0.014);
+  ctx.fillStyle = 'rgba(14, 16, 20, 0.22)';
+  ctx.fill();
+
+  // Twarda tekturowa okładka pod spodem (lekko wystająca u dołu i z prawej)
+  rr(ctx, -nw * 0.47, -nh * 0.47, nw * 1.01, nh * 1.01, u * 0.013);
+  fillStroke(ctx, '#92400e', sw);
+
+  // Główna kremowa kartka notatnika
+  rr(ctx, -nw / 2, -nh / 2, nw, nh, u * 0.011);
+  fillStroke(ctx, '#fffef2', sw);
+
+  // Jasnoniebieskie linie w zeszycie + pionowy czerwony margines
+  ctx.strokeStyle = 'rgba(59, 130, 246, 0.22)';
+  ctx.lineWidth = Math.max(1.2, u * 0.0024);
+  for (let i = 0; i < 5; i++) {
+    const ly = -nh * 0.24 + i * nh * 0.142;
+    ctx.beginPath();
+    ctx.moveTo(-nw * 0.44, ly);
+    ctx.lineTo(nw * 0.44, ly);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(239, 68, 68, 0.30)';
+  ctx.beginPath();
+  ctx.moveTo(-nw * 0.37, -nh * 0.43);
+  ctx.lineTo(-nw * 0.37, nh * 0.45);
+  ctx.stroke();
+
+  // Metalowa spirala na górnej krawędzi (6 kółek + dziurki w papierze)
+  const ringCount = 6;
+  for (let i = 0; i < ringCount; i++) {
+    const rx = lerp(-nw * 0.36, nw * 0.36, i / (ringCount - 1));
+    ctx.beginPath();
+    ctx.arc(rx, -nh * 0.425, u * 0.0062, 0, TAU);
+    ctx.fillStyle = '#334155';
+    ctx.fill();
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = Math.max(2, u * 0.0042);
+    ctx.beginPath();
+    ctx.arc(rx, -nh * 0.495, u * 0.012, Math.PI * 0.22, Math.PI * 1.78);
+    ctx.stroke();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(1.2, u * 0.0022);
+    ctx.beginPath();
+    ctx.arc(rx, -nh * 0.495, u * 0.012, Math.PI * 0.25, Math.PI * 1.75);
+    ctx.stroke();
+  }
+
+  // Nagłówek „NOTATKI”
+  ctx.fillStyle = '#334155';
+  ctx.font = `900 ${Math.round(nw * 0.13)}px ${FONT_HAND}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('NOTATKI:', -nw * 0.33, -nh * 0.30, nw * 0.72);
+
+  // 4 odręczne linijki tuszu pojawiające się na żywo dokładnie pod stalówką długopisu!
+  for (let i = 0; i < 4; i++) {
+    const p = st.lineProgress[i];
+    if (p <= 0.005) continue;
+    // Mała kropka punktu na początku linii
+    const startPt = st.sampleLineLocal(i, 0);
+    ctx.beginPath();
+    ctx.arc(startPt.x - nw * 0.04, startPt.y, Math.max(1.8, u * 0.0038), 0, TAU);
+    ctx.fillStyle = '#1d4ed8';
+    ctx.fill();
+
+    // Płynny, falujący ślad ręcznego pisma długopisem
+    const steps = Math.max(4, Math.round(p * 26));
+    ctx.beginPath();
+    for (let k = 0; k <= steps; k++) {
+      const pt = st.sampleLineLocal(i, (p * k) / steps);
+      if (k === 0) ctx.moveTo(pt.x, pt.y);
+      else ctx.lineTo(pt.x, pt.y);
+    }
+    ctx.strokeStyle = '#1d4ed8';
+    ctx.lineWidth = Math.max(2.1, u * 0.0044);
+    ctx.stroke();
+  }
+
+  // Na końcu 4. linii (gdy ODLOTek już nie nadąża za przelewem 20 000 zł) pojawia się „?!”
+  if (st.lineProgress[3] > 0.82) {
+    ctx.fillStyle = '#dc2626';
+    ctx.font = `900 ${Math.round(nw * 0.155)}px ${FONT_HAND}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('?!', nw * 0.25, nh * 0.28);
+  }
+
+  ctx.restore();
+}
+
+/** Rysuje szczegółowy kreskówkowy długopis (korpus, gumowy uchwyt, klips, przycisk, stożek, stalówka). */
+function drawCartoonPenShape(
+  ctx: CanvasRenderingContext2D,
+  nibX: number,
+  nibY: number,
+  tailX: number,
+  tailY: number,
+  u: number
+) {
+  const dx = tailX - nibX;
+  const dy = tailY - nibY;
+  const len = Math.hypot(dx, dy);
+  if (len < 1) return;
+  const ang = Math.atan2(dy, dx);
+  const bw = Math.max(6.5, u * 0.0175); // grubość korpusu długopisu
+  const sw = Math.max(2, u * 0.0042);
+
+  ctx.save();
+  ctx.translate(nibX, nibY);
+  ctx.rotate(ang);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // 1. Stalówka + niebieski tusz na samym czubku (0, 0)
+  ctx.beginPath();
+  ctx.arc(0, 0, bw * 0.22, 0, TAU);
+  ctx.fillStyle = '#1d4ed8';
+  ctx.fill();
+
+  // 2. Srebrny stożek końcówki
+  const coneLen = len * 0.20;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(coneLen, -bw * 0.48);
+  ctx.lineTo(coneLen, bw * 0.48);
+  ctx.closePath();
+  fillStroke(ctx, '#e2e8f0', sw);
+
+  // 3. Niebieski korpus długopisu
+  const barrelLen = len * 0.72;
+  rr(ctx, coneLen - 1, -bw * 0.5, barrelLen, bw, bw * 0.26);
+  fillStroke(ctx, '#2563eb', sw);
+
+  // 4. Ciemnoniebieski gumowy uchwyt w strefie trzymania palcami
+  rr(ctx, coneLen + barrelLen * 0.05, -bw * 0.52, barrelLen * 0.34, bw * 1.04, bw * 0.2);
+  fillStroke(ctx, '#1e3a8a', sw * 0.85);
+
+  // 5. Jasny połysk wzdłuż górnej części korpusu
+  ctx.strokeStyle = '#93c5fd';
+  ctx.lineWidth = Math.max(1.4, bw * 0.17);
+  ctx.beginPath();
+  ctx.moveTo(coneLen + barrelLen * 0.46, -bw * 0.22);
+  ctx.lineTo(coneLen + barrelLen * 0.90, -bw * 0.22);
+  ctx.stroke();
+
+  // 6. Biały przycisk (klikacz) z tyłu długopisu
+  const clickX = coneLen + barrelLen - 2;
+  rr(ctx, clickX, -bw * 0.34, len * 0.11, bw * 0.68, bw * 0.25);
+  fillStroke(ctx, '#f8fafc', sw * 0.9);
+
+  // 7. Srebrny klips z boku korpusu
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = Math.max(2.2, bw * 0.25);
+  ctx.beginPath();
+  ctx.moveTo(coneLen + barrelLen * 0.92, -bw * 0.68);
+  ctx.lineTo(coneLen + barrelLen * 0.52, -bw * 0.68);
+  ctx.stroke();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = Math.max(1.2, sw * 0.55);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/**
+ * Rysuje długopis fizycznie trzymany w dłoni ODLOTka (z przednim uchwytem dłoni na korpusie!)
+ * albo odłożony na notatniku po rezygnacji (`t >= 0.78`). Wołane tuż po `drawCharacter` w `drawScene.ts`.
+ */
+export function drawWodaBankPen(
+  ctx: CanvasRenderingContext2D,
+  sceneId: string,
+  w: number,
+  h: number,
+  sceneTime: number,
+  dur: number,
+  hand: {
+    x: number;
+    y: number;
+    handR: number;
+    bodyColor: string;
+    strokeColor: string;
+    strokeW: number;
+  }
+) {
+  if (sceneId !== 'woda-09-bank') return;
+  const st = computeWodaBankNotesState(w, h, sceneTime, dur);
+  const { u } = st;
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (st.holding) {
+    // Punkt, w którym długopis przechodzi przez środek dłoni ODLOTka (strefa gumowego uchwytu nad stożkiem)
+    const penLen = u * 0.145;
+    const dxState = st.tailX - st.nibX;
+    const dyState = st.tailY - st.nibY;
+    const dState = Math.hypot(dxState, dyState) || 1;
+    const ux = dxState / dState;
+    const uy = dyState / dState;
+
+    const gripFrac = 0.34;
+    let nibX = st.nibX;
+    let nibY = st.nibY;
+    if (!st.isWriting) {
+      // Podczas przeskoku i odkładania trzymamy długopis dokładnie w punkcie dłoni
+      nibX = hand.x - ux * (penLen * gripFrac) + u * 0.006;
+      nibY = hand.y - uy * (penLen * gripFrac);
+    }
+    const tailX = nibX + ux * penLen;
+    const tailY = nibY + uy * penLen;
+
+    // Drobne kreski ruchu przy stalówce podczas szybkiego skrobania
+    if (st.isWriting) {
+      const flick = Math.sin(sceneTime * 38);
+      ctx.strokeStyle = 'rgba(29, 78, 216, 0.55)';
+      ctx.lineWidth = Math.max(1.6, u * 0.0032);
+      ctx.beginPath();
+      ctx.moveTo(nibX + u * 0.011, nibY - u * 0.008 + flick * u * 0.004);
+      ctx.lineTo(nibX + u * 0.022, nibY - u * 0.015 + flick * u * 0.004);
+      ctx.moveTo(nibX + u * 0.013, nibY + u * 0.004 - flick * u * 0.003);
+      ctx.lineTo(nibX + u * 0.024, nibY + u * 0.008 - flick * u * 0.003);
+      ctx.stroke();
+    }
+
+    // Korpus długopisu przechodzący przez dłoń
+    drawCartoonPenShape(ctx, nibX, nibY, tailX, tailY, u);
+
+    // Przedni uchwyt rękawa/dłoni ODLOTka w jego dokładnym stylu (`#1b1f29` + obrys + biała kropka)
+    // zaciskający się NA korpusie długopisu — zero efektu „doklejonej białej kulki”!
+    const pinchX = lerp(nibX, tailX, gripFrac);
+    const pinchY = lerp(nibY, tailY, gripFrac);
+    const gripR = Math.max(7, hand.handR * 0.85);
+    const gripAng = Math.atan2(uy, ux);
+    ctx.save();
+    ctx.translate(lerp(hand.x, pinchX, 0.55), lerp(hand.y, pinchY, 0.55));
+    ctx.rotate(gripAng);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, gripR * 0.86, gripR * 0.66, 0, 0, TAU);
+    ctx.fillStyle = ODLOTEK_PHOTO_WITH_CAP.outfitColor;
+    ctx.fill();
+    ctx.strokeStyle = hand.strokeColor;
+    ctx.lineWidth = Math.max(2.4, hand.strokeW * 0.45);
+    ctx.stroke();
+    // Charakterystyczna biała kropka dłoni ODLOTka
+    ctx.beginPath();
+    ctx.arc(0, 0, gripR * 0.28, 0, TAU);
+    ctx.fillStyle = hand.bodyColor;
+    ctx.fill();
+    ctx.restore();
+  } else {
+    // Długopis spokojnie leży na notatniku (z miękkim cieniem na papierze)
+    ctx.save();
+    ctx.globalAlpha = 0.2;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(6, u * 0.016);
+    ctx.beginPath();
+    ctx.moveTo(st.nibX + u * 0.004, st.nibY + u * 0.007);
+    ctx.lineTo(st.tailX + u * 0.004, st.tailY + u * 0.007);
+    ctx.stroke();
+    ctx.restore();
+
+    drawCartoonPenShape(ctx, st.nibX, st.nibY, st.tailX, st.tailY, u);
+  }
+
+  ctx.restore();
+}
+
+// ---------- SCENA 9 — Ekran banku w telefonie ----------
 function drawFrontS09Bank(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -2783,36 +3323,21 @@ function drawFrontS09Bank(
   t: number,
   time: number
 ) {
-  // Kartka i długopis przy ręce ODLOTka (0..0.70 zapisuje gorączkowo, potem opuszcza!)
-  const drop = easeInOut(lerp01(t, 0.68, 0.88));
-  const nx = w * 0.365;
-  const ny = h * (0.58 + drop * 0.14);
-  ctx.save();
-  ctx.translate(nx, ny);
-  ctx.rotate(-0.12 + drop * 0.38);
-  const nw = u * 0.135;
-  const nh = u * 0.165;
-  rr(ctx, -nw / 2, -nh / 2, nw, nh, u * 0.01);
-  fillStroke(ctx, '#fffef5', Math.max(2.8, u * 0.006));
-  // Spirala + bazgroły
-  ctx.strokeStyle = '#64748b';
-  ctx.lineWidth = Math.max(2, u * 0.004);
-  const lines = Math.min(4, Math.floor(t * 7) + 1);
-  for (let i = 0; i < lines; i++) {
+  // Mała nerwowa kropelka potu przy skroni ODLOTka w kulminacji przelewu (zanim się podda)
+  if (t >= 0.35 && t <= 0.72) {
+    const sp = lerp01(t, 0.35, 0.72);
+    const sx = w * 0.125;
+    const sy = h * (0.51 + sp * 0.045);
+    const sr = u * 0.014;
+    ctx.save();
     ctx.beginPath();
-    ctx.moveTo(-nw * 0.34, -nh * 0.25 + i * nh * 0.16);
-    ctx.lineTo(nw * (0.1 + hash(i) * 0.22), -nh * 0.25 + i * nh * 0.16);
-    ctx.stroke();
+    ctx.moveTo(sx, sy - sr * 1.4);
+    ctx.quadraticCurveTo(sx + sr, sy + sr * 0.2, sx, sy + sr);
+    ctx.quadraticCurveTo(sx - sr, sy + sr * 0.2, sx, sy - sr * 1.4);
+    ctx.closePath();
+    fillStroke(ctx, '#38bdf8', Math.max(1.8, u * 0.0038));
+    ctx.restore();
   }
-  // Długopis (skrobie szybko, potem staje)
-  const scribbleX = drop < 0.1 ? Math.sin(time * 28) * u * 0.015 : 0;
-  ctx.strokeStyle = '#1d4ed8';
-  ctx.lineWidth = Math.max(4, u * 0.01);
-  ctx.beginPath();
-  ctx.moveTo(nw * 0.15 + scribbleX, -nh * 0.08);
-  ctx.lineTo(nw * 0.56 + scribbleX, -nh * 0.42);
-  ctx.stroke();
-  ctx.restore();
 
   const { px, py, pw, ph } = phoneRect(w * 0.67, h * 0.04, h * 0.78);
 

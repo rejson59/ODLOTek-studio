@@ -34,10 +34,13 @@ import {
 } from './monteCassino';
 import {
   drawWodaBackground,
+  drawWodaBankNotebook,
+  drawWodaBankPen,
   drawWodaSetBack,
   drawWodaSetFront,
   getWodaActionEmotion,
   getWodaActionPose,
+  getWodaBankHandOverride,
   isWodaScene,
 } from './wodaNaTelefonie';
 
@@ -8168,20 +8171,37 @@ export function renderSceneFrame(
         flipX: Boolean(ex.flipX),
       }
     );
+    const charRot = spiderTransform ? 0 : tr.rotation + motion.rotation + (((keyRotationDeg ?? ex.rotation) ?? 0) * Math.PI) / 180;
+    const charEmotion = isWodaScene(scene)
+      ? getWodaActionEmotion(scene.id, ch.id, sceneTime, dur, ex.emotion)
+      : getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion);
+    const charArmPose = isCrowd
+      ? ex.armPose
+      : isWodaScene(scene)
+        ? getWodaActionPose(scene.id, ch.id, sceneTime, dur, ex.armPose)
+        : getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose);
+    const charFlipX = spiderTransform ? false : isCrowd ? false : ex.flipX;
+    const charEntrance = spiderTransform ? 1 : isPlaying ? Math.min(1, Math.max(0, (sceneTime - castEnterSec - 0.03 * idx) / 0.22)) : 1;
+    // Woda S09: notatnik leży na biurku tuż pod ręką ODLOTka, a jego prawdziwa prawa dłoń
+    // fizycznie trzyma długopis i kreśli linijki (zamiast lewitującego długopisu w powietrzu!).
+    const wodaBankPenReach = getWodaBankHandOverride(scene.id, ch.id, w, h, dur, sceneTime, {
+      x: putX,
+      y: visualY,
+      scale: putScale,
+      rotation: charRot,
+      flipX: Boolean(charFlipX),
+    });
+    if (scene.id === 'woda-09-bank' && ch.id === 'woda-odlotek-czapka') {
+      drawWodaBankNotebook(ctx, scene.id, w, h, sceneTime, dur);
+    }
     if (spiderTransform) drawSpiderStoryThread(ctx, spiderTransform, ch, w, h, sceneTime, (idx + 1) * 1.45, narratedSpiderQuestion && mouthOpen > 0.08, ex.emotion);
     drawCharacter(ctx, ch, {
       x: putX,
       y: visualY,
       scale: putScale,
-      rotation: spiderTransform ? 0 : tr.rotation + motion.rotation + (((keyRotationDeg ?? ex.rotation) ?? 0) * Math.PI) / 180,
-      emotion: isWodaScene(scene)
-        ? getWodaActionEmotion(scene.id, ch.id, sceneTime, dur, ex.emotion)
-        : getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
-      armPose: isCrowd
-        ? ex.armPose
-        : isWodaScene(scene)
-          ? getWodaActionPose(scene.id, ch.id, sceneTime, dur, ex.armPose)
-          : getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose),
+      rotation: charRot,
+      emotion: charEmotion,
+      armPose: charArmPose,
       mouthOpen: narratedSpiderQuestion ? mouthOpen : 0,
       blink: isBlinkingAt(sceneTime, idx + 2.1),
       eyesClosed: Boolean(ex.eyesClosed),
@@ -8190,18 +8210,36 @@ export function renderSceneFrame(
       // Tłum NIE odbija się lustrzanie. Wcześniej prawa połowa była flipX,
       // przez co napis „TYSKIE” na kartonowej koronie czytał się jako „EKSIYT”.
       // Różnorodność robimy kolorem ubrania i pozycją, nie odbiciem.
-      flipX: spiderTransform ? false : isCrowd ? false : ex.flipX,
+      flipX: charFlipX,
       isSpeaking: narratedSpiderQuestion && mouthOpen > 0.08,
       time: sceneTime,
       boilEnabled,
       hideFeet: ex.slot.startsWith('closeup-') || isBusSeat || Boolean(spiderTransform),
       hideShadow: hasFg || behindCounter || Boolean(spiderTransform) || Math.abs(tr.rotation) > 0.15,
       phaseOffset: (idx + 1) * 1.45,
-      entranceProgress: spiderTransform ? 1 : isPlaying ? Math.min(1, Math.max(0, (sceneTime - castEnterSec - 0.03 * idx) / 0.22)) : 1,
+      entranceProgress: charEntrance,
       depthBlurPx: isPeek && !behindCounter && !fastMode && !skipCharBlur ? 1.45 * rs : 0,
       dimAmount: isPeek ? (behindCounter ? 0.05 : fastMode || skipCharBlur ? 0.12 : 0.1) : ex.slot.startsWith('closeup-') ? 0 : 0.03,
-      handTargetOverride: pocketReach ?? leverGrab?.reach,
+      handTargetOverride: pocketReach ?? leverGrab?.reach ?? wodaBankPenReach ?? undefined,
     });
+    if (scene.id === 'woda-09-bank' && ch.id === 'woda-odlotek-czapka') {
+      const penHand = getCharacterHandPosition(ch, {
+        x: putX,
+        y: visualY,
+        scale: putScale,
+        rotation: charRot,
+        emotion: charEmotion,
+        armPose: charArmPose,
+        mouthOpen: narratedSpiderQuestion ? mouthOpen : 0,
+        flipX: Boolean(charFlipX),
+        isSpeaking: narratedSpiderQuestion && mouthOpen > 0.08,
+        time: sceneTime,
+        phaseOffset: (idx + 1) * 1.45,
+        entranceProgress: charEntrance,
+        handTargetOverride: wodaBankPenReach ?? undefined,
+      });
+      drawWodaBankPen(ctx, scene.id, w, h, sceneTime, dur, penHand);
+    }
     if (pocketReach) {
       drawKrakowPocketCoins(
         ctx,
