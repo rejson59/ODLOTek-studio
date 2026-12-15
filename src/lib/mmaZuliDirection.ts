@@ -16,11 +16,20 @@ const menel = (variant: number, slot: StageSlot, emotion: Emotion = 'serious', a
   cast(MENEL_VARIANTS[variant % MENEL_VARIANTS.length], slot, emotion, armPose, scale, flipX);
 
 /** Same final pose and first pose across the knockout cut, then a fall in the next shot. */
-export function getMmaDriverKnockoutPose(id: string, time: number, duration: number) {
+export function getMmaDriverKnockoutPose(id: string, time: number, duration: number, completeFall = false) {
   const ease = (n: number) => { const p = Math.max(0, Math.min(1, n)); return p * p * (3 - 2 * p); };
   if (id === 'mma-zuli-11-knockout') {
     // Kierowca odchyla się w TĘ SAMĄ stronę, w którą potem leci na podłogę
     // (ujemny obrót), więc cięcie na kolejne ujęcie nie odwraca kierunku.
+    if (completeFall) {
+      // Pełne ujęcie zawiera również zdanie o leżeniu na podłodze. Nie czekaj
+      // na nieistniejące cięcie z alternatywnej, rozbitej wersji montażu.
+      const p = Math.max(0, Math.min(1, (time / Math.max(.4, duration) - .64) / .16));
+      const fall = p * p; // przyspieszenie grawitacyjne, potem nieruchomy ciężar
+      // Po obrocie szerokość torsu staje się wysokością: kompensacja punktu
+      // kotwiczenia utrzymuje bok ciała NAD podłogą, nie poza dolną krawędzią.
+      return { x: .61 - .12 * fall, yOffset: -.10 * fall, rotation: -1.5 * fall, recoil: Math.min(1, p * 4) };
+    }
     const recoil = ease((time / Math.max(.4, duration) - .68) / .27);
     return { x: .61 - .02 * recoil, yOffset: -.02 * recoil, rotation: -.15 * recoil, recoil };
   }
@@ -191,7 +200,7 @@ export function directMmaZuliScene(original: Scene, time: number, duration: numb
       const bow = Math.max(0, Math.min(1, (time / Math.max(.4, duration) - .42) / .25));
       const court = onlookers('serious').map((member) => ({
         ...member,
-        scale: member.scale * (1 - .12 * bow),
+        scale: member.scale,
         emotion: (bow > .5 ? 'chad' : member.emotion) as Emotion,
       }));
       // „jeden z nich podchodzi i nakłada mu koronę”: menel z prawej idzie
