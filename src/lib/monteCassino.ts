@@ -1303,13 +1303,15 @@ export function drawKrakowPropArt(
       ctx.fillText('50', 32, -12);
       ctx.font = '900 12px "Space Grotesk", sans-serif';
       ctx.fillText('GR', 32, 5);
-      // 2 zł (złota, z przodu)
+      // 2 zł: złoty pierścień i srebrny środek (awaryjny rysunek bez zdjęcia).
       ctx.beginPath();
       ctx.arc(-18, 10, 34, 0, TAU);
       ctx.fillStyle = '#e8c33c';
       fillStroke(ctx, '#e8c33c', 9);
       ctx.beginPath();
       ctx.arc(-18, 10, 25, 0, TAU);
+      ctx.fillStyle = '#cdd4dd';
+      ctx.fill();
       ctx.strokeStyle = '#b8922a';
       ctx.lineWidth = 4.5;
       ctx.stroke();

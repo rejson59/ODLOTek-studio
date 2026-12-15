@@ -1,0 +1,48 @@
+{
+  "base": "e363888a898168fd54fcf07cac6f5655e0e10081",
+  "deleted": [
+    {
+      "branch": "arena/14c40f4a-odlotek-studio",
+      "sha": "bc70154c274fd552a278226e05a6416e1d90f651",
+      "deleted": true,
+      "reason": "ancestor of main e363888; no unique commits"
+    },
+    {
+      "branch": "arena/63c3b21b-odlotek-studio",
+      "sha": "f4f01f00dda688c43d6bfa3a5730090c02d1020b",
+      "deleted": true,
+      "reason": "ancestor of main e363888; no unique commits"
+    },
+    {
+      "branch": "arena/75629e3c-odlotek-studio",
+      "sha": "8d01ba36d5ec8b874275ea267ad70dc6084455c5",
+      "deleted": true,
+      "reason": "ancestor of main e363888; no unique commits"
+    },
+    {
+      "branch": "arena/8443dac9-odlotek-studio",
+      "sha": "3420c24cb1a6d91ed069cd3364a15efd24f1c794",
+      "deleted": true,
+      "reason": "ancestor of main e363888; no unique commits"
+    },
+    {
+      "branch": "arena/c5b8de2f-odlotek-studio",
+      "sha": "f07ded13fcac896f20ecb4ebef14a9c4d78ee69d",
+      "deleted": true,
+      "reason": "ancestor of main e363888; no unique commits"
+    },
+    {
+      "branch": "arena/f5509da5-odlotek-studio",
+      "sha": "afe6275b0f42fac69bd1251a3fe86cc002a91f2e",
+      "deleted": true,
+      "reason": "ancestor of main e363888; no unique commits"
+    }
+  ],
+  "protected": [
+    "main",
+    "arena/5e9c74a4-odlotek-studio",
+    "arena/99b5c071-odlotek-studio",
+    "arena/7a9c516d-odlotek-studio"
+  ],
+  "note": "Only main and 7a9c516d remain remotely before pushing this session. Other workers and screenwriter have no published remote branch; Arena chat/sandbox cleanup is manual."
+}

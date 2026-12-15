@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { build } from 'esbuild';
-import { createCanvas, Image } from '@napi-rs/canvas';
+import { createCanvas, Image, loadImage } from '@napi-rs/canvas';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 
@@ -317,4 +317,19 @@ test('kraków: odcinek jest produkowany tylko w 16:9 (jedna wersja filmu)', () =
 test('kraków: bez dekoracyjnych rombów i unoszących się kulek', () => {
   const art = readFileSync('src/lib/monteCassino.ts', 'utf8');
   assert.doesNotMatch(art, /drawSparkles|drawAmbientMotes|drawWinFlash|drawCasinoSmoke/);
+});
+
+test('kraków: zdjęcia prawdziwych monet mają przezroczyste narożniki i srebrne 50 gr', async () => {
+  for (const name of ['moneta-2zl.png', 'moneta-50gr.png']) {
+    const img = await loadImage(readFileSync(`public/assets/krakow/${name}`));
+    const canvas = createCanvas(100, 100);
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, 100, 100);
+    assert.equal(ctx.getImageData(0, 0, 1, 1).data[3], 0);
+    assert.equal(ctx.getImageData(50, 50, 1, 1).data[3], 255);
+    if (name === 'moneta-50gr.png') {
+      const [r, g, b] = ctx.getImageData(50, 50, 1, 1).data;
+      assert.ok(Math.max(r,g,b)-Math.min(r,g,b)<40, '50 gr nie może być złote');
+    }
+  }
 });
