@@ -1,3 +1,4 @@
+import { PATRON_SCENE_ID, drawPatronHoop, drawPatronBall } from './patronScene';
 import { directUnreleasedVisuals, unreleasedBodyHeight } from './unreleasedVisualDirection';
 import type {
   ArmPose,
@@ -7301,7 +7302,7 @@ export function renderSceneFrame(
   scene = directUnreleasedVisuals(directMmaZuliScene(scene, sceneTime, Math.max(0.4, speakDuration)), sceneTime, speakDuration);
   const usePreviewCache = !!options?.previewCache;
   const fastMode = !!options?.fastMode;
-  const skipCharBlur = !!options?.skipCharBlur;
+  const skipCharBlur = !!options?.skipCharBlur || scene.id === PATRON_SCENE_ID;
   const w = ctx.canvas.width;
   const h = ctx.canvas.height;
   const dur = Math.max(0.4, speakDuration + scene.pauseAfterSec);
@@ -8729,9 +8730,19 @@ export function renderSceneFrame(
     // Twórca może przestawić mówiącego POD obsadę (wtedy ktoś zasłania go z przodu).
     const speakerBehindExtras = Boolean(speaker && scene.speakerBehindExtras);
     if (speakerBehindExtras) drawSpeakerBody(false);
+    if (scene.id === PATRON_SCENE_ID) drawPatronHoop(ctx, w, h, sceneTime, speakDuration);
     orderedExtras.forEach((ex, idx) => {
       if (!(spiderBeat && ex.characterId === 'pajaczek-mietek')) drawOneExtra(ex, idx, false);
     });
+    if (scene.id === PATRON_SCENE_ID) {
+      const shooter = characters.find(ch => ch.id === 'krakow-gap-drugi');
+      const pose = renderedExtraHands.get('krakow-gap-drugi');
+      if (shooter && pose) {
+        // Hold above the head, then release from that exact pose (no jump from the chest).
+        const hand = getCharacterHandPosition(shooter, { ...pose, armPose: 'both-up', time: Math.min(sceneTime, speakDuration * .80) });
+        drawPatronBall(ctx, w, h, sceneTime, speakDuration, hand);
+      }
+    }
     // Day three is narrated, not spoken by the man, but the submitted plot says he arrives carrying the shovel.
     // Put that object in the on-stage extra's hand before the spider descends to ask the repeated question.
     // Notatka twórcy: „2 łopaty — on ma wejść przez drzwi z łopatą”. Rekwizyt
