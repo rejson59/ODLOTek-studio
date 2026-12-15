@@ -1,3 +1,4 @@
+import { exportFrameClock, exportFrameRest } from './exportFrameClock';
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import type { AspectRatio, CharacterConfig, Episode, SubtitleStyle, ThumbnailConfig } from '../types/studio';
 import {
@@ -633,7 +634,7 @@ async function exportWithWebCodecsMp4(
   opts: ExportOptions,
   extras?: InternalTimelineExtras
 ): Promise<ExportResult> {
-  const thermalMode: ExportThermalMode = opts.thermalMode ?? 'quiet';
+  const thermalMode: ExportThermalMode = opts.thermalMode ?? 'balanced';
   const onTwos = !!opts.onTwos;
   const totalDur = mixedAudio.duration;
   const totalFrames = Math.max(1, Math.ceil(totalDur * fps));
@@ -735,9 +736,9 @@ async function exportWithWebCodecsMp4(
 
     // Event-driven encoder queue ceilings
     const maxQueue = thermalMode === 'quiet' ? 2 : thermalMode === 'balanced' ? 6 : 16;
-    const frameDurUs = Math.round(1_000_000 / fps);
     const loopStart = performance.now();
     let lastProgressAt = 0;
+    let lastUiYield = performance.now();
     let sceneHint = 0;
     let smoothFps = 0;
     let windowFrames = 0;
@@ -752,11 +753,11 @@ async function exportWithWebCodecsMp4(
       const segId = getSegmentAtTime(spans, introDur, outroDur, t, sceneHint, extras?.rewindWindow);
       if (segId >= 0 && segId < spans.length) sceneHint = segId;
 
-      const isKey = f % keyFrameEvery === 0;
       const segChanged = segId !== lastSegId;
+      const isKey = segChanged || f % keyFrameEvery === 0;
       const reusePrevious = onTwos && f % 2 === 1 && !segChanged && !isKey && heldFrame !== null;
 
-      const timestamp = f * frameDurUs;
+      const { timestamp, duration: frameDurUs } = exportFrameClock(f, fps);
       let frameToEncode: VideoFrame;
 
       if (reusePrevious && heldFrame) {
@@ -794,18 +795,14 @@ async function exportWithWebCodecsMp4(
         await waitForEncoderSlot(videoEncoder, Math.max(1, maxQueue - 1), scheduler, opts.signal, getErr);
       }
 
-      // Unthrottled cooling pauses (Worker timer — immune to main-thread 1000ms background clamping!)
-      if (thermalMode === 'quiet') {
-        const restMs = Math.min(22, Math.max(5, Math.round(workMs * 1.05)));
+      const restMs = exportFrameRest(thermalMode, f, workMs);
+      if (restMs > 0) {
         await scheduler.sleep(restMs);
-      } else if (thermalMode === 'balanced') {
-        if (f % 4 === 0) {
-          const restMs = Math.min(12, Math.max(3, Math.round(workMs * 0.4)));
-          await scheduler.sleep(restMs);
-        }
-      } else if (f % 24 === 0) {
-        // Turbo: immediate MessageChannel yield keeps Cancel button responsive with ~0.05 ms overhead!
+        lastUiYield = performance.now();
+      } else if (performance.now() - lastUiYield >= 16) {
+        // Time budget rather than 24 full renders: Cancel stays responsive even at 1080p.
         await scheduler.yieldNow();
+        lastUiYield = performance.now();
       }
 
       windowFrames++;
@@ -1111,7 +1108,7 @@ export async function exportEpisodeVideo(
     };
   }
   const exportStartMs = performance.now();
-  const thermalMode: ExportThermalMode = opts.thermalMode ?? 'quiet';
+  const thermalMode: ExportThermalMode = opts.thermalMode ?? 'balanced';
   const scheduler = createUnthrottledScheduler();
 
   // Keep laptop screen awake during export so the OS doesn't throttle or sleep mid-render

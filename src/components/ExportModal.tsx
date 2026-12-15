@@ -755,6 +755,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     </p>
                   </div>
 
+                  <div className="sm:col-span-2 rounded-xl border border-cyan-400/30 bg-cyan-400/5 p-3">
+                    <button type="button" disabled={exporting} onClick={() => {setResolution('1080p'); setFps(30); setPreferMp4(true); setThermalMode('turbo'); setOnTwos(false);}} className="cursor-pointer rounded-lg bg-cyan-300 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">
+                      Szybki MP4 • Full HD / 30 FPS
+                    </button>
+                    <p className="mt-2 text-[11px] text-slate-400">Pełne klatki, bez obniżania jakości. Turbo ogranicza przerwy chłodzenia — laptop może pracować głośniej. Rzeczywista szybkość zależy od sprzętu.</p>
+                  </div>
+
                   <div className="sm:col-span-2 rounded-xl border border-[#2a3040] bg-[#1b1f29] p-3">
                     <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                       Chłodzenie / prędkość laptopa
