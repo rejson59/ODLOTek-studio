@@ -25,3 +25,28 @@ export function directGateCoinScene(scene: Scene, time: number, duration: number
 export function coinSurpriseMouth(sceneId: string, characterId: string, progress: number): number | undefined {
   return sceneId === COIN_THROW && characterId === 'krakow-andrzej' && progress < COIN_GULP ? 1 : undefined;
 }
+
+/** Estimated quote window on the existing weighted subtitle clock (no forced alignment stored). */
+export function gateQuoteWindow(text: string): { from: number; to: number } | undefined {
+  const start = text.indexOf('„');
+  const end = text.indexOf('”', start + 1);
+  if (start < 0 || end <= start) return undefined;
+  const words = [...text.matchAll(/\S+/g)];
+  const weight = (word: string) => Math.max(2.2, word.length) + (/[.!?…]$/.test(word) ? 3.5 : /[,;:–—]$/.test(word) ? 1.8 : 0);
+  let total = 0, before = 0, through = 0;
+  for (const word of words) {
+    const w = weight(word[0]);
+    total += w;
+    if (word.index! + word[0].length <= start) before += w;
+    if (word.index! <= end) through += w;
+  }
+  return total > 0 ? { from: before / total, to: through / total } : undefined;
+}
+
+/** Pass the existing audio/text lip envelope only during Andrzej's quoted line. */
+export function gateDialogueMouth(scene: Scene, characterId: string, time: number, duration: number, envelope: number): number | undefined {
+  if (scene.id !== GATE_CALL || characterId !== 'krakow-andrzej') return undefined;
+  const window = gateQuoteWindow(scene.text);
+  const p = time / Math.max(.4, duration);
+  return window && p >= window.from && p < window.to && time < duration ? Math.max(0, Math.min(1, envelope)) : 0;
+}
