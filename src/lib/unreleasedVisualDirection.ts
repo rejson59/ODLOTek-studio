@@ -1,8 +1,10 @@
+import { directGateCoinScene, GATE_CALL, COIN_THROW, COIN_FINAL } from './gateCoinDirection';
 import { directPatronScene } from './patronScene';
 import type { Scene } from '../types/studio';
 
 /** Korekty wyłącznie renderowanej kopii. Bez migracji biblioteki i naruszania audio. */
 export function directUnreleasedVisuals(original: Scene, time = 0, duration = 1): Scene {
+  if ([GATE_CALL, COIN_THROW, COIN_FINAL].includes(original.id)) return directGateCoinScene(original, time, duration);
   if (original.id === 'mma-zuli-11-knockout' && /leży na podłodze/i.test(original.text)) {
     const progress = time / Math.max(.4, duration);
     return { ...original, camera: progress >= .62 && progress < .69 ? 'shake' : 'static', overlay: progress >= .72 ? 'none' : original.overlay };
@@ -35,9 +37,6 @@ export function directUnreleasedVisuals(original: Scene, time = 0, duration = 1)
   }
   if (original.id === 'krakow-04-bulka' && original.prop?.id === 'bulka-z-serem') {
     return { ...original, armPose: 'hold', prop: { ...original.prop, anchor: 'hand', scale: 0.78, stickerOutline: false } };
-  }
-  if (original.id === 'krakow-22-pieciozlotowka' && original.camera === 'punch-zoom') {
-    return { ...original, camera: 'static' };
   }
   return original;
 }

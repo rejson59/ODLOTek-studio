@@ -22,11 +22,11 @@ test('published Spider/Sushi and unrelated scene staging are identity operations
   }
 });
 
-test('balcony framing changes only the scoped punch zoom', () => {
-  const scene = { id: 'krakow-22-pieciozlotowka', camera: 'punch-zoom' };
+test('balcony framing stays static through anchored coin action', () => {
+  const scene = { id: 'krakow-22-pieciozlotowka', camera: 'punch-zoom', extras: [] };
   assert.equal(direct(scene).camera, 'static');
   const custom = { ...scene, camera: 'pan-left' };
-  assert.equal(direct(custom), custom);
+  assert.equal(direct(custom).camera, 'static');
 });
 
 test('full knockout settles camera and dust instead of shaking a fallen body', () => {

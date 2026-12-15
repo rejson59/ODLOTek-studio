@@ -10,6 +10,8 @@ export interface DrawCharacterOptions {
   blink?: boolean;
   /** Locks the eyelids closed for a sleeping or resting cast beat. */
   eyesClosed?: boolean;
+  /** Optional directed gaze, normalized in local face coordinates. Omitted preserves existing faces. */
+  gaze?: { x: number; y: number };
   flipX?: boolean;
   isSpeaking?: boolean;
   time?: number;      // seconds (for subtle talk bounce, breathing & boil)
@@ -589,7 +591,8 @@ function drawFace(
   strokeW: number,
   strokeColor: string,
   time: number,
-  puffCheeks = 0
+  puffCheeks = 0,
+  gaze?: { x: number; y: number }
 ) {
   const isBuff = char.bodyShape === 'buff';
   const isAthletic = char.bodyShape === 'athletic';
@@ -604,7 +607,7 @@ function drawFace(
   const eyeR = (isBuff ? 5.2 : isAthletic ? 6.2 : 6.8) * char.eyeSize;
 
   ctx.save();
-  ctx.translate(fx, fy);
+  ctx.translate(fx, fy + (gaze ? gaze.y * H * .025 : 0));
   ctx.strokeStyle = strokeColor;
   ctx.fillStyle = strokeColor;
   ctx.lineCap = 'round';
@@ -618,6 +621,15 @@ function drawFace(
       ctx.moveTo(cx - eyeR * 1.4, 0);
       ctx.lineTo(cx + eyeR * 1.4, 0);
       ctx.stroke();
+      return;
+    }
+
+    if (gaze && !blink) {
+      const r = eyeR * 1.65;
+      ctx.fillStyle = '#ffffff'; ctx.lineWidth = Math.max(3, strokeW * .32);
+      ctx.beginPath(); ctx.arc(cx, -2, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = strokeColor;
+      ctx.beginPath(); ctx.arc(cx + Math.max(-1, Math.min(1, gaze.x)) * eyeR * .8, -2 + Math.max(-1, Math.min(1, gaze.y)) * eyeR * .8, eyeR * .6, 0, Math.PI * 2); ctx.fill();
       return;
     }
 
@@ -2954,7 +2966,7 @@ export function drawCharacter(
     ctx.beginPath(); ctx.ellipse(-baseW * .19, -baseH * .67, baseW * .11, baseH * .045, 0, 0, Math.PI * 2); ctx.fill();
   }
   // 6. Iconic clean face + slanted ')' nose + real-time lip-sync
-  drawFace(ctx, char, baseW, baseH, emotion, mouthOpen, blink || eyesClosed, strokeW, strokeColor, tPh, puffCheeks);
+  drawFace(ctx, char, baseW, baseH, emotion, mouthOpen, blink || eyesClosed, strokeW, strokeColor, tPh, puffCheeks, opts.gaze);
 
   // 7. Facepalm (right arm only — left resting arm already drawn cleanly behind torso in step 0!) or keyframed front eating/dipping arm!
   if (!hideArms && isFacepalmPose) {
@@ -3176,4 +3188,13 @@ export function getCharacterMouthLocal(char: CharacterConfig): { lx: number; ly:
   const hasRealNose = char.noseStyle === 'curve' || char.noseStyle === 'angled';
   const mouthY = (hasRealNose ? 25 : char.noseStyle === 'none' ? 16 : 22) + (char.facialHair === 'mustache' ? 9 : 0);
   return { lx: fx, ly: fy + mouthY + 4, baseW, baseH };
+}
+
+/** Mouth anchor through the same animated transform as the lead hand. No screen constants. */
+export function getCharacterMouthPosition(char: CharacterConfig, opts: Parameters<typeof getCharacterHandPosition>[1] & { gaze?: {x:number;y:number} }) {
+  const W = 196 * char.widthScale, H = 248 * char.heightScale;
+  const faceW = W * (char.bodyShape === 'buff' ? .48 : char.bodyShape === 'athletic' ? .62 : .84);
+  const fy = -H * (char.bodyShape === 'buff' ? .80 : char.bodyShape === 'athletic' ? .74 : .68);
+  const mouthY = char.noseStyle === 'curve' || char.noseStyle === 'angled' ? 25 : char.noseStyle === 'none' ? 16 : 22;
+  return getCharacterHandPosition(char, { ...opts, handTargetOverride: { lx: faceW * .05, ly: fy + mouthY + (char.facialHair === 'mustache' ? 9 : 0) + 4 + (opts.gaze ? opts.gaze.y * H * .025 : 0) } });
 }
