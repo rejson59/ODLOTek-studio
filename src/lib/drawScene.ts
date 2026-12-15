@@ -8125,6 +8125,7 @@ export function renderSceneFrame(
       lx: rigW * (.40 + .16 * Math.min(1, coinP / .16)), ly: -rigH * (.62 - .12 * Math.min(1, coinP / .16)), bringFront: true,
     } : undefined;
     const extraDrawOptions = {
+      patronHabit: ch.id === 'krakow-lebron-habit' && scene.id.startsWith('krakow-'),
       x: putX,
       y: visualY,
       scale: putScale,
