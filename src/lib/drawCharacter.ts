@@ -13,6 +13,8 @@ export interface DrawCharacterOptions {
   eyesClosed?: boolean;
   /** Optional directed gaze, normalized in local face coordinates. Omitted preserves existing faces. */
   gaze?: { x: number; y: number };
+  /** Quiet astonishment: small round O without tongue or eating/talking shape. */
+  surprisedO?: boolean;
   flipX?: boolean;
   isSpeaking?: boolean;
   time?: number;      // seconds (for subtle talk bounce, breathing & boil)
@@ -595,7 +597,8 @@ function drawFace(
   strokeColor: string,
   time: number,
   puffCheeks = 0,
-  gaze?: { x: number; y: number }
+  gaze?: { x: number; y: number },
+  surprisedO = false
 ) {
   const isBuff = char.bodyShape === 'buff';
   const isAthletic = char.bodyShape === 'athletic';
@@ -1300,6 +1303,11 @@ function drawFace(
     ctx.moveTo(wGrin + 4, my - 15);
     ctx.lineTo(wGrin - 2, my - 5);
     ctx.stroke();
+  } else if (surprisedO) {
+    ctx.fillStyle = '#18131a';
+    ctx.strokeStyle = mStroke;
+    ctx.lineWidth = Math.max(3.4, strokeW * .3);
+    ctx.beginPath(); ctx.ellipse(0, my + 4, 9, 13, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   } else if (mouthOpen > 0.14) {
     // Talking mouth synced to real voice amplitude!
     // IMPORTANT: ctx.save()/ctx.restore() does NOT restore the Canvas 2D current path —
@@ -2972,7 +2980,7 @@ export function drawCharacter(
     ctx.beginPath(); ctx.ellipse(-baseW * .19, -baseH * .67, baseW * .11, baseH * .045, 0, 0, Math.PI * 2); ctx.fill();
   }
   // 6. Iconic clean face + slanted ')' nose + real-time lip-sync
-  drawFace(ctx, char, baseW, baseH, emotion, mouthOpen, blink || eyesClosed, strokeW, strokeColor, tPh, puffCheeks, opts.gaze);
+  drawFace(ctx, char, baseW, baseH, emotion, mouthOpen, blink || eyesClosed, strokeW, strokeColor, tPh, puffCheeks, opts.gaze, opts.surprisedO);
 
   // 7. Facepalm (right arm only — left resting arm already drawn cleanly behind torso in step 0!) or keyframed front eating/dipping arm!
   if (!hideArms && isFacepalmPose) {

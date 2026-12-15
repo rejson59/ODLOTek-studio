@@ -8133,6 +8133,7 @@ export function renderSceneFrame(
       rotation: spiderTransform ? 0 : tr.rotation + motion.rotation + (((keyRotationDeg ?? ex.rotation) ?? 0) * Math.PI) / 180,
       emotion: getMmaActionEmotion(scene.id, ch.id, sceneTime, ex.emotion),
       armPose: isCrowd ? ex.armPose : getMmaActionPose(scene.id, ch.id, sceneTime, ex.armPose, speakDuration),
+      surprisedO: scene.id === COIN_THROW && ch.id === 'krakow-andrzej' && !choking,
       gaze: lookingUp ? {x: ex.flipX ? -.65 : .65, y: -1} : undefined,
       mouthOpen: choking ? .35 + .35 * (.5 + .5 * Math.sin(sceneTime * 14)) : coinSurpriseMouth(scene.id, ch.id, coinP) ?? gateMouth ?? (narratedSpiderQuestion ? mouthOpen : 0),
       blink: isBlinkingAt(sceneTime, idx + 2.1),
