@@ -67,7 +67,7 @@ const photoFiles = {
   '/assets/krakow/moneta-2zl.png': 'public/assets/krakow/moneta-2zl.png',
   '/assets/krakow/moneta-50gr.png': 'public/assets/krakow/moneta-50gr.png',
   '/assets/krakow/moneta-5zl.png': 'public/assets/krakow/moneta-5zl.png',
-  '/assets/krakow/bulka-z-serem.png': 'public/assets/krakow/bulka-z-serem.png',
+  '/assets/krakow/kanapka-z-serem.png': 'public/assets/krakow/kanapka-z-serem.png',
 };
 const photos = new Map();
 for (const [src, file] of Object.entries(photoFiles)) {
