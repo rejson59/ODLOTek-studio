@@ -1,3 +1,4 @@
+import { subscribeStoryBoardUpdates } from '../lib/storyBoardUpdates';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Briefcase,
@@ -394,23 +395,44 @@ export const PortfolioPage: React.FC = () => {
   const [storyListError, setStoryListError] = useState(false);
   const [storyListLoading, setStoryListLoading] = useState(true);
   const [publicStoryCount, setPublicStoryCount] = useState(0);
-  const loadPublicStories = async (page = 0) => {
-    setStoryListLoading(true); setStoryListError(false);
+  const storyRequestRef = useRef<AbortController | null>(null);
+  const loadedStoryPageRef = useRef(0);
+  const loadPublicStories = async (page = 0, background = false) => {
+    // Never let polling race pagination or append a duplicate page.
+    if (storyRequestRef.current) return;
+    const controller = new AbortController();
+    storyRequestRef.current = controller;
+    if (!background) { setStoryListLoading(true); setStoryListError(false); }
     try {
-      const res = await fetch(`/api/stories?page=${page}`, { cache: 'no-store' });
-      if (!res.ok) throw new Error('fetch');
-      const data = await res.json();
-      if (!data.configured) throw new Error('not configured');
-      setPublicStories(prev => page === 0 ? (data.stories || []) : [...prev, ...(data.stories || [])]);
-      setStoryPage(page);
+      const lastPage = background ? loadedStoryPageRef.current : page;
+      const pages = background ? Array.from({length:lastPage + 1}, (_, i) => i) : [page];
+      const results = await Promise.all(pages.map(async index => {
+        const res = await fetch(`/api/stories?page=${index}`, {cache:'no-store', signal:controller.signal});
+        if (!res.ok) throw new Error('fetch');
+        const data = await res.json();
+        if (!data.configured) throw new Error('not configured');
+        return data;
+      }));
+      if (controller.signal.aborted) return;
+      const data = results[0];
+      const stories = results.flatMap(result => result.stories || []);
+      setPublicStories(prev => background || page === 0 ? stories : [...prev, ...stories]);
+      loadedStoryPageRef.current = lastPage;
+      setStoryPage(lastPage);
       if (typeof data.totalCount === 'number') setTotalStories(data.totalCount);
       if (typeof data.publicCount === 'number') setPublicStoryCount(data.publicCount);
       if (data.socials && typeof data.socials === 'object') setSocials(getSocials({ youtubeHandle: data.socials.youtubeHandle || undefined, tiktokHandle: data.socials.tiktokHandle || undefined, instagramHandle: data.socials.instagramHandle || undefined }));
-    } catch { setStoryListError(true); } finally { setStoryListLoading(false); }
+      setStoryListError(false);
+    } catch {
+      if (!controller.signal.aborted && !background) setStoryListError(true);
+    } finally {
+      if (storyRequestRef.current === controller) storyRequestRef.current = null;
+      if (!controller.signal.aborted && !background) setStoryListLoading(false);
+    }
   };
 
   // Story submission form state
-  const [storyType, setStoryType] = useState<'real' | 'fiction'>('real');
+  const [storyType, setStoryType] = useState<'real' | 'fiction' | null>(null);
   const [isAnonymous, setIsAnonymous] = useState(true);
   const [authorName, setAuthorName] = useState('');
   const [category, setCategory] = useState('codziennosc');
@@ -451,7 +473,8 @@ export const PortfolioPage: React.FC = () => {
       if (draft.title) setTitle(draft.title);
       if (draft.content) setContent(draft.content);
       if (draft.category) setCategory(draft.category);
-      if (draft.storyType === 'real' || draft.storyType === 'fiction') setStoryType(draft.storyType);
+      // Require a conscious choice even for drafts saved with the old default ‘real’.
+      setStoryType(null);
       setDraftRestored(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -497,6 +520,15 @@ export const PortfolioPage: React.FC = () => {
     return () => { cancelled = true; };
   }, []);
 
+  useEffect(() => {
+    const unsubscribe = subscribeStoryBoardUpdates(() => { void loadPublicStories(0, true); });
+    return () => {
+      unsubscribe();
+      storyRequestRef.current?.abort();
+      storyRequestRef.current = null;
+    };
+  }, []);
+
   const upcomingCards = useMemo(() => {
     const epSushi = DEFAULT_EPISODES.find((e) => e.id === 'ep-sushi-main');
     return [
@@ -522,6 +554,10 @@ export const PortfolioPage: React.FC = () => {
     e.preventDefault();
     setSubmitError(null);
 
+    if (!storyType) {
+      setSubmitError('Najpierw wybierz: historia z życia czy wymyślona.');
+      return;
+    }
     if (title.trim().length < 3) {
       setSubmitError('Daj jakiś krótki tytuł (min. 3 znaki).');
       return;
@@ -562,6 +598,9 @@ export const PortfolioPage: React.FC = () => {
         return;
       }
       setSubmittedOk(true);
+      setStoryType(null);
+      storyRequestRef.current?.abort();
+      storyRequestRef.current = null;
       void loadPublicStories();
       try {
         localStorage.removeItem(STORY_DRAFT_KEY);
@@ -1211,6 +1250,7 @@ export const PortfolioPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setStoryType('real')}
+                        aria-pressed={storyType === 'real'}
                         className={`flex flex-col items-center justify-center gap-1 rounded-2xl border-[2.5px] border-[#0e1014] px-3 py-3 text-xs sm:text-sm font-black transition cursor-pointer ${
                           storyType === 'real'
                             ? 'bg-[#ffe600] text-[#0e1014] shadow-[3px_3px_0_#0e1014] -translate-y-0.5'
@@ -1223,6 +1263,7 @@ export const PortfolioPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setStoryType('fiction')}
+                        aria-pressed={storyType === 'fiction'}
                         className={`flex flex-col items-center justify-center gap-1 rounded-2xl border-[2.5px] border-[#0e1014] px-3 py-3 text-xs sm:text-sm font-black transition cursor-pointer ${
                           storyType === 'fiction'
                             ? 'bg-[#00d8ff] text-[#0e1014] shadow-[3px_3px_0_#0e1014] -translate-y-0.5'
@@ -1235,6 +1276,7 @@ export const PortfolioPage: React.FC = () => {
                     </div>
                   </div>
 
+                  {storyType && (
                   <div>
                     <label className="block text-xs font-black uppercase tracking-wider text-slate-800 mb-2">
                       2. Podpisać Cię?
@@ -1266,8 +1308,10 @@ export const PortfolioPage: React.FC = () => {
                       </button>
                     </div>
                   </div>
+                  )}
                 </div>
 
+                {storyType ? <>
                 {/* Author signature input when signed */}
                 {!isAnonymous && (
                   <div className="rounded-2xl border-2 border-[#0e1014] bg-[#dcefe2] p-4">
@@ -1416,6 +1460,7 @@ export const PortfolioPage: React.FC = () => {
                     {submitting ? 'Wysyłam...' : 'Wyślij'}
                   </button>
                 </div>
+                </> : <p role="status" className="mt-4 rounded-xl border-2 border-dashed border-[#0e1014]/30 p-4 text-sm font-bold text-slate-700">Najpierw wybierz „Z życia” albo „Pasta / wymyślone”. Potem pojawi się formularz historii.</p>}
                 </div>
               </form>
             )}
