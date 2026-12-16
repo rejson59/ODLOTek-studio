@@ -3535,16 +3535,18 @@ export function drawCoinChoke(
 export function krakowBelfryPose(w: number, h: number, t: number) {
   const fall = clamp01((t - .26) / .5);
   const rotation = fall * .9;
-  const pivotX = w * (h > w ? .78 : .9), pivotY = h * .72;
-  const drop = fall * fall * h * .34;
+  const baseX = w * (h > w ? .78 : .9);
+  // Carry the broken section sideways out of shot before it can intersect the paving.
+  const pivotX = baseX + fall * fall * w * .75, pivotY = h * .72;
+  const drop = fall * fall * h * .04;
   const localTop = drop - h * .3 - Math.min(w,h) * .02;
-  return { pivotX, pivotY, drop, rotation,
+  return { baseX, pivotX, pivotY, drop, rotation,
     x: pivotX - Math.sin(rotation) * localTop,
     y: pivotY + Math.cos(rotation) * localTop };
 }
 
 function drawBelfryCollapse(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, t: number) {
-  const bx = krakowBelfryPose(w,h,t).pivotX;
+  const bx = krakowBelfryPose(w,h,t).baseX;
   const baseY = h * 0.82;
   const tw = w * 0.075;
   const th = h * 0.4;
@@ -3575,7 +3577,7 @@ function drawBelfryCollapse(ctx: CanvasRenderingContext2D, w: number, h: number,
 
   // Górna część: pochyla się i spada
   ctx.save();
-  ctx.translate(bx, baseY - (th - splitAt));
+  ctx.translate(pose.pivotX, pose.pivotY);
   ctx.rotate(tilt);
   ctx.translate(0, drop);
   ctx.beginPath();
