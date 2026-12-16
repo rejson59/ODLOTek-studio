@@ -10554,6 +10554,7 @@ export function renderThumbnail(
         ctx.shadowOffsetY = 8 * rs;
       }
       drawCharacter(ctx, sc, {
+        patronHabit: sc.id === 'krakow-lebron-habit',
         x: secondX * w,
         y: secondY * h,
         scale: secondScale * charScaleUnit,
@@ -10575,6 +10576,7 @@ export function renderThumbnail(
       ctx.shadowColor = isBrightYellowBg ? 'rgba(14, 16, 20, 0.55)' : 'rgba(255, 238, 120, 0.85)';
       ctx.shadowBlur = 34 * rs;
       drawCharacter(ctx, mc, {
+        patronHabit: mc.id === 'krakow-lebron-habit',
         x: mainX * w,
         y: mainY * h,
         scale: mainScale * charScaleUnit,
@@ -10590,6 +10592,7 @@ export function renderThumbnail(
       ctx.save();
       ctx.translate(-5 * rs, -4 * rs);
       drawCharacter(ctx, mc, {
+        patronHabit: mc.id === 'krakow-lebron-habit',
         x: mainX * w,
         y: mainY * h,
         scale: mainScale * charScaleUnit * 1.018,
@@ -10603,6 +10606,7 @@ export function renderThumbnail(
       ctx.restore();
     }
     drawCharacter(ctx, mc, {
+        patronHabit: mc.id === 'krakow-lebron-habit',
       x: mainX * w,
       y: mainY * h,
       scale: mainScale * charScaleUnit,

@@ -511,6 +511,9 @@ export function createShortEpisodeFromRange(
   return {
     ...source,
     id: `ep-short-${stamp.toString(36)}`,
+    parentEpisodeId: source.parentEpisodeId || source.id,
+    derivativeKind: 'short',
+    published: false,
     title,
     description: `Fragment odcinka „${source.title}”. Całość na YouTube ${socials.youtube.handle}!`,
     aspectRatio: '9:16',

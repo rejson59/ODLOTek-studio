@@ -43,6 +43,8 @@ import { TeaserMakerPanel } from './TeaserMakerPanel';
 import { useConfirm } from './ConfirmDialog';
 
 interface ExportModalProps {
+  trailerOnly?: boolean;
+  initialClip?: boolean;
   open: boolean;
   onClose: () => void;
   episode: Episode;
@@ -129,8 +131,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   selectedSceneId,
   onCreateShortEpisode,
   initialTab,
+  trailerOnly = false,
+  initialClip = false,
 }) => {
   const [modalTab, setModalTab] = useState<ModalTab>(initialTab ?? 'render');
+  useEffect(() => { if (open) setModalTab(initialTab ?? 'render'); }, [open, initialTab]);
   const { confirm, dialog: confirmDialog } = useConfirm();
   const [platform, setPlatform] = useState<SocialPlatform>('youtube');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -141,7 +146,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [thermalMode, setThermalMode] = useState<ExportThermalMode>(loadSavedThermal);
   const [onTwos, setOnTwos] = useState<boolean>(loadSavedOnTwos);
   const [preferMp4, setPreferMp4] = useState(true);
-  const [includeDemoAudio, setIncludeDemoAudio] = useState(true);
+  const [includeDemoAudio, setIncludeDemoAudio] = useState(!trailerOnly);
 
   // Scene range (optional partial export / Short slicer)
   const [useRange, setUseRange] = useState(false);
@@ -149,6 +154,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [rangeEnd, setRangeEnd] = useState(Math.max(0, episode.scenes.length - 1));
   const [rangeIntro, setRangeIntro] = useState(false);
   const [rangeOutro, setRangeOutro] = useState(false);
+
+  useEffect(() => {
+    if (open && initialClip) {
+      setUseRange(true); setRangeStart(0); setRangeEnd(suggestShortRange(episode, 0).endIdx);
+      setRangeIntro(false); setRangeOutro(true);
+    }
+  }, [open, initialClip, episode.id]);
 
   const [exporting, setExporting] = useState(false);
   const [partsBusy, setPartsBusy] = useState(false);
@@ -297,7 +309,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     );
   };
 
-  const handleStart = async (monteTrailer = false) => {
+  const handleStart = async (monteTrailer = trailerOnly) => {
     setError(null);
     setResult(null);
     setHwAccel(undefined);
@@ -415,9 +427,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               )}
             </div>
             <div className="min-w-0">
-              <h2 className="truncate text-base font-bold text-white">Eksport i publikacja</h2>
+              <h2 className="truncate text-base font-bold text-white">{trailerOnly ? 'Eksport zwiastuna • 9:16' : 'Eksport i publikacja'}</h2>
               <p className="truncate text-xs text-slate-400">
-                {episode.title} • {episode.aspectRatio} • ok. {fmtElapsed(totalEstSec)}
+                {episode.title} • {trailerOnly ? '9:16 · oryginał 16:9 + tło' : episode.aspectRatio} • ok. {fmtElapsed(totalEstSec + (trailerOnly ? 2.6 : 0))}
                 {activeRange
                   ? ` (sceny ${activeRange.startIdx + 1}–${activeRange.endIdx + 1})`
                   : ` (${episode.scenes.length} scen • ${estFrames.toLocaleString('pl-PL')} kl.)`}
@@ -437,7 +449,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         </div>
 
         {/* Mode tabs */}
-        <div className="grid grid-cols-4 shrink-0 gap-1 border-b border-[#252a38] bg-[#10131a] px-2.5 sm:px-5 py-2">
+        <div style={trailerOnly ? {display:'none'} : undefined} className="grid grid-cols-4 shrink-0 gap-1 border-b border-[#252a38] bg-[#10131a] px-2.5 sm:px-5 py-2">
           <button
             type="button"
             disabled={exporting || partsBusy}
@@ -545,9 +557,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               <div className="rounded-2xl border border-[#30394d] bg-[#151b26] p-4">
                 <div className="flex items-center gap-2 text-sm font-extrabold text-white"><CheckCircle2 className="h-4 w-4 text-[#ffe600]" /> Przed eksportem</div>
                 <div className="mt-3 grid gap-2 sm:grid-cols-3 text-xs">
-                  <div className="rounded-xl bg-[#0d1119] p-3"><span className="block text-slate-500">Format filmu</span><strong className="mt-1 block text-white">{episode.aspectRatio} · {resolution}</strong></div>
+                  <div className="rounded-xl bg-[#0d1119] p-3"><span className="block text-slate-500">Format filmu</span><strong className="mt-1 block text-white">{trailerOnly ? '9:16' : episode.aspectRatio} · {resolution}</strong></div>
                   <div className="rounded-xl bg-[#0d1119] p-3"><span className="block text-slate-500">Nagrania w zakresie</span><strong className={`mt-1 block ${recordedCount === sliceScenes.length ? 'text-emerald-300' : 'text-amber-300'}`}>{recordedCount} / {sliceScenes.length}</strong></div>
-                  <div className="rounded-xl bg-[#0d1119] p-3"><span className="block text-slate-500">Bez nagrania</span><strong className="mt-1 block text-white">{includeDemoAudio ? 'Głos testowy*' : 'Cisza'}</strong></div>
+                  <div className="rounded-xl bg-[#0d1119] p-3"><span className="block text-slate-500">Bez nagrania</span><strong className="mt-1 block text-white">{trailerOnly ? 'Eksport wymaga nagrań' : includeDemoAudio ? 'Głos testowy*' : 'Cisza'}</strong></div>
                 </div>
                 {recordedCount < sliceScenes.length && <p className="mt-2 text-[11px] text-amber-200">Bez nagrania: {sliceScenes.map((scene, i) => !scene.audioId ? (activeRange?.startIdx ?? 0) + i + 1 : null).filter((n) => n !== null).join(', ')}. *Zależy od ustawienia głosu demo w odcinku.</p>}
                 <p className="mt-2 text-[11px] text-slate-500">Status oznacza przypisane nagranie; przed publikacją odsłuchaj cały film.</p>
@@ -557,7 +569,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
                   <div>
                     Nagrano mikrofonem <strong>{recordedCount} z {sliceScenes.length}</strong> scen w tym zakresie.
-                    Dla pozostałych możesz wyeksportować testowe dźwięki mowy albo ciszę.
+                    {trailerOnly ? 'Uzupełnij oryginalne nagrania — zwiastun nie używa głosu testowego.' : 'Dla pozostałych możesz wyeksportować testowe dźwięki mowy albo ciszę.'}
                   </div>
                 </div>
               )}
@@ -565,7 +577,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               {!result && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {/* Scene range & Short slicer */}
-                  {episode.scenes.length > 1 && (
+                  {!trailerOnly && episode.scenes.length > 1 && (
                     <div className="sm:col-span-2 rounded-xl border border-[#2a3040] bg-[#1b1f29] p-3 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
@@ -843,7 +855,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     />
                   </label>
 
-                  {recordedCount < sliceScenes.length && (
+                  {!trailerOnly && recordedCount < sliceScenes.length && (
                     <label className="sm:col-span-2 flex items-center justify-between gap-3 rounded-xl border border-[#2a3040] bg-[#1b1f29] px-3.5 py-2.5 text-xs cursor-pointer">
                       <div>
                         <span className="font-semibold text-white">Dźwięk demo dla nienagranych kwestii</span>
@@ -1264,7 +1276,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             ) : (
               <button
                 disabled={exporting}
-                onClick={() => handleStart()}
+                onClick={() => handleStart(trailerOnly)}
                 className="flex items-center gap-2 rounded-xl bg-[#ffe600] px-5 py-2 text-xs font-extrabold text-[#0e1014] hover:bg-[#ffed4a] disabled:opacity-50 transition cursor-pointer"
               >
                 <Film className="h-4 w-4" />
@@ -1272,7 +1284,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   ? 'Renderowanie...'
                   : activeRange
                   ? `Renderuj sceny ${activeRange.startIdx + 1}–${activeRange.endIdx + 1}`
-                  : 'Start renderu'}
+                  : trailerOnly ? 'Renderuj zwiastun 9:16' : 'Start renderu'}
               </button>
             )
           ) : modalTab === 'parts' || modalTab === 'teaser' ? (

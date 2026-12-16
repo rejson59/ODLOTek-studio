@@ -386,6 +386,9 @@ export interface Scene {
 }
 
 export interface Episode {
+  /** Explicit source relationship for derived clips; old episodes remain roots. */
+  parentEpisodeId?: string;
+  derivativeKind?: 'short' | 'trailer';
   /** Manually marked as published; preserved in cloud sync and backups. */
   published?: boolean;
   id: string;

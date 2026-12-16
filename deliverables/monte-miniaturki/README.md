@@ -9,3 +9,13 @@ Trzy kierunki pokazujące historię powstania, zamiast pojedynczych gagów. Każ
 Postacie, habit i scenografia z renderera odcinka. Monety z dostarczonych zdjęć. To gotowe pliki, nie zostały ustawione automatycznie jako aktywna miniatura ani zapisane do chmurowej biblioteki. Brak gwarancji CTR; warianty warto porównać w YouTube Test & Compare.
 
 Odtwarzanie: `node scripts/render-monte-thumbnails.mjs` (wymaga DejaVu Sans Bold pod ścieżką systemową wskazaną w skrypcie).
+
+## Nowe okładki zgodne z zapisanym stylem kanału
+
+Punkt odniesienia znaleziony w kodzie: `DEFAULT_THUMBNAIL` w `src/data/presets.ts` (Sushi). Odtworzono jego podgląd lokalnie, a nowe okładki powstały tym samym `renderThumbnail`: biało-żółty napis, czarny obrys, kolorowe komiksowe tło, czerwony pasek i logo ODLOTek. Nie zakładamy, że zapisany projekt jest identyczny z najnowszym plikiem na YouTube. Bez generowania nowych postaci i bez zmiany ich wyglądu. Usunięte luźne rekwizyty/strzałki.
+
+- **monte-film-channel-v2.jpg** — pełny film 1280×720: „JAK POWSTAŁO MONTE CASINO?”, LeBron w aktualnym habicie i Andrzej.
+- **monte-trailer-channel-v2.jpg** — zwiastun 1280×720: „CO ON ZROBIŁ W KRAKOWIE?!”, LeBron przed przemianą, bez zdradzania finału.
+- **monte-trailer-vertical-v2.jpg** — zwiastun 1080×1920: ten sam pomysł w osobnym układzie pionowym, nie crop ani rozciągnięcie poziomej okładki.
+
+Te trzy pliki są na początku galerii w Miniaturach; wcześniejsze propozycje pozostają poniżej. Reprodukcja: `node scripts/render-monte-channel-thumbnails.mjs`. Gotowe JPG <2 MB. Wybór w galerii nie zmienia opublikowanej miniatury YouTube. Pionowa okładka jest osobnym plikiem — możliwość jej ustawienia w Shorts zależy od interfejsu YouTube.
