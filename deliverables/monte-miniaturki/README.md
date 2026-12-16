@@ -22,3 +22,6 @@ Te trzy pliki są na początku galerii w Miniaturach; wcześniejsze propozycje p
 
 ### Porządek w galerii (aktualizacja)
 Aktywna zakładka pokazuje już tylko3 pliki channel-v2: film, zwiastun poziomy i pionowy. Starsze monte1/2/3 pozostają wyłącznie zachowanymi plikami — nie są kolejnymi propozycjami w UI. Jeden podgląd i jeden download, własny edytor na żądanie. Szczegóły: docs/qa/thumbnail-tab-cleanup.md.
+
+### Wzorzec właściciela (najnowsza aktualizacja)
+Film: **monte-film-approved-v3.png**, oryginalny załącznik1365×768, bez przerysowania. Zwiastun: **monte-trailer-channel-v3.jpg**1280×720 oraz **monte-trailer-vertical-v3.jpg**1080×1920, natywna animowana twarz LeBrona wzorowana na nowej referencji. To nadal3okładki; wersje v2 zachowane historycznie, nie są aktywnymi propozycjami. Generator renderuje teraz tylko okładki zwiastuna, nie nadpisuje dostarczonej miniatury filmu. docs/qa/monte-owner-reference-redesign.md.

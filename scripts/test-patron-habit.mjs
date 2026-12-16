@@ -8,11 +8,11 @@ await build({entryPoints:['src/lib/drawCharacter.ts','src/data/presets.ts'],bund
 const {drawCharacter}=await import(`${outdir}/lib/drawCharacter.js`);
 const {DEFAULT_CHARACTERS}=await import(`${outdir}/data/presets.js`);
 const patron=DEFAULT_CHARACTERS.find(ch=>ch.id==='krakow-lebron-habit');
-test('bespoke habit is opt-in and leaves saved character unchanged',()=>{
+test('patron has native habit in every preview, supports explicit override and leaves saved character unchanged',()=>{
  const before=structuredClone(patron);
  const render=(options)=>{const c=createCanvas(480,600);drawCharacter(c.getContext('2d'),patron,{x:240,y:530,scale:1.3,time:2,hideShadow:true,...options});return c.toBuffer('image/png');};
- assert.deepEqual(render({}),render({patronHabit:false}));
- assert.notDeepEqual(render({}),render({patronHabit:true}));
+ assert.deepEqual(render({}),render({patronHabit:true}));
+ assert.notDeepEqual(render({}),render({patronHabit:false}));
  assert.deepEqual(patron,before);
 });
 test('habit stays attached through pointing, crossed arms and custom coin hand targets',()=>{

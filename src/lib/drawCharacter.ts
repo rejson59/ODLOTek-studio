@@ -1,3 +1,4 @@
+import { drawMonteLeBronPortrait, isMonteLeBron } from './monteLeBronPortrait';
 import { drawPatronHabit } from './patronHabit';
 import type { ArmPose, CharacterConfig, Emotion } from '../types/studio';
 
@@ -2790,6 +2791,7 @@ export function drawCharacter(
   char: CharacterConfig,
   opts: DrawCharacterOptions
 ) {
+  const patronHabit = opts.patronHabit ?? (char.id === 'krakow-lebron-habit');
   const {
     x,
     y,
@@ -2887,7 +2889,7 @@ export function drawCharacter(
   const shockHopY = (emotion === 'shock' && time < 0.22) ? -Math.sin((time / 0.22) * Math.PI) * 9 * scale : 0;
   const effectiveBodyColor = emotion === 'sick' ? '#95e066' : char.bodyColor;
   const baseRenderChar = emotion === 'sick' ? { ...char, bodyColor: effectiveBodyColor } : char;
-  const renderChar = opts.patronHabit ? { ...baseRenderChar, outfitColor: '#e9dfc5' } : baseRenderChar;
+  const renderChar = patronHabit ? { ...baseRenderChar, outfitColor: '#e9dfc5' } : baseRenderChar;
 
   ctx.save();
   if (depthBlurPx > 0.1 && 'filter' in ctx) {
@@ -2952,8 +2954,15 @@ export function drawCharacter(
     ctx.save();
     traceBodyPath(ctx, renderChar, baseW, baseH, boilSeed, boilAmp, hideFeet);
     ctx.clip();
-    if (opts.patronHabit) drawPatronHabit(ctx, baseW, baseH, strokeColor, flipX, 'robe');
-    else drawOutfit(ctx, renderChar, baseW, baseH, strokeW, strokeColor);
+    if (patronHabit) drawPatronHabit(ctx, baseW, baseH, strokeColor, flipX, 'robe');
+    else {
+      drawOutfit(ctx, renderChar, baseW, baseH, strokeW, strokeColor);
+      if (char.id === 'krakow-lebron') {
+        ctx.save();ctx.translate(0,-baseH*.26);if(flipX)ctx.scale(-1,1);
+        ctx.font=`900 ${baseW*.22}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.strokeStyle='#522b6b';ctx.lineWidth=baseW*.025;ctx.strokeText('23',0,0);ctx.fillStyle='#f9e5b4';ctx.fillText('23',0,0);ctx.restore();
+      }
+    }
     ctx.restore();
   }
 
@@ -2971,8 +2980,8 @@ export function drawCharacter(
   }
 
   // 5. Headgear / Hair plus explicitly unbranded story adornments.
-  if (opts.patronHabit) drawPatronHabit(ctx, baseW, baseH, strokeColor, flipX, 'hood');
-  else drawHeadgear(ctx, char, baseW, baseH, strokeW, strokeColor, flipX);
+  if (patronHabit) drawPatronHabit(ctx, baseW, baseH, strokeColor, flipX, 'hood');
+  else if (!isMonteLeBron(char.id)) drawHeadgear(ctx, char, baseW, baseH, strokeW, strokeColor, flipX);
   drawCardboardCrownAdornment(ctx, char, baseW, baseH, strokeW, strokeColor, opts.brandedCardboardCrown, Boolean(opts.flipX));
 
   if (opts.bruisedEye) {
@@ -2980,7 +2989,8 @@ export function drawCharacter(
     ctx.beginPath(); ctx.ellipse(-baseW * .19, -baseH * .67, baseW * .11, baseH * .045, 0, 0, Math.PI * 2); ctx.fill();
   }
   // 6. Iconic clean face + slanted ')' nose + real-time lip-sync
-  drawFace(ctx, char, baseW, baseH, emotion, mouthOpen, blink || eyesClosed, strokeW, strokeColor, tPh, puffCheeks, opts.gaze, opts.surprisedO);
+  if (isMonteLeBron(char.id)) drawMonteLeBronPortrait(ctx, baseW, baseH, emotion, mouthOpen, blink || eyesClosed, opts.gaze);
+  else drawFace(ctx, char, baseW, baseH, emotion, mouthOpen, blink || eyesClosed, strokeW, strokeColor, tPh, puffCheeks, opts.gaze, opts.surprisedO);
 
   // 7. Facepalm (right arm only — left resting arm already drawn cleanly behind torso in step 0!) or keyframed front eating/dipping arm!
   if (!hideArms && isFacepalmPose) {

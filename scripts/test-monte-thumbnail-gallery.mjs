@@ -16,7 +16,7 @@ test('three curated film and trailer assets exist at exact UI paths, match deliv
  const p=`public${item.src}`;const img=await loadImage(p);
  assert.equal(img.width,item.width);assert.equal(img.height,item.height);
  assert(fs.statSync(p).size<2_000_000);
- assert.deepEqual(fs.readFileSync(p),fs.readFileSync(`deliverables/monte-miniaturki/${item.id}.jpg`));
+ assert.deepEqual(fs.readFileSync(p),fs.readFileSync(`deliverables/monte-miniaturki/${item.src.split('/').pop()}`));
  }
 });
 test('quiet gallery has exactly three selectors, one preview and one download; editor is opt-in',()=>{
