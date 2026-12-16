@@ -28,6 +28,12 @@ function phoneRect(cx: number, py: number, ph: number) {
   return { px: cx - pw / 2, py, pw, ph };
 }
 
+/** Proporcje tego samego smartfona obróconego o 90° w poziom (np. do gry w Fortnite!). */
+function landscapePhoneRect(cx: number, cy: number, pw: number) {
+  const ph = pw * PHONE_ASPECT;
+  return { px: cx - pw / 2, py: cy - ph / 2, pw, ph };
+}
+
 /** Prawdziwy konfig ODLOTka (z czapką i bez czapki) do zdjęć na TikToku i ogłoszeń na Vinted. */
 const ODLOTEK_PHOTO_WITH_CAP: CharacterConfig = WODA_CAST_BY_ID.get(WODA_ODLOTEK_CZAPKA)!;
 const ODLOTEK_PHOTO_NO_CAP: CharacterConfig = {
@@ -897,6 +903,144 @@ function drawPhoneFrame(
   ctx.restore();
 }
 
+/**
+ * Ten sam prawdziwy smartfon obrócony o 90° w poziom (landscape — do grania w Fortnite!).
+ * Dynamic Island ląduje pionowo na lewej krawędzi ekranu, przyciski głośności są na górnej
+ * krawędzi obudowy, zasilanie u dołu, a pasek domowy na dole ekranu.
+ */
+function drawLandscapePhoneFrame(
+  ctx: CanvasRenderingContext2D,
+  px: number,
+  py: number,
+  pw: number,
+  ph: number,
+  u: number,
+  opts: {
+    tilt?: number;
+    wet?: boolean;
+    darkHomeBar?: boolean;
+  },
+  drawScreen: (sx: number, sy: number, scW: number, scH: number) => void
+) {
+  const sw = Math.max(2.8, u * 0.0064);
+  const outerR = ph * 0.175;
+  const bezel = ph * 0.056;
+  const sx = px + bezel;
+  const sy = py + bezel;
+  const scW = pw - bezel * 2;
+  const scH = ph - bezel * 2;
+  const innerR = scH * 0.11;
+
+  ctx.save();
+  if (opts.tilt) {
+    ctx.translate(px + pw / 2, py + ph / 2);
+    ctx.rotate(opts.tilt);
+    ctx.translate(-(px + pw / 2), -(py + ph / 2));
+  }
+
+  // Płaski komiksowy cień pod poziomym smartfonem
+  ctx.fillStyle = 'rgba(14, 16, 20, 0.28)';
+  rr(ctx, px + sw * 1.9, py + sw * 2.1, pw, ph, outerR);
+  ctx.fill();
+
+  // Przyciski boczne obrócone razem z telefonem (góra: głośność +/- i przełącznik; dół: zasilanie)
+  const btnH = Math.max(3, ph * 0.026);
+  const btnR = btnH * 0.45;
+  ctx.fillStyle = '#2d3446';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = Math.max(1.8, sw * 0.55);
+  rr(ctx, px + pw * 0.155, py - btnH * 0.72, pw * 0.042, btnH, btnR);
+  ctx.fill();
+  ctx.stroke();
+  rr(ctx, px + pw * 0.225, py - btnH * 0.72, pw * 0.072, btnH, btnR);
+  ctx.fill();
+  ctx.stroke();
+  rr(ctx, px + pw * 0.312, py - btnH * 0.72, pw * 0.072, btnH, btnR);
+  ctx.fill();
+  ctx.stroke();
+  rr(ctx, px + pw * 0.245, py + ph - btnH * 0.28, pw * 0.115, btnH, btnR);
+  ctx.fill();
+  ctx.stroke();
+
+  // Obudowa smartfona (ciemny grafit + metaliczny błysk ramki)
+  rr(ctx, px, py, pw, ph, outerR);
+  fillStroke(ctx, '#171a22', sw * 1.05);
+  rr(ctx, px + sw * 0.52, py + sw * 0.52, pw - sw * 1.04, ph - sw * 1.04, Math.max(4, outerR - sw * 0.5));
+  ctx.strokeStyle = '#384155';
+  ctx.lineWidth = Math.max(1.4, sw * 0.34);
+  ctx.stroke();
+
+  // Ekran (clip!)
+  ctx.save();
+  rr(ctx, sx, sy, scW, scH, innerR);
+  ctx.clip();
+
+  // Zawartość gry w poziomie
+  drawScreen(sx, sy, scW, scH);
+
+  // Pionowa Dynamic Island z obiektywem na lewej krawędzi ekranu
+  const diW = scH * 0.068;
+  const diH = scH * 0.285;
+  const diX = sx + scH * 0.022;
+  const diY = sy + (scH - diH) * 0.5;
+  rr(ctx, diX, diY, diW, diH, diW * 0.5);
+  ctx.fillStyle = '#090b10';
+  ctx.fill();
+  // Soczewka aparatu do selfie
+  ctx.beginPath();
+  ctx.arc(diX + diW * 0.5, diY + diH * 0.26, diW * 0.25, 0, TAU);
+  ctx.fillStyle = '#1e2b4d';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(diX + diW * 0.44, diY + diH * 0.23, diW * 0.09, 0, TAU);
+  ctx.fillStyle = 'rgba(120, 210, 255, 0.72)';
+  ctx.fill();
+
+  // Subtelny pasek domowy u dołu ekranu (jak w grach mobilnych w poziomie)
+  rr(ctx, sx + scW * 0.37, sy + scH - Math.max(4, scH * 0.032), scW * 0.26, Math.max(2.6, scH * 0.015), 4);
+  ctx.fillStyle = opts.darkHomeBar ? 'rgba(20, 24, 34, 0.36)' : 'rgba(255, 255, 255, 0.46)';
+  ctx.fill();
+
+  // Subtelny ukośny refleks szkła w lewym górnym rogu
+  ctx.save();
+  ctx.globalAlpha = 0.09;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(sx + scW * 0.24, sy);
+  ctx.lineTo(sx, sy + scH * 0.48);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  ctx.restore();
+
+  // Cienka ramka wokół ekranu
+  rr(ctx, sx, sy, scW, scH, innerR);
+  ctx.strokeStyle = 'rgba(14, 16, 20, 0.45)';
+  ctx.lineWidth = Math.max(1.5, sw * 0.36);
+  ctx.stroke();
+
+  if (opts.wet) {
+    const spots = [
+      [0.08, 0.08, 0.022],
+      [0.94, 0.10, 0.025],
+      [0.93, 0.91, 0.022],
+    ];
+    for (const [fx, fy, fr] of spots) {
+      ctx.beginPath();
+      ctx.arc(sx + scW * fx, sy + scH * fy, scH * fr, 0, TAU);
+      ctx.fillStyle = 'rgba(120, 232, 255, 0.72)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(14, 16, 20, 0.55)';
+      ctx.lineWidth = Math.max(1.2, sw * 0.28);
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+}
+
 /** Smukły smartfon leżący płasko na biurku albo podłodze (z metaliczną krawędzią i wyspą aparatu). */
 function drawFlatPhone(
   ctx: CanvasRenderingContext2D,
@@ -1644,6 +1788,397 @@ function drawChest(
   rr(ctx, -cw * 0.1, -ch * 0.72, cw * 0.2, ch * 0.22, cw * 0.04);
   fillStroke(ctx, trimColor, sw * 0.65);
 
+  ctx.restore();
+}
+
+/**
+ * Złote pergaminowe tło ekranu nagrody z Fortnite („PIRATE SHOP ACCESS UNLOCKED!”):
+ * ciepły promienisty rozbłysk, powoli obracające się złote promienie i subtelny
+ * przerywany szlak mapy skarbów w narożnikach.
+ */
+function drawTreasureMapSunburst(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  scW: number,
+  scH: number,
+  cx: number,
+  cy: number,
+  time: number,
+  intensity = 1
+) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(sx, sy, scW, scH);
+  ctx.clip();
+
+  const maxR = Math.hypot(scW, scH);
+  const bg = ctx.createRadialGradient(cx, cy, maxR * 0.05, cx, cy, maxR * 0.85);
+  bg.addColorStop(0, '#fff7c2');
+  bg.addColorStop(0.28, '#facc15');
+  bg.addColorStop(0.66, '#d97706');
+  bg.addColorStop(1, '#78350f');
+  ctx.fillStyle = bg;
+  ctx.fillRect(sx, sy, scW, scH);
+
+  // Obracające się złote promienie (czyste, bez luźnych kuleczek)
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(time * 0.42);
+  const rays = 16;
+  for (let i = 0; i < rays; i++) {
+    const a0 = (i / rays) * TAU;
+    const a1 = a0 + (TAU / rays) * 0.46;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, maxR * 1.05 * intensity, a0, a1);
+    ctx.closePath();
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 249, 200, 0.34)' : 'rgba(251, 191, 36, 0.22)';
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Subtelna przerywana ścieżka pirackiej mapy skarbów + znak X w rogach
+  ctx.save();
+  ctx.strokeStyle = 'rgba(120, 53, 15, 0.30)';
+  ctx.lineWidth = Math.max(1.6, scH * 0.011);
+  ctx.setLineDash([scH * 0.036, scH * 0.026]);
+  ctx.beginPath();
+  ctx.moveTo(sx + scW * 0.06, sy + scH * 0.86);
+  ctx.quadraticCurveTo(sx + scW * 0.16, sy + scH * 0.62, sx + scW * 0.30, sy + scH * 0.68);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(sx + scW * 0.68, sy + scH * 0.16);
+  ctx.quadraticCurveTo(sx + scW * 0.84, sy + scH * 0.24, sx + scW * 0.92, sy + scH * 0.12);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // Mały piracki krzyżyk „X” na mapie
+  const mx = sx + scW * 0.91;
+  const my = sy + scH * 0.13;
+  const mr = scH * 0.034;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(mx - mr, my - mr);
+  ctx.lineTo(mx + mr, my + mr);
+  ctx.moveTo(mx + mr, my - mr);
+  ctx.lineTo(mx - mr, my + mr);
+  ctx.stroke();
+  ctx.restore();
+
+  // Ciepła winieta krawędzi dla efektu kinowej karty nagrody
+  const vig = ctx.createRadialGradient(cx, cy, maxR * 0.22, cx, cy, maxR * 0.86);
+  vig.addColorStop(0, 'rgba(255, 255, 255, 0)');
+  vig.addColorStop(1, 'rgba(69, 26, 3, 0.34)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(sx, sy, scW, scH);
+
+  ctx.restore();
+}
+
+/**
+ * Autentyczny, ultra-rzadki medalion z Fortnite: **Pirate Shop Access Token** („Pirate Token”,
+ * mini-sezon Treasure Hunters — oficjalna szansa 1 na 137 500 skrzynek!).
+ * Wzorowany na oficjalnej ikonie w grze:
+ *  - ciemno-brązowy krążek tła i asymetryczny 3-częściowy złoty pierścień kompasu,
+ *  - 8-ramienna fazowana złota róża wiatrów 3D (4 długie kolce główne + 4 krótsze ukośne),
+ *  - wypukła złota oprawa z fasetowanym, świecącym bursztynowo-złotym klejnotem low-poly,
+ *  - biały, masywny emblemat „F” z Fortnite i błyski światła.
+ */
+function drawFortnitePirateToken(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  time: number
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  const inkStroke = '#3b1d06';
+  const outlineW = Math.max(1.4, r * 0.042);
+
+  // 1. Złota poświata za medalionem
+  const halo = ctx.createRadialGradient(0, 0, r * 0.35, 0, 0, r * 1.48);
+  halo.addColorStop(0, 'rgba(255, 247, 173, 0.92)');
+  halo.addColorStop(0.55, 'rgba(250, 204, 21, 0.42)');
+  halo.addColorStop(1, 'rgba(245, 158, 11, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 1.48, 0, TAU);
+  ctx.fill();
+
+  // 2. Ciemnobrązowy metaliczny krążek bazowy
+  const backGrad = ctx.createLinearGradient(-r * 0.7, -r * 0.7, r * 0.7, r * 0.8);
+  backGrad.addColorStop(0, '#854d14');
+  backGrad.addColorStop(0.5, '#593009');
+  backGrad.addColorStop(1, '#3b1d06');
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.91, 0, TAU);
+  ctx.fillStyle = backGrad;
+  ctx.fill();
+  ctx.strokeStyle = inkStroke;
+  ctx.lineWidth = outlineW;
+  ctx.stroke();
+
+  // Wewnętrzny ciemny rowek za pierścieniem
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.73, 0, TAU);
+  ctx.strokeStyle = 'rgba(255, 215, 100, 0.25)';
+  ctx.lineWidth = Math.max(1, r * 0.025);
+  ctx.stroke();
+
+  // 3. Asymetryczny 3-segmentowy złoty pierścień kompasu (dokładnie jak w oficjalnej ikonie!)
+  const ringSegments: Array<[number, number]> = [
+    [-2.42, 1.56], // długi łuk góra-prawo-dół (~228°)
+    [2.68, 3.64],  // boczny łuk po lewej
+    [1.86, 2.38],  // krótki klin w lewym dolnym rogu
+  ];
+  const rInner = r * 0.71;
+  const rOuter = r * 0.915;
+  for (const [a0, a1] of ringSegments) {
+    const segGrad = ctx.createLinearGradient(-r, -r, r, r);
+    segGrad.addColorStop(0, '#fff4b8');
+    segGrad.addColorStop(0.35, '#f6be32');
+    segGrad.addColorStop(0.75, '#c97b14');
+    segGrad.addColorStop(1, '#854509');
+    ctx.beginPath();
+    ctx.arc(0, 0, rOuter, a0, a1);
+    ctx.arc(0, 0, rInner, a1, a0, true);
+    ctx.closePath();
+    ctx.fillStyle = segGrad;
+    ctx.fill();
+    ctx.strokeStyle = inkStroke;
+    ctx.lineWidth = Math.max(1.1, r * 0.032);
+    ctx.stroke();
+
+    // Wąski metaliczny refleks na zewnętrznej krawędzi łuku
+    ctx.beginPath();
+    ctx.arc(0, 0, rOuter - r * 0.03, a0 + 0.08, a1 - 0.08);
+    ctx.strokeStyle = 'rgba(255, 250, 210, 0.55)';
+    ctx.lineWidth = Math.max(1, r * 0.022);
+    ctx.stroke();
+  }
+
+  // 4. 8-ramienna fazowana 3D złota róża wiatrów:
+  //    najpierw 4 krótsze kolce ukośne (NE/SE/SW/NW), potem 4 długie główne (N/E/S/W)
+  const drawBeveledSpike = (angle: number, tipLen: number, baseHalfW: number) => {
+    ctx.save();
+    ctx.rotate(angle);
+    const baseR = r * 0.52;
+
+    // Jasna połówka fazy (oświetlona)
+    const litGrad = ctx.createLinearGradient(0, -baseR, 0, -tipLen);
+    litGrad.addColorStop(0, '#f5c23b');
+    litGrad.addColorStop(0.55, '#fff4ba');
+    litGrad.addColorStop(1, '#ffffff');
+    ctx.beginPath();
+    ctx.moveTo(0, -baseR);
+    ctx.lineTo(-baseHalfW, -baseR);
+    ctx.lineTo(0, -tipLen);
+    ctx.closePath();
+    ctx.fillStyle = litGrad;
+    ctx.fill();
+
+    // Ciemniejsza połówka fazy (cień 3D)
+    const darkGrad = ctx.createLinearGradient(0, -baseR, 0, -tipLen);
+    darkGrad.addColorStop(0, '#8a4708');
+    darkGrad.addColorStop(0.55, '#cf7d15');
+    darkGrad.addColorStop(1, '#f7c948');
+    ctx.beginPath();
+    ctx.moveTo(0, -baseR);
+    ctx.lineTo(baseHalfW, -baseR);
+    ctx.lineTo(0, -tipLen);
+    ctx.closePath();
+    ctx.fillStyle = darkGrad;
+    ctx.fill();
+
+    // Ostry obrys kolca + delikatna grań środkowa
+    ctx.beginPath();
+    ctx.moveTo(-baseHalfW, -baseR);
+    ctx.lineTo(0, -tipLen);
+    ctx.lineTo(baseHalfW, -baseR);
+    ctx.closePath();
+    ctx.strokeStyle = inkStroke;
+    ctx.lineWidth = Math.max(1.1, r * 0.032);
+    ctx.lineJoin = 'miter';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(0, -baseR);
+    ctx.lineTo(0, -tipLen * 0.94);
+    ctx.strokeStyle = 'rgba(255, 252, 230, 0.55)';
+    ctx.lineWidth = Math.max(0.8, r * 0.016);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  for (let i = 0; i < 4; i++) {
+    drawBeveledSpike(Math.PI * 0.25 + i * (Math.PI * 0.5), r * 0.95, r * 0.145);
+  }
+  for (let i = 0; i < 4; i++) {
+    drawBeveledSpike(i * (Math.PI * 0.5), r * 1.15, r * 0.185);
+  }
+
+  // 5. Wypukły złoty pierścień oprawy wokół klejnotu
+  const bezelGrad = ctx.createLinearGradient(-r * 0.6, -r * 0.6, r * 0.6, r * 0.6);
+  bezelGrad.addColorStop(0, '#fff7cc');
+  bezelGrad.addColorStop(0.32, '#f5c036');
+  bezelGrad.addColorStop(0.7, '#b8680e');
+  bezelGrad.addColorStop(1, '#6e3706');
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.60, 0, TAU);
+  ctx.fillStyle = bezelGrad;
+  ctx.fill();
+  ctx.strokeStyle = inkStroke;
+  ctx.lineWidth = outlineW;
+  ctx.stroke();
+
+  // 6. Świecący, fasetowany bursztynowo-złoty klejnot low-poly w środku
+  const gemR = r * 0.505;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, gemR, 0, TAU);
+  ctx.clip();
+
+  const gemBase = ctx.createRadialGradient(-gemR * 0.28, -gemR * 0.30, gemR * 0.06, 0, 0, gemR * 1.08);
+  gemBase.addColorStop(0, '#fffbe0');
+  gemBase.addColorStop(0.38, '#ffd43b');
+  gemBase.addColorStop(0.76, '#f59f00');
+  gemBase.addColorStop(1, '#9c4c08');
+  ctx.fillStyle = gemBase;
+  ctx.fillRect(-gemR, -gemR, gemR * 2, gemR * 2);
+
+  // Geometryczne fasetki low-poly klejnotu (jak w oficjalnym renderze 3D!)
+  const facets: Array<{ pts: Array<[number, number]>; color: string }> = [
+    { pts: [[-1, -1], [0.08, -1], [-0.22, -0.18], [-1, -0.15]], color: 'rgba(255, 252, 214, 0.52)' },
+    { pts: [[0.08, -1], [1, -0.82], [0.55, -0.10], [-0.22, -0.18]], color: 'rgba(255, 224, 92, 0.36)' },
+    { pts: [[-1, -0.15], [-0.22, -0.18], [-0.45, 0.56], [-1, 0.72]], color: 'rgba(245, 178, 28, 0.32)' },
+    { pts: [[0.55, -0.10], [1, -0.82], [1, 0.58], [0.22, 0.48]], color: 'rgba(217, 119, 6, 0.34)' },
+    { pts: [[-0.45, 0.56], [0.22, 0.48], [0.85, 1], [-0.85, 1]], color: 'rgba(146, 64, 14, 0.42)' },
+    { pts: [[-0.22, -0.18], [0.55, -0.10], [0.22, 0.48], [-0.45, 0.56]], color: 'rgba(255, 241, 166, 0.30)' },
+  ];
+  for (const f of facets) {
+    ctx.beginPath();
+    f.pts.forEach(([fx, fy], idx) => {
+      if (idx === 0) ctx.moveTo(fx * gemR, fy * gemR);
+      else ctx.lineTo(fx * gemR, fy * gemR);
+    });
+    ctx.closePath();
+    ctx.fillStyle = f.color;
+    ctx.fill();
+  }
+
+  // Owalny, szklisty blik w lewym górnym rogu klejnotu
+  ctx.save();
+  ctx.translate(-gemR * 0.36, -gemR * 0.44);
+  ctx.rotate(-0.62);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.76)';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, gemR * 0.32, gemR * 0.14, 0, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+
+  // Płynny animowany pas połysku przebiegający po klejnocie
+  const shimmerX = Math.sin(time * 2.1) * gemR * 1.45;
+  ctx.save();
+  ctx.translate(shimmerX, 0);
+  ctx.rotate(-0.55);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+  ctx.fillRect(-gemR * 0.16, -gemR * 1.4, gemR * 0.32, gemR * 2.8);
+  ctx.restore();
+
+  ctx.restore();
+
+  // Wewnętrzna krawędź oprawy klejnotu
+  ctx.beginPath();
+  ctx.arc(0, 0, gemR, 0, TAU);
+  ctx.strokeStyle = 'rgba(72, 34, 6, 0.72)';
+  ctx.lineWidth = Math.max(1.1, r * 0.028);
+  ctx.stroke();
+
+  // 7. Ikoniczne, masywne białe „F” w stylu Fortnite (lekko zwężane ku dołowi)
+  const drawFortniteF = (ox: number, oy: number) => {
+    const s = gemR;
+    ctx.beginPath();
+    ctx.moveTo(ox - s * 0.32, oy - s * 0.56);
+    ctx.lineTo(ox + s * 0.38, oy - s * 0.56);
+    ctx.lineTo(ox + s * 0.33, oy - s * 0.27);
+    ctx.lineTo(ox - s * 0.03, oy - s * 0.27);
+    ctx.lineTo(ox - s * 0.03, oy - s * 0.08);
+    ctx.lineTo(ox + s * 0.28, oy - s * 0.08);
+    ctx.lineTo(ox + s * 0.24, oy + s * 0.18);
+    ctx.lineTo(ox - s * 0.03, oy + s * 0.18);
+    ctx.lineTo(ox - s * 0.05, oy + s * 0.58);
+    ctx.lineTo(ox - s * 0.30, oy + s * 0.56);
+    ctx.closePath();
+  };
+  // Ciepły tłoczony cień pod literą „F”
+  drawFortniteF(r * 0.022, r * 0.032);
+  ctx.fillStyle = 'rgba(120, 53, 15, 0.55)';
+  ctx.fill();
+  // Białe „F” na wierzchu
+  drawFortniteF(0, 0);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(146, 64, 14, 0.45)';
+  ctx.lineWidth = Math.max(0.8, r * 0.018);
+  ctx.stroke();
+
+  // 8. Dwie czyste 4-ramienne gwiazdki błysku na krawędzi medalionu
+  const drawGlint = (gx: number, gy: number, gr: number, phase: number) => {
+    const pulse = 0.65 + 0.35 * Math.sin(time * 4.2 + phase);
+    const s = gr * pulse;
+    ctx.save();
+    ctx.translate(gx, gy);
+    ctx.beginPath();
+    ctx.moveTo(0, -s);
+    ctx.quadraticCurveTo(s * 0.14, -s * 0.14, s, 0);
+    ctx.quadraticCurveTo(s * 0.14, s * 0.14, 0, s);
+    ctx.quadraticCurveTo(-s * 0.14, s * 0.14, -s, 0);
+    ctx.quadraticCurveTo(-s * 0.14, -s * 0.14, 0, -s);
+    ctx.closePath();
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.restore();
+  };
+  drawGlint(r * 0.72, -r * 0.74, r * 0.23, 0);
+  drawGlint(-r * 0.78, r * 0.52, r * 0.16, 2.2);
+
+  ctx.restore();
+}
+
+/** Miniaturowy Battle Bus unoszący się nad wyspą w lobby Fortnite Mobile (S11). */
+function drawMiniBattleBus(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  const sw = Math.max(1.2, s * 0.08);
+  // Balon
+  ctx.beginPath();
+  ctx.ellipse(0, -s * 0.85, s * 0.62, s * 0.56, 0, 0, TAU);
+  fillStroke(ctx, '#2563eb', sw);
+  // Żółty pas na balonie
+  ctx.beginPath();
+  ctx.arc(0, -s * 0.85, s * 0.56, -0.35, 0.35);
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = Math.max(1.4, s * 0.14);
+  ctx.stroke();
+  // Linki do autobusu
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = Math.max(1, s * 0.06);
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.32, -s * 0.34);
+  ctx.lineTo(-s * 0.36, s * 0.04);
+  ctx.moveTo(s * 0.32, -s * 0.34);
+  ctx.lineTo(s * 0.36, s * 0.04);
+  ctx.stroke();
+  // Niebieski autobus
+  rr(ctx, -s * 0.66, 0, s * 1.32, s * 0.44, s * 0.1);
+  fillStroke(ctx, '#1d4ed8', sw);
+  // Okienka
+  ctx.fillStyle = '#bae6fd';
+  for (let i = 0; i < 4; i++) {
+    ctx.fillRect(-s * 0.52 + i * s * 0.27, s * 0.08, s * 0.18, s * 0.15);
+  }
   ctx.restore();
 }
 
@@ -3567,7 +4102,7 @@ function drawFrontS10Podzial(
   });
 }
 
-// ---------- SCENA 11 — Fortnite (Kropla zamyka bank i uruchamia Fortnite) ----------
+// ---------- SCENA 11 — Fortnite (Kropla zamyka bank, obraca telefon w poziom i odpala Fortnite!) ----------
 function drawFrontS11Fortnite(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -3577,63 +4112,165 @@ function drawFrontS11Fortnite(
   time: number
 ) {
   const deskY = h * 0.68;
-  drawDeskFront(ctx, w * 0.10, deskY, w * 0.56, h * 0.84, u);
-  drawDeskLamp(ctx, w * 0.16, deskY, u);
+  drawDeskFront(ctx, w * 0.12, deskY, w * 0.74, h * 0.84, u);
+  drawDeskLamp(ctx, w * 0.18, deskY, u);
 
-  const { px, py, pw, ph } = phoneRect(w * 0.74, h * 0.07, h * 0.72);
-  drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#1d4ed8', darkStatus: true }, (sx, sy, scW, scH) => {
-    const launch = easeOut(lerp01(t, 0.22, 0.52));
+  // Ten sam smartfon: zaczyna pionowo w aplikacji bankowej, a przy uruchomieniu Fortnite
+  // płynnie obraca się o 90° w poziom (landscape), dokładnie jak przy graniu na telefonie!
+  const cx = w * 0.735;
+  const cy = h * 0.415;
+  const phoneLong = h * 0.69;
+  const rotP = easeInOut(lerp01(t, 0.20, 0.44));
 
-    // Tło Fortnite (niebo + wyspa)
-    const sky = ctx.createLinearGradient(sx, sy, sx, sy + scH);
-    sky.addColorStop(0, '#1d4ed8');
-    sky.addColorStop(0.62, '#38bdf8');
-    sky.addColorStop(1, '#16a34a');
-    ctx.fillStyle = sky;
-    ctx.fillRect(sx, sy, scW, scH);
+  if (rotP < 0.5) {
+    // Faza 1: końcówka aplikacji bankowej w pionie -> początek obrotu w lewo (-90° CCW)
+    const { px, py, pw, ph } = phoneRect(cx, cy - phoneLong / 2, phoneLong);
+    const bankFade = easeOut(lerp01(t, 0.18, 0.32));
+    drawPhoneFrame(
+      ctx,
+      px,
+      py,
+      pw,
+      ph,
+      u,
+      { statusBg: '#065f46', darkStatus: true, tilt: -rotP * Math.PI * 0.5 },
+      (sx, sy, scW, scH) => {
+        // Niebieskie tło ładowania Fortnite pod kartą banku
+        const fnBg = ctx.createLinearGradient(sx, sy, sx, sy + scH);
+        fnBg.addColorStop(0, '#1d4ed8');
+        fnBg.addColorStop(1, '#38bdf8');
+        ctx.fillStyle = fnBg;
+        ctx.fillRect(sx, sy, scW, scH);
 
-    // Zielone wzgórze
-    ctx.fillStyle = '#22c55e';
-    ctx.beginPath();
-    ctx.ellipse(sx + scW * 0.5, sy + scH * 0.94, scW * 0.72, scH * 0.24, 0, Math.PI, 0);
-    ctx.fill();
+        ctx.fillStyle = '#ffe600';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = Math.max(2.6, u * 0.005);
+        ctx.font = `900 ${Math.round(scW * 0.17)}px ${FONT_UI}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.strokeText('FORTNITE', sx + scW * 0.5, sy + scH * 0.5, scW * 0.86);
+        ctx.fillText('FORTNITE', sx + scW * 0.5, sy + scH * 0.5, scW * 0.86);
 
-    // Tytuł gry
-    ctx.fillStyle = '#ffe600';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = Math.max(3, u * 0.0055);
-    ctx.font = `900 ${Math.round(scW * 0.175)}px ${FONT_UI}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.strokeText('FORTNITE', sx + scW * 0.5, sy + scH * 0.28, scW * 0.86);
-    ctx.fillText('FORTNITE', sx + scW * 0.5, sy + scH * 0.28, scW * 0.86);
+        // Odsuwająca się w górę karta banku (20 000 ZŁ)
+        ctx.save();
+        ctx.translate(0, -bankFade * scH * 0.92);
+        ctx.fillStyle = '#ecfdf5';
+        ctx.fillRect(sx, sy + scH * 0.058, scW, scH);
+        ctx.fillStyle = '#065f46';
+        ctx.font = `800 ${Math.round(scW * 0.08)}px ${FONT_UI}`;
+        ctx.fillText('TWOJE KONTO', sx + scW * 0.5, sy + scH * 0.34, scW * 0.82);
+        ctx.font = `900 ${Math.round(scW * 0.145)}px ${FONT_UI}`;
+        ctx.fillText('20 000 ZŁ', sx + scW * 0.5, sy + scH * 0.46, scW * 0.84);
+        ctx.restore();
 
-    // Przycisk GRAJ!
-    rr(ctx, sx + scW * 0.16, sy + scH * 0.66, scW * 0.68, scH * 0.13, u * 0.016);
-    fillStroke(ctx, '#ffe600', Math.max(2.5, u * 0.005));
-    ctx.fillStyle = INK;
-    ctx.font = `900 ${Math.round(scW * 0.12)}px ${FONT_UI}`;
-    ctx.fillText('GRAJ!', sx + scW * 0.5, sy + scH * 0.728);
+        drawKropla(ctx, sx + scW * 0.52, sy + scH * 0.66, scW * 0.105, time, { tapping: t > 0.14 });
+      }
+    );
+  } else {
+    // Faza 2: smartfon już w poziomie (landscape) — pełne lobby Fortnite Mobile!
+    const { px, py, pw, ph } = landscapePhoneRect(cx, cy, phoneLong);
+    const settleTilt = (1 - rotP) * Math.PI * 0.5;
+    drawLandscapePhoneFrame(ctx, px, py, pw, ph, u, { tilt: settleTilt }, (sx, sy, scW, scH) => {
+      // Szeroki horyzont wyspy Battle Royale (Treasure Hunters)
+      const sky = ctx.createLinearGradient(sx, sy, sx, sy + scH);
+      sky.addColorStop(0, '#1d4ed8');
+      sky.addColorStop(0.55, '#38bdf8');
+      sky.addColorStop(0.76, '#7dd3fc');
+      sky.addColorStop(1, '#0284c7');
+      ctx.fillStyle = sky;
+      ctx.fillRect(sx, sy, scW, scH);
 
-    // Zamykająca się karta banku (odsuwa się w górę 0..0.32)
-    if (launch < 0.99) {
+      // Morze i zielone pirackie wzgórza wyspy na dole
+      ctx.fillStyle = '#0ea5e9';
+      ctx.fillRect(sx, sy + scH * 0.68, scW, scH * 0.34);
+      ctx.fillStyle = '#15803d';
+      ctx.beginPath();
+      ctx.ellipse(sx + scW * 0.24, sy + scH * 0.92, scW * 0.36, scH * 0.34, 0, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath();
+      ctx.ellipse(sx + scW * 0.62, sy + scH * 0.98, scW * 0.54, scH * 0.38, 0, Math.PI, 0);
+      ctx.fill();
+
+      // Piaszczysty podest lobby dla postaci
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.ellipse(sx + scW * 0.35, sy + scH * 0.84, scW * 0.16, scH * 0.08, 0, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = Math.max(1.5, u * 0.003);
+      ctx.stroke();
+
+      // Mini Battle Bus lecący nad wyspą (z czystym odstępem od logo FORTNITE)
+      const busX = sx + scW * (0.145 + Math.sin(time * 0.8) * 0.022);
+      drawMiniBattleBus(ctx, busX, sy + scH * 0.27, scH * 0.092);
+
+      // Postać gracza gotowa w lobby (po lewej-środku)
+      const pxChar = sx + scW * 0.34;
+      const pyChar = sy + scH * 0.81;
+      rr(ctx, pxChar - scH * 0.085, pyChar - scH * 0.24, scH * 0.17, scH * 0.24, scH * 0.06);
+      fillStroke(ctx, '#3b82f6', Math.max(1.6, u * 0.0032));
+      ctx.beginPath();
+      ctx.arc(pxChar, pyChar - scH * 0.30, scH * 0.085, 0, TAU);
+      fillStroke(ctx, '#f8fafc', Math.max(1.6, u * 0.0032));
+
+      // Logo FORTNITE + pigułka sezonu TREASURE HUNTERS
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffe600';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = Math.max(3, u * 0.0056);
+      ctx.font = `900 ${Math.round(scH * 0.22)}px ${FONT_UI}`;
+      ctx.strokeText('FORTNITE', sx + scW * 0.59, sy + scH * 0.27, scW * 0.64);
+      ctx.fillText('FORTNITE', sx + scW * 0.59, sy + scH * 0.27, scW * 0.64);
+
+      rr(ctx, sx + scW * 0.41, sy + scH * 0.405, scW * 0.36, scH * 0.125, scH * 0.05);
+      fillStroke(ctx, '#78350f', Math.max(1.6, u * 0.0032), '#facc15');
+      ctx.fillStyle = '#fef08a';
+      ctx.font = `800 ${Math.round(scH * 0.072)}px ${FONT_UI}`;
+      ctx.fillText('TREASURE HUNTERS', sx + scW * 0.59, sy + scH * 0.468, scW * 0.33);
+
+      // Prawa strona: tryb SOLO + żółty przycisk GRAJ! (jak w prawdziwym lobby Fortnite!)
+      rr(ctx, sx + scW * 0.65, sy + scH * 0.565, scW * 0.28, scH * 0.11, scH * 0.035);
+      fillStroke(ctx, '#1e3a8a', Math.max(1.6, u * 0.0032), '#60a5fa');
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `800 ${Math.round(scH * 0.068)}px ${FONT_UI}`;
+      ctx.fillText('BATTLE ROYALE • SOLO', sx + scW * 0.79, sy + scH * 0.62, scW * 0.25);
+
+      const press = t > 0.72 ? 0.94 : 1;
       ctx.save();
-      ctx.translate(0, -launch * scH);
-      ctx.fillStyle = '#ecfdf5';
-      ctx.fillRect(sx, sy + scH * 0.058, scW, scH);
-      ctx.fillStyle = '#065f46';
-      ctx.font = `900 ${Math.round(scW * 0.145)}px ${FONT_UI}`;
-      ctx.fillText('20 000 ZŁ', sx + scW * 0.5, sy + scH * 0.45, scW * 0.82);
+      ctx.translate(sx + scW * 0.79, sy + scH * 0.79);
+      ctx.scale(press, press);
+      rr(ctx, -scW * 0.145, -scH * 0.105, scW * 0.29, scH * 0.21, scH * 0.045);
+      fillStroke(ctx, '#ffe600', Math.max(2.4, u * 0.0048));
+      ctx.fillStyle = INK;
+      ctx.font = `900 ${Math.round(scH * 0.125)}px ${FONT_UI}`;
+      ctx.fillText('GRAJ!', -scW * 0.02, scH * 0.005);
       ctx.restore();
-    }
 
-    const kx = lerp(0.5, 0.52, t);
-    const ky = lerp(0.56, 0.73, easeInOut(lerp01(t, 0.45, 0.76)));
-    drawKropla(ctx, sx + scW * kx, sy + scH * ky, scW * 0.10, time, { tapping: t > 0.72 });
-  });
+      // Fala kliknięcia, kiedy Kropla wciska GRAJ!
+      if (t > 0.72) {
+        const ringP = lerp01(t, 0.72, 0.94);
+        ctx.save();
+        ctx.globalAlpha = (1 - ringP) * 0.85;
+        ctx.beginPath();
+        ctx.arc(sx + scW * 0.87, sy + scH * 0.82, scH * (0.07 + ringP * 0.17), 0, TAU);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(2, u * 0.004);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Kropla podjeżdża po szerokim ekranie i klika róg przycisku „GRAJ!” (nie zasłaniając napisu)
+      const moveP = easeInOut(lerp01(t, 0.48, 0.74));
+      const kx = lerp(0.24, 0.875, moveP);
+      const ky = lerp(0.58, 0.82, moveP);
+      drawKropla(ctx, sx + scW * kx, sy + scH * ky, scH * 0.098, time, { tapping: t > 0.72 });
+    });
+  }
 }
 
-// ---------- SCENA 12 — Legendarna skrzynka + złoty token z przesadnym blaskiem! ----------
+// ---------- SCENA 12 — Legendarna skrzynka + prawdziwy Pirate Shop Access Token (telefon w POZIOMIE!) ----------
 function drawFrontS12Skrzynka(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -3642,110 +4279,201 @@ function drawFrontS12Skrzynka(
   t: number,
   time: number
 ) {
-  const { px, py, pw, ph } = phoneRect(w * 0.67, h * 0.04, h * 0.78);
+  // Szeroki poziomy smartfon na prawej stronie kadru — mieści się w 100% nawet przy punch-zoomie!
+  const { px, py, pw, ph } = landscapePhoneRect(w * 0.698, h * 0.47, w * 0.455);
 
-  drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#1e3a8a', darkStatus: true }, (sx, sy, scW, scH) => {
-    // Krajobraz gry
+  drawLandscapePhoneFrame(ctx, px, py, pw, ph, u, {}, (sx, sy, scW, scH) => {
+    // 1. Rozgrywka Fortnite Mobile w poziomie (0.00..0.46)
     const sky = ctx.createLinearGradient(sx, sy, sx, sy + scH);
-    sky.addColorStop(0, '#38bdf8');
-    sky.addColorStop(0.68, '#bae6fd');
+    sky.addColorStop(0, '#0ea5e9');
+    sky.addColorStop(0.58, '#bae6fd');
     sky.addColorStop(1, '#22c55e');
     ctx.fillStyle = sky;
     ctx.fillRect(sx, sy, scW, scH);
 
-    // Zielona ziemia
-    ctx.fillStyle = '#22c55e';
-    ctx.fillRect(sx, sy + scH * 0.68, scW, scH * 0.34);
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = Math.max(2.2, u * 0.0046);
+    // Turkusowe morze i daleka zatoka piratów na horyzoncie
+    ctx.fillStyle = '#0284c7';
+    ctx.fillRect(sx, sy + scH * 0.50, scW, scH * 0.14);
+    ctx.fillStyle = '#15803d';
     ctx.beginPath();
-    ctx.moveTo(sx, sy + scH * 0.68);
-    ctx.lineTo(sx + scW, sy + scH * 0.68);
+    ctx.ellipse(sx + scW * 0.22, sy + scH * 0.62, scW * 0.28, scH * 0.18, 0, Math.PI, 0);
+    ctx.ellipse(sx + scW * 0.80, sy + scH * 0.62, scW * 0.30, scH * 0.16, 0, Math.PI, 0);
+    ctx.fill();
+
+    // Zielony trawnik Crossbones Isle na pierwszym planie
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(sx, sy + scH * 0.60, scW, scH * 0.42);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(2, u * 0.0042);
+    ctx.beginPath();
+    ctx.moveTo(sx, sy + scH * 0.60);
+    ctx.lineTo(sx + scW, sy + scH * 0.60);
     ctx.stroke();
 
-    // Lądująca postać z lotnią (0..0.24)
+    // Lądująca postać gracza na lotni (0..0.24)
     const land = easeOut(lerp01(t, 0.0, 0.24));
-    const charX = sx + scW * 0.27;
-    const charY = sy + scH * lerp(0.24, 0.76, land);
+    const charX = sx + scW * lerp(0.24, 0.36, land);
+    const charY = sy + scH * lerp(0.22, 0.78, land);
     if (land < 0.92) {
-      // Lotnia
+      // Lotnia Battle Royale
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = Math.max(2, u * 0.004);
       ctx.beginPath();
-      ctx.moveTo(charX - scW * 0.14, charY - scW * 0.22);
-      ctx.lineTo(charX + scW * 0.14, charY - scW * 0.22);
-      ctx.moveTo(charX - scW * 0.09, charY - scW * 0.22);
-      ctx.lineTo(charX, charY - scW * 0.11);
-      ctx.moveTo(charX + scW * 0.09, charY - scW * 0.22);
-      ctx.lineTo(charX, charY - scW * 0.11);
+      ctx.moveTo(charX - scH * 0.16, charY - scH * 0.26);
+      ctx.lineTo(charX + scH * 0.16, charY - scH * 0.26);
+      ctx.moveTo(charX - scH * 0.10, charY - scH * 0.26);
+      ctx.lineTo(charX, charY - scH * 0.13);
+      ctx.moveTo(charX + scH * 0.10, charY - scH * 0.26);
+      ctx.lineTo(charX, charY - scH * 0.13);
       ctx.stroke();
+      rr(ctx, charX - scH * 0.17, charY - scH * 0.30, scH * 0.34, scH * 0.055, scH * 0.02);
+      fillStroke(ctx, '#facc15', Math.max(1.5, u * 0.003));
     }
-    // Mini ludzik w grze
-    rr(ctx, charX - scW * 0.055, charY - scW * 0.15, scW * 0.11, scW * 0.15, scW * 0.045);
-    fillStroke(ctx, '#3b82f6', Math.max(1.8, u * 0.0038));
+    // Mini gracz w grze
+    rr(ctx, charX - scH * 0.065, charY - scH * 0.17, scH * 0.13, scH * 0.17, scH * 0.05);
+    fillStroke(ctx, '#3b82f6', Math.max(1.6, u * 0.0034));
+    ctx.beginPath();
+    ctx.arc(charX, charY - scH * 0.215, scH * 0.058, 0, TAU);
+    fillStroke(ctx, '#f8fafc', Math.max(1.5, u * 0.003));
 
-    // Złota skrzynka tuż obok — otwiera się na 0.32..0.44!
+    // Złota piracka skrzynka po prawej — otwiera się na 0.30..0.44!
     const chestOpen = easeOut(lerp01(t, 0.30, 0.44));
-    drawChest(ctx, sx + scW * 0.64, sy + scH * 0.77, scW * 0.36, scW * 0.27, chestOpen, true, u);
+    const chestX = sx + scW * 0.65;
+    const chestY = sy + scH * 0.78;
+    // Złota łuna wokół skrzynki tuż przed otwarciem
+    const chestGlow = ctx.createRadialGradient(chestX, chestY - scH * 0.09, scH * 0.02, chestX, chestY - scH * 0.09, scH * 0.30);
+    chestGlow.addColorStop(0, `rgba(254, 240, 138, ${0.45 + chestOpen * 0.45})`);
+    chestGlow.addColorStop(1, 'rgba(250, 204, 21, 0)');
+    ctx.fillStyle = chestGlow;
+    ctx.beginPath();
+    ctx.arc(chestX, chestY - scH * 0.09, scH * 0.30, 0, TAU);
+    ctx.fill();
 
-    // Kropla podjeżdża i otwiera skrzynkę!
-    const kx = lerp(0.22, 0.64, easeInOut(lerp01(t, 0.16, 0.34)));
-    const ky = lerp(0.84, 0.73, easeInOut(lerp01(t, 0.16, 0.34)));
-    drawKropla(ctx, sx + scW * kx, sy + scH * ky, scW * 0.09, time, { tapping: t >= 0.30 && t <= 0.44 });
+    drawChest(ctx, chestX, chestY, scH * 0.34, scH * 0.25, chestOpen, true, u);
 
-    // PRZESADNIE MOCNY ZŁOTY BLASK + LEGENDARNY TOKEN (0.42..1.0)!
-    const tokenP = easeBackOut(lerp01(t, 0.42, 0.66));
-    if (tokenP > 0.02) {
-      const cx = sx + scW * 0.5;
-      const cy = sy + scH * 0.44;
+    // Mobilny HUD Fortnite w poziomie (minimapa w prawym górnym rogu + paski tarczy/HP w lewym dolnym)
+    // Minimapa
+    const mapS = scH * 0.24;
+    const mapX = sx + scW - mapS - scH * 0.045;
+    const mapY = sy + scH * 0.045;
+    rr(ctx, mapX, mapY, mapS, mapS, scH * 0.028);
+    fillStroke(ctx, '#0369a1', Math.max(1.5, u * 0.003), '#e2e8f0');
+    ctx.fillStyle = '#4ade80';
+    ctx.beginPath();
+    ctx.arc(mapX + mapS * 0.52, mapY + mapS * 0.54, mapS * 0.34, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(mapX + mapS * 0.52, mapY + mapS * 0.54, mapS * 0.25, 0, TAU);
+    ctx.stroke();
 
-      // Obracające się komiksowe złote promienie (bez luźnych kuleczek!)
+    // Licznik graczy (lewy górny róg obok Dynamic Island)
+    rr(ctx, sx + scH * 0.12, sy + scH * 0.045, scW * 0.11, scH * 0.10, scH * 0.03);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.68)';
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 ${Math.round(scH * 0.062)}px ${FONT_UI}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('99', sx + scH * 0.12 + scW * 0.055, sy + scH * 0.095);
+
+    // Paski Tarczy i HP (lewy dół)
+    const hudX = sx + scH * 0.12;
+    const hudW = scW * 0.24;
+    rr(ctx, hudX, sy + scH * 0.77, hudW, scH * 0.068, 4);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.68)';
+    ctx.fill();
+    rr(ctx, hudX + 2, sy + scH * 0.77 + 2, hudW - 4, scH * 0.068 - 4, 3);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fill();
+    rr(ctx, hudX, sy + scH * 0.855, hudW, scH * 0.072, 4);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.68)';
+    ctx.fill();
+    rr(ctx, hudX + 2, sy + scH * 0.855 + 2, hudW - 4, scH * 0.072 - 4, 3);
+    ctx.fillStyle = '#4ade80';
+    ctx.fill();
+
+    // Przezroczysty przycisk dotykowy otwierania skrzynki (prawy dół)
+    ctx.beginPath();
+    ctx.arc(sx + scW * 0.88, sy + scH * 0.78, scH * 0.105, 0, TAU);
+    ctx.fillStyle = t >= 0.30 && t <= 0.44 ? 'rgba(250, 204, 21, 0.72)' : 'rgba(15, 23, 42, 0.42)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.lineWidth = Math.max(1.4, u * 0.0028);
+    ctx.stroke();
+
+    // Kropla podjeżdża po ekranie i otwiera skrzynkę!
+    const kx = lerp(0.24, 0.65, easeInOut(lerp01(t, 0.14, 0.33)));
+    const ky = lerp(0.70, 0.66, easeInOut(lerp01(t, 0.14, 0.33)));
+    drawKropla(ctx, sx + scW * kx, sy + scH * ky, scH * 0.105, time, { tapping: t >= 0.30 && t <= 0.44 });
+
+    // 2. AUTENTYCZNY EKRAN NAGRODY „PIRATE SHOP ACCESS” + PRAWDZIWY TOKEN (0.42..1.00)!
+    const reveal = easeOut(lerp01(t, 0.42, 0.50));
+    const tokenPop = easeBackOut(lerp01(t, 0.42, 0.62));
+    if (reveal > 0.01) {
+      const tokenCx = sx + scW * 0.305;
+      const tokenCy = sy + scH * 0.50;
+
       ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(time * 0.75);
-      const rays = 14;
-      for (let i = 0; i < rays; i++) {
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        const a0 = (i / rays) * TAU;
-        const a1 = a0 + (TAU / rays) * 0.48;
-        ctx.arc(0, 0, Math.max(scW, scH) * 0.95 * tokenP, a0, a1);
-        ctx.closePath();
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 230, 0, 0.85)' : 'rgba(255, 184, 0, 0.68)';
-        ctx.fill();
+      ctx.globalAlpha = reveal;
+      drawTreasureMapSunburst(ctx, sx, sy, scW, scH, tokenCx, tokenCy, time, reveal);
+      ctx.restore();
+
+      // Duży, szczegółowy medalion Pirate Shop Access Token po lewej stronie ekranu!
+      if (tokenPop > 0.02) {
+        const bob = Math.sin(time * 2.6) * scH * 0.018;
+        ctx.save();
+        ctx.translate(tokenCx, tokenCy + bob);
+        ctx.scale(tokenPop, tokenPop);
+        drawFortnitePirateToken(ctx, 0, 0, scH * 0.35, time);
+        ctx.restore();
+
+        // Prawa kolumna ekranu: czytelna, pozioma karta odblokowania w stylu Fortnite!
+        const textPop = easeOut(lerp01(t, 0.43, 0.51));
+        ctx.save();
+        ctx.globalAlpha = textPop;
+        const colX = sx + scW * 0.715;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        // Górna złoto-brązowa wstęga „PIRATE SHOP ACCESS”
+        rr(ctx, colX - scW * 0.22, sy + scH * 0.145, scW * 0.44, scH * 0.13, scH * 0.045);
+        fillStroke(ctx, '#451a03', Math.max(1.8, u * 0.0036), '#facc15');
+        ctx.fillStyle = '#fef08a';
+        ctx.font = `900 ${Math.round(scH * 0.070)}px ${FONT_UI}`;
+        ctx.fillText('PIRATE SHOP ACCESS', colX, sy + scH * 0.212, scW * 0.40);
+
+        // Wielki, komiksowy nagłówek „LEGENDARNY TOKEN!”
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#3b1d06';
+        ctx.lineWidth = Math.max(3.6, u * 0.0072);
+        ctx.lineJoin = 'round';
+        ctx.font = `900 ${Math.round(scH * 0.142)}px ${FONT_UI}`;
+        ctx.strokeText('LEGENDARNY', colX, sy + scH * 0.415, scW * 0.46);
+        ctx.fillText('LEGENDARNY', colX, sy + scH * 0.415, scW * 0.46);
+        ctx.fillStyle = '#fef08a';
+        ctx.font = `900 ${Math.round(scH * 0.162)}px ${FONT_UI}`;
+        ctx.strokeText('TOKEN!', colX, sy + scH * 0.57, scW * 0.44);
+        ctx.fillText('TOKEN!', colX, sy + scH * 0.57, scW * 0.44);
+
+        // Prawdziwa oficjalna szansa z Fortnite: 1 / 137 500 (z czystym odstępem od Kropli po prawej!)
+        const pillX = sx + scW * 0.675;
+        rr(ctx, pillX - scW * 0.18, sy + scH * 0.715, scW * 0.36, scH * 0.14, scH * 0.05);
+        fillStroke(ctx, '#78350f', Math.max(1.8, u * 0.0036), '#fde047');
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `800 ${Math.round(scH * 0.068)}px ${FONT_UI}`;
+        ctx.fillText('SZANSA: 1 / 137 500', pillX, sy + scH * 0.786, scW * 0.33);
+        ctx.restore();
       }
-      ctx.restore();
 
-      // Złoty token wypełniający ekran!
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.scale(tokenP, tokenP);
-      const tr = scW * 0.35;
-      ctx.beginPath();
-      ctx.arc(0, 0, tr, 0, TAU);
-      fillStroke(ctx, '#facc15', Math.max(3.5, u * 0.0072));
-      ctx.beginPath();
-      ctx.arc(0, 0, tr * 0.78, 0, TAU);
-      fillStroke(ctx, '#fef08a', Math.max(2.2, u * 0.0046));
-
-      ctx.fillStyle = '#b45309';
-      ctx.font = `900 ${Math.round(tr * 0.95)}px ${FONT_UI}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('★', 0, -tr * 0.04);
-
-      // Pasek „LEGENDARNY TOKEN”
-      rr(ctx, -scW * 0.44, tr * 1.15, scW * 0.88, scH * 0.105, u * 0.015);
-      fillStroke(ctx, '#ff9800', Math.max(2.6, u * 0.0055));
-      ctx.fillStyle = '#ffffff';
-      ctx.font = `900 ${Math.round(scW * 0.082)}px ${FONT_UI}`;
-      ctx.fillText('LEGENDARNY TOKEN!', 0, tr * 1.15 + scH * 0.055, scW * 0.80);
-      ctx.restore();
+      // Kropla siedzi zupełnie wyluzowana w prawym dolnym rogu obok pigułki z szansą
+      drawKropla(ctx, sx + scW * 0.915, sy + scH * 0.80, scH * 0.088, time);
     }
   });
 }
 
-// ---------- SCENA 13 — Niesprawiedliwość (skrzynka przewraca się ODLOTkowi na głowę!) ----------
+// ---------- SCENA 13 — Niesprawiedliwość (poziomy telefon z tokenem na biurku + skrzynka na głowę!) ----------
 function drawFrontS13Niesprawiedliwosc(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -3758,22 +4486,29 @@ function drawFrontS13Niesprawiedliwosc(
   drawDeskFront(ctx, w * 0.12, deskY, w * 0.74, h * 0.84, u);
   drawDeskLamp(ctx, w * 0.18, deskY, u);
 
-  // Smukły smartfon stojący na biurku ze świecącym złotym tokenem
-  const ph13 = h * 0.55;
-  const { px, py, pw, ph } = phoneRect(w * 0.74, deskY - ph13 + u * 0.008, ph13);
-  drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#b45309', darkStatus: true }, (sx, sy, scW, scH) => {
-    ctx.fillStyle = '#fde047';
-    ctx.fillRect(sx, sy, scW, scH);
-    const tr = scW * 0.36;
-    ctx.beginPath();
-    ctx.arc(sx + scW * 0.5, sy + scH * 0.46, tr, 0, TAU);
-    fillStroke(ctx, '#f59e0b', Math.max(2.6, u * 0.0055));
-    ctx.fillStyle = '#fffbeb';
-    ctx.font = `900 ${Math.round(tr * 1.15)}px ${FONT_UI}`;
+  // Ten sam smartfon oparty w POZIOMIE na prawej stronie biurka — dalej świeci prawdziwym Pirate Tokenem!
+  const pw13 = w * 0.315;
+  const ph13 = pw13 * PHONE_ASPECT;
+  const { px, py, pw, ph } = landscapePhoneRect(w * 0.695, deskY - ph13 / 2 + u * 0.006, pw13);
+  drawLandscapePhoneFrame(ctx, px, py, pw, ph, u, {}, (sx, sy, scW, scH) => {
+    const tokenCx = sx + scW * 0.36;
+    const tokenCy = sy + scH * 0.50;
+    drawTreasureMapSunburst(ctx, sx, sy, scW, scH, tokenCx, tokenCy, time, 1);
+
+    // Ten sam autentyczny Pirate Shop Access Token błyszczący bez najmniejszego wysiłku
+    drawFortnitePirateToken(ctx, tokenCx, tokenCy, scH * 0.36, time);
+
+    // Mała złota plakietka z oficjalną szansą + wyluzowana Kropla obok
+    const bx = sx + scW * 0.74;
+    rr(ctx, bx - scW * 0.19, sy + scH * 0.18, scW * 0.38, scH * 0.19, scH * 0.05);
+    fillStroke(ctx, '#451a03', Math.max(1.5, u * 0.003), '#facc15');
+    ctx.fillStyle = '#fef08a';
+    ctx.font = `900 ${Math.round(scH * 0.095)}px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('★', sx + scW * 0.5, sy + scH * 0.48);
-    drawKropla(ctx, sx + scW * 0.72, sy + scH * 0.78, scW * 0.10, time);
+    ctx.fillText('1 / 137 500', bx, sy + scH * 0.278, scW * 0.34);
+
+    drawKropla(ctx, sx + scW * 0.76, sy + scH * 0.69, scH * 0.14, time);
   });
 
   // Na koniec ujęcia (0.68..0.90) górna pusta skrzynka spada ODLOTkowi prosto na głowę!
