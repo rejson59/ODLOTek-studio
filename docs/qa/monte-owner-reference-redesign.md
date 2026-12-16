@@ -27,3 +27,8 @@ Znaleziono i poprawiono: wiele emocji korzystających praktycznie z neutralnej t
 
 ### Walidacja
 132 testy PASS; typecheck/build PASS; diff-check PASS. `node scripts/check-published-visual-regression.mjs tmp/lebron-audit-base` — 366 klatek Spider/Sushi identycznych pikselowo z bazą PR82 (`git archive HEAD src` przed zmianą commita). Bez zmian scenariusza, dialogów, audio, ID, kolejności i czasów. Bez operacji SQL.
+
+### Korekta po uwadze o niedopasowaniu twarzy do ciała
+Uwaga właściciela była słuszna: kontrola samej mimiki nie wystarczyła do oceny stylu sylwetki. Skrócono pionową skalę twarzy z .78W do .68W, usunięto plamy modelującego światła, zmarszczki, bruzdy policzków i refleks nosa. Nos i usta mają prosty kreskówkowy rysunek, broda krótszy obrys, a oczy i kontur są wyraźniejsze. Oba stroje korzystają z tej samej zmiany; reszta ciała i kotwica ust bez zmian. Dokładny PNG okładki filmu nienaruszony, dwa JPG zwiastuna przeliczone.
+
+Ponownie wygenerowano 2504 klatki i pełną macierz emocji; plansze dowodowe zastąpiono aktualnym rysunkiem. Po tej korekcie obejrzano całe sylwetki obu strojów, plansze scen 11 i18 oraz strony emocji 0 stroju sportowego i2 habitu — nie deklarujemy ponownego obejrzenia wszystkich plansz. Podgląd sylwetek: `images/lebron-cartoon-full-rigs.png`. Typecheck,132 testy,build,diff-check PASS;366 klatek Spider/Sushi identycznych z bazą PR82.
