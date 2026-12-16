@@ -3530,15 +3530,28 @@ export function drawCoinChoke(
  * przechyla się i odpada, na bruk lecą cegły, a hejnalista (osobna postać)
  * spada z kadru — nowy gag zamówiony przez właściciela.
  */
+/** Shared transform for the falling gallery and the actor standing on it. */
+export function krakowBelfryPose(w: number, h: number, t: number) {
+  const fall = clamp01((t - .26) / .5);
+  const rotation = fall * .9;
+  const pivotX = w * (h > w ? .78 : .9), pivotY = h * .72;
+  const drop = fall * fall * h * .34;
+  const localTop = drop - h * .3 - Math.min(w,h) * .02;
+  return { pivotX, pivotY, drop, rotation,
+    x: pivotX - Math.sin(rotation) * localTop,
+    y: pivotY + Math.cos(rotation) * localTop };
+}
+
 function drawBelfryCollapse(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, t: number) {
-  const bx = w * 0.9;
+  const bx = krakowBelfryPose(w,h,t).pivotX;
   const baseY = h * 0.82;
   const tw = w * 0.075;
   const th = h * 0.4;
   const splitAt = h * 0.3;
   const fall = clamp01((t - 0.26) / 0.5);
-  const tilt = fall * 0.9;
-  const drop = fall * fall * h * 0.34;
+  const pose = krakowBelfryPose(w,h,t);
+  const tilt = pose.rotation;
+  const drop = pose.drop;
 
   // Dolna, nienaruszona część wieży
   ctx.beginPath();
