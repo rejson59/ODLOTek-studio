@@ -44,14 +44,23 @@ export function directUnreleasedVisuals(original: Scene, time = 0, duration = 1)
 /** Body height as a fraction of the shorter frame edge, independent of a character's slot or rig height. */
 export function unreleasedBodyHeight(sceneId: string, characterId: string): number | undefined {
   if (sceneId === 'krakow-11-lebron' && characterId === 'krakow-lebron') return .18;
-  if (sceneId === 'krakow-12-rynek-bida' && characterId === 'krakow-lebron') return .28;
+  if (sceneId === 'krakow-12-rynek-bida' && characterId === 'krakow-lebron') return .14;
   if (sceneId === 'krakow-13-ekipy') {
-    if (characterId === 'krakow-lebron') return .36;
-    if (characterId.startsWith('krakow-budowlaniec')) return .25;
+    if (characterId === 'krakow-lebron') return .11;
+    if (characterId.startsWith('krakow-budowlaniec')) return .09;
+  }
+  if (sceneId === 'krakow-15-budowa') {
+    if (characterId === 'krakow-lebron') return .12;
+    if (characterId.startsWith('krakow-budowlaniec')) return .095;
+    if (characterId === 'krakow-hejnalista') return .085;
   }
   if (sceneId === 'krakow-18-patron') {
-    if (characterId === 'krakow-lebron-habit' || characterId === 'krakow-lebron') return .28;
-    if (characterId.startsWith('krakow-gap')) return .23;
+    if (characterId === 'krakow-lebron-habit' || characterId === 'krakow-lebron') return .14;
+    if (characterId.startsWith('krakow-gap')) return .11;
+  }
+  if (sceneId === GATE_CALL || sceneId === COIN_THROW) {
+    if (characterId === 'krakow-lebron-habit') return .14;
+    if (characterId === 'krakow-andrzej') return .11;
   }
   if (sceneId === 'mma-zuli-06-circle') return characterId.startsWith('mma-typ-z-kregu') ? .28 : undefined;
   if (sceneId === 'mma-zuli-07-driver') {

@@ -46,7 +46,7 @@ test('phone pose and surface phone are kept distinct', () => {
 
 
 test('world height fixes are explicit, keep the intentional giant comparison and spare published actors', () => {
-  assert.equal(unreleasedBodyHeight('krakow-18-patron', 'krakow-lebron-habit'), .28);
+  assert.equal(unreleasedBodyHeight('krakow-18-patron', 'krakow-lebron-habit'), .14);
   assert.equal(unreleasedBodyHeight('krakow-11-lebron', 'krakow-lebron'), .18);
   assert.equal(unreleasedBodyHeight('mma-zuli-07-driver', 'mma-kierowca-nocny'), .34);
   for (const scene of ['krakow-17-paker', 'spider-01', 'sushi-01', 'unrelated']) {
@@ -67,5 +67,26 @@ test('exiting actor shares aircraft door sill and stair ground plane in both ori
       assert(Number.isFinite(p.x) && Number.isFinite(p.y));
       assert(p.x > 0 && p.x < w && p.y > 0 && p.y < h);
     }
+  }
+});
+
+
+test('wide Krakow shots keep people below a storey-scale facade, not building-sized', () => {
+  for (const scene of ['krakow-12-rynek-bida', 'krakow-13-ekipy', 'krakow-15-budowa', 'krakow-18-patron']) {
+    const lebron = unreleasedBodyHeight(scene, scene.endsWith('patron') ? 'krakow-lebron-habit' : 'krakow-lebron');
+    assert(lebron > .08 && lebron <= .14, scene);
+  }
+  for (const scene of ['krakow-13-ekipy', 'krakow-15-budowa']) {
+    const worker = unreleasedBodyHeight(scene, 'krakow-budowlaniec');
+    assert(worker < unreleasedBodyHeight(scene, 'krakow-lebron'));
+    assert(worker >= .075 && worker <= .10);
+  }
+});
+
+
+test('balcony actors fit the gate architecture while retaining their physical anchors', () => {
+  for (const id of ['krakow-21-brama', 'krakow-22-pieciozlotowka']) {
+    assert.equal(unreleasedBodyHeight(id, 'krakow-lebron-habit'), .14);
+    assert.equal(unreleasedBodyHeight(id, 'krakow-andrzej'), .11);
   }
 });
