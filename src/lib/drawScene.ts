@@ -8162,6 +8162,14 @@ export function renderSceneFrame(
     };
     renderedExtraHands.set(ch.id, extraDrawOptions);
     drawCharacter(ctx, ch, extraDrawOptions);
+    if (scene.id === 'krakow-14-hejnal' && ch.id === 'krakow-hejnalista' && scene.prop?.id === 'trabka') {
+      const mouth=getCharacterMouthPosition(ch,extraDrawOptions);
+      const scale=Math.min(1.12,196*ch.widthScale*putScale*.85/(Math.min(w,h)*.22));
+      const unit=Math.min(w,h)*.22*scale/120,angle=-6*Math.PI/180;
+      // Local mouthpiece (-70,-2), including the artwork's -6px translation.
+      drawProp(ctx,{...scene.prop,x:(mouth.x+70*unit*Math.cos(angle)-2*unit*Math.sin(angle))/w,y:(mouth.y+70*unit*Math.sin(angle)+2*unit*Math.cos(angle))/h,scale,rotation:-6,stickerOutline:false,anchor:'free'},w,h,sceneTime,fastMode);
+    }
+
     if (ch.id === 'krakow-lebron-habit' && ['krakow-18-patron', 'krakow-21-brama', 'krakow-22-pieciozlotowka'].includes(scene.id)) {
       const bodyH = 248 * ch.heightScale * putScale;
       drawGoldChain(ctx, w, h, bodyH * .75, sceneTime, putX, visualY - bodyH * .38, bodyH * .14);
@@ -9237,6 +9245,7 @@ export function renderSceneFrame(
   if (
     activeProp &&
     propAction !== 'money-rain' &&
+    !(scene.id === 'krakow-14-hejnal' && activeProp.id === 'trabka') &&
     !(scene.id === 'krakow-15-budowa' && activeProp.id === 'pergamin-plan') &&
     !(scene.id === 'krakow-12-rynek-bida' && activeProp.id === 'papiery-trening') &&
     !(scene.background === 'room-spider-door' && scene.speakerId === 'narrator' && activeProp.id === 'lopata' && propAnchor === 'hand' && scene.extras.some(ex => ex.characterId === 'spider-mezczyzna')) &&

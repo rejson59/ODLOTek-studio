@@ -869,35 +869,36 @@ function drawHejnalTower(
     ctx.fill();
   }
 
-  // Ceglana balustrada wieży (pierwszy plan)
-  const parapetY = h * 0.78;
-  ctx.fillStyle = '#b4562f';
-  ctx.fillRect(0, parapetY, w, h - parapetY);
-  strokeInk(ctx, sw * 1.4);
-  // Wzór cegieł
-  ctx.strokeStyle = 'rgba(80, 34, 16, 0.45)';
-  ctx.lineWidth = sw * 0.6;
-  // Cegła ~0,25 m: przy u*0.045 (24 px) parapet czytał się jak mur z głazów,
-  // a hejnalista stojący za nim wyglądał na olbrzyma. Teraz 13 warstw.
-  const bw = u * 0.034;
-  const bh = u * 0.016;
-  for (let row = 0; row * bh < h - parapetY; row++) {
-    const y = parapetY + row * bh;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(w, y);
-    ctx.stroke();
-    for (let x = (row % 2 ? bw * 0.5 : 0); x < w; x += bw) {
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x, y + bh);
-      ctx.stroke();
-    }
+  drawHejnalWindow(ctx,w,h,false);
+
+}
+
+/** Gothic opening shared by the rear masonry and the foreground sill. */
+export function hejnalWindowLayout(w:number,h:number) {
+  const u=Math.min(w,h);
+  return {cx:w*.5, half:Math.min(w*.38,u*.48), top:h*.12, spring:h*.35, sill:h*.745, u};
+}
+export function drawHejnalWindow(ctx:CanvasRenderingContext2D,w:number,h:number,front:boolean) {
+  const {cx,half,top,spring,sill,u}=hejnalWindowLayout(w,h);
+  const opening=()=>{ctx.moveTo(cx-half,sill);ctx.lineTo(cx-half,spring);ctx.quadraticCurveTo(cx-half,top+u*.07,cx,top);ctx.quadraticCurveTo(cx+half,top+u*.07,cx+half,spring);ctx.lineTo(cx+half,sill);ctx.closePath();};
+  ctx.save();ctx.lineJoin='round';ctx.strokeStyle='#30271f';
+  if(!front){
+    // Brickwork surrounds a real opening, rather than a freestanding low wall.
+    ctx.beginPath();ctx.rect(0,0,w,h);opening();ctx.fillStyle='#a84f36';ctx.fill('evenodd');ctx.clip('evenodd');
+    const bh=u*.034,bw=u*.10;ctx.lineWidth=Math.max(1,u*.003);ctx.strokeStyle='#743b2e';
+    for(let row=0;row*bh<h;row++){const y=row*bh;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();for(let x=(row%2?-bw*.5:0);x<w;x+=bw){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+bh);ctx.stroke();}}
+    ctx.restore();ctx.save();ctx.strokeStyle='#c4ad8c';ctx.lineWidth=u*.045;ctx.beginPath();opening();ctx.stroke();
+    ctx.strokeStyle='#44372c';ctx.lineWidth=Math.max(2,u*.006);ctx.beginPath();opening();ctx.stroke();
+  }else{
+    // The musician is inside: the sill occludes his lower body, never his face.
+    ctx.fillStyle='#a84f36';ctx.fillRect(0,sill,w,h-sill);
+    ctx.strokeStyle='#743b2e';ctx.lineWidth=Math.max(1,u*.003);
+    const bh=u*.034,bw=u*.10;
+    for(let row=0;row*bh<h-sill;row++){const y=sill+row*bh;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();for(let x=(row%2?-bw*.5:0);x<w;x+=bw){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+bh);ctx.stroke();}}
+    ctx.fillStyle='#d8c8a8';ctx.strokeStyle='#44372c';ctx.lineWidth=Math.max(2,u*.006);
+    ctx.beginPath();ctx.roundRect(cx-half-u*.045,sill-u*.012,half*2+u*.09,u*.045,u*.006);ctx.fill();ctx.stroke();
   }
-  // Gzyms
-  ctx.fillStyle = '#d8c8a8';
-  ctx.fillRect(0, parapetY - u * 0.022, w, u * 0.024);
-  strokeInk(ctx, sw);
+  ctx.restore();
 }
 
 /** Klasztor Monte Cassino 1:1 na Rynku — mury, brama, wieże, słońce LED. */
@@ -1823,9 +1824,12 @@ export function drawKrakowSetBack(
       drawCrewFleet(ctx, w, h, u, time, t, { arriving: true });
       break;
     // The rubble belongs to the city below, behind the foreground musician.
-    case 'krakow-14-hejnal':
-      drawTowerRuin(ctx,w,h,u,time,t);
+    case 'krakow-14-hejnal': {
+      const window=hejnalWindowLayout(w,h);
+      ctx.save();ctx.beginPath();ctx.rect(window.cx-window.half,window.top,window.half*2,window.sill-window.top);ctx.clip();
+      drawTowerRuin(ctx,w,h,u,time,t);ctx.restore();
       break;
+    }
     // S15 — wieża hejnalisty łamie się pod nim, a z gruzów wyrasta replika 1:1.
     case 'krakow-15-budowa':
       drawBelfryCollapse(ctx, w, h, u, t);
@@ -1907,6 +1911,7 @@ export function drawKrakowSetFront(
       break;
     // S14 — hejnał urywa się w połowie, na Rynek lecą odłamki.
     case 'krakow-14-hejnal':
+      drawHejnalWindow(ctx,w,h,true);
       drawHejnalNotes(ctx, w, h, u, time, t);
       // City rubble is rendered behind the musician, not across his face.
       drawDebris(ctx, w, h, u, time, t);

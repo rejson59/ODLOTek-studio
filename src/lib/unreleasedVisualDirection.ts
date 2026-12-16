@@ -32,6 +32,7 @@ export function directUnreleasedVisuals(original: Scene, time = 0, duration = 1)
     if (scene.camera === 'micro-shake') scene = { ...scene, camera: 'static' };
     return scene;
   }
+  if (original.id === 'krakow-14-hejnal') return { ...original, camera: 'static' };
   if (original.id === 'krakow-18-patron') {
     return directPatronScene(original, time, duration);
   }
