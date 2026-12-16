@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 globalThis.document={createElement:()=>createCanvas(300,150)};
 GlobalFonts.registerFromPath('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf','sans-serif');
+GlobalFonts.registerFromPath('scripts/assets/fonts/ShantellSans-ExtraBold.ttf','Shantell Sans');
 const outdir=path.resolve('tmp/channel-thumbs');
 await build({entryPoints:['src/lib/drawScene.ts','src/data/presets.ts','src/data/monteThumbnailDesigns.ts'],bundle:true,splitting:true,format:'esm',platform:'node',outdir,logLevel:'silent'});
 const {renderThumbnail}=await import(`${outdir}/lib/drawScene.js`);

@@ -4,7 +4,7 @@ import type { ThumbnailConfig } from '../types/studio';
 export const MONTE_FILM_THUMB: ThumbnailConfig = {
   ...DEFAULT_THUMBNAIL,
   bgColor:'#5330a2', bgColor2:'#e96129',
-  titleLine1:'TAK POWSTAŁO',titleLine2:'MONTE',titleLine3:'CASINO!',
+  titleLine1:'JAK POWSTAŁO',titleLine2:'MONTE',titleLine3:'CASINO?',
   badgeText:'W JEDNĄ NOC!',titleSize:106,
   mainCharId:'krakow-lebron-habit',mainEmotion:'chad',mainArmPose:'point',mainX:.82,mainY:1.08,mainScale:1.48,mainFlipX:false,
   secondCharId:'krakow-andrzej',secondEmotion:'shock',secondX:.48,secondY:1.09,secondScale:1.02,secondFlipX:true,

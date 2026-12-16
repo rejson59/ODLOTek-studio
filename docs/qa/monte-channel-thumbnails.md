@@ -7,3 +7,5 @@ Trzy nowe pliki: pełny film 16:9, zwiastun 16:9 i 9:16. Wspólny renderer napis
 Dodanie patronHabit ograniczone do rysowania tej konkretnej postaci w renderThumbnail; brak zmiany scen i opublikowanych filmów. Bez SQL/migracji, audio/tekstu/czasów, automatycznego uploadu na YouTube.
 
 120 testów/typecheck/build PASS, 366 opublikowanych klatek identycznych z a73b12da. Test galerii weryfikuje wszystkie 6 obrazów, wymiary per wariant, limit2MB, linki i pierwszeństwo 3 nowych projektów. Nowe JPG obejrzano lokalnie (pełny film i pion ponownie po usunięciu rekwizytu). Brak browserowego przeglądu zalogowanego studio; brak gwarancji CTR. Build zachowuje istniejące ostrzeżenie wielkości chunków.
+
+Końcowy render używa lokalnego Shantell Sans ExtraBold (800), czyli fontu z index.html, zamiast systemowego zastępnika. Źródło: google/fonts/ofl/shantellsans, blob e40efb056c7f4ff149b5840277adeaaca5aeb8b9; lokalna instancja osi wght800 (pozostałe domyślne). Licencja OFL dołączona w scripts/assets/fonts. Tytuł filmu zachowany dokładnie „JAK POWSTAŁO MONTE CASINO?”. Wszystkie trzy końcowe rendery obejrzane po tej zmianie.

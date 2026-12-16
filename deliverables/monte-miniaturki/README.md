@@ -14,7 +14,7 @@ Odtwarzanie: `node scripts/render-monte-thumbnails.mjs` (wymaga DejaVu Sans Bold
 
 Punkt odniesienia znaleziony w kodzie: `DEFAULT_THUMBNAIL` w `src/data/presets.ts` (Sushi). Odtworzono jego podgląd lokalnie, a nowe okładki powstały tym samym `renderThumbnail`: biało-żółty napis, czarny obrys, kolorowe komiksowe tło, czerwony pasek i logo ODLOTek. Nie zakładamy, że zapisany projekt jest identyczny z najnowszym plikiem na YouTube. Bez generowania nowych postaci i bez zmiany ich wyglądu. Usunięte luźne rekwizyty/strzałki.
 
-- **monte-film-channel-v2.jpg** — pełny film 1280×720: „TAK POWSTAŁO MONTE CASINO!”, LeBron w aktualnym habicie i Andrzej.
+- **monte-film-channel-v2.jpg** — pełny film 1280×720: „JAK POWSTAŁO MONTE CASINO?”, LeBron w aktualnym habicie i Andrzej.
 - **monte-trailer-channel-v2.jpg** — zwiastun 1280×720: „CO ON ZROBIŁ W KRAKOWIE?!”, LeBron przed przemianą, bez zdradzania finału.
 - **monte-trailer-vertical-v2.jpg** — zwiastun 1080×1920: ten sam pomysł w osobnym układzie pionowym, nie crop ani rozciągnięcie poziomej okładki.
 
