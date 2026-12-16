@@ -1126,7 +1126,7 @@ export function estimateTeaserDuration(
     total += getSceneSpeakSec(sc) + Math.min(maxPause, Math.max(0, sc.pauseAfterSec || 0));
   }
   if (opts?.hasRewind) total += REWIND_CARD_DURATION_SEC;
-  if (opts?.hasYtOutro !== false) total += YT_PROMO_OUTRO_DURATION_SEC;
+  if (opts?.hasYtOutro === true) total += YT_PROMO_OUTRO_DURATION_SEC;
   return total;
 }
 
@@ -1152,7 +1152,7 @@ export function suggestYouTubeTeaser(
       sceneIndices: [],
       rewindText: 'ALE OD POCZĄTKU...',
       tightenPausesSec,
-      estimatedDurationSec: YT_PROMO_OUTRO_DURATION_SEC,
+      estimatedDurationSec: 0,
       fullEpisodeDurationLabel: fullDurLabel,
       searchQuery,
       hookPreview: '',
@@ -1269,7 +1269,7 @@ export function suggestYouTubeTeaser(
 
   const estimatedDurationSec = estimateTeaserDuration(episode, sceneIndices, {
     hasRewind: rewindAfterPos !== undefined,
-    hasYtOutro: true,
+    hasYtOutro: false,
     tightenPausesSec,
   });
 
