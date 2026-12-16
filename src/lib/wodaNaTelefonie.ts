@@ -394,9 +394,12 @@ function drawRoomWallsAndFloor(
     ctx.stroke();
     ctx.restore();
   }
+
+  // Stałe drzwi wejściowe mieszkania na prawej ścianie (te same od sceny 1 aż do otwarcia w S28!)
+  drawRightFrontDoor(ctx, w, h, u, 0, 0);
 }
 
-/** Zbliżenie na biurko z mokrym telefonem: ciemniejsze tło pokoju u góry + blat biurka u dołu, żeby ODLOTek i ekran mocno odcinały się od tła. */
+/** Zbliżenie na biurko z mokrym telefonem: TEN SAM dzienny pokój ODLOTka co w szerokim kadrze, tylko kamera przysunięta bliżej blatu. */
 function drawPhoneCloseupBackdrop(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -407,34 +410,73 @@ function drawPhoneCloseupBackdrop(
 ) {
   const deskY = h * 0.73;
 
-  // Wieczorne/przytulne tło pokoju za biurkiem (wysoki kontrast pod białego ODLOTka i świecący telefon)
-  const bg = ctx.createLinearGradient(0, 0, 0, deskY);
-  bg.addColorStop(0, '#1e283b');
-  bg.addColorStop(1, '#2f3e59');
-  ctx.fillStyle = bg;
+  // Identyczna jasnoniebieska ściana dzienna jak w `room-woda-desk` i `room-woda-empty`
+  const wallGrad = ctx.createLinearGradient(0, 0, 0, deskY);
+  wallGrad.addColorStop(0, '#d2e2f2');
+  wallGrad.addColorStop(1, '#e6eef7');
+  ctx.fillStyle = wallGrad;
   ctx.fillRect(0, 0, w, deskY);
 
-  // Delikatna poświata od ekranu telefonu po prawej
-  const glowPulse = 0.16 + Math.sin(time * 3.1) * 0.03;
-  const glow = ctx.createRadialGradient(w * 0.68, h * 0.44, u * 0.04, w * 0.68, h * 0.44, u * 0.62);
-  glow.addColorStop(0, `rgba(60, 205, 255, ${glowPulse.toFixed(3)})`);
-  glow.addColorStop(1, 'rgba(60, 205, 255, 0)');
+  // Ten sam pas lamperii i cienka listewka nad blatem
+  ctx.fillStyle = '#c5d7ea';
+  ctx.fillRect(0, deskY - h * 0.24, w, h * 0.24);
+  ctx.strokeStyle = 'rgba(14, 16, 20, 0.14)';
+  ctx.lineWidth = sw * 0.45;
+  ctx.beginPath();
+  ctx.moveTo(0, deskY - h * 0.24);
+  ctx.lineTo(w, deskY - h * 0.24);
+  ctx.stroke();
+
+  // To samo okno po lewej (z chmurką, szprosami, parapetem i granatową zasłonką — lekko powiększone w zbliżeniu)
+  const wx = -w * 0.015;
+  const wy = h * 0.05;
+  const ww = w * 0.195;
+  const wh = h * 0.37;
+  rr(ctx, wx, wy, ww, wh, u * 0.012);
+  fillStroke(ctx, '#9ad7ff', sw * 0.85);
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(wx + ww * 0.38, wy + wh * 0.38, ww * 0.14, 0, TAU);
+  ctx.arc(wx + ww * 0.54, wy + wh * 0.34, ww * 0.17, 0, TAU);
+  ctx.arc(wx + ww * 0.69, wy + wh * 0.4, ww * 0.12, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = sw * 0.65;
+  ctx.beginPath();
+  ctx.moveTo(wx + ww / 2, wy);
+  ctx.lineTo(wx + ww / 2, wy + wh);
+  ctx.moveTo(wx, wy + wh * 0.52);
+  ctx.lineTo(wx + ww, wy + wh * 0.52);
+  ctx.stroke();
+  rr(ctx, wx - u * 0.015, wy + wh - u * 0.005, ww + u * 0.03, u * 0.022, u * 0.008);
+  fillStroke(ctx, '#f7f9fc', sw * 0.75);
+  // Ta sama granatowa zasłona po lewej krawędzi okna
+  rr(ctx, wx - u * 0.01, wy - u * 0.01, ww * 0.23, wh + u * 0.06, u * 0.01);
+  fillStroke(ctx, '#355078', sw * 0.75);
+
+  // Ten sam żółty plakat „ODLOT” na tylnej ścianie pokoju (wyśrodkowany między oknem a smartfonem;
+  // w S14 i S15 chowa się czysto za telefonem bez wystającego żółtego paska przy ramce!)
+  drawWallPoster(ctx, w * 0.395, h * 0.07, w * 0.132, h * 0.265, u);
+
+  // Subtelna jasna poświata od ekranu telefonu po prawej
+  const glowPulse = 0.11 + Math.sin(time * 3.1) * 0.025;
+  const glow = ctx.createRadialGradient(w * 0.67, h * 0.44, u * 0.04, w * 0.67, h * 0.44, u * 0.54);
+  glow.addColorStop(0, `rgba(56, 189, 248, ${glowPulse.toFixed(3)})`);
+  glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, w, deskY);
 
-  // Półka w tle po lewej (nadaje głębi pokoju)
-  rr(ctx, w * 0.03, h * 0.2, w * 0.26, u * 0.022, u * 0.006);
-  fillStroke(ctx, '#4b5a76', sw * 0.65);
-
-  // Blat biurka na dole kadru
+  // Ten sam drewniany blat biurka co w `drawDeskFront` (`#c79563`)
   const deskGrad = ctx.createLinearGradient(0, deskY, 0, h);
-  deskGrad.addColorStop(0, '#cfa270');
-  deskGrad.addColorStop(0.22, '#be8d5a');
+  deskGrad.addColorStop(0, '#c79563');
+  deskGrad.addColorStop(0.24, '#b88554');
   deskGrad.addColorStop(1, '#9d6e3f');
   ctx.fillStyle = deskGrad;
   ctx.fillRect(0, deskY, w, h - deskY);
 
-  // Krawędź blatu
+  // Jasny refleks przy przedniej krawędzi blatu + czarna kreska tuszu
+  ctx.fillStyle = 'rgba(255, 240, 215, 0.28)';
+  ctx.fillRect(0, deskY + sw * 0.4, w, h * 0.018);
   ctx.strokeStyle = INK;
   ctx.lineWidth = sw * 0.9;
   ctx.beginPath();
@@ -461,16 +503,57 @@ function drawDoorwayBackdrop(
   u: number,
   sw: number
 ) {
-  const floorY = h * 0.82;
+  const floorY = h * 0.81;
   const splitX = w * 0.48;
 
-  // Lewa połowa: puste mieszkanie ODLOTka
-  ctx.fillStyle = '#dde9f5';
+  // Lewa połowa: DOKŁADNIE to samo puste mieszkanie ODLOTka (ta sama ściana, lamperia, listwa i parkiet!)
+  const wallGrad = ctx.createLinearGradient(0, 0, 0, floorY);
+  wallGrad.addColorStop(0, '#d2e2f2');
+  wallGrad.addColorStop(1, '#e6eef7');
+  ctx.fillStyle = wallGrad;
   ctx.fillRect(0, 0, splitX, floorY);
-  ctx.fillStyle = '#c4d6e8';
+
+  ctx.fillStyle = '#c5d7ea';
   ctx.fillRect(0, floorY - h * 0.24, splitX, h * 0.24);
-  ctx.fillStyle = '#be8f60';
+  ctx.strokeStyle = 'rgba(14, 16, 20, 0.14)';
+  ctx.lineWidth = sw * 0.45;
+  ctx.beginPath();
+  ctx.moveTo(0, floorY - h * 0.24);
+  ctx.lineTo(splitX, floorY - h * 0.24);
+  ctx.stroke();
+
+  // Ta sama biała listwa przypodłogowa po lewej stronie
+  ctx.fillStyle = '#f2f4f8';
+  ctx.fillRect(0, floorY - h * 0.028, splitX, h * 0.028);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = sw * 0.7;
+  ctx.beginPath();
+  ctx.moveTo(0, floorY - h * 0.028);
+  ctx.lineTo(splitX, floorY - h * 0.028);
+  ctx.stroke();
+
+  // Ten sam drewniany parkiet po lewej
+  const floorGrad = ctx.createLinearGradient(0, floorY, 0, h);
+  floorGrad.addColorStop(0, '#c69868');
+  floorGrad.addColorStop(1, '#a97b4c');
+  ctx.fillStyle = floorGrad;
   ctx.fillRect(0, floorY, splitX, h - floorY);
+  ctx.strokeStyle = 'rgba(70, 44, 20, 0.25)';
+  ctx.lineWidth = sw * 0.45;
+  for (let i = 1; i <= 4; i++) {
+    const py = floorY + ((h - floorY) * i) / 4.2;
+    ctx.beginPath();
+    ctx.moveTo(0, py);
+    ctx.lineTo(splitX, py);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 3; i++) {
+    const px = (w * (i + 0.35)) / 6.5;
+    ctx.beginPath();
+    ctx.moveTo(px, floorY);
+    ctx.lineTo(px + (px - w * 0.5) * 0.22, h);
+    ctx.stroke();
+  }
 
   // Prawa połowa: klatka schodowa w bloku (ciepły tynk + zielonkawa lamperia + barierka)
   ctx.fillStyle = '#e8e0cf';
@@ -511,22 +594,22 @@ function drawDoorwayBackdrop(
   ctx.textBaseline = 'middle';
   ctx.fillText('14', w * 0.54 + u * 0.044, h * 0.2 + u * 0.036);
 
-  // Gruba futryna drzwiowa pośrodku
+  // Gruba futryna drzwiowa pośrodku (ten sam kolor `#5c3c24` co zamknięte drzwi!)
   const frameW = w * 0.045;
   rr(ctx, splitX - frameW * 0.5, h * 0.08, frameW, floorY - h * 0.08, u * 0.008);
-  fillStroke(ctx, '#6e4a2e', sw * 0.85);
+  fillStroke(ctx, '#5c3c24', sw * 0.85);
   // Górna belka futryny
   rr(ctx, splitX - frameW * 0.5, h * 0.06, w * 0.44, h * 0.055, u * 0.008);
-  fillStroke(ctx, '#6e4a2e', sw * 0.85);
+  fillStroke(ctx, '#5c3c24', sw * 0.85);
 
-  // Skrzydło drzwi otwarte do środka (po lewej krawędzi kadru)
+  // Skrzydło drzwi otwarte do środka (ten sam kolor `#8c5d36` co zamknięte drzwi w pokoju!)
   ctx.beginPath();
   ctx.moveTo(splitX - frameW * 0.45, h * 0.1);
   ctx.lineTo(w * 0.39, h * 0.15);
   ctx.lineTo(w * 0.39, floorY - h * 0.02);
   ctx.lineTo(splitX - frameW * 0.45, floorY);
   ctx.closePath();
-  fillStroke(ctx, '#8b5e38', sw * 0.85);
+  fillStroke(ctx, '#8c5d36', sw * 0.85);
 
   // Linia podłogi
   ctx.strokeStyle = INK;
@@ -1293,8 +1376,8 @@ function drawRightFrontDoor(
 ) {
   const sw = Math.max(3.5, u * 0.0075);
   const floorY = h * 0.81;
-  const dx = w * 0.805;
-  const dw = w * 0.14;
+  const dx = w * 0.835;
+  const dw = w * 0.13;
   const dy = h * 0.2;
   const dh = floorY - dy;
 
@@ -1594,24 +1677,36 @@ function drawRealOdlotekSelfie(
   }
   ctx.clip();
 
-  // Tło pokoju w przedniej kamerze (jasna ściana + rozmyte okno z tyłu po lewej)
+  // Tło pokoju w przedniej kamerze (ta sama jasnoniebieska ściana i okno z pokoju ODLOTka!)
   const bg = ctx.createLinearGradient(rx, ry, rx, ry + rh);
-  bg.addColorStop(0, '#c7daee');
-  bg.addColorStop(0.75, '#a8c3de');
-  bg.addColorStop(1, '#8eaac7');
+  bg.addColorStop(0, '#d2e2f2');
+  bg.addColorStop(0.68, '#e6eef7');
+  bg.addColorStop(1, '#c5d7ea');
   ctx.fillStyle = bg;
   ctx.fillRect(rx, ry, rw, rh);
 
-  // Okno pokoju w tle kadru zdjęcia
+  // To samo okno pokoju w tle kadru zdjęcia (z niebem, chmurką i szprosami)
   const wx = rx + rw * 0.06;
   const wy = ry + rh * 0.08;
   const ww = rw * 0.34;
-  const wh = rh * 0.34;
+  const wh = rh * 0.32;
   rr(ctx, wx, wy, ww, wh, rw * 0.03);
-  ctx.fillStyle = '#e0f2fe';
+  ctx.fillStyle = '#9ad7ff';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(14, 16, 20, 0.22)';
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(wx + ww * 0.42, wy + wh * 0.42, ww * 0.15, 0, TAU);
+  ctx.arc(wx + ww * 0.60, wy + wh * 0.38, ww * 0.17, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(14, 16, 20, 0.32)';
   ctx.lineWidth = Math.max(1.5, rw * 0.012);
+  rr(ctx, wx, wy, ww, wh, rw * 0.03);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(wx + ww / 2, wy);
+  ctx.lineTo(wx + ww / 2, wy + wh);
+  ctx.moveTo(wx, wy + wh * 0.52);
+  ctx.lineTo(wx + ww, wy + wh * 0.52);
   ctx.stroke();
 
   // Prawdziwy ODLOTek w czapce ODLOT pochylony do kamery z lewej strony!
@@ -1826,16 +1921,14 @@ export function drawWodaSetBack(
     }
   }
 
-  // Puste mieszkanie — szerokie ujęcia z drzwiami po prawej (S24, S27a, S27b)
-  if (scene.id === 'woda-24-obraza') {
-    drawRightFrontDoor(ctx, w, h, u, 0, sceneTime);
-  } else if (scene.id === 'woda-27a-final-kariera') {
+  // Puste mieszkanie — dzwonek przy prawych drzwiach (same drzwi są już stałym elementem pokoju) i walizka!
+  if (scene.id === 'woda-27a-final-kariera') {
     const ring = t < 0.42 ? Math.sin(lerp01(t, 0.04, 0.42) * Math.PI) : 0;
-    drawRightFrontDoor(ctx, w, h, u, ring, sceneTime);
+    if (ring > 0.01) drawRightFrontDoor(ctx, w, h, u, ring, sceneTime);
     drawSuitcase(ctx, w * 0.20, floorY + h * 0.02, u);
   } else if (scene.id === 'woda-27b-final-wartosc') {
     const ring = t > 0.64 ? Math.sin(lerp01(t, 0.64, 0.98) * Math.PI) : 0;
-    drawRightFrontDoor(ctx, w, h, u, ring, sceneTime);
+    if (ring > 0.01) drawRightFrontDoor(ctx, w, h, u, ring, sceneTime);
     drawSuitcase(ctx, w * 0.20, floorY + h * 0.02, u);
   } else if (scene.id === 'woda-28-kupujacy') {
     drawSuitcase(ctx, w * 0.13, floorY + h * 0.02, u);
@@ -4289,14 +4382,29 @@ function drawFrontS22Mieszkanie(
     ctx.textBaseline = 'middle';
     ctx.fillText('Vinted • Ogłoszenie', sx + scW * 0.5, sy + scH * 0.112, scW * 0.88);
 
-    // Miniatura pustego mieszkania
-    rr(ctx, sx + scW * 0.07, sy + scH * 0.195, scW * 0.86, scH * 0.39, u * 0.014);
-    fillStroke(ctx, '#dce9f5', Math.max(2, u * 0.0042));
-    // Podłoga i okno w miniaturze
-    ctx.fillStyle = '#c49666';
-    ctx.fillRect(sx + scW * 0.076, sy + scH * 0.47, scW * 0.848, scH * 0.11);
-    rr(ctx, sx + scW * 0.14, sy + scH * 0.235, scW * 0.26, scH * 0.16, u * 0.008);
-    fillStroke(ctx, '#9ad7ff', Math.max(1.8, u * 0.0038));
+    // Miniatura pustego mieszkania (1:1 spójna z prawdziwym pustym pokojem ODLOTka!)
+    const mx = sx + scW * 0.07;
+    const my = sy + scH * 0.195;
+    const mw = scW * 0.86;
+    const mh = scH * 0.39;
+    rr(ctx, mx, my, mw, mh, u * 0.014);
+    fillStroke(ctx, '#d9e7f5', Math.max(2, u * 0.0042));
+    // Lamperia + biała listwa + parkiet
+    ctx.fillStyle = '#c5d7ea';
+    ctx.fillRect(mx + 2, my + mh * 0.48, mw - 4, mh * 0.23);
+    ctx.fillStyle = '#f2f4f8';
+    ctx.fillRect(mx + 2, my + mh * 0.68, mw - 4, mh * 0.04);
+    ctx.fillStyle = '#c69868';
+    ctx.fillRect(mx + 2, my + mh * 0.72, mw - 4, mh * 0.26);
+    // Okno po lewej, ślad po plakacie na środku i brązowe drzwi po prawej
+    rr(ctx, mx + mw * 0.07, my + mh * 0.11, mw * 0.23, mh * 0.37, u * 0.006);
+    fillStroke(ctx, '#9ad7ff', Math.max(1.6, u * 0.0034));
+    ctx.strokeStyle = 'rgba(14, 16, 20, 0.22)';
+    ctx.setLineDash([3, 3]);
+    ctx.strokeRect(mx + mw * 0.43, my + mh * 0.13, mw * 0.16, mh * 0.29);
+    ctx.setLineDash([]);
+    rr(ctx, mx + mw * 0.80, my + mh * 0.20, mw * 0.14, mh * 0.52, u * 0.004);
+    fillStroke(ctx, '#8c5d36', Math.max(1.5, u * 0.0032));
 
     // Tekst ogłoszenia: MIESZKANIE — 25 ZŁ
     ctx.fillStyle = INK;
