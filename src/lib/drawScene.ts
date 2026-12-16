@@ -35,7 +35,7 @@ import {
   KRAKOW_PROP_METRICS,
   krakowLeverKnob,
   krakowSlotLayout,
-  krakowJetExitPosition,
+  krakowJetExitPosition, krakowBelfryPose,
   paintKrakowPhoto,
 } from './monteCassino';
 
@@ -8064,6 +8064,11 @@ export function renderSceneFrame(
     if (scene.id === 'krakow-11-lebron' && ch.id === 'krakow-lebron') {
       const exit = krakowJetExitPosition(w, h, sceneTime / Math.max(.4, speakDuration));
       tr = { ...tr, x: exit.x, y: exit.y };
+    }
+    if (scene.id === 'krakow-15-budowa' && ch.id === 'krakow-hejnalista') {
+      const gallery = krakowBelfryPose(w,h,sceneTime / Math.max(.4,dur));
+      tr = { ...tr, x: gallery.x, y: gallery.y, rotation: gallery.rotation };
+      keyRotationDeg = 0;
     }
     if (scene.id === 'krakow-18-patron') tr = { ...tr, y: h * .84 };
     const motion = castMotionTransform(ex.motion, sceneTime, speakDuration);
