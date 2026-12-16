@@ -504,7 +504,7 @@ async function preloadAllEpisodeAssets(episode: Episode) {
   await Promise.all(promises);
 }
 
-/** Live preview uses exactly the same scene selection, compositor and CTA as Monte export.
+/** Live preview uses exactly the same scene selection and compositor as Monte export, without intro/outro.
  * Missing recordings remain silent for inspection; export still requires every real recording.
  */
 export async function createMonteTrailerPreview(
@@ -521,21 +521,21 @@ export async function createMonteTrailerPreview(
     resolved.push(...await Promise.all(episode.scenes.slice(i, i + 4).map(scene => resolveSceneAudio(scene, characters, 'silent', 24000))));
   }
   check();
-  const introDur = episode.includeIntro ? INTRO_DURATION_SEC : 0;
+  const introDur = 0;
   const { spans } = buildTimelineSpans(resolved, introDur);
   const music = await loadMusicBedForMix(episode);
   check();
-  const audio = await mixFullEpisodeAudio(episode, resolved, introDur, YT_PROMO_OUTRO_DURATION_SEC, 24000, 1, {music});
+  const audio = await mixFullEpisodeAudio(episode, resolved, introDur, 0, 24000, 1, {music});
   check();
   const source = document.createElement('canvas'); source.width = 960; source.height = 540;
-  const overlay: ExportPartOverlay = {partNumber:1,totalParts:1,showBadge:false,ytPromoOutro:{headline:'CO BYŁO DALEJ?',episodeTitle:'JAK POWSTAŁO MONTE CASINO?',youtubeHandle:'ODLOTek'}};
+  const overlay: ExportPartOverlay = {partNumber:1,totalParts:1,showBadge:false};
   return {
     audio,
     duration: audio.duration,
     missingRecordings: resolved.flatMap((r, i) => !r.isRealMic || !r.voiceBuffer ? [i + 1] : []),
     render(ctx: CanvasRenderingContext2D, seconds: number) {
       const t = Math.max(0, Math.min(audio.duration - 0.001, seconds));
-      const segment = getSegmentAtTime(spans, introDur, YT_PROMO_OUTRO_DURATION_SEC, t, 0);
+      const segment = getSegmentAtTime(spans, introDur, 0, t, 0);
       drawAtSegment(ctx, episode, characters, resolved, spans, segment, t, overlay, {portraitSource:source});
     },
   };
@@ -1112,7 +1112,7 @@ export async function exportEpisodeVideo(
   if (opts.monteTrailer) {
     rawEpisode = prepareMonteTrailer(rawEpisode);
     opts = {...opts, includeDemoAudio:false, sceneRange:undefined, sceneIndices:undefined, tightenPausesSec:undefined, rewindInsert:undefined, aspectRatioOverride:undefined, subtitleStyleOverride:undefined, onTwos:false,
-      partOverlay:{partNumber:1,totalParts:1,showBadge:false,ytPromoOutro:{headline:'CO BYŁO DALEJ?',episodeTitle:'JAK POWSTAŁO MONTE CASINO?',youtubeHandle:'ODLOTek'}}};
+      partOverlay:{partNumber:1,totalParts:1,showBadge:false}};
   }
   // Optional arbitrary scene sequence (flash-forward YT trailers) OR contiguous range slice
   let episode = rawEpisode;

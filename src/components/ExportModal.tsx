@@ -429,7 +429,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <div className="min-w-0">
               <h2 className="truncate text-base font-bold text-white">{trailerOnly ? 'Eksport zwiastuna • 9:16' : 'Eksport i publikacja'}</h2>
               <p className="truncate text-xs text-slate-400">
-                {episode.title} • {trailerOnly ? '9:16 · oryginał 16:9 + tło' : episode.aspectRatio} • ok. {fmtElapsed(totalEstSec + (trailerOnly ? 2.6 : 0))}
+                {episode.title} • {trailerOnly ? '9:16 · oryginał 16:9 + tło' : episode.aspectRatio} • ok. {fmtElapsed(totalEstSec)}
                 {activeRange
                   ? ` (sceny ${activeRange.startIdx + 1}–${activeRange.endIdx + 1})`
                   : ` (${episode.scenes.length} scen • ${estFrames.toLocaleString('pl-PL')} kl.)`}
@@ -774,9 +774,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   {episode.id === MONTE_EPISODE_ID && (
                     <div className="sm:col-span-2 rounded-xl border border-yellow-300/40 bg-yellow-300/5 p-3">
                       <h3 className="text-sm font-bold text-yellow-300">Zwiastun Monte Casino • oryginalny obraz + rozmyte tło</h3>
-                      <p className="my-2 text-xs text-slate-300">Od początku do „A co z Andrzejem Cieślikiem?” włącznie. Pionowy plik 9:16 z nieprzyciętym filmem 16:9 na środku i ruchomym rozmytym tłem. Zachęta do ODLOTek tylko na końcu. Oryginalne nagrania, bez głosu testowego i bez zmiany odcinka.</p>
+                      <p className="my-2 text-xs text-slate-300">Od początku do „A co z Andrzejem Cieślikiem?” włącznie. Pionowy plik 9:16 z nieprzyciętym filmem 16:9 na środku i ruchomym rozmytym tłem. Bez intro, outro i dodatkowych plansz reklamowych. Oryginalne nagrania, bez głosu testowego i bez zmiany odcinka.</p>
                       <button type="button" disabled={exporting} onClick={() => handleStart(true)} className="rounded-lg bg-yellow-300 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">Eksportuj zwiastun Monte</button>
-                      <p className="mt-2 text-[11px] text-slate-400">Używa wybranej rozdzielczości i FPS. Wymaga nagrań; limit 3 min z planszą końcową. Gotowy plik pojawi się do pobrania po eksporcie.</p>
+                      <p className="mt-2 text-[11px] text-slate-400">Używa wybranej rozdzielczości i FPS. Wymaga nagrań; limit 3 min bez dodatkowych plansz. Gotowy plik pojawi się do pobrania po eksporcie.</p>
                     </div>
                   )}
 

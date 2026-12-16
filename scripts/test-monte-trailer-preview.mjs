@@ -19,16 +19,16 @@ const {MonteTrailerPreview}=await import(`${outdir}/components/MonteTrailerPrevi
 const fakeCtx={canvas:{width:540,height:960},save(){},restore(){},translate(){},scale(){},fillRect(){},drawImage(){events.push(['composite'])},fillText(text){events.push(['text',text])}};
 globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>fakeCtx})};
 const episode={id:'ep-krakow-monte-cassino',includeIntro:true,aspectRatio:'16:9',scenes:[{id:'start',audioId:'recording',text:'Start'},{id:'krakow-19-andrzej',text:'Andrzej?'},{id:'after',text:'Excluded'}]};
-test('preview uses original chronological excerpt, actual-audio timing, intro, shared portrait compositor and final CTA',async()=>{
+test('preview uses original chronological excerpt, actual-audio timing, no intro, shared portrait compositor and no final CTA',async()=>{
  events.length=0;const before=JSON.stringify(episode);
  const p=await createMonteTrailerPreview(episode,[]);
- assert.equal(p.duration,7.6);assert.deepEqual(p.missingRecordings,[2]);
+ assert.equal(p.duration,3);assert.deepEqual(p.missingRecordings,[2]);
  assert.deepEqual(events.filter(e=>e[0]==='audio').map(e=>e.slice(1)),[['start','silent',24000],['krakow-19-andrzej','silent',24000]]);
- p.render(fakeCtx,0);assert(events.some(e=>e[0]==='intro'));
- events.length=0;p.render(fakeCtx,2.25);assert(events.some(e=>e[0]==='scene'&&e[1]==='start'&&e[2]==='16:9'));
+ p.render(fakeCtx,0);assert(!events.some(e=>e[0]==='intro'));assert(events.some(e=>e[0]==='scene'&&e[1]==='start'));
+ events.length=0;p.render(fakeCtx,.25);assert(events.some(e=>e[0]==='scene'&&e[1]==='start'&&e[2]==='16:9'));
  assert(events.some(e=>e[0]==='composite'));assert(!events.some(e=>e[0]==='text'));
- events.length=0;p.render(fakeCtx,3.75);assert(events.some(e=>e[0]==='scene'&&e[1]==='krakow-19-andrzej'));
- events.length=0;p.render(fakeCtx,p.duration);assert(events.some(e=>e[0]==='text'&&e[1]==='CO BYŁO DALEJ?'));
+ events.length=0;p.render(fakeCtx,1.75);assert(events.some(e=>e[0]==='scene'&&e[1]==='krakow-19-andrzej'));
+ events.length=0;p.render(fakeCtx,p.duration);assert(events.some(e=>e[0]==='scene'&&e[1]==='krakow-19-andrzej'));assert(!events.some(e=>e[0]==='text'));
  assert.equal(JSON.stringify(episode),before);
 });
 test('cancelled preview does not resolve scenes or retain playable output',async()=>{
@@ -42,4 +42,12 @@ test('player exposes loading state, play, seek and reset before rendering any MP
  const source=fs.readFileSync('src/components/MonteTrailerPreview.tsx','utf8');
  for(const code of ['controller.abort(); stop();','ctx.currentTime - started','source.current.disconnect()','visibilitychange','if (!active) pause()','epoch.current !== token'])assert(source.includes(code),code);
  const studio=fs.readFileSync('src/components/StudioTab.tsx','utf8');assert(studio.includes('active={!trailerExport}'));assert(studio.includes('if (exportOpen || teleprompterOpen || trailerProject) return;'));
+});
+
+test('trailer export and generic teaser do not append end-card overrides',()=>{
+ const exporter=fs.readFileSync('src/lib/videoExporter.ts','utf8');
+ const recipe=exporter.slice(exporter.indexOf('if (opts.monteTrailer) {'),exporter.indexOf('// Optional arbitrary scene sequence'));
+ assert(recipe.includes('showBadge:false}'));assert(!recipe.includes('ytPromoOutro:'));
+ const teaser=fs.readFileSync('src/components/TeaserMakerPanel.tsx','utf8');
+ assert(!teaser.includes('ytPromoOutro:'));assert(!teaser.includes('Podgląd końca'));assert(teaser.includes('hasYtOutro: false'));
 });

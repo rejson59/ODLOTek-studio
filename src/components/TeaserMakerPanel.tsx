@@ -18,8 +18,6 @@ import {
 } from 'lucide-react';
 import type { BrandingConfig, CharacterConfig, Episode, ThumbnailConfig } from '../types/studio';
 import { getSocials } from '../data/socials';
-import { preloadCustomImage, preloadStaticImage } from '../lib/audioStore';
-import { renderThumbnail, renderYouTubeTrailerOutro } from '../lib/drawScene';
 import {
   buildYouTubeTeaserCopy,
   estimateTeaserDuration,
@@ -71,7 +69,6 @@ export const TeaserMakerPanel: React.FC<TeaserMakerPanelProps> = ({
   episode,
   characters,
   branding,
-  thumbnailConfig,
   safeSlug,
   resolution,
   fps,
@@ -94,8 +91,6 @@ export const TeaserMakerPanel: React.FC<TeaserMakerPanelProps> = ({
   const [useRewind, setUseRewind] = useState<boolean>(() => basePlan.rewindAfterPos !== undefined);
   const [rewindAfterPos, setRewindAfterPos] = useState<number>(() => basePlan.rewindAfterPos ?? 0);
   const [rewindText, setRewindText] = useState<string>(() => basePlan.rewindText);
-  const [headline, setHeadline] = useState<string>('CAŁOŚĆ NA YOUTUBE!');
-  const [subText, setSubText] = useState<string>('Zobacz co było dalej — bez cięć!');
   const [searchQuery, setSearchQuery] = useState<string>(() => basePlan.searchQuery);
   const [showTopPill, setShowTopPill] = useState<boolean>(true);
   const [fastPacing, setFastPacing] = useState<boolean>(true);
@@ -115,7 +110,6 @@ export const TeaserMakerPanel: React.FC<TeaserMakerPanelProps> = ({
   const [queueSaving, setQueueSaving] = useState<'tiktok' | 'instagram' | null>(null);
   const [queueMsg, setQueueMsg] = useState<string | null>(null);
 
-  const previewRef = useRef<HTMLCanvasElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const blobUrlRef = useRef<string | null>(null);
 
@@ -149,8 +143,6 @@ export const TeaserMakerPanel: React.FC<TeaserMakerPanelProps> = ({
     useRewind,
     rewindAfterPos,
     rewindText,
-    headline,
-    subText,
     searchQuery,
     showTopPill,
     fastPacing,
@@ -166,63 +158,6 @@ export const TeaserMakerPanel: React.FC<TeaserMakerPanelProps> = ({
     };
   }, []);
 
-  // Live preview of the 9:16 YouTube outro card containing the ACTUAL 16:9 thumbnail!
-  useEffect(() => {
-    let alive = true;
-    const draw = async () => {
-      await preloadStaticImage('logo', '/branding/odlotek-logo.png').catch(() => {});
-      if (thumbnailConfig?.propId === 'custom' && thumbnailConfig.customPropImageId) {
-        await preloadCustomImage(thumbnailConfig.customPropImageId).catch(() => {});
-      }
-      if (!alive || !previewRef.current) return;
-      const ctx = previewRef.current.getContext('2d');
-      if (!ctx) return;
-
-      let thumbCanvas: HTMLCanvasElement | null = null;
-      if (thumbnailConfig) {
-        thumbCanvas = document.createElement('canvas');
-        thumbCanvas.width = 480;
-        thumbCanvas.height = 270;
-        const tctx = thumbCanvas.getContext('2d');
-        if (tctx) {
-          renderThumbnail(tctx, { ...thumbnailConfig, aspectRatio: '16:9' }, characters, {
-            showSafeZones: false,
-          });
-        }
-      }
-
-      ctx.fillStyle = '#0e1017';
-      ctx.fillRect(0, 0, previewRef.current.width, previewRef.current.height);
-      renderYouTubeTrailerOutro(
-        ctx,
-        '9:16',
-        {
-          headline,
-          subText,
-          episodeTitle: episode.title,
-          fullDurationLabel: basePlan.fullEpisodeDurationLabel,
-          youtubeHandle: socials.youtube.handle,
-          searchQuery,
-          thumbCanvas,
-        },
-        0.9
-      );
-    };
-    draw();
-    return () => {
-      alive = false;
-    };
-  }, [
-    thumbnailConfig,
-    characters,
-    headline,
-    subText,
-    episode.title,
-    basePlan.fullEpisodeDurationLabel,
-    socials.youtube.handle,
-    searchQuery,
-  ]);
-
   const activeRewindPos =
     useRewind && sceneIndices.length >= 2
       ? Math.max(0, Math.min(sceneIndices.length - 2, rewindAfterPos))
@@ -232,7 +167,7 @@ export const TeaserMakerPanel: React.FC<TeaserMakerPanelProps> = ({
     () =>
       estimateTeaserDuration(episode, sceneIndices, {
         hasRewind: activeRewindPos !== undefined,
-        hasYtOutro: true,
+        hasYtOutro: false,
         tightenPausesSec: fastPacing ? 0.14 : 99,
       }),
     [episode, sceneIndices, activeRewindPos, fastPacing]
@@ -285,15 +220,6 @@ export const TeaserMakerPanel: React.FC<TeaserMakerPanelProps> = ({
           totalParts: 1,
           showBadge: showTopPill,
           badgeText: `CAŁOŚĆ NA YT • ${socials.youtube.handle}`,
-          ytPromoOutro: {
-            headline,
-            subText,
-            episodeTitle: episode.title,
-            fullDurationLabel: basePlan.fullEpisodeDurationLabel,
-            youtubeHandle: socials.youtube.handle,
-            searchQuery,
-            thumbnailConfig,
-          },
         },
         onProgress: (p, st) => {
           setPct(p);
@@ -382,9 +308,8 @@ export const TeaserMakerPanel: React.FC<TeaserMakerPanelProps> = ({
           </button>
         </div>
         <p className="text-[11px] leading-relaxed text-slate-300">
-          Krótki pionowy trailer <strong>9:16</strong> z mocnym haczykiem, ucięciem przed puentą i{' '}
-          <strong className="text-[#ffe600]">kartą końcową z Twoją miniaturą 16:9</strong> oraz
-          paskiem wyszukiwania YT (działa nawet przy &lt;1000 obs. bez linku w bio!).
+          Krótki pionowy trailer <strong>9:16</strong> z mocnym początkiem i ucięciem przed puentą.
+          Bez intro i karty końcowej — od razu materiał, bez zatrzymywania na reklamie.
         </p>
       </div>
 
@@ -417,21 +342,12 @@ export const TeaserMakerPanel: React.FC<TeaserMakerPanelProps> = ({
         })}
       </div>
 
-      {/* Card settings + Live End-Card Mini Preview */}
+      <p className="text-xs text-slate-400">Zwiastuny zaczynają się od sceny i kończą na scenie — bez intro i outro.</p>
       <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 rounded-xl border border-[#2a3142] bg-[#181c26] p-3 items-start">
-        <div className="sm:col-span-4 flex flex-col items-center">
-          <span className="mb-1 text-[9.5px] font-bold uppercase tracking-wider text-slate-400">
-            Podgląd końca (2.6 s)
-          </span>
-          <div className="w-[124px] sm:w-full max-w-[165px] overflow-hidden rounded-xl border border-[#343c52] bg-black aspect-[9/16] shadow-xl">
-            <canvas ref={previewRef} width={360} height={640} className="block h-full w-full" />
-          </div>
-        </div>
-
-        <div className="sm:col-span-8 space-y-2.5 text-[11px]">
+        <div className="sm:col-span-12 space-y-2.5 text-[11px]">
           <div>
             <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Hasło do wpisania w YouTube (pasek 🔍)
+              Hasło do opisu publikacji (nie jest planszą w filmie)
             </label>
             <input
               type="text"
@@ -440,35 +356,6 @@ export const TeaserMakerPanel: React.FC<TeaserMakerPanelProps> = ({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="np. ODLOTek sushi"
               className="w-full rounded-lg border border-[#2d3548] bg-[#10131a] px-2.5 py-1.5 text-xs font-bold text-[#ffe600] focus:border-[#00d8ff] focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Nagłówek karty końcowej
-            </label>
-            <div className="flex flex-wrap gap-1 mb-1">
-              {['CAŁOŚĆ NA YOUTUBE!', 'CO BYŁO DALEJ? → YT', 'PEŁNY ODCINEK NA YT'].map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  disabled={rendering}
-                  onClick={() => setHeadline(p)}
-                  className={`rounded-md px-2 py-0.5 text-[9.5px] font-extrabold cursor-pointer ${
-                    headline === p ? 'bg-[#ff3d1f] text-white' : 'bg-[#10131a] text-slate-300'
-                  }`}
-                >
-                  {p}
-                </button>
-              ))}
-            </div>
-            <input
-              type="text"
-              disabled={rendering}
-              value={subText}
-              onChange={(e) => setSubText(e.target.value)}
-              placeholder="Podtytuł pod nagłówkiem"
-              className="w-full rounded-lg border border-[#2d3548] bg-[#10131a] px-2.5 py-1.5 text-[11px] text-slate-200 focus:border-[#ffe600] focus:outline-none"
             />
           </div>
 

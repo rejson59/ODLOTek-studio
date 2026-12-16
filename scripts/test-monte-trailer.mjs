@@ -15,12 +15,12 @@ test('trailer preserves every source scene through the question, without changin
  const before=structuredClone(ep),trailer=prepareMonteTrailer(ep);
  assert.equal(trailer.scenes.at(-1).id,'krakow-19-andrzej');
  assert.equal(trailer.scenes.at(-1).text,'A co z Andrzejem Cieślikiem?');
- assert.equal(trailer.aspectRatio,'16:9');assert.equal(trailer.includeOutro,false);
+ assert.equal(trailer.includeIntro,false);assert.equal(trailer.aspectRatio,'16:9');assert.equal(trailer.includeOutro,false);
  assert.deepEqual(trailer.scenes,ep.scenes.slice(0,20));assert.deepEqual(ep,before);
  assert.throws(()=>prepareMonteTrailer({...ep,id:'other'}));
  assert.throws(()=>prepareMonteTrailer({...ep,scenes:[]}));
 });
-test('portrait frame contains the entire horizontal source; moving blur behind, CTA only at the end',()=>{
+test('portrait frame contains the entire horizontal source; moving blur behind, no intro/outro CTA',()=>{
  const source=createCanvas(1280,720),out=createCanvas(720,1280),native=out.getContext('2d');
  const calls=[],texts=[],filters=[];
  const ctx=new Proxy(native,{get(target,key){if(key==='drawImage')return(...args)=>{calls.push(args);Reflect.apply(target.drawImage,target,args);};if(key==='fillText')return(text,...args)=>{texts.push(text);Reflect.apply(target.fillText,target,[text,...args]);};const v=Reflect.get(target,key,target);return typeof v==='function'?v.bind(target):v;},set(target,key,value){if(key==='filter')filters.push(value);return Reflect.set(target,key,value,target);}});
@@ -28,7 +28,7 @@ test('portrait frame contains the entire horizontal source; moving blur behind, 
  assert.equal(calls.length,2);assert.equal(calls[1].length,5,'no source cropping rectangle');
  assert.deepEqual(calls[1].slice(1),[0,437.5,720,405]);
  assert(filters.some(f=>f.startsWith('blur(')));assert.equal(texts.length,0);
- paintPortraitTrailer(ctx,source,true);assert(texts.includes('ODLOTek'));assert(texts.includes('CO BYŁO DALEJ?'));
+ paintPortraitTrailer(ctx,source,true);assert.equal(texts.length,0,'no advertising end card, even on legacy ending flag');
 });
 test('trailer render smoke keeps original landscape staging within portrait canvas',()=>{
  const source=createCanvas(1280,720),out=createCanvas(720,1280);

@@ -37,7 +37,7 @@ await page.click('[aria-label="Odtwórz zwiastun"]');
 await page.evaluate(()=>[...document.querySelectorAll('[aria-label="Projekt zwiastuna"] button')].find(b=>b.textContent==='Eksportuj zwiastun').click());
 await page.waitForSelector('[aria-label="Odtwórz zwiastun"]');
 assert.equal(await page.$eval('[aria-label="Odtwórz zwiastun"]',e=>e.disabled),true);
-console.log('PASS desktop: loaded, animated frames, play/pause, frozen clock, seek to CTA, reset, pause when export opens.');
+console.log('PASS desktop: loaded, animated frames, play/pause, frozen clock, seek to last scene, reset, pause when export opens.');
 assert.deepEqual(errors,[]);
 await page.setViewport({width:390,height:844});await page.goto('http://localhost:5173/studio',{waitUntil:'domcontentloaded',timeout:60000});
 await page.waitForSelector('[aria-label^="Odcinek:"]');
