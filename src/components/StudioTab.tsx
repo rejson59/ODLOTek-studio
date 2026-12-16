@@ -1,3 +1,4 @@
+import { MonteTrailerPreview } from './MonteTrailerPreview';
 import { getEpisodeProjects } from '../lib/episodeProjects';
 import { EpisodeProjectBranch } from './EpisodeProjectBranch';
 import { prepareMonteTrailer, MONTE_TRAILER_END } from '../lib/monteTrailer';
@@ -6240,6 +6241,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#30394e] bg-[#111722] p-5 shadow-2xl">
           <div className="flex items-center gap-3"><Scissors className="h-5 w-5 text-cyan-300" /><h2 className="flex-1 text-lg font-bold text-white">Zwiastun <span className="text-sm text-cyan-300">9:16</span></h2><button type="button" autoFocus onClick={() => { setTrailerProject(null); setTrailerExport(false); }} aria-label="Zamknij projekt zwiastuna" className="rounded-lg p-2 text-slate-400 hover:bg-white/10"><X className="h-5 w-5" /></button></div>
           <p className="mt-2 text-sm text-slate-400">↳ {trailerProject.title}</p>
+          <MonteTrailerPreview episode={episodes.find(ep => ep.id === trailerProject.id) || trailerProject} characters={characters} active={!trailerExport} />
           <div className="my-5 rounded-xl border border-cyan-300/20 bg-cyan-300/5 p-4 text-sm text-slate-300"><p className="font-semibold text-cyan-200">Połączony z filmem głównym</p><p className="mt-2">Oryginalny film 16:9 na środku, ruchome rozmyte tło w pionie. Od początku do „A co z Andrzejem Cieślikiem?”. Zachęta do pełnego filmu dopiero na końcu.</p><p className="mt-2 text-xs text-slate-500">Korzysta z aktualnych scen i nagrań źródła. Nie jest kopią odcinka ani gotowym MP4.</p></div>
           <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">Sceny źródłowe · kliknij, aby obejrzeć w edytorze</h3>
           <div className="max-h-52 space-y-1 overflow-auto">{trailerProject.scenes.slice(0, trailerProject.scenes.findIndex(sc => sc.id === MONTE_TRAILER_END) + 1).map((sc, i) => <button type="button" key={sc.id} onClick={() => { setPendingProjectScene({episodeId:trailerProject.id,sceneId:sc.id}); onSelectEpisode(trailerProject.id); setTrailerProject(null); }} className="flex w-full gap-3 rounded-lg px-3 py-2 text-left text-xs text-slate-300 hover:bg-white/5"><span className="font-mono text-slate-500">{i + 1}</span><span className="truncate">{sc.text || 'Scena bez tekstu'}</span></button>)}</div>

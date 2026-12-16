@@ -504,6 +504,43 @@ async function preloadAllEpisodeAssets(episode: Episode) {
   await Promise.all(promises);
 }
 
+/** Live preview uses exactly the same scene selection, compositor and CTA as Monte export.
+ * Missing recordings remain silent for inspection; export still requires every real recording.
+ */
+export async function createMonteTrailerPreview(
+  rawEpisode: Episode, characters: CharacterConfig[], signal?: AbortSignal,
+) {
+  const episode = prepareMonteTrailer(rawEpisode);
+  const check = () => { if (signal?.aborted) throw new DOMException('Anulowano podgląd', 'AbortError'); };
+  check();
+  await preloadAllEpisodeAssets(episode);
+  check();
+  const resolved: ResolvedSceneAudio[] = [];
+  for (let i = 0; i < episode.scenes.length; i += 4) {
+    check();
+    resolved.push(...await Promise.all(episode.scenes.slice(i, i + 4).map(scene => resolveSceneAudio(scene, characters, 'silent', 24000))));
+  }
+  check();
+  const introDur = episode.includeIntro ? INTRO_DURATION_SEC : 0;
+  const { spans } = buildTimelineSpans(resolved, introDur);
+  const music = await loadMusicBedForMix(episode);
+  check();
+  const audio = await mixFullEpisodeAudio(episode, resolved, introDur, YT_PROMO_OUTRO_DURATION_SEC, 24000, 1, {music});
+  check();
+  const source = document.createElement('canvas'); source.width = 960; source.height = 540;
+  const overlay: ExportPartOverlay = {partNumber:1,totalParts:1,showBadge:false,ytPromoOutro:{headline:'CO BYŁO DALEJ?',episodeTitle:'JAK POWSTAŁO MONTE CASINO?',youtubeHandle:'ODLOTek'}};
+  return {
+    audio,
+    duration: audio.duration,
+    missingRecordings: resolved.flatMap((r, i) => !r.isRealMic || !r.voiceBuffer ? [i + 1] : []),
+    render(ctx: CanvasRenderingContext2D, seconds: number) {
+      const t = Math.max(0, Math.min(audio.duration - 0.001, seconds));
+      const segment = getSegmentAtTime(spans, introDur, YT_PROMO_OUTRO_DURATION_SEC, t, 0);
+      drawAtSegment(ctx, episode, characters, resolved, spans, segment, t, overlay, {portraitSource:source});
+    },
+  };
+}
+
 interface CodecCandidate {
   codec: string;
   hardwareAcceleration: HardwareAcceleration;
