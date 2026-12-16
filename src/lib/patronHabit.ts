@@ -31,6 +31,12 @@ export function drawPatronHabit(ctx: CanvasRenderingContext2D, W: number, H: num
   // Sewn basketball jersey number: the patron kept his old kit under the vow.
   ctx.save();ctx.translate(0,-H*.285);if(flipX)ctx.scale(-1,1);
   ctx.font=`900 ${W*.20}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle='#38251d';ctx.lineWidth=ink;ctx.strokeText('23',0,0);ctx.fillStyle='#e5ba54';ctx.fillText('23',0,0);ctx.restore();
+  // The owner's new reference adds a real gold chain, attached at both shoulders.
+  ctx.save();ctx.strokeStyle='#6c4a19';ctx.lineWidth=ink*1.6;
+  ctx.beginPath();ctx.moveTo(-W*.22,-H*.405);ctx.quadraticCurveTo(0,-H*.26,W*.22,-H*.405);ctx.stroke();
+  ctx.strokeStyle='#d4ad42';ctx.lineWidth=ink*.8;ctx.stroke();
+  for(const side of [-1,1]){ctx.fillStyle='#edca62';ctx.beginPath();ctx.ellipse(side*W*.115,-H*.348,W*.022,H*.012,side*.7,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#856023';ctx.lineWidth=ink*.35;ctx.stroke();}
+  ctx.fillStyle='#d7af43';ctx.beginPath();ctx.ellipse(0,-H*.324,W*.032,H*.015,0,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.restore();
   // Rope belt, tied knot, two unequal ends. The last bead is a tiny basketball.
   ctx.strokeStyle='#34271f';ctx.lineWidth=ink*2.1;
   ctx.beginPath();ctx.moveTo(-W*.48,-H*.19);ctx.quadraticCurveTo(0,-H*.155,W*.48,-H*.19);ctx.stroke();

@@ -22,8 +22,8 @@ export function MonteThumbnailGallery() {
         <img src={selected.src} alt={selected.description} width={selected.width} height={selected.height} className="max-h-[55vh] w-auto max-w-full rounded-md object-contain" />
       </div>
       <figcaption className="flex flex-wrap items-center justify-between gap-3 border-t border-[#282e3a] bg-[#14171e] p-3 sm:px-4">
-        <div><p className="text-sm font-semibold text-slate-200">{selected.title}</p><p className="mt-1 text-[11px] text-slate-500">JPG · {selected.width} × {selected.height}</p></div>
-        <a href={selected.src} download={`${selected.id}.jpg`} className="inline-flex items-center gap-2 rounded-lg bg-yellow-300 px-4 py-2.5 text-xs font-bold text-slate-950 hover:bg-yellow-200"><Download size={14} />Pobierz okładkę</a>
+        <div><p className="text-sm font-semibold text-slate-200">{selected.title}</p><p className="mt-1 text-[11px] text-slate-500">{selected.src.endsWith('.png') ? 'PNG' : 'JPG'} · {selected.width} × {selected.height}</p></div>
+        <a href={selected.src} download={selected.src.split('/').pop()} className="inline-flex items-center gap-2 rounded-lg bg-yellow-300 px-4 py-2.5 text-xs font-bold text-slate-950 hover:bg-yellow-200"><Download size={14} />Pobierz okładkę</a>
       </figcaption>
     </figure>
     <p className="text-[11px] text-slate-500">Wybór nie nadpisuje ustawień edytora ani miniatury na YouTube.</p>
