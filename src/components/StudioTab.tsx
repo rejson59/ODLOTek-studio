@@ -1,3 +1,6 @@
+import { getEpisodeProjects } from '../lib/episodeProjects';
+import { EpisodeProjectBranch } from './EpisodeProjectBranch';
+import { prepareMonteTrailer, MONTE_TRAILER_END } from '../lib/monteTrailer';
 import { StoryboardView } from './StoryboardView';
 import {
   bulkPatch,
@@ -450,6 +453,22 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     return () => window.removeEventListener('keydown', close);
   }, [tabletInspectorOpen]);
   const [exportOpen, setExportOpen] = useState(false);
+  const [exportClip, setExportClip] = useState(false);
+  const [trailerProject, setTrailerProject] = useState<Episode | null>(null);
+  const [trailerExport, setTrailerExport] = useState(false);
+  const [pendingProjectScene, setPendingProjectScene] = useState<{episodeId:string;sceneId:string} | null>(null);
+  const projects = getEpisodeProjects(episodes);
+  const projectRoots = projects.map(project => project.episode);
+  useEffect(() => {
+    if (!trailerProject) return;
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !trailerExport) {
+        event.preventDefault(); event.stopImmediatePropagation(); setTrailerProject(null);
+      }
+    };
+    window.addEventListener('keydown', handleKey, true);
+    return () => window.removeEventListener('keydown', handleKey, true);
+  }, [trailerProject, trailerExport]);
   // Na jakiej zakładce otworzyć Eksport. Lista odcinków potrzebuje tego, żeby
   // „Shortsy 9:16” prowadziły od razu do zwiastuna, a nie do ekranu renderu.
   const [exportTab, setExportTab] = useState<'render' | 'teaser' | 'parts' | 'publish'>('render');
@@ -2893,6 +2912,19 @@ export const StudioTab: React.FC<StudioTabProps> = ({
               </div>
   );
 
+  useEffect(() => {
+    if (pendingProjectScene && episode.id === pendingProjectScene.episodeId) {
+      selectSceneAndSnap(pendingProjectScene.sceneId); setPendingProjectScene(null);
+    }
+  }, [pendingProjectScene, episode.id, selectSceneAndSnap]);
+
+  const renderProject = (ep: Episode) => <EpisodeProjectBranch key={ep.id} episode={ep} activeId={episode.id}
+    cuts={projects.find(project => project.episode.id === ep.id)?.cuts || []}
+    onSelect={id => { stopPlayback(); onSelectEpisode(id); setEpisodePickerOpen(false); }}
+    onTrailer={target => { stopPlayback(); setEpisodePickerOpen(false); setTrailerExport(false); setTrailerProject(target); }}
+    onCreateCut={target => { stopPlayback(); onSelectEpisode(target.id); setEpisodePickerOpen(false); setExportTab('render'); setExportClip(true); setExportOpen(true); }}
+  >{renderLibraryEpisode(ep)}</EpisodeProjectBranch>;
+
   return (
     <div className={`studio-workspace-enter ${studioMotion ? 'studio-motion-enabled' : 'studio-motion-disabled'} flex flex-1 min-h-0 flex-col overflow-hidden bg-[#0d0f13] pb-0`}>
       {deleteEpisodeDialog}
@@ -3198,14 +3230,14 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         {/* Desktop episode library; mobile retains its scene list because the timeline is desktop-only. */}
         <aside className={`studio-episode-library order-first min-h-0 flex-col border-r border-[#242936] bg-[#11141b] hidden lg:flex ${storyboardOpen && !isFullscreen ? 'is-open' : ''}`} aria-label="Lista odcinków" aria-hidden={!storyboardOpen || isFullscreen} inert={!storyboardOpen || isFullscreen}>
           <div className="flex shrink-0 items-center justify-between border-b border-[#252a34] px-4 py-4">
-            <div><h2 className="text-sm font-bold text-white">Odcinki</h2><p className="mt-1 text-[11px] text-slate-500">{episodes.filter((ep) => !ep.published).length} w pracy</p></div>
+            <div><h2 className="text-sm font-bold text-white">Odcinki</h2><p className="mt-1 text-[11px] text-slate-500">{projectRoots.filter((ep) => !ep.published).length} projektów w pracy · rozwiń materiały</p></div>
             <FolderOpen className="h-4 w-4 text-slate-500" />
           </div>
           <div className="flex-1 space-y-1 overflow-y-auto p-2">
-            {episodes.filter((ep) => !ep.published).map((ep) => renderLibraryEpisode(ep))}
-            {episodes.every((ep) => ep.published) && <p className="px-3 py-4 text-xs leading-relaxed text-slate-500">Brak odcinków w pracy. Wydane znajdziesz w sekcji poniżej.</p>}
+            {projectRoots.filter((ep) => !ep.published).map(renderProject)}
+            {projectRoots.every((ep) => ep.published) && <p className="px-3 py-4 text-xs leading-relaxed text-slate-500">Brak odcinków w pracy. Wydane znajdziesz w sekcji poniżej.</p>}
 
-            {episodes.some((ep) => ep.published) && (
+            {projectRoots.some((ep) => ep.published) && (
               <div className="mt-2 border-t border-[#252a34] pt-2">
                 <button
                   type="button"
@@ -3215,11 +3247,11 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 >
                   <Archive className="h-3.5 w-3.5" />
                   Wydane
-                  <span className="rounded-full bg-white/5 px-1.5 py-0.5 font-mono text-[10px] font-normal">{episodes.filter((ep) => ep.published).length}</span>
+                  <span className="rounded-full bg-white/5 px-1.5 py-0.5 font-mono text-[10px] font-normal">{projectRoots.filter((ep) => ep.published).length}</span>
                   <span className="ml-auto text-[10px] font-normal normal-case text-slate-500">{showPublishedEpisodes ? 'Zwiń' : 'Rozwiń'}</span>
                 </button>
                 {showPublishedEpisodes && (
-                  <div className="space-y-1 pt-1">{episodes.filter((ep) => ep.published).map((ep) => renderLibraryEpisode(ep))}</div>
+                  <div className="space-y-1 pt-1">{projectRoots.filter((ep) => ep.published).map(renderProject)}</div>
                 )}
               </div>
             )}
@@ -5692,41 +5724,9 @@ export const StudioTab: React.FC<StudioTabProps> = ({
       {episodePickerOpen && (() => {
         const query = episodeQuery.trim().toLocaleLowerCase('pl-PL');
         const matches = (ep: Episode) => !query || ep.title.toLocaleLowerCase('pl-PL').includes(query);
-        const work = episodes.filter((ep) => !ep.published && matches(ep));
-        const published = episodes.filter((ep) => ep.published && matches(ep));
+        const work = projectRoots.filter((ep) => !ep.published && (matches(ep) || episodes.some(c => c.parentEpisodeId === ep.id && matches(c))));
+        const published = projectRoots.filter((ep) => ep.published && (matches(ep) || episodes.some(c => c.parentEpisodeId === ep.id && matches(c))));
         const close = () => { setEpisodePickerOpen(false); setEpisodeQuery(''); };
-        const openEpisode = (id: string) => { stopPlayback(); onSelectEpisode(id); close(); };
-        const row = (ep: Episode) => {
-          const current = ep.id === episode.id;
-          const recorded = ep.scenes.filter((scene) => Boolean(scene.audioId)).length;
-          return (
-            <div key={ep.id} className={`flex items-center gap-1 rounded-xl border px-1.5 py-1 ${current ? 'border-[#ffe600]/60 bg-[#ffe600]/10' : 'border-[#242b3a] bg-[#141924]'}`}>
-              <button type="button" onClick={() => openEpisode(ep.id)} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-1 text-left">
-                <span className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-black ${ep.aspectRatio === '9:16' ? 'bg-[#00d8ff]/15 text-[#7cecff]' : 'bg-[#ffe600]/15 text-[#ffe600]'}`}>{ep.aspectRatio}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-bold text-white">{ep.title}</span>
-                  <span className="mt-0.5 flex items-center gap-2 text-[10px] font-semibold text-slate-500">
-                    <span>{ep.scenes.length} scen</span>
-                    <span className="flex items-center gap-0.5"><Mic className="h-2.5 w-2.5" />{recorded}</span>
-                    {ep.notes?.trim() ? <StickyNote className="h-2.5 w-2.5 text-[#ffe600]" /> : null}
-                  </span>
-                </span>
-                {current ? <Check className="h-4 w-4 shrink-0 text-[#ffe600]" /> : null}
-              </button>
-              <button
-                type="button"
-                onClick={(event) => {
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  setLibraryMenu({ episodeId: ep.id, x: rect.left, y: rect.bottom });
-                }}
-                aria-label={`Więcej opcji: ${ep.title}`}
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-slate-400 active:bg-white/10"
-              >
-                <MoreHorizontal className="h-4 w-4" />
-              </button>
-            </div>
-          );
-        };
         return (
           <div className="fixed inset-0 z-[94] flex items-end justify-center bg-black/65 backdrop-blur-sm lg:hidden" role="dialog" aria-modal="true" aria-label="Wybierz odcinek">
             <div className="flex max-h-[82vh] w-full flex-col overflow-hidden rounded-t-2xl border border-[#2a3345] bg-[#10141c]">
@@ -5747,12 +5747,12 @@ export const StudioTab: React.FC<StudioTabProps> = ({
                 />
               </div>
               <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-2">
-                {work.map(row)}
+                {work.map(renderProject)}
                 {work.length === 0 && <p className="px-2 py-3 text-xs text-slate-500">Brak odcinków w pracy.</p>}
                 {published.length > 0 && (
                   <div className="mt-2 border-t border-[#242b3a] pt-2">
                     <p className="px-2 pb-1 text-[10px] font-black uppercase tracking-wide text-slate-500">Wydane odcinki ({published.length})</p>
-                    <div className="space-y-1">{published.map(row)}</div>
+                    <div className="space-y-1">{published.map(renderProject)}</div>
                   </div>
                 )}
               </div>
@@ -6236,9 +6236,22 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         );
       })()}
 
+      {trailerProject && <div className="fixed inset-0 z-[45] flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Projekt zwiastuna">
+        <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#30394e] bg-[#111722] p-5 shadow-2xl">
+          <div className="flex items-center gap-3"><Scissors className="h-5 w-5 text-cyan-300" /><h2 className="flex-1 text-lg font-bold text-white">Zwiastun <span className="text-sm text-cyan-300">9:16</span></h2><button type="button" autoFocus onClick={() => { setTrailerProject(null); setTrailerExport(false); }} aria-label="Zamknij projekt zwiastuna" className="rounded-lg p-2 text-slate-400 hover:bg-white/10"><X className="h-5 w-5" /></button></div>
+          <p className="mt-2 text-sm text-slate-400">↳ {trailerProject.title}</p>
+          <div className="my-5 rounded-xl border border-cyan-300/20 bg-cyan-300/5 p-4 text-sm text-slate-300"><p className="font-semibold text-cyan-200">Połączony z filmem głównym</p><p className="mt-2">Oryginalny film 16:9 na środku, ruchome rozmyte tło w pionie. Od początku do „A co z Andrzejem Cieślikiem?”. Zachęta do pełnego filmu dopiero na końcu.</p><p className="mt-2 text-xs text-slate-500">Korzysta z aktualnych scen i nagrań źródła. Nie jest kopią odcinka ani gotowym MP4.</p></div>
+          <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">Sceny źródłowe · kliknij, aby obejrzeć w edytorze</h3>
+          <div className="max-h-52 space-y-1 overflow-auto">{trailerProject.scenes.slice(0, trailerProject.scenes.findIndex(sc => sc.id === MONTE_TRAILER_END) + 1).map((sc, i) => <button type="button" key={sc.id} onClick={() => { setPendingProjectScene({episodeId:trailerProject.id,sceneId:sc.id}); onSelectEpisode(trailerProject.id); setTrailerProject(null); }} className="flex w-full gap-3 rounded-lg px-3 py-2 text-left text-xs text-slate-300 hover:bg-white/5"><span className="font-mono text-slate-500">{i + 1}</span><span className="truncate">{sc.text || 'Scena bez tekstu'}</span></button>)}</div>
+          <div className="mt-5 flex flex-wrap justify-end gap-2"><button type="button" onClick={() => { onSelectEpisode(trailerProject.id); setTrailerProject(null); }} className="rounded-lg bg-white/5 px-4 py-2 text-xs text-slate-300">Otwórz film główny</button><button type="button" onClick={() => { setTrailerExport(true); }} className="rounded-lg bg-yellow-300 px-4 py-2 text-xs font-bold text-slate-950">Eksportuj zwiastun</button></div>
+        </div>
+      </div>}
+      {trailerProject && <ExportModal key={`trailer-${trailerProject.id}`} open={trailerExport} onClose={() => setTrailerExport(false)} episode={prepareMonteTrailer(episodes.find(ep => ep.id === trailerProject.id) || trailerProject)} characters={characters} branding={branding} trailerOnly />}
+
       <ExportModal
+        key={episode.id}
         open={exportOpen}
-        onClose={() => setExportOpen(false)}
+        onClose={() => { setExportOpen(false); setExportClip(false); }}
         episode={episode}
         characters={characters}
         branding={branding}
@@ -6246,6 +6259,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
         selectedSceneId={selectedScene?.id}
         onCreateShortEpisode={onCreateEpisode}
         initialTab={exportTab}
+        initialClip={exportClip}
       />
     </div>
   );
