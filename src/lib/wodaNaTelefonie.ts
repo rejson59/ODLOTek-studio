@@ -414,24 +414,44 @@ function drawPhoneCloseupBackdrop(
   sw: number,
   time: number
 ) {
-  const deskY = h * 0.73;
+  const floorY = h * 0.85;
 
   // Identyczna jasnoniebieska ściana dzienna jak w `room-woda-desk` i `room-woda-empty`
-  const wallGrad = ctx.createLinearGradient(0, 0, 0, deskY);
+  const wallGrad = ctx.createLinearGradient(0, 0, 0, floorY);
   wallGrad.addColorStop(0, '#d2e2f2');
   wallGrad.addColorStop(1, '#e6eef7');
   ctx.fillStyle = wallGrad;
-  ctx.fillRect(0, 0, w, deskY);
+  ctx.fillRect(0, 0, w, floorY);
 
-  // Ten sam pas lamperii i cienka listewka nad blatem
+  // Ten sam pas lamperii i cienka listewka na ścianie
   ctx.fillStyle = '#c5d7ea';
-  ctx.fillRect(0, deskY - h * 0.24, w, h * 0.24);
+  ctx.fillRect(0, floorY - h * 0.30, w, h * 0.30);
   ctx.strokeStyle = 'rgba(14, 16, 20, 0.14)';
   ctx.lineWidth = sw * 0.45;
   ctx.beginPath();
-  ctx.moveTo(0, deskY - h * 0.24);
-  ctx.lineTo(w, deskY - h * 0.24);
+  ctx.moveTo(0, floorY - h * 0.30);
+  ctx.lineTo(w, floorY - h * 0.30);
   ctx.stroke();
+
+  // Biała listwa przypodłogowa + drewniany parkiet i fragment dywanu pod biurkiem
+  ctx.fillStyle = '#f2f4f8';
+  ctx.fillRect(0, floorY - h * 0.028, w, h * 0.028);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = sw * 0.65;
+  ctx.beginPath();
+  ctx.moveTo(0, floorY - h * 0.028);
+  ctx.lineTo(w, floorY - h * 0.028);
+  ctx.moveTo(0, floorY);
+  ctx.lineTo(w, floorY);
+  ctx.stroke();
+
+  const floorGrad = ctx.createLinearGradient(0, floorY, 0, h);
+  floorGrad.addColorStop(0, '#c69868');
+  floorGrad.addColorStop(1, '#a97b4c');
+  ctx.fillStyle = floorGrad;
+  ctx.fillRect(0, floorY, w, h - floorY);
+
+  drawFloorRug(ctx, w * 0.42, h * 0.92, w * 0.56, h * 0.13, u);
 
   // To samo okno po lewej (z chmurką, szprosami, parapetem i granatową zasłonką — lekko powiększone w zbliżeniu)
   const wx = -w * 0.015;
@@ -464,41 +484,16 @@ function drawPhoneCloseupBackdrop(
   // w S14 i S15 chowa się czysto za telefonem bez wystającego żółtego paska przy ramce!)
   drawWallPoster(ctx, w * 0.395, h * 0.07, w * 0.132, h * 0.265, u);
 
+  // Te same brązowe drzwi wejściowe mieszkania na prawej krawędzi pokoju (w zbliżeniu!)
+  drawRightFrontDoor(ctx, w, h, u, 0, 0, true);
+
   // Subtelna jasna poświata od ekranu telefonu po prawej
   const glowPulse = 0.11 + Math.sin(time * 3.1) * 0.025;
   const glow = ctx.createRadialGradient(w * 0.67, h * 0.44, u * 0.04, w * 0.67, h * 0.44, u * 0.54);
   glow.addColorStop(0, `rgba(56, 189, 248, ${glowPulse.toFixed(3)})`);
   glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
   ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, w, deskY);
-
-  // Ten sam drewniany blat biurka co w `drawDeskFront` (`#c79563`)
-  const deskGrad = ctx.createLinearGradient(0, deskY, 0, h);
-  deskGrad.addColorStop(0, '#c79563');
-  deskGrad.addColorStop(0.24, '#b88554');
-  deskGrad.addColorStop(1, '#9d6e3f');
-  ctx.fillStyle = deskGrad;
-  ctx.fillRect(0, deskY, w, h - deskY);
-
-  // Jasny refleks przy przedniej krawędzi blatu + czarna kreska tuszu
-  ctx.fillStyle = 'rgba(255, 240, 215, 0.28)';
-  ctx.fillRect(0, deskY + sw * 0.4, w, h * 0.018);
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = sw * 0.9;
-  ctx.beginPath();
-  ctx.moveTo(0, deskY);
-  ctx.lineTo(w, deskY);
-  ctx.stroke();
-
-  // Słoje drewna
-  ctx.strokeStyle = 'rgba(72, 42, 16, 0.2)';
-  ctx.lineWidth = sw * 0.4;
-  ctx.beginPath();
-  ctx.moveTo(w * 0.04, deskY + h * 0.08);
-  ctx.lineTo(w * 0.42, deskY + h * 0.08);
-  ctx.moveTo(w * 0.56, deskY + h * 0.14);
-  ctx.lineTo(w * 0.94, deskY + h * 0.14);
-  ctx.stroke();
+  ctx.fillRect(0, 0, w, floorY);
 }
 
 /** Otwarte drzwi mieszkania + polska klatka schodowa po prawej (finałowy gag z Kupującym!). */
@@ -1516,13 +1511,14 @@ function drawRightFrontDoor(
   h: number,
   u: number,
   ringStrength: number,
-  time: number
+  time: number,
+  closeup = false
 ) {
   const sw = Math.max(3.5, u * 0.0075);
-  const floorY = h * 0.81;
-  const dx = w * 0.835;
-  const dw = w * 0.13;
-  const dy = h * 0.2;
+  const floorY = closeup ? h * 0.85 : h * 0.81;
+  const dx = closeup ? w * 0.885 : w * 0.835;
+  const dw = closeup ? w * 0.14 : w * 0.13;
+  const dy = closeup ? h * 0.15 : h * 0.2;
   const dh = floorY - dy;
 
   // Futryna + skrzydło
@@ -2456,6 +2452,20 @@ export function drawWodaSetBack(
     }
   }
 
+  // Zbliżenia przy biurku przed wyprzedażą (S02–S07, S09–S10b, S12, S14–S16):
+  // ten sam gamingowy fotel biurowy ODLOTka stoi dokładnie za nim!
+  if (scene.background === 'room-woda-phone') {
+    const chairX =
+      scene.id === 'woda-09-bank'
+        ? w * 0.21
+        : scene.id === 'woda-14-tiktok'
+          ? w * 0.285
+          : scene.id === 'woda-15-sesja'
+            ? w * 0.23
+            : w * 0.235;
+    drawDeskChair(ctx, chairX, h * 0.96, u * 1.14);
+  }
+
   // Puste mieszkanie — dzwonek przy prawych drzwiach (same drzwi są już stałym elementem pokoju) i walizka!
   if (scene.id === 'woda-27a-final-kariera') {
     const ring = t < 0.42 ? Math.sin(lerp01(t, 0.04, 0.42) * Math.PI) : 0;
@@ -2565,6 +2575,14 @@ export function drawWodaSetFront(
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+
+  // Zbliżenia przy biurku przed wyprzedażą (S02–S07, S09–S10b, S12, S14–S16):
+  // ODLOTek naprawdę siedzi ZA swoim dębowym biurkiem, a po lewej stronie stoi jego żółta lampka!
+  if (scene.background === 'room-woda-phone') {
+    const closeDeskY = h * 0.785;
+    drawDeskFront(ctx, w * 0.015, closeDeskY, w * 0.97, h * 0.99, u * 1.12);
+    drawDeskLamp(ctx, w * 0.048, closeDeskY, u * 0.96);
+  }
 
   switch (scene.id) {
     case 'woda-01-zalanie':
@@ -3374,8 +3392,8 @@ function drawFrontS08Szacunek(
   time: number
 ) {
   const deskY = h * 0.68;
-  drawDeskFront(ctx, w * 0.10, deskY, w * 0.56, h * 0.84, u);
-  drawDeskLamp(ctx, w * 0.16, deskY, u);
+  drawDeskFront(ctx, w * 0.12, deskY, w * 0.74, h * 0.84, u);
+  drawDeskLamp(ctx, w * 0.18, deskY, u);
 
   // Powiększony kadr smartfona po prawej, żeby widać było, jak Kropla obojętnie przejeżdża obok
   const { px, py, pw, ph } = phoneRect(w * 0.74, h * 0.07, h * 0.72);
@@ -3444,11 +3462,11 @@ const WODA_BANK_LINE_WINDOWS: ReadonlyArray<[number, number]> = [
 function computeWodaBankNotesState(w: number, h: number, sceneTime: number, dur: number): WodaBankNotesState {
   const u = Math.min(w, h);
   const t = clamp01(sceneTime / Math.max(0.5, dur));
-  // Notatnik spiralny leżący stabilnie na biurku między ODLOTkiem a telefonem (całkowicie nad napisami)
+  // Notatnik spiralny leżący na dębowym biurku między ODLOTkiem a telefonem (opiera się czysto na blacie h*0.785!)
   const cx = w * 0.442;
-  const cy = h * 0.722;
-  const nw = u * 0.225;
-  const nh = u * 0.268;
+  const cy = h * 0.665;
+  const nw = u * 0.215;
+  const nh = u * 0.235;
   const rot = -0.075;
   const cosR = Math.cos(rot);
   const sinR = Math.sin(rot);
@@ -4850,8 +4868,8 @@ function drawFrontS18Vinted(
   time: number
 ) {
   const deskY = h * 0.68;
-  drawDeskFront(ctx, w * 0.10, deskY, w * 0.56, h * 0.84, u);
-  drawDeskLamp(ctx, w * 0.16, deskY, u);
+  drawDeskFront(ctx, w * 0.12, deskY, w * 0.74, h * 0.84, u);
+  drawDeskLamp(ctx, w * 0.18, deskY, u);
 
   const { px, py, pw, ph } = phoneRect(w * 0.74, h * 0.07, h * 0.72);
   drawPhoneFrame(ctx, px, py, pw, ph, u, { statusBg: '#09b1ba', darkStatus: true }, (sx, sy, scW, scH) => {
@@ -4907,8 +4925,8 @@ function drawFrontS19Czapka(
   time: number
 ) {
   const deskY = h * 0.68;
-  drawDeskFront(ctx, w * 0.10, deskY, w * 0.54, h * 0.84, u);
-  drawDeskLamp(ctx, w * 0.16, deskY, u);
+  drawDeskFront(ctx, w * 0.12, deskY, w * 0.74, h * 0.84, u);
+  drawDeskLamp(ctx, w * 0.18, deskY, u);
 
   // Smukły smartfon z ogłoszeniem Vinted: zdjęcie czapki ODLOTka + pieczątka SPRZEDANE (0.38)!
   const { px, py, pw, ph } = phoneRect(w * 0.74, h * 0.07, h * 0.72);
@@ -4983,8 +5001,8 @@ function drawFrontS20Krzeslo(
   time: number
 ) {
   const deskY = h * 0.68;
-  drawDeskFront(ctx, w * 0.10, deskY, w * 0.54, h * 0.84, u);
-  drawDeskLamp(ctx, w * 0.16, deskY, u);
+  drawDeskFront(ctx, w * 0.12, deskY, w * 0.74, h * 0.84, u);
+  drawDeskLamp(ctx, w * 0.18, deskY, u);
 
   // Obłoczki kurzu przy upadku ODLOTka na podłogę (t = 0.74..0.96)
   if (t > 0.72) {
@@ -5040,33 +5058,35 @@ function drawFrontS21Wyprzedaz(
   time: number
 ) {
   const sw = Math.max(3, u * 0.0065);
-  const deskY = h * 0.64;
+  const deskY = h * 0.68;
 
-  // 1) Lampka wyskakuje w lewo-górę (t = 0.16..0.38)
+  // 1) Całe pełnowymiarowe dębowe biurko (dokładnie to samo co w S01–S20!) wylatuje w górę na t = 0.62..0.86
+  const deskFly = easeInOut(lerp01(t, 0.62, 0.86));
+  if (deskFly < 0.99) {
+    drawDeskFront(
+      ctx,
+      w * 0.12 + deskFly * w * 0.18,
+      deskY - deskFly * h * 0.82,
+      w * 0.74,
+      h * 0.84 - deskFly * h * 0.82,
+      u,
+      deskFly * 0.42
+    );
+  }
+
+  // 2) Żółta lampka stoi stabilnie NA biurku, po czym pierwsza wyskakuje w lewo-górę (t = 0.16..0.38)
   const lampFly = easeInOut(lerp01(t, 0.16, 0.38));
   if (lampFly < 0.99) {
     drawDeskLamp(ctx, w * 0.18 - lampFly * w * 0.34, deskY - lampFly * h * 0.55, u, -lampFly * 1.4);
   }
 
-  // 2) Całe biurko wylatuje w górę (t = 0.62..0.86)
-  const deskFly = easeInOut(lerp01(t, 0.62, 0.86));
-  if (deskFly < 0.99) {
-    drawDeskFront(
-      ctx,
-      w * 0.50 + deskFly * w * 0.22,
-      deskY - deskFly * h * 0.78,
-      w * 0.40,
-      h * 0.82 - deskFly * h * 0.78,
-      u,
-      deskFly * 0.45
-    );
-  }
-
-  // Smukły smartfon zostaje na ziemi z Kroplą na ekranie i co chwilę strzela powiadomieniami „SPRZEDANE!”
-  const phX = w * 0.56;
-  const phY = h * 0.775;
+  // Smukły smartfon leży na blacie biurka, a gdy biurko odlatuje (t >= 0.62), miękko spada na parkiet
+  // i dalej strzela powiadomieniami „SPRZEDANE!”
+  const phX = w * 0.58;
   const phW = w * 0.155;
   const phH = u * 0.028;
+  const phoneDrop = easeOut(lerp01(t, 0.64, 0.78));
+  const phY = lerp(deskY - phH + u * 0.004, h * 0.785, phoneDrop);
   drawFlatPhone(ctx, phX, phY, phW, phH, '#09b1ba', u);
   drawKropla(ctx, phX + phW * 0.52, phY - u * 0.006, u * 0.024, time, { tapping: true });
 
