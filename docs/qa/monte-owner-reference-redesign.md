@@ -12,3 +12,18 @@ Branch arena/fdf53cb2-odlotek-studio, baza77124586. Właściciel zatwierdził za
 131 testów, typecheck/build/diff-check PASS. Nowe testy obejmują dwa ID i wykluczenie innych postaci, różne rastry przy mowie/mruganiu/spojrzeniu/szoku, skończone istniejące kotwice ust, oryginalny hash miniatury i3elementową galerię. Zaktualizowano test habit-default, ponieważ właściciel zatwierdził nowy wygląd we wszystkich kontekstach patrona.366 opublikowanych klatek Spider/Sushi identycznych z bazą.
 
 Obejrzano lokalne rendery obu rigów (w tym otwarte usta), nową okładkę poziomą zwiastuna i rzeczywistą scenę patrona. Dowody: images/lebron-reference-habit.png, images/lebron-reference-speaking.png, images/lebron-reference-patron-scene.png. To nie jest dowód obejrzenia całego filmu ani odsłuchu nagrań — nie deklarujemy takich kontroli. Testy istniejących scen/gate/coin/habit/trailer pozostają zielone. Bez SQL, scenariusza, dialogów, głosów, zmian ID/kolejności/czasów, intro/outro lub zapisu na YouTube. Brak końcowego MP4. Build ma istniejące ostrzeżenie rozmiaru chunków.
+
+## Uzupełnienie: kontrola wszystkich scen i emocji (2026-12-13)
+Branch `arena/6598cd91-odlotek-studio`, baza `7fb948f` (PR82).
+
+Znaleziono i poprawiono: wiele emocji korzystających praktycznie z neutralnej twarzy, kierunek pochylenia brwi, za małą asymetrię „confused”, brak zębów przy uśmiechu/śmiechu, źrenice wychodzące poza obrys oczu i zielone ciało „sick” niepasujące do brązowej twarzy LeBrona. Teraz wszystkie 19 emocji mają jawne sterowanie; oba stroje korzystają z tej samej twarzy. Zaktualizowano dwie okładki zwiastuna; dostarczony PNG filmu pozostał identyczny bajtowo.
+
+### Faktycznie wykonany przegląd
+- `node scripts/audit-lebron-expressions.mjs`: 2504 klatki, 30 FPS, 720×405, oryginalne czasy scen i pauz, 9 scen: 11,12,13,15,17,18,21,22,23. Osiem zawiera LeBrona, ostatnia dołączona dla ciągłości finału z Andrzejem.
+- Obejrzano plansze kontaktowe każdej z 9 scen (12 próbek na scenę). Osobno obejrzano obydwa stroje × 19 emocji × 4 warianty: spoczynek, mowa, mrugnięcie, odbicie + skrajne spojrzenie. Dowody: `images/lebron-expression-audit/` (17 plansz i summary.json).
+- Generowane są wszystkie klatki, ale **nie oznacza to obejrzenia każdej z nich ani nieprzerwanego seansu**. Podgląd używa syntetycznej obwiedni mowy, nie nagrań użytkownika. Nie przeprowadzono odsłuchu ani eksportu końcowego MP4. Kontrola odnosi się do wbudowanych scen; nie do ewentualnych prywatnych zmian w bazie użytkownika.
+- Skrypt tworzy też lokalny `tmp/lebron-expression-audit/review.html`, umożliwiający wybór sceny, odtwarzanie i przegląd pojedynczych klatek. Duże sekwencje pozostają poza Git; są odtwarzalne skryptem.
+- Duszenie po połknięciu monety dotyczy Andrzeja, nie LeBrona; nie zmieniano tej reżyserii.
+
+### Walidacja
+132 testy PASS; typecheck/build PASS; diff-check PASS. `node scripts/check-published-visual-regression.mjs tmp/lebron-audit-base` — 366 klatek Spider/Sushi identycznych pikselowo z bazą PR82 (`git archive HEAD src` przed zmianą commita). Bez zmian scenariusza, dialogów, audio, ID, kolejności i czasów. Bez operacji SQL.

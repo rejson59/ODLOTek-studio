@@ -1,0 +1,81 @@
+{
+  "fps": 30,
+  "source": "built-in episode, authored durations, synthetic speaking envelope; no user recordings",
+  "scenes": [
+    {
+      "id": "krakow-11-lebron",
+      "frames": 136,
+      "duration": 4.52,
+      "distinctSignatures": 136
+    },
+    {
+      "id": "krakow-12-rynek-bida",
+      "frames": 327,
+      "duration": 10.870000000000001,
+      "distinctSignatures": 327
+    },
+    {
+      "id": "krakow-13-ekipy",
+      "frames": 157,
+      "duration": 5.2299999999999995,
+      "distinctSignatures": 157
+    },
+    {
+      "id": "krakow-15-budowa",
+      "frames": 384,
+      "duration": 12.78,
+      "distinctSignatures": 384
+    },
+    {
+      "id": "krakow-17-paker",
+      "frames": 251,
+      "duration": 8.35,
+      "distinctSignatures": 251
+    },
+    {
+      "id": "krakow-18-patron",
+      "frames": 400,
+      "duration": 13.32,
+      "distinctSignatures": 400
+    },
+    {
+      "id": "krakow-21-brama",
+      "frames": 317,
+      "duration": 10.55,
+      "distinctSignatures": 317
+    },
+    {
+      "id": "krakow-22-pieciozlotowka",
+      "frames": 319,
+      "duration": 10.61,
+      "distinctSignatures": 319
+    },
+    {
+      "id": "krakow-23-final",
+      "frames": 213,
+      "duration": 7.08,
+      "distinctSignatures": 213
+    }
+  ],
+  "emotions": [
+    "chill",
+    "smile",
+    "deadpan",
+    "ironic",
+    "serious",
+    "suspicious",
+    "shock",
+    "angry",
+    "laugh",
+    "sad",
+    "panic",
+    "awkward",
+    "chad",
+    "sick",
+    "drunk",
+    "tired",
+    "confused",
+    "fake-smile",
+    "troll"
+  ]
+}
