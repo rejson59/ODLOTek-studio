@@ -41,5 +41,5 @@ test('player exposes loading state, play, seek and reset before rendering any MP
  for(const text of ['Podgląd zwiastuna','Przygotowywanie obrazu','Odtwórz zwiastun','Przewiń zwiastun','Zwiastun od początku','bez renderowania MP4'])assert(html.includes(text),text);
  const source=fs.readFileSync('src/components/MonteTrailerPreview.tsx','utf8');
  for(const code of ['controller.abort(); stop();','ctx.currentTime - started','source.current.disconnect()','visibilitychange','if (!active) pause()','epoch.current !== token'])assert(source.includes(code),code);
- const studio=fs.readFileSync('src/components/StudioTab.tsx','utf8');assert(studio.includes('active={!trailerExport}'));
+ const studio=fs.readFileSync('src/components/StudioTab.tsx','utf8');assert(studio.includes('active={!trailerExport}'));assert(studio.includes('if (exportOpen || teleprompterOpen || trailerProject) return;'));
 });

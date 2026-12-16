@@ -1876,7 +1876,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
   // F (fullscreen), N (new scene), D (duplicate), T (teleprompter), R (record), Shift+Delete (delete), ? (help)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (exportOpen || teleprompterOpen) return;
+      if (exportOpen || teleprompterOpen || trailerProject) return;
       const mod = e.ctrlKey || e.metaKey;
 
       // Allow Undo/Redo anywhere EXCEPT while focused inside a text input/textarea (keep native text undo there)
@@ -2065,6 +2065,7 @@ export const StudioTab: React.FC<StudioTabProps> = ({
     resumeOrPlayEpisode,
     selectSceneAndSnap,
     exportOpen,
+    trailerProject,
     teleprompterOpen,
     helpOpen,
     toggleFullscreen,

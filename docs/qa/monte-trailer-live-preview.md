@@ -7,7 +7,7 @@ Karta Zwiastun pod Monte zawiera canvas9:16, Play/Pauza, przewijanie, reset i ze
 
 Przetwarzanie oryginalnych audioId, przycięć i efektów przez resolveSceneAudio; ten sam mixFullEpisodeAudio i podkład. Podgląd24000Hz mono dla pamięci, eksport nadal48000Hz stereo. Zegar animacji korzysta z AudioContext.currentTime, usta z tej samej obwiedni co eksport. Brak nagrań nie blokuje oglądania — brakujące kwestie są nieme i wymienione w ostrzeżeniu, bez sztucznego głosu. Eksport nadal wymaga wszystkich prawdziwych nagrań i max180s. Nie zmieniono scen/tekstu/audio/danych ani opublikowanych odcinków. Bez SQL, MP4 ani zapisu zmodyfikowanego materiału.
 
-Pauza przy otwarciu eksportu i ukryciu karty przeglądarki, stop/disconnect i anulowanie RAF po zamknięciu. AbortSignal i generacja odtwarzania odrzucają spóźnione wyniki asynchroniczne. Przewijanie celowo pauzuje. Ponowienie przygotowania po błędzie.
+Skróty edytora źródłowego (Space/R/strzałki/undo) wyłączone przy otwartej karcie zwiastuna, żeby nie uruchamiać drugiego odtwarzania ani zmiany scen pod dialogiem. Pauza przy otwarciu eksportu i ukryciu karty przeglądarki, stop/disconnect i anulowanie RAF po zamknięciu. AbortSignal i generacja odtwarzania odrzucają spóźnione wyniki asynchroniczne. Przewijanie celowo pauzuje. Ponowienie przygotowania po błędzie.
 
 ## Testy
 128 testów, typecheck/build/diff-check PASS. Nowe testy fabryki na kontrolowanych zależnościach: zakres bez scen po pytaniu o Andrzeja, intro, audio silent bez demo, obwiednia i rzeczywiste czasy, compositor9:16, CTA tylko na końcu, abort, nienaruszone źródło i dostępność kontrolek SSR.
