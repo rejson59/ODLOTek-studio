@@ -19,3 +19,6 @@ Punkt odniesienia znaleziony w kodzie: `DEFAULT_THUMBNAIL` w `src/data/presets.t
 - **monte-trailer-vertical-v2.jpg** — zwiastun 1080×1920: ten sam pomysł w osobnym układzie pionowym, nie crop ani rozciągnięcie poziomej okładki.
 
 Te trzy pliki są na początku galerii w Miniaturach; wcześniejsze propozycje pozostają poniżej. Reprodukcja: `node scripts/render-monte-channel-thumbnails.mjs`. Gotowe JPG <2 MB. Wybór w galerii nie zmienia opublikowanej miniatury YouTube. Pionowa okładka jest osobnym plikiem — możliwość jej ustawienia w Shorts zależy od interfejsu YouTube.
+
+### Porządek w galerii (aktualizacja)
+Aktywna zakładka pokazuje już tylko3 pliki channel-v2: film, zwiastun poziomy i pionowy. Starsze monte1/2/3 pozostają wyłącznie zachowanymi plikami — nie są kolejnymi propozycjami w UI. Jeden podgląd i jeden download, własny edytor na żądanie. Szczegóły: docs/qa/thumbnail-tab-cleanup.md.

@@ -330,6 +330,9 @@ const THUMB_PRESETS: Array<{ label: string; cfg: Partial<ThumbnailConfig> }> = [
 ];
 
 export const ThumbnailTab: React.FC<ThumbnailTabProps> = ({ config, onChange, characters, episodeId }) => {
+  const [showCustomEditor, setShowCustomEditor] = useState(false);
+  const isMonte = episodeId === MONTE_THUMBNAIL_EPISODE;
+  useEffect(() => { setShowCustomEditor(false); }, [episodeId]);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const miniCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -447,7 +450,12 @@ export const ThumbnailTab: React.FC<ThumbnailTabProps> = ({ config, onChange, ch
 
   return (
     <div className="mx-auto max-w-[1440px] space-y-3 lg:space-y-5 p-3 lg:p-6">
-      {episodeId === MONTE_THUMBNAIL_EPISODE && <MonteThumbnailGallery />}
+      {isMonte && <div className="flex justify-end"><button type="button" aria-expanded={showCustomEditor} onClick={() => setShowCustomEditor(value => !value)} className="rounded-lg border border-[#2d3446] px-3 py-2 text-xs text-slate-400 hover:border-slate-500 hover:text-white">{showCustomEditor ? 'Wróć do gotowych okładek' : 'Edytor własny'}</button></div>}
+      {isMonte && !showCustomEditor && <MonteThumbnailGallery />}
+      <div hidden={isMonte && !showCustomEditor} className="space-y-4">
+      {isMonte && <p className="text-xs text-slate-500">Własny projekt — niezależny od trzech gotowych okładek. Zmiany nie zastępują ich plików.</p>}
+      <details className="rounded-xl border border-[#282e3a] bg-[#11151d] p-3">
+        <summary className="cursor-pointer text-xs font-semibold text-slate-400">Test A/B — opcjonalnie</summary>
       {/* A/B miniatur (#22): dwa układy obok siebie, wynik zapisywany lokalnie. */}
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#2d3446] bg-[#14171e] px-3 py-2">
         <span className="text-[10px] font-extrabold uppercase tracking-wide text-slate-400">Test A/B</span>
@@ -524,6 +532,8 @@ export const ThumbnailTab: React.FC<ThumbnailTabProps> = ({ config, onChange, ch
         )}
       </div>
 
+      </details>
+
       {/* Top title + format toggle + downloads */}
       <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
         <div>
@@ -586,6 +596,8 @@ export const ThumbnailTab: React.FC<ThumbnailTabProps> = ({ config, onChange, ch
         </div>
       </div>
 
+      <details className="rounded-xl border border-[#282e3a] p-3">
+        <summary className="cursor-pointer text-xs font-semibold text-slate-400">Szablony startowe — opcjonalnie</summary>
       {/* Quick presets — single swipeable strip on phone */}
       <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 lg:flex-wrap lg:overflow-visible lg:pb-0">
         <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-slate-400 pr-0.5">
@@ -602,6 +614,8 @@ export const ThumbnailTab: React.FC<ThumbnailTabProps> = ({ config, onChange, ch
           </button>
         ))}
       </div>
+
+      </details>
 
       <div className="grid grid-cols-1 gap-3.5 lg:gap-5 lg:grid-cols-12">
         {/* Sticky compact Canvas Preview on mobile! */}
@@ -1205,6 +1219,7 @@ export const ThumbnailTab: React.FC<ThumbnailTabProps> = ({ config, onChange, ch
             </div>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );
