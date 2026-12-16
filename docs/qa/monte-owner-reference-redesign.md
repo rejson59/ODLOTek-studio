@@ -39,3 +39,20 @@ Zmiana dotyczy renderowanej kopii, także przy scenach zapisanych wcześniej w b
 Samolot w scenie13 ma skalę1.6 jak w sąsiednich ujęciach zamiast .72. Plan budowy jest rysowany przy rzeczywistej dłoni przeskalowanego LeBrona (wcześniejszy pomocnik liczył dłoń ze slotu zamiast końcowej pozy). Pięciozłotówkę zmniejszono proporcjonalnie do nowego rig-u, ale jej źródło, kotwice rzutu i momenty release/touch/gulp pozostają niezmienione. Nie zmieniano architektury, tekstu, audio, ID ani czasów. Nie zmieniano scenariusza w bazie.
 
 Nowy skrypt `node scripts/audit-krakow-wide-scale.mjs` renderuje54 próbki:9 scen z architekturą ×2 formaty ×3 momenty. Plansze w `images/krakow-wide-scale/`. Obejrzano poziome plansze12,14,21,22, pionowe12,13,14,15,18,21 oraz poziome próbki13 i15 i plansze13,15,18 z audytu sekwencji. Nie jest to nieprzerwany seans ani odsłuch. Ponownie wygenerowano2504 klatki audytu sekwencji i zaktualizowano plansze scen.134 testy/typecheck/build/diff-check PASS;366 klatek opublikowanych Spider/Sushi identycznych z bazą PR82. Przykładowy poprawiony kadr: `images/krakow-scale-corrected.jpg`.
+
+## Ponowna kontrola po image-11 — naprawa przyczyn, nie dalsze zmniejszanie
+Baza: `ea9e517` (wdrożony PR83), branch `arena/f711f9ed-odlotek-studio`.
+
+### Wykryte błędy i poprawki
+- Wcześniejsza „uproszczona” twarz nadal malowała drugą czaszkę i osobną plamę skóry wewnątrz kapsułowego ciała. Usunięto obie warstwy. Teraz obrys i skóra pochodzą z właściwego rig-u; włosy są wypełnieniem przyciętym dokładnie do jego konturu. Oczy rozsunięto i powiększono, a brodę dopasowano do szerokości sylwetki. Zasada jest wspólna dla koszulki i habitu. Kotwice ust/rąk i mechanika ruchu nie zmieniły się.
+- Scena12 miała DWIE niezależne prezentacje papierów: duży nieruchomy rekwizyt nad dachami oraz wielkie kartki spadające z umownego punktu .62/.42. Wyłączono pierwszą prezentację, plik jest przez chwilę przy rzeczywistej dłoni, a małe kartki spadają obok niej w stronę bruku. Znikają zgodnie z istniejącą animacją. Respektowana obecność rekwizytu i postaci; brak wymuszania go po usunięciu przez autora.
+- Zmniejszono głębokość pasa dywanu (.823–.846h zamiast .788–.856h), pozostawiając połączenie samolot–stopy i istniejące rozwijanie. Nie jest już wysoką czerwoną deską przy stopach małej postaci.
+- Okładki zwiastuna przeliczone z tym samym rig-iem; nowe pliki v4 w trójelementowej galerii eliminują zależność od cache v3. Stare JPG zachowano, zatwierdzony PNG filmu bez zmian.
+- Audyty obrazów lokalnych ładują teraz bufor pliku synchronicznie, aby nie mylić niewczytanej fotografii z faktycznym fallbackiem w aplikacji.
+
+### Rzeczywisty zakres kontroli
+- `node scripts/audit-krakow-wide-scale.mjs --all`:24 sceny ×2 orientacje ×3 momenty (5%,55%,95%) =144 klatki. Obejrzano8 plansz zbiorczych obejmujących wszystkie te sceny i oba formaty. Nie przerabiano istniejących zbliżeń ani celowego porównania wzrostu w scenie17 na plany ogólne.
+- `node scripts/audit-lebron-expressions.mjs`: ponownie2504 klatki30FPS w9 scenach, obie postacie ×19 emocji ×4 warianty. Obejrzano wszystkie8 plansz emocji. Dodatkowo obejrzano obie pełne sylwetki, poziomy kadr12, porównanie przed/po i dwie okładki zwiastuna. Dowody aktualnej iteracji w `images/lebron-repair/`, emocje w `images/lebron-expression-audit/`.
+- Jest to przegląd wizualny próbek i kompletne generowanie klatek wybranych scen, **nie obejrzenie każdej klatki w czasie rzeczywistym, odsłuch nagrań czy ocena prywatnych zmian biblioteki**. Źródło: sceny wbudowane, syntetyczna obwiednia mowy. Nie deklarujemy końcowego MP4.
+-136 testów/typecheck/build PASS. Nowe testy zabezpieczają brak ponownego malowania skóry/czaszki oraz pochodzenie i rozmiar spadających kartek.366 klatek Spider/Sushi identycznych pikselowo z wdrożoną bazą `ea9e517`.
+- Bez zmian scenariusza, tekstów/dialogów, audio, ID, kolejności lub czasów scen; bez SQL. Zmieniona konfiguracja galerii to wyłącznie adresy dwóch JPG, nie tekst scenariusza ani dodatkowe opcje UI.

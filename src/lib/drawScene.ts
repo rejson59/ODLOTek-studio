@@ -25,7 +25,7 @@ import { directMmaZuliScene, getMmaDriverKnockoutPose } from './mmaZuliDirection
 import { getMmaShotPlan, type MmaSetVariant } from '../data/mmaShotPlan';
 import { drawCharacter, getCharacterHandPosition, getCharacterMouthLocal, getCharacterMouthPosition } from './drawCharacter';
 import {
-  drawCoinToss, drawCoinChoke,
+  drawCoinToss, drawCoinChoke, drawFallingPapers,
   drawKrakowBackground,
   drawGoldChain,
   drawKrakowPropArt,
@@ -8592,7 +8592,7 @@ export function renderSceneFrame(
     const tr = adjustSlot(ex.slot, ch.id);
     const isPeek = ex.slot.startsWith('peek-');
     const holderScale = tr.scale * ex.scale * (isPeek ? 0.94 : 1);
-    const hand = getCharacterHandPosition(ch, (scene.id.startsWith('wyplata-') || scene.id === 'krakow-15-budowa' ? renderedExtraHands.get(holderId) : undefined) ?? {
+    const hand = getCharacterHandPosition(ch, (scene.id.startsWith('wyplata-') || ['krakow-12-rynek-bida','krakow-15-budowa'].includes(scene.id) ? renderedExtraHands.get(holderId) : undefined) ?? {
       x: tr.x,
       y: tr.y - (isPeek ? h * 0.012 : 0),
       scale: holderScale,
@@ -8763,6 +8763,15 @@ export function renderSceneFrame(
     // trafia do rąk mężczyzny i NIE jest rysowany drugi raz w dłoni mówcy.
     if (salaryPhoneHolder && scene.prop && isCastPresent(scene.propEnterAt, scene.propExitAt, sceneTime, dur)) {
       drawExtraHandProp(salaryPhoneHolder, { ...scene.prop, scale: Math.min(scene.prop.scale, 0.55) });
+    }
+    if (scene.id === 'krakow-12-rynek-bida' && scene.prop?.id === 'papiery-trening' && isCastPresent(scene.propEnterAt, scene.propExitAt, sceneTime, dur)) {
+      const ch = characters.find(c => c.id === 'krakow-lebron');
+      const pose = renderedExtraHands.get('krakow-lebron');
+      if (ch && pose) {
+        const progress = sceneTime / Math.max(.4, speakDuration);
+        if (progress < .12 && scene.prop?.id === 'papiery-trening') drawExtraHandProp(ch.id, { ...scene.prop, scale: .18, stickerOutline: false });
+        drawFallingPapers(ctx,w,h,Math.min(w,h),progress,sceneTime,getCharacterHandPosition(ch,pose));
+      }
     }
     if (scene.id === 'krakow-15-budowa' && scene.prop?.id === 'pergamin-plan' && isCastPresent(scene.propEnterAt, scene.propExitAt, sceneTime, dur)) {
       drawExtraHandProp('krakow-lebron', { ...scene.prop, scale: .25, stickerOutline: false });
@@ -9224,6 +9233,7 @@ export function renderSceneFrame(
     activeProp &&
     propAction !== 'money-rain' &&
     !(scene.id === 'krakow-15-budowa' && activeProp.id === 'pergamin-plan') &&
+    !(scene.id === 'krakow-12-rynek-bida' && activeProp.id === 'papiery-trening') &&
     !(scene.background === 'room-spider-door' && scene.speakerId === 'narrator' && activeProp.id === 'lopata' && propAnchor === 'hand' && scene.extras.some(ex => ex.characterId === 'spider-mezczyzna')) &&
     (propAnchor === 'badge' || propAnchor === 'free' || (propAnchor === 'hand' && !speaker))
   ) {

@@ -12,7 +12,7 @@ const {DEFAULT_CHARACTERS}=await import(`${outdir}/data/presets.js`);
 const designs=await import(`${outdir}/data/monteThumbnailDesigns.js`);
 /** @type {Array<[string,number,number,import('../src/types/studio').ThumbnailConfig]>} */
 // Film artwork is the owner-supplied PNG: never overwrite it with a generated rendering.
-const targets=[['monte-trailer-channel-v3',1280,720,designs.MONTE_TRAILER_THUMB],['monte-trailer-vertical-v3',1080,1920,designs.MONTE_TRAILER_VERTICAL_THUMB]];
+const targets=[['monte-trailer-channel-v4',1280,720,designs.MONTE_TRAILER_THUMB],['monte-trailer-vertical-v4',1080,1920,designs.MONTE_TRAILER_VERTICAL_THUMB]];
 for(const [name,w,h,config] of targets){
  const c=createCanvas(w,h);renderThumbnail(c.getContext('2d'),config,DEFAULT_CHARACTERS,{showSafeZones:false});
  const jpg=c.toBuffer('image/jpeg',94);

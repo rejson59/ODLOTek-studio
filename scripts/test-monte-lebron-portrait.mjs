@@ -3,7 +3,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {bui
 const outdir=path.resolve('tmp/lebron-portrait-test');globalThis.document={createElement:()=>createCanvas(300,150)};
 GlobalFonts.registerFromPath('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf','sans-serif');
 await build({entryPoints:['src/lib/drawCharacter.ts','src/lib/monteLeBronPortrait.ts','src/data/presets.ts'],bundle:true,splitting:true,format:'esm',platform:'node',outdir,logLevel:'silent'});
-const {drawCharacter,getCharacterMouthPosition}=await import(`${outdir}/lib/drawCharacter.js`);const {isMonteLeBron,leBronExpression}=await import(`${outdir}/lib/monteLeBronPortrait.js`);const {DEFAULT_CHARACTERS}=await import(`${outdir}/data/presets.js`);
+const {drawCharacter,getCharacterMouthPosition}=await import(`${outdir}/lib/drawCharacter.js`);const {isMonteLeBron,leBronExpression,drawMonteLeBronPortrait}=await import(`${outdir}/lib/monteLeBronPortrait.js`);const {DEFAULT_CHARACTERS}=await import(`${outdir}/data/presets.js`);
 const render=(id,extra={})=>{const c=createCanvas(700,900);drawCharacter(c.getContext('2d'),DEFAULT_CHARACTERS.find(c=>c.id===id),{x:350,y:850,scale:2.1,time:.4,emotion:'neutral',patronHabit:id==='krakow-lebron-habit',...extra});return c.toBuffer('image/png');};
 test('portrait applies to only the two Monte LeBron rigs, with independently animated lips, lids and gaze',()=>{
  assert(isMonteLeBron('krakow-lebron'));assert(isMonteLeBron('krakow-lebron-habit'));assert(!isMonteLeBron('odlotek'));assert(!isMonteLeBron('krakow-andrzej'));
@@ -33,4 +33,14 @@ test('all 19 editor emotions have distinct semantic facial controls, not a share
    const baseline=render(id,{emotion:'chill'});
    for(const emotion of emotions.filter(e=>e!=='chill')) assert.notDeepEqual(baseline,render(id,{emotion}),`${id}: ${emotion}`);
  }
+});
+
+
+test('face details never repaint a second skin-coloured skull over the body', () => {
+ const c=createCanvas(700,900),ctx=c.getContext('2d');
+ const fills=[];const fill=ctx.fill.bind(ctx);
+ ctx.fill=function(...args){fills.push(ctx.fillStyle);return fill(...args);};
+ ctx.translate(350,800);drawMonteLeBronPortrait(ctx,208,332,'chill',0,false);
+ assert(!fills.includes('#744c31'),'nested portrait skin recreates the pasted-head effect');
+ assert(!fills.includes('#6b4630'),'the body, not facial details, owns skin and head contour');
 });
