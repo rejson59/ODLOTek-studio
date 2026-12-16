@@ -2887,7 +2887,7 @@ export function drawCharacter(
   }
 
   const shockHopY = (emotion === 'shock' && time < 0.22) ? -Math.sin((time / 0.22) * Math.PI) * 9 * scale : 0;
-  const effectiveBodyColor = emotion === 'sick' ? '#95e066' : char.bodyColor;
+  const effectiveBodyColor = emotion === 'sick' && !isMonteLeBron(char.id) ? '#95e066' : char.bodyColor;
   const baseRenderChar = emotion === 'sick' ? { ...char, bodyColor: effectiveBodyColor } : char;
   const renderChar = patronHabit ? { ...baseRenderChar, outfitColor: '#e9dfc5' } : baseRenderChar;
 

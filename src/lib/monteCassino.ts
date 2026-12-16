@@ -1838,7 +1838,7 @@ export function drawKrakowSetBack(
       break;
     // S13 — busy ekip wyburzeniowych czekają pod odrzutowcem.
     case 'krakow-13-ekipy':
-      drawJet(ctx, w, h, u, { cx: 0.18, baseY: 0.82, scale: 0.72, stairs: 1, doorOpen: 0.6, time, gear: true });
+      drawJet(ctx, w, h, u, { cx: 0.18, baseY: 0.82, scale: 1.6, stairs: 1, doorOpen: 0.6, time, gear: true });
       // Dziesięć ekip zjeżdża w TLE, za LeBronem — nie przed kadrem.
       drawCrewFleet(ctx, w, h, u, time, t, { arriving: true });
       break;
@@ -3410,7 +3410,7 @@ export function drawCoinToss(ctx: CanvasRenderingContext2D, w: number, h: number
   const inside = clamp01((t - touchAt) / Math.max(0.001, gulpAt - touchAt));
   // Moneta maleje w locie (perspektywa), więc przy ustach jest mniejsza od
   // jamy ustnej i naprawdę do niej wpada.
-  const coinSize = u * 0.07 * (1 - 0.45 * flight) * (1 - inside);
+  const coinSize = u * 0.024 * (1 - 0.45 * flight) * (1 - inside);
   const x = lerp(fromX, mouthX, flight);
   const y = lerp(fromY, mouthY, flight) - Math.sin(flight * Math.PI) * u * 0.1;
   if (coinSize > 0.002 * u) {
@@ -3426,7 +3426,7 @@ export function drawCoinToss(ctx: CanvasRenderingContext2D, w: number, h: number
       ctx.scale(Math.cos(spin) || 0.2, 1);
       ctx.beginPath();
       ctx.arc(0, 0, coinSize * 0.5, 0, TAU);
-      fillStroke(ctx, '#e8c33c', u * 0.008);
+      fillStroke(ctx, '#e8c33c', u * 0.0025);
     }
     ctx.restore();
   }
@@ -3454,7 +3454,7 @@ export function drawCoinToss(ctx: CanvasRenderingContext2D, w: number, h: number
     ctx.strokeStyle = '#fff6c9';
     ctx.lineWidth = u * 0.0032;
     ctx.beginPath();
-    ctx.ellipse(mouthX, mouthY, u * (0.012 + g * 0.02), u * (0.008 + g * 0.012), 0, 0, TAU);
+    ctx.ellipse(mouthX, mouthY, u * (0.004 + g * 0.007), u * (0.003 + g * 0.004), 0, 0, TAU);
     ctx.stroke();
     ctx.restore();
   }
