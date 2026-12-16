@@ -635,32 +635,8 @@ function drawRynek(
     }
   }
 
-  // Gołębie na bruku
-  if (!ruined) {
-    for (let i = 0; i < 13; i++) {
-      const px = w * (0.05 + hash(i * 4.4) * 0.9);
-      // Gołębie trzymają się dolnego pasa bruku. Wyżej (0,84–0,88h) leżą
-      // rekwizyty kładzione płasko na ziemi — np. czerwony dywan w S12 —
-      // a ptak przecięty ich krawędzią czyta się jak szary guz przyklejony
-      // do dywanu (widać było tułów bez głowy i dzioba).
-      const py = groundY + u * (0.075 + hash(i * 6.1) * 0.07);
-      ctx.fillStyle = '#4f5660';
-      ctx.beginPath();
-      ctx.ellipse(px, py, u * 0.022, u * 0.014, 0, 0, TAU);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(px + u * 0.019, py - u * 0.013, u * 0.01, 0, TAU);
-      ctx.fill();
-      // Dzióbek
-      ctx.fillStyle = '#e0a92a';
-      ctx.beginPath();
-      ctx.moveTo(px + u * 0.028, py - u * 0.014);
-      ctx.lineTo(px + u * 0.038, py - u * 0.01);
-      ctx.lineTo(px + u * 0.028, py - u * 0.006);
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
+  // Ground birds are scene-layer actors, not repeated blobs baked into the backdrop.
+
 }
 
 /** Kościół Mariacki — dwie wieże (wyższa to ta z hejnalistą). */
@@ -1780,6 +1756,10 @@ export function drawKrakowSetBack(
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
+  if (['krakow-11-lebron','krakow-12-rynek-bida','krakow-13-ekipy'].includes(scene.id)) {
+    drawGroundPigeons(ctx,w,h,time);
+  }
+
   switch (scene.id) {
     // S3 — zbliżenie na kieszeń i dwie monety (2 zł + 50 gr).
     case 'krakow-03-kieszen':
@@ -1841,6 +1821,10 @@ export function drawKrakowSetBack(
       drawJet(ctx, w, h, u, { cx: 0.18, baseY: 0.82, scale: 1.6, stairs: 1, doorOpen: 0.6, time, gear: true });
       // Dziesięć ekip zjeżdża w TLE, za LeBronem — nie przed kadrem.
       drawCrewFleet(ctx, w, h, u, time, t, { arriving: true });
+      break;
+    // The rubble belongs to the city below, behind the foreground musician.
+    case 'krakow-14-hejnal':
+      drawTowerRuin(ctx,w,h,u,time,t);
       break;
     // S15 — wieża hejnalisty łamie się pod nim, a z gruzów wyrasta replika 1:1.
     case 'krakow-15-budowa':
@@ -1924,7 +1908,7 @@ export function drawKrakowSetFront(
     // S14 — hejnał urywa się w połowie, na Rynek lecą odłamki.
     case 'krakow-14-hejnal':
       drawHejnalNotes(ctx, w, h, u, time, t);
-      drawTowerRuin(ctx, w, h, u, time, t);
+      // City rubble is rendered behind the musician, not across his face.
       drawDebris(ctx, w, h, u, time, t);
       drawBuildDust(ctx, w, h, u, time, t);
       // Wcześniej stały tu busy ekip przyklejone do parapetu wieży — w kadrze
@@ -2994,6 +2978,18 @@ function drawDustRing(ctx: CanvasRenderingContext2D, w: number, h: number, u: nu
  * skrzydło) albo w locie (rozpostarte skrzydła). Wcześniejsza wersja była
  * dwiema kulkami i czytała się jak „małe domki” — zgłoszenie właściciela.
  */
+/** A sparse group at ground level, with varied spacing, direction and quiet pecking. */
+export function drawGroundPigeons(ctx: CanvasRenderingContext2D, w: number, h: number, time: number) {
+  const u=Math.min(w,h);
+  for (const [i,px,py] of [[0,.12,.875],[1,.27,.883],[2,.82,.872],[3,.91,.887]]) {
+    const walk=Math.sin(time*.65+i*2)*u*.006;
+    ctx.save();ctx.translate(w*px+walk,h*py);
+    if(i%2)ctx.scale(-1,1);
+    drawPigeon(ctx,0,0,u*(.30+i*.012),time,i*1.9,false);
+    ctx.restore();
+  }
+}
+
 function drawPigeon(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -3034,9 +3030,9 @@ function drawPigeon(
       ctx.moveTo(-s * 0.004, -s * 0.006);
       ctx.quadraticCurveTo(
         -s * 0.012,
-        -s * 0.03 - dir * 0.0 - flap * s * 0.026,
+        -s * 0.03 - dir * s * .012 - flap * s * 0.026,
         -s * 0.044,
-        -s * 0.012 - flap * s * 0.03
+        -s * 0.012 - dir * s * .018 - flap * s * 0.03
       );
       ctx.quadraticCurveTo(-s * 0.026, s * 0.004, -s * 0.004, -s * 0.006);
       ctx.closePath();
@@ -3838,7 +3834,7 @@ function drawTowerRuin(
   fillStroke(ctx, '#a89d8b', u * 0.006);
 
   // Faktura: jasne kamienie, ciemne szczeliny i wysypane belki.
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 18; i++) {
     const sx = w * (0.01 + hash(i * 2.3) * 0.98);
     const sy = rubbleTop + hash(i * 7.7) * (cityBottom - rubbleTop);
     const sw2 = u * (0.02 + hash(i * 5.3) * 0.04);
@@ -3847,7 +3843,7 @@ function drawTowerRuin(
     ctx.translate(sx, sy);
     ctx.rotate((hash(i * 6.6) - 0.5) * 0.9);
     ctx.beginPath();
-    ctx.rect(-sw2 / 2, -sh2 / 2, sw2, sh2);
+    ctx.moveTo(-sw2*.5,sh2*.3);ctx.lineTo(-sw2*.2,-sh2*.5);ctx.lineTo(sw2*.45,-sh2*.2);ctx.lineTo(sw2*.5,sh2*.4);ctx.closePath();
     fillStroke(ctx, ['#cfc7b8', '#b9b2a4', '#8d8577', '#6f675c'][i % 4], u * 0.0035);
     ctx.restore();
   }
@@ -3878,7 +3874,7 @@ function drawDebris(ctx: CanvasRenderingContext2D, w: number, h: number, u: numb
   const start = 0.44;
   const p = clamp01((t - start) / 0.5);
   if (p <= 0) return;
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 10; i++) {
     const seed = hash(i * 3.17);
     const fall = (p * (0.7 + seed * 0.9) + seed) % 1;
     // Odłamki lecą w warstwie PRZED obsadą, więc nie mogą przelatywać przez
@@ -3891,12 +3887,13 @@ function drawDebris(ctx: CanvasRenderingContext2D, w: number, h: number, u: numb
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(fall * 6 + seed * 3 + time * 0.2);
-    const bw = u * 0.04 * (0.6 + seed * 0.8);
-    const bh = u * 0.028 * (0.6 + hash(i * 1.7) * 0.8);
+    const bw = u * 0.026 * (0.6 + seed * 0.8);
+    const bh = u * 0.018 * (0.6 + hash(i * 1.7) * 0.8);
     ctx.beginPath();
-    ctx.rect(-bw / 2, -bh / 2, bw, bh);
+    ctx.moveTo(-bw*.5,-bh*.25);ctx.lineTo(bw*.15,-bh*.5);
+    ctx.lineTo(bw*.5,bh*.2);ctx.lineTo(-bw*.2,bh*.5);ctx.closePath();
     ctx.fillStyle = ['#b9b2a4', '#8d8577', '#d6cfc0'][i % 3];
-    fillStroke(ctx, ['#b9b2a4', '#8d8577', '#d6cfc0'][i % 3], u * 0.005);
+    fillStroke(ctx, ['#b9b2a4', '#8d8577', '#d6cfc0'][i % 3], u * 0.003);
     ctx.restore();
   }
 }
