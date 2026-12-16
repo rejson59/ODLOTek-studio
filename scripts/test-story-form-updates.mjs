@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import fs from 'node:fs';
+import path from 'node:path';
+const outdir=path.resolve('tmp/story-form-tests');
+await build({entryPoints:['src/components/PortfolioPage.tsx','src/lib/storyBoardUpdates.ts'],bundle:true,splitting:true,format:'esm',platform:'node',outdir,packages:'external',logLevel:'silent'});
+const {PortfolioPage}=await import(`${outdir}/components/PortfolioPage.js`);
+const {subscribeStoryBoardUpdates}=await import(`${outdir}/lib/storyBoardUpdates.js`);
+test('initial public form requires a choice and hides story title, text and submit',()=>{
+ const html=renderToStaticMarkup(React.createElement(PortfolioPage));
+ assert(html.includes('Najpierw wybierz'));
+ assert(!html.includes('id="story-content"'));
+ assert(!html.includes('id="story-title"'));
+ assert.equal((html.match(/aria-pressed="false"/g)||[]).length,2);
+ const source=fs.readFileSync('src/components/PortfolioPage.tsx','utf8');
+ assert(source.includes("useState<'real' | 'fiction' | null>(null)"));
+ assert(source.includes('if (!storyType)'));
+ assert(!source.includes("setStoryType(draft.storyType)"),'legacy drafts cannot silently opt into real');
+});
+test('board refreshes periodically and on return, pauses when hidden and cleans listeners',()=>{
+ const win=new EventTarget(),doc=new EventTarget();let tick=()=>{},cleared=false,calls=0;
+ const env={window:{addEventListener:win.addEventListener.bind(win),removeEventListener:win.removeEventListener.bind(win),setInterval(fn,ms){assert.equal(ms,20000);tick=fn;return 42;},clearInterval(id){assert.equal(id,42);cleared=true;}},document:{visibilityState:'visible',addEventListener:doc.addEventListener.bind(doc),removeEventListener:doc.removeEventListener.bind(doc)}};
+ const stop=subscribeStoryBoardUpdates(()=>calls++,env);
+ tick();win.dispatchEvent(new Event('focus'));assert.equal(calls,2);
+ env.document.visibilityState='hidden';tick();doc.dispatchEvent(new Event('visibilitychange'));assert.equal(calls,2);
+ env.document.visibilityState='visible';doc.dispatchEvent(new Event('visibilitychange'));assert.equal(calls,3);
+ stop();assert(cleared);win.dispatchEvent(new Event('focus'));doc.dispatchEvent(new Event('visibilitychange'));assert.equal(calls,3);
+});
