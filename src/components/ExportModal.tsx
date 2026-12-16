@@ -1,3 +1,4 @@
+import { MONTE_EPISODE_ID } from '../lib/monteTrailer';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -159,6 +160,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [realtimeFactor, setRealtimeFactor] = useState<number | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ExportResult | null>(null);
+  const [resultIsTrailer, setResultIsTrailer] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [checklist, setChecklist] = useState<Record<string, boolean>>(() => loadChecklist(episode.id));
 
@@ -275,7 +277,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       range: activeRange,
       includeSpeakerNames: srtSpeakerNames,
     });
-    const suffix = activeRange ? `-sc${activeRange.startIdx + 1}-${activeRange.endIdx + 1}` : '';
+    const suffix = resultIsTrailer ? '-zwiastun' : activeRange ? `-sc${activeRange.startIdx + 1}-${activeRange.endIdx + 1}` : '';
     triggerTextDownload(
       `ODLOTek-${safeSlug}${suffix}.${format}`,
       content,
@@ -295,7 +297,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     );
   };
 
-  const handleStart = async () => {
+  const handleStart = async (monteTrailer = false) => {
     setError(null);
     setResult(null);
     setHwAccel(undefined);
@@ -313,6 +315,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     setStage('Przygotowywanie renderu...');
     try {
       const res = await exportEpisodeVideo(episode, characters, {
+        monteTrailer,
         resolution,
         fps,
         onTwos,
@@ -331,6 +334,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         signal: ac.signal,
       });
       setResult(res);
+      setResultIsTrailer(monteTrailer);
       setHwAccel(res.hwAccelerated);
       setLatencyMode(res.latencyMode);
       setPreviewUrl(URL.createObjectURL(res.blob));
@@ -372,7 +376,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     const suffix = activeRange ? `-sc${activeRange.startIdx + 1}-${activeRange.endIdx + 1}` : '';
     const a = document.createElement('a');
     a.href = previewUrl;
-    a.download = `ODLOTek-${safeSlug}${suffix}-${episode.aspectRatio.replace(':', 'x')}.${result.ext}`;
+    a.download = `ODLOTek-${safeSlug}${suffix}-${resultIsTrailer ? '9x16' : episode.aspectRatio.replace(':', 'x')}.${result.ext}`;
     a.click();
   };
 
@@ -754,6 +758,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                         : '60 FPS = 2× więcej klatek (dłuższy render)'}
                     </p>
                   </div>
+
+                  {episode.id === MONTE_EPISODE_ID && (
+                    <div className="sm:col-span-2 rounded-xl border border-yellow-300/40 bg-yellow-300/5 p-3">
+                      <h3 className="text-sm font-bold text-yellow-300">Zwiastun Monte Casino • oryginalny obraz + rozmyte tło</h3>
+                      <p className="my-2 text-xs text-slate-300">Od początku do „A co z Andrzejem Cieślikiem?” włącznie. Pionowy plik 9:16 z nieprzyciętym filmem 16:9 na środku i ruchomym rozmytym tłem. Zachęta do ODLOTek tylko na końcu. Oryginalne nagrania, bez głosu testowego i bez zmiany odcinka.</p>
+                      <button type="button" disabled={exporting} onClick={() => handleStart(true)} className="rounded-lg bg-yellow-300 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">Eksportuj zwiastun Monte</button>
+                      <p className="mt-2 text-[11px] text-slate-400">Używa wybranej rozdzielczości i FPS. Wymaga nagrań; limit 3 min z planszą końcową. Gotowy plik pojawi się do pobrania po eksporcie.</p>
+                    </div>
+                  )}
 
                   <div className="sm:col-span-2 rounded-xl border border-cyan-400/30 bg-cyan-400/5 p-3">
                     <button type="button" disabled={exporting} onClick={() => {setResolution('1080p'); setFps(30); setPreferMp4(true); setThermalMode('turbo'); setOnTwos(false);}} className="cursor-pointer rounded-lg bg-cyan-300 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">
@@ -1251,7 +1264,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             ) : (
               <button
                 disabled={exporting}
-                onClick={handleStart}
+                onClick={() => handleStart()}
                 className="flex items-center gap-2 rounded-xl bg-[#ffe600] px-5 py-2 text-xs font-extrabold text-[#0e1014] hover:bg-[#ffed4a] disabled:opacity-50 transition cursor-pointer"
               >
                 <Film className="h-4 w-4" />

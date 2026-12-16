@@ -1,3 +1,4 @@
+import { prepareMonteTrailer, paintPortraitTrailer } from './monteTrailer';
 import { exportFrameClock, exportFrameRest } from './exportFrameClock';
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import type { AspectRatio, CharacterConfig, Episode, SubtitleStyle, ThumbnailConfig } from '../types/studio';
@@ -46,6 +47,7 @@ export interface ExportPartOverlay {
 }
 
 interface InternalTimelineExtras {
+  portraitSource?: HTMLCanvasElement;
   rewindWindow?: { startSec: number; endSec: number; text: string };
   thumbCanvas?: HTMLCanvasElement | null;
 }
@@ -68,6 +70,8 @@ export interface ExportSceneRange {
 }
 
 export interface ExportOptions {
+  /** Original 16:9 Monte excerpt within a portrait moving-blur canvas; CTA at end only. */
+  monteTrailer?: boolean;
   resolution: '720p' | '1080p';
   fps: 24 | 30 | 60;
   preferMp4: boolean;
@@ -362,6 +366,12 @@ function drawAtSegment(
   partOverlay?: ExportPartOverlay,
   extras?: InternalTimelineExtras
 ) {
+  if (extras?.portraitSource) {
+    const source = extras.portraitSource;
+    drawAtSegment(source.getContext('2d')!, episode, characters, resolved, spans, segId, t, partOverlay, {...extras, portraitSource: undefined});
+    paintPortraitTrailer(ctx, source, segId >= episode.scenes.length);
+    return;
+  }
   if (segId === -1) {
     renderIntroCard(ctx, episode, t);
     return;
@@ -1062,6 +1072,11 @@ export async function exportEpisodeVideo(
     throw new Error('Odcinek nie ma żadnych scen do wyeksportowania.');
   }
 
+  if (opts.monteTrailer) {
+    rawEpisode = prepareMonteTrailer(rawEpisode);
+    opts = {...opts, includeDemoAudio:false, sceneRange:undefined, sceneIndices:undefined, tightenPausesSec:undefined, rewindInsert:undefined, aspectRatioOverride:undefined, subtitleStyleOverride:undefined, onTwos:false,
+      partOverlay:{partNumber:1,totalParts:1,showBadge:false,ytPromoOutro:{headline:'CO BYŁO DALEJ?',episodeTitle:'JAK POWSTAŁO MONTE CASINO?',youtubeHandle:'ODLOTek'}}};
+  }
   // Optional arbitrary scene sequence (flash-forward YT trailers) OR contiguous range slice
   let episode = rawEpisode;
   if (opts.sceneIndices && opts.sceneIndices.length > 0) {
@@ -1152,6 +1167,9 @@ export async function exportEpisodeVideo(
       else await scheduler.yieldNow();
     }
 
+    if (opts.monteTrailer && resolved.some(scene => !scene.voiceBuffer || !scene.isRealMic)) {
+      throw new Error('Zwiastun wymaga oryginalnych nagrań wszystkich wybranych scen. Uzupełnij brakujące audio.');
+    }
     const hasYtPromoOutro = Boolean(opts.partOverlay?.ytPromoOutro);
     const hasCliffhangerOutro = Boolean(opts.partOverlay?.cliffhangerCard) || hasYtPromoOutro;
     const introDur = episode.includeIntro ? INTRO_DURATION_SEC : 0;
@@ -1200,7 +1218,13 @@ export async function exportEpisodeVideo(
       }
     );
 
-    const { w, h } = getCanvasSize(episode.aspectRatio, opts.resolution);
+    if (opts.monteTrailer) {
+      if (mixedAudio.duration > 180) throw new Error('Ten wycinek z nagraniami przekracza 3 minuty. Skróć zakres świadomie — zwiastun nie został automatycznie przycięty.');
+      const source = document.createElement('canvas');
+      const sourceSize = getCanvasSize('16:9', opts.resolution);
+      source.width=sourceSize.w;source.height=sourceSize.h;extras.portraitSource=source;
+    }
+    const { w, h } = getCanvasSize(opts.monteTrailer ? '9:16' : episode.aspectRatio, opts.resolution);
     if (opts.preferMp4) {
       const wc = await probeWebCodecsMp4(w, h, opts.fps);
       if (wc.ok) {
