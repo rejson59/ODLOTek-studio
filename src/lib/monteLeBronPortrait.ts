@@ -40,15 +40,12 @@ export function drawMonteLeBronPortrait(ctx: CanvasRenderingContext2D, W: number
   ctx.scale(u, u * .68);
   ctx.lineJoin='round';ctx.lineCap='round';ctx.strokeStyle='#171717';ctx.lineWidth=.035;
   const path = (fill: string, draw: () => void, stroke = true) => {ctx.beginPath();draw();ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke)ctx.stroke();};
-  // One flat skin fill and a bold outline match the simple body, not a shaded portrait.
-  path('#744c31',()=>{ctx.moveTo(-.36,-.40);ctx.bezierCurveTo(-.43,-.72,-.25,-.88,-.02,-.88);ctx.bezierCurveTo(.25,-.91,.40,-.70,.37,-.40);ctx.lineTo(.34,.03);ctx.quadraticCurveTo(.26,.20,0,.23);ctx.quadraticCurveTo(-.27,.19,-.35,.02);});
-  // Close-cropped hair and receding temples, visible inside the hood as in the reference.
-  path('#211d1c',()=>{ctx.moveTo(-.36,-.42);ctx.quadraticCurveTo(-.42,-.78,-.16,-.87);ctx.quadraticCurveTo(.16,-.99,.34,-.72);ctx.lineTo(.37,-.42);ctx.lineTo(.29,-.58);ctx.lineTo(.26,-.73);ctx.quadraticCurveTo(.06,-.80,-.12,-.75);ctx.lineTo(-.26,-.69);ctx.lineTo(-.29,-.47);});
+  // The body owns the head silhouette and skin. Never paint a second skull inside it.
   const expression=leBronExpression(emotion);
   const alarm=['shock','panic','sick'].includes(emotion);
   // Thick asymmetric brows and almond eyes; no chad sunglasses or sparkle sticker.
   for(const side of [-1,1]){
-    const x=side*.17, raise=expression.brow;
+    const x=side*.21, raise=expression.brow;
     const tilt=-expression.tilt * side;
     const asymmetry=['ironic','confused','drunk'].includes(emotion) ? side*(emotion==='confused'?.045:.018) : 0;
     ctx.strokeStyle='#211b19';ctx.lineWidth=.038;
@@ -56,12 +53,12 @@ export function drawMonteLeBronPortrait(ctx: CanvasRenderingContext2D, W: number
     ctx.lineWidth=.024;
     if(blink || expression.squint){ctx.beginPath();ctx.moveTo(x-.085,-.315);ctx.quadraticCurveTo(x,emotion==='laugh'?-.35:-.28,x+.085,-.315);ctx.stroke();}
     else {
-      const e=.045*expression.lid*(emotion==='confused' && side===1?1.35:1);
-      const eyePath=()=>{ctx.moveTo(x-.085,-.31);ctx.quadraticCurveTo(x,-.31-e*1.4,x+.08,-.32);ctx.quadraticCurveTo(x,-.31+e,x-.085,-.31);};
+      const e=.068*expression.lid*(emotion==='confused' && side===1?1.35:1);
+      const eyePath=()=>{ctx.moveTo(x-.085,-.31);ctx.quadraticCurveTo(x,-.31-e*1.4,x+.085,-.31);ctx.quadraticCurveTo(x,-.31+e*1.4,x-.085,-.31);};
       path('#fbf5e9',eyePath);
       ctx.save();ctx.beginPath();eyePath();ctx.closePath();ctx.clip();
       const gx=Math.max(-1,Math.min(1,gaze?.x??expression.gaze))*.024,gy=Math.max(-1,Math.min(1,gaze?.y??0))*.015;
-      ctx.fillStyle='#201c1a';ctx.beginPath();ctx.ellipse(x+gx,-.318+gy,.026,alarm?.04:.031,0,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#201c1a';ctx.beginPath();ctx.ellipse(x+gx,-.318+gy,.034,alarm?.043:.038,0,0,Math.PI*2);ctx.fill();
       ctx.fillStyle='#fff9ee';ctx.beginPath();ctx.arc(x+gx-.009,-.33+gy,.008,0,Math.PI*2);ctx.fill();ctx.restore();
     }
   }
@@ -70,16 +67,25 @@ export function drawMonteLeBronPortrait(ctx: CanvasRenderingContext2D, W: number
   ctx.beginPath();ctx.moveTo(.015,-.27);ctx.quadraticCurveTo(-.055,-.15,.04,-.14);ctx.stroke();
   // Compact beard and moustache: recognisable silhouette, less visual weight.
   ctx.strokeStyle='#171717';ctx.lineWidth=.025;
-  path('#24201e',()=>{ctx.moveTo(-.33,-.17);ctx.lineTo(-.26,-.04);ctx.quadraticCurveTo(0,.13,.26,-.04);ctx.lineTo(.32,-.17);ctx.lineTo(.31,.015);ctx.quadraticCurveTo(.22,.20,.015,.22);ctx.quadraticCurveTo(-.22,.20,-.31,.035);});
+  path('#24201e',()=>{ctx.moveTo(-.43,-.17);ctx.lineTo(-.30,-.035);ctx.quadraticCurveTo(0,.14,.30,-.035);ctx.lineTo(.40,-.17);ctx.lineTo(.40,.025);ctx.quadraticCurveTo(.22,.25,0,.25);ctx.quadraticCurveTo(-.24,.25,-.43,.025);});
   path('#24201e',()=>{ctx.moveTo(-.16,-.035);ctx.quadraticCurveTo(-.07,-.09,0,-.05);ctx.quadraticCurveTo(.08,-.09,.16,-.035);ctx.quadraticCurveTo(0,-.015,-.16,-.035);},false);
   const o=Math.max(0,Math.min(1,opening));
   ctx.strokeStyle='#2c211c';ctx.lineWidth=.012;
   if(o>.07 || expression.rest>.05){
     const h=Math.max(expression.rest*.1,o*.10),w=expression.width;
     path('#231519',()=>{ctx.ellipse(0,.012,w,h,0,0,Math.PI*2);});
-    if(!alarm && (o>.2 || ['smile','laugh','fake-smile'].includes(emotion))){ctx.save();ctx.beginPath();ctx.ellipse(0,.012,w,h,0,0,Math.PI*2);ctx.clip();ctx.fillStyle='#f6e8cf';ctx.fillRect(-w,-h*.7,w*2,h*.35);ctx.fillStyle='#a75c55';ctx.beginPath();ctx.ellipse(0,h*.8,w*.55,h*.3,0,0,Math.PI*2);ctx.fill();ctx.restore();}
+    if(!alarm && (o>.2 || ['smile','laugh','fake-smile'].includes(emotion))){ctx.save();ctx.beginPath();ctx.ellipse(0,.012,w,h,0,0,Math.PI*2);ctx.clip();ctx.fillStyle='#f6e8cf';ctx.fillRect(-w,.012-h*.65,w*2,h*.5);ctx.fillStyle='#a75c55';ctx.beginPath();ctx.ellipse(0,.012+h*.55,w*.55,h*.3,0,0,Math.PI*2);ctx.fill();ctx.restore();}
   }else{
     ctx.strokeStyle='#241e1b';ctx.lineWidth=.025;ctx.beginPath();ctx.moveTo(-.15,0);ctx.quadraticCurveTo(0,expression.corner,.15,-.012);ctx.stroke();
   }
   ctx.restore();
+}
+
+/** Hair is clipped into the existing body path by the caller: no nested head outline. */
+export function drawMonteLeBronHair(ctx: CanvasRenderingContext2D, W: number, H: number) {
+  ctx.save();ctx.fillStyle='#24201e';ctx.beginPath();
+  ctx.moveTo(-W*.5,-H*1.05);ctx.lineTo(W*.5,-H*1.05);ctx.lineTo(W*.5,-H*.78);
+  ctx.lineTo(W*.37,-H*.81);ctx.lineTo(W*.32,-H*.91);
+  ctx.quadraticCurveTo(0,-H*.965,-W*.32,-H*.91);
+  ctx.lineTo(-W*.37,-H*.81);ctx.lineTo(-W*.5,-H*.78);ctx.closePath();ctx.fill();ctx.restore();
 }

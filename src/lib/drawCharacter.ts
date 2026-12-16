@@ -1,4 +1,4 @@
-import { drawMonteLeBronPortrait, isMonteLeBron } from './monteLeBronPortrait';
+import { drawMonteLeBronPortrait, drawMonteLeBronHair, isMonteLeBron } from './monteLeBronPortrait';
 import { drawPatronHabit } from './patronHabit';
 import type { ArmPose, CharacterConfig, Emotion } from '../types/studio';
 
@@ -2964,6 +2964,12 @@ export function drawCharacter(
       }
     }
     ctx.restore();
+  }
+
+  // Hair shares the actual capsule contour; the face is not a separate pasted-on head.
+  if (isMonteLeBron(char.id)) {
+    ctx.save();traceBodyPath(ctx, renderChar, baseW, baseH, boilSeed, boilAmp, hideFeet);ctx.clip();
+    drawMonteLeBronHair(ctx, baseW, baseH);ctx.restore();
   }
 
   // 3. Fat crisp rounded outer marker outline!

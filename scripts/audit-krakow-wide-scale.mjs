@@ -4,16 +4,17 @@ import {createCanvas,Image,GlobalFonts} from '@napi-rs/canvas';
 import fs from 'node:fs';import path from 'node:path';
 class LocalImage extends Image {
   // @ts-expect-error native canvas exposes src through an accessor at runtime
-  set src(value){super.src=typeof value==='string'&&value.startsWith('/')?path.resolve('public',`.${value}`):value;}
+  set src(value){super.src=typeof value==='string'&&value.startsWith('/')?fs.readFileSync(path.resolve('public',`.${value}`)):value;}
 }
 globalThis.Image=LocalImage;globalThis.document={createElement:()=>createCanvas(300,150)};
 GlobalFonts.registerFromPath('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf','sans-serif');
-const out=path.resolve('tmp/krakow-wide-scale');fs.mkdirSync(out,{recursive:true});
+const all=process.argv.includes('--all');
+const out=path.resolve(all?'tmp/krakow-whole-review':'tmp/krakow-wide-scale');fs.mkdirSync(out,{recursive:true});
 await build({entryPoints:['src/lib/drawScene.ts','src/data/presets.ts'],bundle:true,splitting:true,platform:'node',format:'esm',outdir:`${out}/bundle`,logLevel:'silent'});
 const {renderSceneFrame}=await import(`${out}/bundle/lib/drawScene.js`);
 const {DEFAULT_EPISODES,DEFAULT_CHARACTERS}=await import(`${out}/bundle/data/presets.js`);
 const ep=DEFAULT_EPISODES.find(e=>e.id==='ep-krakow-monte-cassino');
-for(const scene of ep.scenes.filter(s=>/krakow-(10|11|12|13|14|15|18|21|22)-/.test(s.id))){
+for(const scene of ep.scenes.filter(s=>all || /krakow-(10|11|12|13|14|15|18|21|22)-/.test(s.id))){
  for(const aspect of ['16:9','9:16']){
   const w=aspect==='16:9'?960:405,h=aspect==='16:9'?540:720;
   const c=createCanvas(w,h),sheet=createCanvas(w*3,h+28),ctx=c.getContext('2d'),sc=sheet.getContext('2d');
@@ -26,4 +27,4 @@ for(const scene of ep.scenes.filter(s=>/krakow-(10|11|12|13|14|15|18|21|22)-/.te
   fs.writeFileSync(`${out}/${scene.id}-${aspect.replace(':','x')}-contact.jpg`,sheet.toBuffer('image/jpeg',88));
  }
 }
-console.log('Rendered 9 architecture scenes × 2 orientations × 3 times = 54 frames.');
+console.log(`Rendered ${all?ep.scenes.length:9} scenes × 2 orientations × 3 times.`);

@@ -1913,7 +1913,7 @@ export function drawKrakowSetFront(
       break;
     // S12 — papiery z treningów lecą na bruk.
     case 'krakow-12-rynek-bida':
-      drawFallingPapers(ctx, w, h, u, t, time);
+      // Papers are drawn from the actual actor hand in drawScene.
       break;
     // S13 — plunięcie w dłonie, busy i kurz.
     case 'krakow-13-ekipy':
@@ -3114,22 +3114,23 @@ function drawPigeonsScatter(ctx: CanvasRenderingContext2D, w: number, h: number,
 }
 
 /** Kartki z planami treningowymi spadające na Rynek. */
-function drawFallingPapers(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, t: number, time: number) {
+export function drawFallingPapers(ctx: CanvasRenderingContext2D, w: number, h: number, u: number, t: number, time: number, hand: {x:number;y:number}) {
   const start = 0.1;
   if (t < start) return;
-  const originX = w * 0.62;
-  const originY = h * 0.42;
+  const originX = hand.x;
+  const originY = hand.y;
   for (let i = 0; i < 7; i++) {
     const delay = hash(i) * 0.3;
     const p = clamp01((t - start - delay) / (0.85 - delay));
     if (p <= 0) continue;
-    const drift = (hash(i + 2) - 0.5) * w * 0.3;
-    const x = originX + drift * p + Math.sin(time * 2 + i) * u * 0.02;
-    const y = originY + p * (h * 0.44) + Math.sin(time * 3 + i * 1.7) * u * 0.012;
+    const drift = (hash(i + 2) - 0.5) * u * 0.12;
+    const x = originX + drift * p + Math.sin(time * 2 + i) * u * 0.005;
+    const y = originY + p * (h * .855 - originY) + Math.sin(time * 3 + i * 1.7) * u * 0.003;
     const rot = p * (2 + hash(i + 9) * 3) * (i % 2 ? 1 : -1);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(rot);
+    ctx.scale(.28,.28);
     ctx.globalAlpha = 1 - Math.max(0, (p - 0.85) / 0.15);
     ctx.beginPath();
     ctx.rect(-u * 0.026, -u * 0.034, u * 0.052, u * 0.068);
@@ -3667,8 +3668,8 @@ function drawRedCarpet(ctx: CanvasRenderingContext2D, w: number, h: number, u: n
   // i wyglądał jak deska przyklejona do kadłuba.
   const left = w * 0.19;
   const right = lerp(w * 0.22, w * 0.76, grow);
-  const topY = h * 0.788;
-  const botY = h * 0.856;
+  const topY = h * 0.823;
+  const botY = h * 0.846;
   ctx.beginPath();
   ctx.moveTo(left, topY);
   ctx.lineTo(right, topY + h * 0.004);

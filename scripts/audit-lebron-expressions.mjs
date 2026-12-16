@@ -5,7 +5,7 @@ import {createCanvas,Image,GlobalFonts} from '@napi-rs/canvas';
 import fs from 'node:fs';import path from 'node:path';
 class LocalImage extends Image {
   // @ts-expect-error native canvas exposes src through an accessor at runtime
-  set src(value){super.src=typeof value==='string'&&value.startsWith('/')?path.resolve('public',`.${value}`):value;}
+  set src(value){super.src=typeof value==='string'&&value.startsWith('/')?fs.readFileSync(path.resolve('public',`.${value}`)):value;}
 }
 globalThis.Image=LocalImage;globalThis.document={createElement:()=>createCanvas(300,150)};
 GlobalFonts.registerFromPath('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf','sans-serif');
